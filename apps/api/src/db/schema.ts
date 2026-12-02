@@ -9,6 +9,7 @@ import {
   pgTable,
   primaryKey,
   type AnyPgColumn,
+  check,
   text,
   timestamp,
   uniqueIndex,
@@ -329,18 +330,25 @@ export const bookings = pgTable(
     id: id(),
     reference: varchar('reference', { length: 12 }).notNull().unique(), // YHxxxxxx (legacy EYxxxxxx)
     idempotencyKey: varchar('idempotency_key', { length: 80 }).notNull().unique(),
+    /** FLIGHT | BUS | ESIM — selects the status machine (packages/shared PRODUCT_LIFECYCLES). */
+    productType: varchar('product_type', { length: 16 }).notNull().default('FLIGHT'),
+    /** B2C (consumer site) or B2B (agency portal / API). */
+    channel: varchar('channel', { length: 8 }).notNull().default('B2C'),
+    /** Customer account, when the traveller booked signed in (B2C). */
     userId: uuid('user_id').references(() => users.id),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    agencyUserId: uuid('agency_user_id').references(() => agencyUsers.id),
+    /** Supplier code (e.g. BUDDHA_AIR). */
     provider: varchar('provider', { length: 40 }).notNull(),
-    airlineCode: varchar('airline_code', { length: 3 })
-      .notNull()
-      .references(() => airlines.code),
-    /** Our transaction_id sent to the airline at issuance — reconciliation key. */
+    // Flight-only columns below are required for FLIGHT by bookings_flight_fields_chk.
+    airlineCode: varchar('airline_code', { length: 3 }).references(() => airlines.code),
+    /** Our transaction id sent to the supplier at fulfilment — reconciliation key. */
     providerTransactionId: varchar('provider_transaction_id', { length: 40 }).notNull().unique(),
     status: varchar('status', { length: 32 }).notNull(),
-    tripType: varchar('trip_type', { length: 12 }).notNull(),
-    nationality: varchar('nationality', { length: 2 }).notNull(),
-    adults: integer('adults').notNull(),
-    children: integer('children').notNull(),
+    tripType: varchar('trip_type', { length: 12 }),
+    nationality: varchar('nationality', { length: 2 }),
+    adults: integer('adults'),
+    children: integer('children'),
     contactName: varchar('contact_name', { length: 120 }).notNull(),
     contactEmail: varchar('contact_email', { length: 254 }).notNull(),
     contactPhone: varchar('contact_phone', { length: 20 }).notNull(),
@@ -364,6 +372,17 @@ export const bookings = pgTable(
     index('bookings_pnr_idx').on(t.pnr),
     index('bookings_email_idx').on(t.contactEmail),
     index('bookings_user_idx').on(t.userId),
+    index('bookings_product_status_idx').on(t.productType, t.status),
+    index('bookings_agency_idx').on(t.agencyId, t.createdAt),
+    check('bookings_product_type_chk', sql`${t.productType} in ('FLIGHT','BUS','ESIM')`),
+    check(
+      'bookings_channel_chk',
+      sql`(${t.channel} = 'B2C' and ${t.agencyId} is null and ${t.agencyUserId} is null) or (${t.channel} = 'B2B' and ${t.agencyId} is not null)`,
+    ),
+    check(
+      'bookings_flight_fields_chk',
+      sql`${t.productType} <> 'FLIGHT' or (${t.airlineCode} is not null and ${t.tripType} is not null and ${t.nationality} is not null and ${t.adults} is not null and ${t.children} is not null)`,
+    ),
   ],
 );
 

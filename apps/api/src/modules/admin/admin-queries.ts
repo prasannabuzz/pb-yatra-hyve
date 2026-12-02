@@ -79,6 +79,9 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
     .select({
       id: B.id,
       reference: B.reference,
+      productType: B.productType,
+      channel: B.channel,
+      agencyId: B.agencyId,
       status: B.status,
       pnr: B.pnr,
       contactName: B.contactName,
@@ -331,7 +334,7 @@ export async function report(days: number) {
     const r = routes.get(k) ?? { route: k, bookings: 0, revenue: 0, pax: 0, ticketed: 0 };
     r.bookings++;
     r.revenue += paidOf(b.id);
-    r.pax += b.adults + b.children;
+    r.pax += (b.adults ?? 0) + (b.children ?? 0);
     if (ticketed.has(b.id)) r.ticketed++;
     routes.set(k, r);
   }
@@ -382,7 +385,7 @@ export async function report(days: number) {
       prevBookings: prev.length,
       revenue: r2(revenue),
       prevRevenue: r2(prevRevenue),
-      pax: cur.reduce((s, b) => s + b.adults + b.children, 0),
+      pax: cur.reduce((s, b) => s + (b.adults ?? 0) + (b.children ?? 0), 0),
       avgFare: cur.length ? r2(cur.reduce((s, b) => s + b.totalAmount, 0) / cur.length) : 0,
     },
     daily,

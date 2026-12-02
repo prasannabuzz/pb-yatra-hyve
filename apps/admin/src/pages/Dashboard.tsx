@@ -1,3 +1,4 @@
+import type { Channel, ProductType } from '@yatrahyve/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Armchair, BadgeCheck, Ban, CalendarClock, CheckCircle2, CircleDollarSign, Plane, PlaneTakeoff, RefreshCw, Ticket, XCircle } from 'lucide-react';
@@ -24,6 +25,8 @@ export interface Dash {
 export interface BookingRow {
   id?: string;
   reference: string;
+  productType?: ProductType;
+  channel?: Channel;
   status: string;
   pnr: string | null;
   contactName: string;

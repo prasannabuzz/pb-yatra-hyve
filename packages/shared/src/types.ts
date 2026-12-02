@@ -1,4 +1,4 @@
-import type { BookingStatus, PaymentStatus } from './booking-status';
+import type { BookingStatus, Channel, PaymentStatus, ProductType } from './booking-status';
 
 export type TripType = 'ONE_WAY' | 'ROUND_TRIP';
 export type PaxType = 'ADULT' | 'CHILD' | 'INFANT';
@@ -91,8 +91,13 @@ export interface ContactInput {
 
 export interface BookingSummary {
   reference: string;
+  productType: ProductType;
+  channel: Channel;
+  /** Set for agency (B2B) bookings. */
+  agency: { code: string; name: string } | null;
   status: BookingStatus;
   statusLabel: string;
+  /** Flight bookings only (the summary shape is flight-specific until other products ship). */
   tripType: TripType;
   pnr: string | null;
   totalAmount: number;

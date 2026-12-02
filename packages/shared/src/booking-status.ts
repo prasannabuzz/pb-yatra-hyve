@@ -44,8 +44,138 @@ export const BOOKING_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]
   REFUNDED: [],
 };
 
-export function canTransition(from: BookingStatus, to: BookingStatus): boolean {
-  return BOOKING_TRANSITIONS[from].includes(to);
+export const STATUS_LABELS: Record<BookingStatus, string> = {
+  PASSENGER_DETAILS_SUBMITTED: 'Details submitted',
+  RESERVATION_PENDING: 'Reserving seat',
+  RESERVED: 'Seat on hold — awaiting payment',
+  PAYMENT_PENDING: 'Payment in progress',
+  PAYMENT_SUCCESS: 'Paid — issuing ticket',
+  PAYMENT_FAILED: 'Payment failed',
+  TICKET_ISSUANCE_PENDING: 'Paid — ticket being issued',
+  TICKETED: 'Ticket issued',
+  TICKETING_FAILED: 'Ticketing problem — our team is on it',
+  CANCELLATION_REQUESTED: 'Cancellation requested',
+  CANCELLED: 'Cancelled',
+  EXPIRED: 'Hold expired',
+  FAILED: 'Booking failed',
+  REFUND_PENDING: 'Refund in progress',
+  REFUNDED: 'Refunded',
+};
+
+/**
+ * Products a booking can be for. Every product shares one status vocabulary (so payments, refunds and
+ * operations queues work the same everywhere); each product allows its own subset and transitions.
+ * "TICKETED" means *fulfilled*: an airline/bus ticket issued, or an eSIM delivered.
+ */
+export const PRODUCT_TYPES = ['FLIGHT', 'BUS', 'ESIM'] as const;
+export type ProductType = (typeof PRODUCT_TYPES)[number];
+export const PRODUCT_LABELS: Record<ProductType, string> = { FLIGHT: 'Flight', BUS: 'Bus', ESIM: 'eSIM' };
+
+export const CHANNELS = ['B2C', 'B2B'] as const;
+export type Channel = (typeof CHANNELS)[number];
+export const CHANNEL_LABELS: Record<Channel, string> = { B2C: 'Consumer', B2B: 'Agency' };
+
+type Machine = Partial<Record<BookingStatus, readonly BookingStatus[]>>;
+
+/** Bus: same shape as flight (hold seats → pay → confirm ticket), without the fare-revalidation loop. */
+const BUS_TRANSITIONS: Machine = {
+  PASSENGER_DETAILS_SUBMITTED: ['RESERVATION_PENDING', 'CANCELLED', 'FAILED'],
+  RESERVATION_PENDING: ['RESERVED', 'FAILED'],
+  RESERVED: ['PAYMENT_PENDING', 'EXPIRED', 'CANCELLED'],
+  PAYMENT_PENDING: ['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'EXPIRED'],
+  PAYMENT_FAILED: ['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'EXPIRED', 'CANCELLED'],
+  PAYMENT_SUCCESS: ['TICKET_ISSUANCE_PENDING'],
+  TICKET_ISSUANCE_PENDING: ['TICKETED', 'TICKETING_FAILED'],
+  TICKETED: ['CANCELLATION_REQUESTED'],
+  TICKETING_FAILED: ['TICKET_ISSUANCE_PENDING', 'TICKETED', 'REFUND_PENDING'],
+  CANCELLATION_REQUESTED: ['CANCELLED', 'TICKETED'],
+  CANCELLED: ['REFUND_PENDING'],
+  EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
+  FAILED: [],
+  REFUND_PENDING: ['REFUNDED'],
+  REFUNDED: [],
+};
+
+/**
+ * eSIM: no supplier hold — pay, then the supplier provisions the eSIM. Once delivered it can't be
+ * cancelled from here (an installed eSIM can't be taken back); refunds before delivery only.
+ * The payment window uses `hold_expires_at`, so expiry works the same way as for holds.
+ */
+const ESIM_TRANSITIONS: Machine = {
+  PASSENGER_DETAILS_SUBMITTED: ['PAYMENT_PENDING', 'CANCELLED', 'FAILED'],
+  PAYMENT_PENDING: ['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'EXPIRED'],
+  PAYMENT_FAILED: ['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'EXPIRED', 'CANCELLED'],
+  PAYMENT_SUCCESS: ['TICKET_ISSUANCE_PENDING'],
+  TICKET_ISSUANCE_PENDING: ['TICKETED', 'TICKETING_FAILED'],
+  TICKETED: [],
+  TICKETING_FAILED: ['TICKET_ISSUANCE_PENDING', 'TICKETED', 'REFUND_PENDING'],
+  CANCELLED: ['REFUND_PENDING'],
+  EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
+  FAILED: [],
+  REFUND_PENDING: ['REFUNDED'],
+  REFUNDED: [],
+};
+
+export interface ProductLifecycle {
+  product: ProductType;
+  initial: BookingStatus;
+  statuses: readonly BookingStatus[];
+  transitions: Machine;
+  /** Statuses in which `hold_expires_at` is enforced by the expiry job. */
+  holdStatuses: readonly BookingStatus[];
+  /** Statuses that count as an active booking (duplicate detection, "in progress"). */
+  activeStatuses: readonly BookingStatus[];
+  labels: Record<BookingStatus, string>;
+}
+
+function lifecycle(product: ProductType, transitions: Machine, overrides: Partial<Record<BookingStatus, string>>, holdStatuses: BookingStatus[]): ProductLifecycle {
+  const statuses = BOOKING_STATUSES.filter((s) => s in transitions);
+  return {
+    product,
+    initial: 'PASSENGER_DETAILS_SUBMITTED',
+    statuses,
+    transitions,
+    holdStatuses,
+    activeStatuses: statuses.filter((s) => ['RESERVATION_PENDING', 'RESERVED', 'PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s)),
+    labels: { ...STATUS_LABELS, ...overrides },
+  };
+}
+
+export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
+  FLIGHT: lifecycle('FLIGHT', BOOKING_TRANSITIONS, {}, ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED']),
+  BUS: lifecycle(
+    'BUS',
+    BUS_TRANSITIONS,
+    {
+      RESERVATION_PENDING: 'Holding seats',
+      RESERVED: 'Seats on hold — awaiting payment',
+      PAYMENT_SUCCESS: 'Paid — confirming ticket',
+      TICKET_ISSUANCE_PENDING: 'Paid — ticket being confirmed',
+      TICKETED: 'Ticket confirmed',
+      EXPIRED: 'Seat hold expired',
+    },
+    ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  ),
+  ESIM: lifecycle(
+    'ESIM',
+    ESIM_TRANSITIONS,
+    {
+      PAYMENT_SUCCESS: 'Paid — preparing your eSIM',
+      TICKET_ISSUANCE_PENDING: 'Paid — eSIM being prepared',
+      TICKETED: 'eSIM ready',
+      TICKETING_FAILED: 'eSIM delivery problem — our team is on it',
+      EXPIRED: 'Payment window expired',
+    },
+    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  ),
+};
+
+export function canTransition(from: BookingStatus, to: BookingStatus, product: ProductType = 'FLIGHT'): boolean {
+  return PRODUCT_LIFECYCLES[product].transitions[from]?.includes(to) ?? false;
+}
+
+export function statusLabel(status: BookingStatus, product: ProductType = 'FLIGHT'): string {
+  return PRODUCT_LIFECYCLES[product].labels[status];
 }
 
 /** Customer-facing grouping used by the UI. */
@@ -73,24 +203,6 @@ export function bookingStage(status: BookingStatus): BookingStage {
       return 'closed';
   }
 }
-
-export const STATUS_LABELS: Record<BookingStatus, string> = {
-  PASSENGER_DETAILS_SUBMITTED: 'Details submitted',
-  RESERVATION_PENDING: 'Reserving seat',
-  RESERVED: 'Seat on hold — awaiting payment',
-  PAYMENT_PENDING: 'Payment in progress',
-  PAYMENT_SUCCESS: 'Paid — issuing ticket',
-  PAYMENT_FAILED: 'Payment failed',
-  TICKET_ISSUANCE_PENDING: 'Paid — ticket being issued',
-  TICKETED: 'Ticket issued',
-  TICKETING_FAILED: 'Ticketing problem — our team is on it',
-  CANCELLATION_REQUESTED: 'Cancellation requested',
-  CANCELLED: 'Cancelled',
-  EXPIRED: 'Hold expired',
-  FAILED: 'Booking failed',
-  REFUND_PENDING: 'Refund in progress',
-  REFUNDED: 'Refunded',
-};
 
 export const PAYMENT_STATUSES = ['PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'REFUNDED'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];

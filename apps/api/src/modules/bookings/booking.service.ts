@@ -1,22 +1,18 @@
-import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { BookingStatus, FareBreakdown } from '@yatrahyve/shared';
+import { PRODUCT_LIFECYCLES, type BookingStatus, type FareBreakdown } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
-import { recordCreated, transition, type Actor } from '../../core/state-machine';
+import { transition, type Actor } from '../../core/state-machine';
+import { findByIdempotencyKey, insertBookingHeader, type BookingOwner } from './orchestrator';
 import type { FlightOffer, SearchQuery } from '../../integrations/airlines/types';
 import { priceOffer, sumMoney } from '../fares/fare-calculator';
 import { getStoredOffer, pricingPolicy, type StoredOffer } from '../search/search.service';
 import { getBookingById, getBookingByRef, type BookingRow } from './booking-view';
 import { validatePassengers, type PassengerIn } from './passenger-validation';
 
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export function newReference(): string {
-  const bytes = randomBytes(6);
-  return 'YH' + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
-}
+export { newReference, expireHolds } from './orchestrator';
 
 export interface CreateBookingInput {
   outboundOfferId: string;
@@ -25,6 +21,8 @@ export interface CreateBookingInput {
   contact: { name: string; email: string; phone: string };
   idempotencyKey: string;
   userId?: string | null;
+  /** Defaults to a B2C booking for `userId`. */
+  owner?: BookingOwner;
 }
 
 function combinePricing(offers: FlightOffer[], q: SearchQuery, ctx: AppContext) {
@@ -51,8 +49,9 @@ function combinePricing(offers: FlightOffer[], q: SearchQuery, ctx: AppContext) 
 }
 
 export async function createBooking(ctx: AppContext, input: CreateBookingInput, actor: Actor): Promise<BookingRow> {
-  const existing = await db().select().from(schema.bookings).where(eq(schema.bookings.idempotencyKey, input.idempotencyKey));
-  if (existing[0]) return existing[0];
+  const existing = await findByIdempotencyKey(input.idempotencyKey);
+  if (existing) return existing;
+  const owner: BookingOwner = input.owner ?? { channel: 'B2C', userId: input.userId ?? null };
 
   const outbound = await getStoredOffer(input.outboundOfferId);
   const q = outbound.query;
@@ -92,7 +91,7 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
         eq(schema.bookings.contactEmail, input.contact.email),
         eq(schema.bookingSegments.flightNumber, outbound.offer.flightNumber),
         eq(schema.bookingSegments.departureDate, outbound.offer.departureDate),
-        inArray(schema.bookings.status, ['RESERVATION_PENDING', 'RESERVED', 'PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING']),
+        inArray(schema.bookings.status, [...PRODUCT_LIFECYCLES.FLIGHT.activeStatuses]),
       ),
     )
     .limit(1);
@@ -104,16 +103,14 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
   await ensureAirline(provider.airlineCode, provider.airlineName, provider.code);
 
   return db().transaction(async (tx) => {
-    const [b] = await tx
-      .insert(schema.bookings)
-      .values({
-        reference: newReference(),
+    const b = await insertBookingHeader(
+      tx,
+      {
+        productType: 'FLIGHT',
+        owner,
         idempotencyKey: input.idempotencyKey,
-        userId: input.userId ?? null,
         provider: provider.code,
         airlineCode: provider.airlineCode,
-        providerTransactionId: randomUUID().replace(/-/g, '').slice(0, 24).toUpperCase(),
-        status: 'PASSENGER_DETAILS_SUBMITTED',
         tripType: q.tripType,
         nationality: q.nationality,
         adults: q.adults,
@@ -126,8 +123,9 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
         serviceFeeTotal: pricing.serviceFeeTotal,
         totalAmount: pricing.total,
         fareBreakdown: pricing.breakdown,
-      })
-      .returning();
+      },
+      actor,
+    );
     for (const o of offers) {
       await tx.insert(schema.bookingSegments).values({
         bookingId: b.id,
@@ -160,7 +158,6 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
         royalClubCardNumber: p.royalClubCardNumber || null,
       });
     }
-    await recordCreated(tx, b.id, 'PASSENGER_DETAILS_SUBMITTED', actor);
     return b;
   });
 }
@@ -291,35 +288,4 @@ export async function cancelBooking(ctx: AppContext, reference: string, reason: 
     return getBookingById(b.id);
   }
   throw new AppError('INVALID_STATE_TRANSITION', `A booking that is "${status}" cannot be cancelled online. Please contact support.`);
-}
-
-export async function expireHolds(): Promise<number> {
-  const now = new Date();
-  const candidates = await db()
-    .select({ id: schema.bookings.id, status: schema.bookings.status, holdExpiresAt: schema.bookings.holdExpiresAt })
-    .from(schema.bookings)
-    .where(inArray(schema.bookings.status, ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING']));
-  let n = 0;
-  for (const c of candidates) {
-    if (!c.holdExpiresAt || c.holdExpiresAt > now) continue;
-    // A PAYMENT_PENDING booking with a pending payment is re-verified first by the payment job.
-    if (c.status === 'PAYMENT_PENDING') {
-      const pending = await db()
-        .select({ id: schema.payments.id })
-        .from(schema.payments)
-        .where(and(eq(schema.payments.bookingId, c.id), eq(schema.payments.status, 'PENDING')));
-      // Give gateways a grace period of 15 min after hold expiry to report.
-      if (pending.length && now.getTime() - c.holdExpiresAt.getTime() < 15 * 60_000) continue;
-    }
-    try {
-      await db().transaction(async (tx) => {
-        await transition(tx, c.id, c.status as BookingStatus, 'EXPIRED', { type: 'system' }, 'Hold expired');
-        await tx.update(schema.reservations).set({ status: 'EXPIRED' }).where(and(eq(schema.reservations.bookingId, c.id), eq(schema.reservations.status, 'HELD')));
-      });
-      n++;
-    } catch (e) {
-      if (!isAppError(e)) throw e;
-    }
-  }
-  return n;
 }

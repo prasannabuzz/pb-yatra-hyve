@@ -62,6 +62,11 @@ export function BookingDetailPage() {
         actions={
           <>
             <Status s={b.status} label={b.statusLabel} />
+            {b.agency && (
+              <span className="rounded-lg bg-violet-50 px-2.5 py-1 text-sm font-semibold text-violet-700 ring-1 ring-violet-200" title={b.agency.name}>
+                Agency {b.agency.code}
+              </span>
+            )}
             {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">PNR {b.pnr}</span>}
             {b.passengers.some((p) => p.tickets.some((t) => t.ticketNumber)) && (
               <Btn variant="secondary" onClick={() => printTicket(b, demo)}>

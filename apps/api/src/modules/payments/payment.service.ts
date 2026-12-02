@@ -9,6 +9,7 @@ import { transition, type Actor } from '../../core/state-machine';
 import type { PaymentInitiation } from '../../integrations/payments/types';
 import { getBookingById, getBookingByRef } from '../bookings/booking-view';
 import { issueTickets } from '../tickets/ticketing.service';
+import { queueRefund } from '../bookings/orchestrator';
 
 type PaymentRow = typeof schema.payments.$inferSelect;
 
@@ -189,7 +190,7 @@ export async function verifyPayment(ctx: AppContext, paymentId: string, actor: A
           .update(schema.payments)
           .set({ status: 'REFUNDED', verifiedAmount: result.amount, gatewayReference: result.gatewayReference ?? payment.gatewayReference, verifiedAt: new Date(), failureReason: 'Duplicate payment — refund required', updatedAt: new Date() })
           .where(eq(schema.payments.id, payment.id));
-        await tx.insert(schema.refunds).values({ bookingId: payment.bookingId, paymentId: payment.id, status: 'PENDING', amount: result.amount!, reason: 'Duplicate payment' });
+        await queueRefund(tx, { bookingId: payment.bookingId, payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! }, reason: 'Duplicate payment', actor });
         return 'duplicate' as const;
       }
       await tx
@@ -208,8 +209,14 @@ export async function verifyPayment(ctx: AppContext, paymentId: string, actor: A
         return 'paid' as const;
       }
       if (from === 'CANCELLED') {
-        await transition(tx, payment.bookingId, 'CANCELLED', 'REFUND_PENDING', actor, 'Paid after cancellation');
-        await tx.insert(schema.refunds).values({ bookingId: payment.bookingId, paymentId: payment.id, status: 'PENDING', amount: result.amount!, reason: 'Payment received after cancellation' });
+        await queueRefund(tx, {
+          bookingId: payment.bookingId,
+          payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! },
+          reason: 'Payment received after cancellation',
+          actor,
+          from: 'CANCELLED',
+          transitionReason: 'Paid after cancellation',
+        });
       }
       return 'recorded' as const;
     });

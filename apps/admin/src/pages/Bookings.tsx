@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, Filter, X } from 'lucide-react';
-import { BOOKING_STATUSES, STATUS_LABELS, type BookingStatus } from '@yatrahyve/shared';
+import { BOOKING_STATUSES, CHANNEL_LABELS, CHANNELS, PRODUCT_LABELS, STATUS_LABELS, statusLabel, type BookingStatus } from '@yatrahyve/shared';
 import { d, dt, get, npr } from '../api';
 import { Btn, DataTable, ErrorNote, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, type Column } from '../ui';
 import type { BookingRow } from './Dashboard';
@@ -37,6 +37,12 @@ export const bookingColumns: Column<BookingRow>[] = [
           {r.reference}
         </Link>
         <span className="block font-mono text-[11px] text-ink-faint">{r.pnr ?? 'no PNR'}</span>
+        {(r.channel === 'B2B' || (r.productType && r.productType !== 'FLIGHT')) && (
+          <span className="mt-0.5 flex gap-1">
+            {r.productType && r.productType !== 'FLIGHT' && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-bold uppercase text-sky-700">{PRODUCT_LABELS[r.productType]}</span>}
+            {r.channel === 'B2B' && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-bold uppercase text-violet-700">{CHANNEL_LABELS.B2B}</span>}
+          </span>
+        )}
       </span>
     ),
   },
@@ -51,7 +57,7 @@ export const bookingColumns: Column<BookingRow>[] = [
   },
   { key: 'dep', label: 'Departure', sort: (r) => `${r.segments[0]?.departureDate}${r.segments[0]?.departureTime}`, render: (r) => (r.segments[0] ? <span className="tabular">{d(r.segments[0].departureDate)} <span className="text-ink-faint">{r.segments[0].departureTime}</span></span> : '—') },
   { key: 'booked', label: 'Booked', className: 'hidden 2xl:table-cell', sort: (r) => r.createdAt, render: (r) => <span className="text-ink-soft" title={dt(r.createdAt)}>{d(r.createdAt)}</span> },
-  { key: 'status', label: 'Booking', sort: (r) => r.status, render: (r) => <Status s={r.status} label={STATUS_LABELS[r.status as BookingStatus]?.split(' — ')[0]} /> },
+  { key: 'status', label: 'Booking', sort: (r) => r.status, render: (r) => <Status s={r.status} label={statusLabel(r.status as BookingStatus, r.productType ?? 'FLIGHT')?.split(' — ')[0]} /> },
   { key: 'pay', label: 'Payment', sort: (r) => paymentOf(r), render: (r) => <Status s={paymentOf(r)} /> },
   { key: 'ticket', label: 'Ticket', sort: (r) => ticketOf(r), render: (r) => <Status s={ticketOf(r)} /> },
   { key: 'amt', label: 'Amount', sort: (r) => r.totalAmount, className: 'text-right', render: (r) => <span className="font-semibold tabular">{npr(r.totalAmount)}</span> },
@@ -94,7 +100,7 @@ export function BookingsPage() {
     if (k !== 'page') p.delete('page');
     setParams(p);
   };
-  const active = ['q', 'status', 'travelDate', 'paymentStatus', 'ticketStatus'].filter((k) => params.get(k));
+  const active = ['q', 'status', 'channel', 'travelDate', 'paymentStatus', 'ticketStatus'].filter((k) => params.get(k));
 
   return (
     <div>
@@ -115,6 +121,14 @@ export function BookingsPage() {
             {BOOKING_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABELS[s].split(' — ')[0]}
+              </option>
+            ))}
+          </SelectSm>
+          <SelectSm label="Channel" value={params.get('channel') ?? ''} onChange={(v) => set('channel', v)}>
+            <option value="">All channels</option>
+            {CHANNELS.map((c) => (
+              <option key={c} value={c}>
+                {CHANNEL_LABELS[c]}
               </option>
             ))}
           </SelectSm>

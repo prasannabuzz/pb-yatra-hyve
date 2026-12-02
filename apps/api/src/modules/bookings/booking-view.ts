@@ -1,5 +1,5 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { STATUS_LABELS, type BookingStatus, type BookingSummary, type FareBreakdown, type PaymentStatus } from '@yatrahyve/shared';
+import { statusLabel, type BookingStatus, type BookingSummary, type Channel, type FareBreakdown, type PaymentStatus, type ProductType } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -41,10 +41,17 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
     .where(and(eq(schema.notifications.bookingId, b.id), eq(schema.notifications.template, 'TICKET_ISSUED'), eq(schema.notifications.status, 'SENT')))
     .limit(1);
   const provider = ctx.airlines.all().find((p) => p.code === b.provider);
+  const product = b.productType as ProductType;
+  const [agency] = b.agencyId
+    ? await db().select({ code: schema.agencies.code, name: schema.agencies.legalName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId))
+    : [];
   return {
     reference: b.reference,
+    productType: product,
+    channel: b.channel as Channel,
+    agency: agency ?? null,
     status,
-    statusLabel: STATUS_LABELS[status],
+    statusLabel: statusLabel(status, product),
     tripType: b.tripType as BookingSummary['tripType'],
     // PNR is shown, but stage/ticket status is driven by `status`, never by PNR presence.
     pnr: b.pnr,

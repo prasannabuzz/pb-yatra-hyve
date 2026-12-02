@@ -35,7 +35,36 @@ PASSENGER_DETAILS_SUBMITTED ──► RESERVATION_PENDING ──► RESERVED ─
                                                                                     TICKETED ──► CANCELLATION_REQUESTED ──► CANCELLED ──► REFUND_PENDING ──► REFUNDED
 ```
 
-Authoritative table: `packages/shared/src/booking-status.ts` (`BOOKING_TRANSITIONS`). Any transition not in the table throws `INVALID_STATE_TRANSITION`.
+Authoritative table: `packages/shared/src/booking-status.ts` (`BOOKING_TRANSITIONS`, the flight machine). Any transition not in the table throws `INVALID_STATE_TRANSITION`.
+
+### Products and channels (since 1.2)
+
+Every booking row is an order header with a `product_type` (`FLIGHT`, `BUS`, `ESIM`) and a `channel`
+(`B2C` for the consumer site, `B2B` for an agency, with `agency_id` and `agency_user_id`). The database
+enforces that B2B rows have an agency, B2C rows don't, and FLIGHT rows have their flight fields
+(airline, trip type, nationality, passenger counts).
+
+All products share one status vocabulary, so payments, refunds and Operations queues work the same way for
+each. Each product allows its own transitions (`PRODUCT_LIFECYCLES`), and `transition()` checks the
+booking's own product:
+
+| Product | Differences from the flight machine above | `TICKETED` means |
+|---|---|---|
+| FLIGHT | none (table unchanged) | airline ticket issued |
+| BUS | no fare-revalidation loop (`RESERVATION_PENDING` can't go back to details) | bus ticket confirmed |
+| ESIM | no supplier hold: details → payment directly; the payment window uses `hold_expires_at`; once delivered it can't be cancelled | eSIM delivered |
+
+Shared orchestration (`apps/api/src/modules/bookings/orchestrator.ts`):
+* `findByIdempotencyKey`, then `insertBookingHeader`: a repeat request returns the existing booking.
+  Otherwise the header is created in the product's initial status with a timeline entry (the unique
+  `idempotency_key` also stops concurrent duplicates). For B2B it checks the agency is `APPROVED` and the user is active and
+  belongs to it.
+* `expireHolds` expires any product in its hold statuses once `hold_expires_at` has passed.
+* `queueRefund` is the compensation step (money taken, booking not fulfilled): it moves to `REFUND_PENDING`
+  and queues a refund for Finance, capped at the captured amount.
+
+Product detail tables for bus and eSIM arrive with those products (Step 2 bus, Step 6 eSIM). Flight
+detail stays in `booking_segments`, `booking_passengers`, `reservations` and `tickets`.
 
 Notes:
 * `FARE_CHANGED` is not a status — revalidation returns the new price and the booking stays `PASSENGER_DETAILS_SUBMITTED` until the customer accepts (`POST /api/bookings/:ref/accept-fare`).

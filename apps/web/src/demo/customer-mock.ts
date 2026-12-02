@@ -106,6 +106,7 @@ function seedBookings(): Record<string, DemoBooking> {
     const segId = `${reference}-S1`;
     return {
       reference,
+      productType: 'FLIGHT' as const, channel: 'B2C' as const, agency: null,
       status,
       statusLabel: STATUS_LABELS[status],
       tripType: 'ONE_WAY',
@@ -331,6 +332,7 @@ const routes: [string, RegExp, Handler][] = [
         }
       const b: DemoBooking = {
         reference,
+        productType: 'FLIGHT' as const, channel: 'B2C' as const, agency: null,
         status: 'RESERVED',
         statusLabel: STATUS_LABELS.RESERVED,
         tripType: inb ? 'ROUND_TRIP' : 'ONE_WAY',

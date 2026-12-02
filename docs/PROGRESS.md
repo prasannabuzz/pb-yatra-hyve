@@ -7,8 +7,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | Step 0 — Assessment & plan | ✅ Done (2026-12-03) |
 | 1.0 — Repo hygiene & rename | ✅ Done (2026-12-03) |
 | 1.1 — Identity & RBAC | ✅ Done (2026-12-03) |
-| 1.2 — Booking core generalisation | ⏭ Next |
-| 1.3 — Supplier framework | Pending |
+| 1.2 — Booking core generalisation | ✅ Done (2026-12-03) |
+| 1.3 — Supplier framework | ⏭ Next |
 | 1.4 — Pricing engine | Pending |
 | 1.5 — Ledger & wallet | Pending |
 | 1.6 — Notifications & jobs | Pending |
@@ -120,3 +120,59 @@ advisories. Production dependencies now audit clean. The remaining advisory is `
 
 **External dependencies:** none new.
 **Next:** 1.2 Booking core generalisation.
+
+---
+
+## 1.2 — Booking core generalisation (2026-12-03)
+
+Design: [booking-workflow.md → Products and channels](booking-workflow.md#products-and-channels-since-12).
+
+**Completed**
+- `bookings` is now a product-neutral order header: `product_type` (FLIGHT, BUS, ESIM), `channel` (B2C,
+  B2B), `agency_id` and `agency_user_id`. The flight-only columns are nullable, but the database still
+  requires them for flights.
+- A status machine per product in `packages/shared` (`PRODUCT_LIFECYCLES`), with per-product labels. The
+  flight machine is identical to before, which a test asserts. Bus and eSIM have their own machines.
+- `transition()` checks the booking's own product. New orchestrator handles header creation (idempotent,
+  agency checks), hold and payment-window expiry for every product, and compensating refunds.
+- Four of the five hand-written refund inserts now go through `queueRefund`, which caps every refund at the
+  captured amount. Behaviour is otherwise unchanged. The fifth, a refund for a paid superseded payment
+  attempt in the reconciliation job, runs outside a transaction and is left as it was.
+- The flight booking service accepts an `owner`, so an approved agency's user can book through the same flow.
+- Operations: the bookings list has a Channel filter and Agency/product tags, and the booking detail shows
+  the agency. Demo data includes agency bookings.
+
+**Database changes:** `0005_booking_core`, additive only. It adds 4 columns with defaults, 2 FKs, 2 indexes
+(`product_type, status` and `agency_id, created_at`) and 3 CHECK constraints, and drops NOT NULL on 5
+flight columns. Verified on a copy of the real dev database: all 3 existing bookings became FLIGHT / B2C
+and passed the flight check.
+
+**API changes**
+- `GET /api/admin/bookings` accepts `product`, `channel` and `agencyId`, and rows include `productType`,
+  `channel` and `agencyId`.
+- Booking summaries (customer and Operations) include `productType`, `channel` and `agency`.
+- No endpoint was removed or renamed.
+
+**Tests:** 115/115 pass (104 existing, unchanged, plus 11 new: flight machine unchanged, machines closed,
+eSIM rules, DB constraints with a positive control, header creation, per-product transitions, bus/eSIM
+expiry, refund cap, agency approval gate and B2B flight booking, B2C defaults, 0005 backfill on a
+pre-0005 database). Typecheck is clean and the build succeeds. Checked in the browser: the design preview
+shows the Channel filter and the Agency tag in the list and on the detail page.
+
+**Outstanding / notes**
+- There is no B2B booking endpoint yet. The service supports agency bookings, and the portal and API come
+  in Step 5. Agency payment (wallet/credit) depends on 1.5 and 1.7.
+- Bus and eSIM have machines but no detail tables or adapters. Those arrive with the products (Step 2 bus,
+  Step 6 eSIM), designed against the supplier contracts from 1.3.
+- The eSIM rule "no cancellation once delivered" is an assumption. Revisit when the supplier (e.g. Airalo)
+  terms are known.
+- `BookingSummary` stays flight-shaped (`tripType`, `segments`). A per-product detail block will be added
+  when the second product ships.
+- Staff actions are still recorded as actor type `admin` in the booking timeline, kept for compatibility
+  with existing history.
+- Money columns stay as they are. The immutable price snapshot (`price_quotes`) comes with the pricing
+  engine in 1.4.
+
+**External dependencies:** none new.
+**Next:** 1.3 Supplier framework.
+

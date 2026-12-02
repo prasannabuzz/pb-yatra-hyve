@@ -1,0 +1,150 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { and, eq, inArray } from 'drizzle-orm';
+import { PRODUCT_LIFECYCLES, PRODUCT_TYPES, type BookingStatus, type ProductType } from '@yatrahyve/shared';
+import { db, schema, type Tx } from '../../db/client';
+import { AppError, isAppError } from '../../core/errors';
+import { logger } from '../../core/logger';
+import { recordCreated, transition, type Actor } from '../../core/state-machine';
+
+/**
+ * Product-agnostic booking orchestration: who a booking is for, creating the header idempotently,
+ * expiring holds, and compensating refunds. Product modules (flights today; bus and eSIM later) own their
+ * detail rows and supplier calls and use these helpers for everything shared.
+ * Status changes always go through `transition` (compare-and-set + timeline).
+ */
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Customer-facing booking reference: YH + 6 unambiguous characters (legacy EY… refs stay valid). */
+export function newReference(): string {
+  const bytes = randomBytes(6);
+  return 'YH' + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
+}
+
+export type BookingHeader = typeof schema.bookings.$inferInsert;
+
+/** Who is booking. B2C bookings may carry a customer account; B2B bookings belong to an agency. */
+export type BookingOwner =
+  | { channel: 'B2C'; userId?: string | null }
+  | { channel: 'B2B'; agencyId: string; agencyUserId: string };
+
+export function ownerColumns(owner: BookingOwner): Pick<BookingHeader, 'channel' | 'userId' | 'agencyId' | 'agencyUserId'> {
+  return owner.channel === 'B2B'
+    ? { channel: 'B2B', userId: null, agencyId: owner.agencyId, agencyUserId: owner.agencyUserId }
+    : { channel: 'B2C', userId: owner.userId ?? null, agencyId: null, agencyUserId: null };
+}
+
+/** An agency can book only while APPROVED, through one of its own active users. */
+export async function assertAgencyCanBook(agencyId: string, agencyUserId: string, d: Tx | ReturnType<typeof db> = db()) {
+  const [row] = await d
+    .select({ status: schema.agencies.status, deletedAt: schema.agencies.deletedAt, userAgency: schema.agencyUsers.agencyId, active: schema.agencyUsers.isActive })
+    .from(schema.agencyUsers)
+    .innerJoin(schema.agencies, eq(schema.agencies.id, schema.agencyUsers.agencyId))
+    .where(eq(schema.agencyUsers.id, agencyUserId));
+  if (!row || row.userAgency !== agencyId) throw new AppError('FORBIDDEN', 'This user does not belong to the agency');
+  if (!row.active) throw new AppError('FORBIDDEN', 'This agency user is disabled');
+  if (row.deletedAt || row.status !== 'APPROVED') throw new AppError('FORBIDDEN', 'The agency is not approved to make bookings');
+}
+
+export async function findByIdempotencyKey(key: string) {
+  const [b] = await db().select().from(schema.bookings).where(eq(schema.bookings.idempotencyKey, key));
+  return b ?? null;
+}
+
+/**
+ * Insert a booking header in its product's initial status and write the first timeline entry.
+ * Call inside the product's transaction so the detail rows land atomically with the header.
+ */
+export async function insertBookingHeader(
+  tx: Tx,
+  input: Omit<BookingHeader, 'status' | 'reference' | 'providerTransactionId' | 'channel' | 'userId' | 'agencyId' | 'agencyUserId'> & {
+    productType: ProductType;
+    owner: BookingOwner;
+  },
+  actor: Actor,
+) {
+  const { owner, ...rest } = input;
+  if (!PRODUCT_TYPES.includes(rest.productType)) throw new AppError('VALIDATION_ERROR', `Unknown product ${rest.productType}`);
+  if (owner.channel === 'B2B') await assertAgencyCanBook(owner.agencyId, owner.agencyUserId, tx);
+  const life = PRODUCT_LIFECYCLES[rest.productType];
+  const [b] = await tx
+    .insert(schema.bookings)
+    .values({
+      ...rest,
+      ...ownerColumns(owner),
+      status: life.initial,
+      reference: newReference(),
+      providerTransactionId: randomUUID().replace(/-/g, '').slice(0, 24).toUpperCase(),
+    })
+    .returning();
+  await recordCreated(tx, b.id, life.initial, actor, rest.productType);
+  return b;
+}
+
+/** Statuses (across all products) in which a hold or payment window can expire. */
+const HOLD_STATUSES = [...new Set(Object.values(PRODUCT_LIFECYCLES).flatMap((l) => l.holdStatuses))];
+
+/** Expire bookings whose supplier hold / payment window has passed. Safe to run on several instances. */
+export async function expireHolds(now = new Date()): Promise<number> {
+  const candidates = await db()
+    .select({ id: schema.bookings.id, status: schema.bookings.status, productType: schema.bookings.productType, holdExpiresAt: schema.bookings.holdExpiresAt })
+    .from(schema.bookings)
+    .where(inArray(schema.bookings.status, HOLD_STATUSES));
+  let n = 0;
+  for (const c of candidates) {
+    const life = PRODUCT_LIFECYCLES[c.productType as ProductType];
+    const status = c.status as BookingStatus;
+    if (!life?.holdStatuses.includes(status)) continue;
+    if (!c.holdExpiresAt || c.holdExpiresAt > now) continue;
+    // A PAYMENT_PENDING booking with a pending payment is re-verified first by the payment job.
+    if (status === 'PAYMENT_PENDING') {
+      const pending = await db()
+        .select({ id: schema.payments.id })
+        .from(schema.payments)
+        .where(and(eq(schema.payments.bookingId, c.id), eq(schema.payments.status, 'PENDING')));
+      // Give gateways a grace period of 15 min after hold expiry to report.
+      if (pending.length && now.getTime() - c.holdExpiresAt.getTime() < 15 * 60_000) continue;
+    }
+    try {
+      await db().transaction(async (tx) => {
+        await transition(tx, c.id, status, 'EXPIRED', { type: 'system' }, life.product === 'ESIM' ? 'Payment window expired' : 'Hold expired');
+        await tx.update(schema.reservations).set({ status: 'EXPIRED' }).where(and(eq(schema.reservations.bookingId, c.id), eq(schema.reservations.status, 'HELD')));
+      });
+      n++;
+    } catch (e) {
+      if (!isAppError(e)) throw e;
+      logger.debug({ bookingId: c.id, err: e }, 'Hold expiry skipped (status changed meanwhile)');
+    }
+  }
+  return n;
+}
+
+/**
+ * Compensation: money was taken but the booking can't be (or no longer is) fulfilled.
+ * Moves the booking to REFUND_PENDING (when `from` is given) and queues a refund for Finance,
+ * capped at what the payment actually captured.
+ */
+export async function queueRefund(
+  tx: Tx,
+  input: {
+    bookingId: string;
+    payment: { id: string; amount: number; verifiedAmount: number | null };
+    amount?: number;
+    reason: string;
+    actor: Actor;
+    /** Current status(es) to move from; omit to queue a refund without a status change (e.g. duplicate payment). */
+    from?: BookingStatus | BookingStatus[];
+    transitionReason?: string;
+  },
+) {
+  const captured = input.payment.verifiedAmount ?? input.payment.amount;
+  const amount = input.amount ?? captured;
+  if (amount <= 0) throw new AppError('VALIDATION_ERROR', 'Refund amount must be positive');
+  if (amount > captured) throw new AppError('VALIDATION_ERROR', 'Refund cannot exceed amount paid');
+  if (input.from) await transition(tx, input.bookingId, input.from, 'REFUND_PENDING', input.actor, input.transitionReason ?? input.reason);
+  const [refund] = await tx
+    .insert(schema.refunds)
+    .values({ bookingId: input.bookingId, paymentId: input.payment.id, status: 'PENDING', amount, reason: input.reason })
+    .returning();
+  return refund;
+}
+

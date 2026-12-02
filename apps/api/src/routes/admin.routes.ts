@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { BOOKING_STATUSES, type BookingStatus } from '@yatrahyve/shared';
+import { BOOKING_STATUSES, CHANNELS, PRODUCT_TYPES, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -13,6 +13,7 @@ import { registerApprovalHandler, requestOrExecute } from '../modules/identity/a
 import { staffAccessRoutes } from './staff-access.routes';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
+import { queueRefund } from '../modules/bookings/orchestrator';
 import { verifyPayment } from '../modules/payments/payment.service';
 import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.service';
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
@@ -176,11 +177,17 @@ export function adminRoutes(): Router {
           paymentStatus: z.enum(['SUCCESS', 'PENDING', 'FAILED', 'CANCELLED', 'REFUNDED', 'NONE']).optional(),
           ticketStatus: z.enum(['ISSUED', 'PENDING', 'FAILED', 'VOID', 'NONE']).optional(),
           sort: z.enum(['created', 'departure']).default('created'),
+          product: z.enum(PRODUCT_TYPES).optional(),
+          channel: z.enum(CHANNELS).optional(),
+          agencyId: z.string().uuid().optional(),
         }),
         req.query,
       );
       const where: SQL[] = [];
       if (q.status.length) where.push(inArray(schema.bookings.status, q.status));
+      if (q.product) where.push(eq(schema.bookings.productType, q.product));
+      if (q.channel) where.push(eq(schema.bookings.channel, q.channel));
+      if (q.agencyId) where.push(eq(schema.bookings.agencyId, q.agencyId));
       const segmentsWhere = (c: SQL) => inArray(schema.bookings.id, db().select({ id: schema.bookingSegments.bookingId }).from(schema.bookingSegments).where(c));
       if (q.travelDate) where.push(segmentsWhere(eq(schema.bookingSegments.departureDate, q.travelDate)));
       if (q.departFrom) where.push(segmentsWhere(and(eq(schema.bookingSegments.direction, 'OUTBOUND'), gte(schema.bookingSegments.departureDate, q.departFrom))!));
@@ -296,8 +303,7 @@ export function adminRoutes(): Router {
       const refundAmount = amount ?? paid.verifiedAmount ?? paid.amount;
       if (refundAmount > (paid.verifiedAmount ?? paid.amount)) throw new AppError('VALIDATION_ERROR', 'Refund cannot exceed amount paid');
       await db().transaction(async (tx) => {
-        await transition(tx, b.id, ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'], 'REFUND_PENDING', { type: 'admin', id: req.staff!.id }, reason);
-        await tx.insert(schema.refunds).values({ bookingId: b.id, paymentId: paid.id, status: 'PENDING', amount: refundAmount, reason });
+        await queueRefund(tx, { bookingId: b.id, payment: paid, amount: refundAmount, reason, actor: { type: 'admin', id: req.staff!.id }, from: ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'] });
       });
       await audit(req, 'admin.refund.start', { type: 'booking', id: b.id }, { amount: refundAmount });
       res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
@@ -331,8 +337,7 @@ export function adminRoutes(): Router {
         if (body.refundAmount && body.refundAmount > 0) {
           const [paid] = await tx.select().from(schema.payments).where(and(eq(schema.payments.bookingId, b.id), eq(schema.payments.status, 'SUCCESS')));
           if (!paid || body.refundAmount > (paid.verifiedAmount ?? paid.amount)) throw new AppError('VALIDATION_ERROR', 'Refund exceeds amount paid');
-          await transition(tx, b.id, 'CANCELLED', 'REFUND_PENDING', actor, 'Refund due after cancellation');
-          await tx.insert(schema.refunds).values({ bookingId: b.id, paymentId: paid.id, status: 'PENDING', amount: body.refundAmount, reason: 'Customer cancellation' });
+          await queueRefund(tx, { bookingId: b.id, payment: paid, amount: body.refundAmount, reason: 'Customer cancellation', actor, from: 'CANCELLED', transitionReason: 'Refund due after cancellation' });
         }
       });
       await audit(req, 'admin.cancellation.resolve', { type: 'booking', id: b.id }, { approve: body.approve });

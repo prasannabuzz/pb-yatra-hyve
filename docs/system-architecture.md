@@ -113,7 +113,8 @@ interface IPaymentGateway {
 See `apps/api/src/db/schema.ts` for the authoritative definition.
 
 ```
-users ─< bookings >─ airlines
+users ─< bookings >─ airlines          (bookings = order header: product_type FLIGHT|BUS|ESIM, channel B2C|B2B)
+agencies ─< bookings
               │
               ├─< booking_segments        (selected flight snapshot; 1 one-way, 2 round-trip)
               ├─< booking_passengers

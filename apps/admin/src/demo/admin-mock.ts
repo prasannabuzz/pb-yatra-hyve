@@ -88,6 +88,8 @@ interface PaymentRec {
 interface Rec {
   id: string;
   reference: string;
+  /** Demo agency (B2B) bookings; consumer bookings have none. */
+  agency?: { code: string; name: string };
   status: BookingStatus;
   pnr: string | null;
   customer: Customer;
@@ -262,6 +264,10 @@ for (let dayAgo = 55; dayAgo >= 0; dayAgo--) {
   }
 }
 bookings.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+const DEMO_AGENCY = { code: 'AG00001', name: 'Himal Travels Pvt Ltd (demo)' };
+bookings.forEach((b, i) => {
+  if (i % 7 === 3) b.agency = DEMO_AGENCY;
+});
 const byRef = new Map(bookings.map((b) => [b.reference, b]));
 
 /* --------------------------------------------------------------- views */
@@ -274,6 +280,8 @@ function row(b: Rec) {
   return {
     id: b.id,
     reference: b.reference,
+    productType: 'FLIGHT' as const,
+    channel: b.agency ? ('B2B' as const) : ('B2C' as const),
     status: b.status,
     pnr: b.pnr,
     contactName: b.customer.name,
@@ -298,6 +306,9 @@ function row(b: Rec) {
 function summary(b: Rec): BookingSummary {
   return {
     reference: b.reference,
+    productType: 'FLIGHT' as const,
+    channel: b.agency ? 'B2B' : 'B2C',
+    agency: b.agency ?? null,
     status: b.status,
     statusLabel: STATUS_LABELS[b.status],
     tripType: b.tripType,
@@ -565,8 +576,10 @@ const routes: [string, RegExp, H][] = [
       const pay = q.get('paymentStatus');
       const tk = q.get('ticketStatus');
       const from = q.get('departFrom');
+      const channel = q.get('channel');
       const list = bookings
         .filter((b) => !statuses.length || statuses.includes(b.status))
+        .filter((b) => !channel || (channel === 'B2B') === Boolean(b.agency))
         .filter((b) => !travel || b.segments.some((s) => s.departureDate === travel))
         .filter((b) => !from || b.segments[0].departureDate >= from)
         .filter((b) => !pay || paymentStatusOf(b) === pay)

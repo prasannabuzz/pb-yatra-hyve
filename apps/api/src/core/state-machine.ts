@@ -1,16 +1,18 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { canTransition, type BookingStatus } from '@yatrahyve/shared';
+import { canTransition, PRODUCT_LIFECYCLES, type BookingStatus, type ProductType } from '@yatrahyve/shared';
 import { schema, type Tx } from '../db/client';
 import { AppError } from './errors';
 
 export interface Actor {
-  type: 'customer' | 'admin' | 'system';
+  /** 'admin' is any staff member (kept for history compatibility); 'agency' is an agency user. */
+  type: 'customer' | 'admin' | 'agency' | 'system';
   id?: string | null;
 }
 
 /**
  * Compare-and-set state transition. Succeeds for exactly one concurrent caller:
  * the row is locked (FOR UPDATE) and the UPDATE only matches while it is still in the observed status.
+ * The allowed moves come from the booking's product lifecycle (flight, bus, eSIM).
  * Writes booking_status_history in the same transaction.
  */
 export async function transition(
@@ -24,13 +26,14 @@ export async function transition(
 ): Promise<{ from: BookingStatus }> {
   const froms = Array.isArray(from) ? from : [from];
   const [current] = await tx
-    .select({ status: schema.bookings.status })
+    .select({ status: schema.bookings.status, productType: schema.bookings.productType })
     .from(schema.bookings)
     .where(eq(schema.bookings.id, bookingId))
     .for('update');
   if (!current) throw new AppError('NOT_FOUND', 'Booking not found');
   const cur = current.status as BookingStatus;
-  if (!froms.includes(cur) || !canTransition(cur, to)) {
+  const product = current.productType as ProductType;
+  if (!froms.includes(cur) || !canTransition(cur, to, product)) {
     throw new AppError('INVALID_STATE_TRANSITION', `Booking is ${cur}; cannot move to ${to}`, { current: cur });
   }
   const updated = await tx
@@ -54,7 +57,10 @@ export async function transition(
 }
 
 /** Initial history row when a booking is created. */
-export async function recordCreated(tx: Tx, bookingId: string, status: BookingStatus, actor: Actor) {
+export async function recordCreated(tx: Tx, bookingId: string, status: BookingStatus, actor: Actor, product: ProductType = 'FLIGHT') {
+  if (!PRODUCT_LIFECYCLES[product].statuses.includes(status)) {
+    throw new AppError('INVALID_STATE_TRANSITION', `A ${product} booking can't start as ${status}`);
+  }
   await tx.insert(schema.bookingStatusHistory).values({
     bookingId,
     fromStatus: null,
