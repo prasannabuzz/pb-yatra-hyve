@@ -79,7 +79,10 @@ interface IAirlineProvider {
 * `AirlineRegistry` holds every configured provider. Search fans out to all providers that serve the route and merges results; bookings store `provider_code` and are routed back to the same provider.
 * Core modules (bookings, payments, tickets) depend only on the interface and the provider-neutral DTOs (`FlightOffer`, `IssueResult`, …). Nothing outside `integrations/airlines/buddha-air/` knows a Buddha Air field name.
 * Capabilities drive the UI: e.g. `capabilities.cancellation === false` makes the customer app show "Request cancellation" (handled by operations) instead of an instant cancel.
-* Adding an airline = add a folder implementing `IAirlineProvider`, register it in `registry.ts`, add env config.
+* Adding an airline = add a folder implementing `IAirlineProvider`, plus an entry in
+  `integrations/suppliers/definitions.ts`. See [suppliers.md](suppliers.md) for the supplier framework:
+  `SupplierAdapter` base contract, Ops-managed enablement and encrypted credentials, health checks, and the
+  per-supplier rate limit and circuit breaker.
 
 `IPaymentGateway` follows the same pattern:
 

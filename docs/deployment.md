@@ -5,8 +5,9 @@
 | Item | From | Used for | Env var(s) |
 |---|---|---|---|
 | Sandbox + production base URLs | Buddha Air account manager | All airline calls | `BUDDHA_AIR_BASE_URL`, `BUDDHA_AIR_ENV` |
-| API username / password / agency id | Buddha Air onboarding | Flight Search credentials | `BUDDHA_AIR_USERNAME`, `BUDDHA_AIR_PASSWORD`, `BUDDHA_AIR_AGENCY_ID` |
+| API username / password / agency id | Buddha Air onboarding | Flight Search credentials | `BUDDHA_AIR_USERNAME`, `BUDDHA_AIR_PASSWORD`, `BUDDHA_AIR_AGENCY_ID` — or enter them in Operations → Suppliers |
 | `X-SIGNATURE` algorithm & secret (if required) | Buddha Air | Request signing | `BUDDHA_AIR_SIGNING_MODE`, `BUDDHA_AIR_SIGNING_SECRET`, `BUDDHA_AIR_SIGNING_PAYLOAD` |
+| Supplier credentials key (generate: `openssl rand -hex 32`, keep in your secret manager) | You | Encrypting supplier credentials stored from Operations | `SUPPLIER_CREDENTIALS_KEY` (+ `_PREVIOUS` while rotating) |
 | Sample responses for all 7 endpoints | Buddha Air sandbox | Confirm `buddha-air.mapper.ts` aliases | — |
 | Agency balance top-up | Buddha Air | Ticket issuance bills this balance | — |
 | Commission cap | Buddha Air contract | Discount passed to customers | `FARE_COMMISSION_*_NPR` |
@@ -102,3 +103,15 @@ Retention: purge `api_transactions` older than your policy (e.g. 180 days); sear
 | Cancellation request | Process with Buddha Air (no API), then Approve/Reject in admin with a note and refund amount. |
 | Refund pending | Finance refunds in the gateway merchant portal and records the gateway reference in Admin → Refunds. |
 | Duplicate payment | Shown as payment `REFUNDED` + refund `PENDING`; process like any refund. |
+
+## Supplier credentials key rotation
+
+1. Generate a new key (`openssl rand -hex 32`).
+2. Deploy with `SUPPLIER_CREDENTIALS_KEY=<new>` and `SUPPLIER_CREDENTIALS_KEY_PREVIOUS=<old>`. At boot every
+   stored secret is decrypted with the old key and re-encrypted with the new one.
+3. Once every instance runs the new config, remove `SUPPLIER_CREDENTIALS_KEY_PREVIOUS`.
+
+If the key is lost, stored credentials can't be recovered. Operations shows the supplier falling back to env
+config. Clear the stored credentials (Suppliers → Update…, or `DELETE /api/admin/suppliers/:code/credentials`)
+and enter them again.
+

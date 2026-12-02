@@ -2,6 +2,7 @@ import { db, schema } from '../db/client';
 import { AppError } from './errors';
 import { logger } from './logger';
 import { maskDeep } from './mask';
+import { getGuard } from './supplier-guard';
 
 export interface HttpRequest {
   provider: string;
@@ -30,7 +31,7 @@ export interface HttpResponse<T = unknown> {
   contentType: string;
 }
 
-type Outcome = 'SUCCESS' | 'HTTP_ERROR' | 'TIMEOUT' | 'NETWORK_ERROR' | 'INVALID_RESPONSE' | 'AUTH_FAILED';
+type Outcome = 'SUCCESS' | 'HTTP_ERROR' | 'TIMEOUT' | 'NETWORK_ERROR' | 'INVALID_RESPONSE' | 'AUTH_FAILED' | 'CIRCUIT_OPEN' | 'RATE_LIMITED';
 
 async function record(
   req: HttpRequest,
@@ -77,12 +78,32 @@ function truncate(v: unknown): unknown {
 export async function httpRequest<T = unknown>(req: HttpRequest): Promise<HttpResponse<T>> {
   const attempts = 1 + (req.retries ?? 0);
   let lastErr: unknown;
+  const guard = getGuard(req.provider);
   for (let i = 0; i < attempts; i++) {
+    if (guard) {
+      // Refused here = nothing was sent, so this is safe even for non-idempotent calls.
+      const permit = guard.acquire();
+      if (!permit.ok) {
+        const open = permit.reason === 'CIRCUIT_OPEN';
+        await record(req, permit.reason, 0, null, null, open ? 'Circuit open — request not sent' : 'Rate limit reached — request not sent');
+        throw new AppError(
+          'PROVIDER_UNAVAILABLE',
+          open ? `${req.provider} is temporarily paused after repeated failures` : `${req.provider} is busy; please try again shortly`,
+          { guard: permit.reason, retryAfterMs: permit.retryAfterMs },
+        );
+      }
+    }
     try {
-      return await once<T>(req);
+      const res = await once<T>(req);
+      guard?.recordSuccess();
+      return res;
     } catch (e) {
       lastErr = e;
-      const retriable = e instanceof AppError && (e.code === 'PROVIDER_TIMEOUT' || e.code === 'PROVIDER_UNAVAILABLE');
+      const unavailable = e instanceof AppError && (e.code === 'PROVIDER_TIMEOUT' || e.code === 'PROVIDER_UNAVAILABLE');
+      // Any answer from the supplier (even a rejection) means it is up.
+      if (unavailable) guard?.recordFailure(e.message);
+      else guard?.recordSuccess();
+      const retriable = unavailable;
       if (!retriable || i === attempts - 1) throw e;
       await new Promise((r) => setTimeout(r, 300 * (i + 1)));
     }

@@ -6,6 +6,7 @@ import { logger } from './core/logger';
 import { startJobs } from './modules/jobs/reconciliation.job';
 import { ensureCmsSeed } from './modules/cms/cms-seed';
 import { syncRbac } from './modules/identity/rbac.service';
+import { syncSuppliers } from './modules/suppliers/supplier-manager';
 import { ensureBootstrapStaff } from './modules/identity/staff.service';
 
 async function main() {
@@ -17,6 +18,7 @@ async function main() {
   if (handle.kind === 'pglite') await handle.migrate();
   // Permission catalogue + default roles + approval policies (idempotent).
   await syncRbac(handle.db);
+  await syncSuppliers(handle.db);
   await ensureCmsSeed(handle.db, env);
   // The embedded dev DB is single-process, so create bootstrap staff here rather than from a second process.
   if (handle.kind === 'pglite') {
@@ -24,6 +26,7 @@ async function main() {
     if (created.length) logger.info({ created }, 'Created bootstrap staff from ADMIN_BOOTSTRAP_* / CMS_BOOTSTRAP_*');
   }
   const ctx = buildContext(env);
+  await ctx.suppliers.load();
   const app = createApp(ctx);
   const stopJobs = startJobs(ctx);
   const server = app.listen(env.PORT, () => {

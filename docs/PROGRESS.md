@@ -8,8 +8,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.0 — Repo hygiene & rename | ✅ Done (2026-12-03) |
 | 1.1 — Identity & RBAC | ✅ Done (2026-12-03) |
 | 1.2 — Booking core generalisation | ✅ Done (2026-12-03) |
-| 1.3 — Supplier framework | ⏭ Next |
-| 1.4 — Pricing engine | Pending |
+| 1.3 — Supplier framework | ✅ Done (2026-12-03) |
+| 1.4 — Pricing engine | ⏭ Next |
 | 1.5 — Ledger & wallet | Pending |
 | 1.6 — Notifications & jobs | Pending |
 | 1.7 — Payments | Pending |
@@ -175,4 +175,83 @@ shows the Channel filter and the Agency tag in the list and on the detail page.
 
 **External dependencies:** none new.
 **Next:** 1.3 Supplier framework.
+
+---
+
+## 1.3 — Supplier framework (2026-12-03)
+
+Design: [suppliers.md](suppliers.md).
+
+**Completed**
+- **Supplier contract.** A `SupplierAdapter` base (code, product, mode, configured, health check) that
+  `IAirlineProvider` now extends. `SUPPLIER_DEFINITIONS` lists the suppliers. Buddha Air is wrapped, gaining
+  `mode()` and a sector-list health check; its booking logic is unchanged.
+- **Suppliers in the database.** Each supplier has a row, created at boot without overwriting Ops changes.
+  Operations can switch a supplier off: no new searches or bookings, while existing bookings are still
+  serviced. Operations can also tune its limits. Endpoint and mode stay in deployment config.
+- **Encrypted credentials.**
+  - AES-256-GCM, bound to the supplier, with key rotation (re-encrypted at boot).
+  - Write-only API. The audit log records field names only.
+  - Stored values override env, and env remains the fallback, so existing setups keep working.
+- **Rate limit and circuit breaker** per supplier in the shared HTTP client. Only availability failures
+  trip it. A refused request is never sent and is logged as `CIRCUIT_OPEN` or `RATE_LIMITED`. Safe for
+  ticketing: the booking stays pending and reconciles.
+- **Health:** scheduled and on-demand probes, plus circuit events, kept for 7 days. A derived health status
+  is shown in Operations.
+- **Test inventory:** mock/stub suppliers are labelled in Operations and in `/api/meta` (`testInventory`).
+  Production refuses to start, or to enable a supplier, if it would run a mock.
+- **Operations → Suppliers** replaces "Airline integrations" (`/airlines` redirects). It adds:
+  - Health and circuit state, with "Resume now".
+  - Switch on/off.
+  - Credential sources, with a write-only update drawer.
+  - Rate-limit and breaker settings.
+  - "Check connection now".
+  - The 24 h monitoring and the API call log are kept.
+
+**Database changes:** `0006_suppliers` adds `suppliers`, `supplier_credentials` and `supplier_health`. It's
+additive. Verified on a copy of the real dev database: it applies, and running the supplier sync twice
+leaves one `buddha-air` row.
+
+**API changes**
+- New `/api/admin/suppliers` endpoints; see [suppliers.md](suppliers.md#operations-api-apiadminsuppliers).
+- `/api/admin/api-logs` accepts the `CIRCUIT_OPEN` and `RATE_LIMITED` outcomes.
+- `/api/admin/system` airlines include `enabled` and `mode`.
+- `/api/meta` airlines include `testInventory`, and `configured` is false while a supplier is switched off.
+- New env: `SUPPLIER_CREDENTIALS_KEY` (required in production, validated as 32 bytes),
+  `SUPPLIER_CREDENTIALS_KEY_PREVIOUS` and `SUPPLIER_HEALTH_INTERVAL_SECONDS`.
+
+**Tests:** 127/127 pass: 115 existing, 1 config test updated for the new required key, and 12 new:
+- Encryption round trip, context binding, tamper detection and rotation.
+- Rate limit; breaker open, half-open single trial and recovery.
+- Supplier list hides values.
+- Permission enforcement.
+- Stored credentials are encrypted and actually used (the stub rejects a wrong password), audited without
+  values, and can be cleared.
+- Switching off stops searches.
+- Health check and history.
+- Production refuses a mock.
+- Circuit opens against an unreachable supplier, stops sending, records it, and resets.
+- Required, well-formed key.
+
+Typecheck is clean, the build succeeds, and production dependencies audit clean. Checked in the browser
+against a throwaway database with the stub:
+- The Suppliers page shows Test inventory.
+- "Check connection now" turns it Healthy.
+- Credentials are saved through the drawer and shown as "Stored (encrypted)".
+- Flight search still works with the stored credential.
+
+**Outstanding / notes**
+- Rate limits and circuit state are **per API instance**. With N instances the supplier can see up to N ×
+  the limit, and each instance probes health on its own schedule. A shared store (Redis) comes in 1.6
+  with the durable jobs work.
+- `priority` is stored but not used yet. Search still fans out to every enabled flight supplier. It
+  becomes meaningful when a second supplier serves the same route.
+- Buddha Air's real rate limit is unknown. The default is 300/min; confirm it with Buddha Air and set it in
+  Operations.
+- `supplier.manage` (credentials) has no maker-checker step. It can be added to `APPROVAL_ACTIONS` if
+  you want two-person control over supplier credentials.
+- Payment gateway credentials still come from env only. They move to the same mechanism with 1.7.
+
+**External dependencies:** a production `SUPPLIER_CREDENTIALS_KEY` in your secret manager.
+**Next:** 1.4 Pricing engine.
 

@@ -11,6 +11,7 @@ import { transition } from '../core/state-machine';
 import { clearStaffSession, requirePermission, requireStaff, staffLogin, toPrincipal, type StaffActor } from '../modules/identity/staff-auth';
 import { registerApprovalHandler, requestOrExecute } from '../modules/identity/approvals.service';
 import { staffAccessRoutes } from './staff-access.routes';
+import { supplierRoutes } from './suppliers.routes';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { queueRefund } from '../modules/bookings/orchestrator';
@@ -77,6 +78,7 @@ export function adminRoutes(): Router {
 
   // Staff accounts, roles & permissions, approval policies and the approvals queue.
   r.use(staffAccessRoutes());
+  r.use('/suppliers', supplierRoutes());
 
   // ---------------- dashboard
   r.get(
@@ -490,7 +492,7 @@ export function adminRoutes(): Router {
         page.extend({
           provider: z.string().max(40).optional(),
           operation: z.string().max(40).optional(),
-          outcome: z.enum(['SUCCESS', 'HTTP_ERROR', 'TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE', 'AUTH_FAILED', 'FAILED']).optional(),
+          outcome: z.enum(['SUCCESS', 'HTTP_ERROR', 'TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE', 'AUTH_FAILED', 'CIRCUIT_OPEN', 'RATE_LIMITED', 'FAILED']).optional(),
         }),
         req.query,
       );
@@ -538,7 +540,7 @@ export function adminRoutes(): Router {
     const ctx = req.ctx;
     res.json({
       nodeEnv: ctx.env.NODE_ENV,
-      airlines: ctx.airlines.all().map((p) => ({ code: p.code, name: p.airlineName, configured: p.isConfigured(), environment: p.environment(), capabilities: p.capabilities })),
+      airlines: ctx.airlines.all().map((p) => ({ code: p.code, name: p.airlineName, configured: p.isConfigured(), enabled: ctx.airlines.isEnabled(p.code), environment: p.environment(), mode: p.mode(), capabilities: p.capabilities })),
       paymentGateways: ctx.payments.all().map((g) => ({ code: g.code, name: g.displayName, configured: g.isConfigured(), environment: g.environment() })),
       email: { configured: ctx.mailer.isConfigured() },
       jobs: { enabled: ctx.env.JOBS_ENABLED, intervalSeconds: ctx.env.JOBS_INTERVAL_SECONDS },

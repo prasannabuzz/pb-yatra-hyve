@@ -18,6 +18,7 @@ export async function opsAgent(app: unknown, db: Db, email: string, roles: strin
     get: (u: string) => agent.get(u),
     post: (u: string) => agent.post(u).set('X-Requested-With', 'yatrahyve'),
     patch: (u: string) => agent.patch(u).set('X-Requested-With', 'yatrahyve'),
+    put: (u: string) => agent.put(u).set('X-Requested-With', 'yatrahyve'),
     del: (u: string) => agent.delete(u).set('X-Requested-With', 'yatrahyve'),
   };
 }

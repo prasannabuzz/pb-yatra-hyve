@@ -84,8 +84,14 @@ describe('config', () => {
         DATABASE_URL: 'postgres://u:p@h/db',
         COOKIE_SECURE: 'true',
         BUDDHA_AIR_ENV: 'production',
+        SUPPLIER_CREDENTIALS_KEY: 'ab'.repeat(32),
       }),
     ).not.toThrow();
+  });
+  it('requires a well-formed supplier credentials key', () => {
+    expect(() => loadEnv({ SUPPLIER_CREDENTIALS_KEY: 'too-short' })).toThrow(/SUPPLIER_CREDENTIALS_KEY/);
+    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/SUPPLIER_CREDENTIALS_KEY must be set/);
+    expect(loadEnv({ SUPPLIER_CREDENTIALS_KEY: Buffer.alloc(32, 7).toString('base64') }).SUPPLIER_CREDENTIALS_KEY).toBeTruthy();
   });
   it('parses CSV lists', () => {
     expect(loadEnv({}).BUDDHA_AIR_GST_SECTORS).toContain('VNS-KTM');

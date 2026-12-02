@@ -86,7 +86,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
     {
       title: 'Platform',
       items: [
-        { to: '/airlines', label: 'Airline integrations', Icon: PlugZap, badge: alerts?.apiFailures24h, perm: ['integration.logs.view', 'system.view'] },
+        { to: '/suppliers', label: 'Suppliers', Icon: PlugZap, badge: alerts?.apiFailures24h, perm: ['supplier.view', 'integration.logs.view'] },
         { to: '/reports', label: 'Reports & analytics', Icon: BarChart3, perm: ['report.view'] },
         { to: '/system', label: 'System', Icon: Settings, perm: ['system.view'] },
       ],
@@ -153,7 +153,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { n: alerts.failed, t: 'bookings failed or ticketing needs retry', to: '/tickets', tone: 'bg-rhodo-500' },
         { n: alerts.needsAttention, t: 'bookings need attention (cancellations, refunds)', to: '/bookings?status=CANCELLATION_REQUESTED', tone: 'bg-marigold-500' },
         { n: alerts.pendingPayments, t: 'payments awaiting gateway confirmation', to: '/payments?status=PENDING', tone: 'bg-sky-500' },
-        { n: alerts.apiFailures24h, t: 'airline API errors in the last 24 h', to: '/airlines', tone: 'bg-rhodo-500' },
+        { n: alerts.apiFailures24h, t: 'supplier API errors in the last 24 h', to: '/suppliers', tone: 'bg-rhodo-500' },
       ].filter((x) => x.n > 0)
     : [];
   const unread = notifications.reduce((s, x) => s + x.n, 0);

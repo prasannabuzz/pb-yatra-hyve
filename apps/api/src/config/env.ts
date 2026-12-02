@@ -76,6 +76,16 @@ const EnvSchema = z.object({
   BUDDHA_AIR_INVOICE_PARTY: z.string().default('YatraHyve'),
   BUDDHA_AIR_PAN_NO: z.string().optional(),
 
+  // ---------- Suppliers ----------
+  /**
+   * Key for supplier credentials stored from Operations: 32 bytes as base64 or 64 hex chars.
+   * Without it, credentials can only come from env vars. Required in production.
+   */
+  SUPPLIER_CREDENTIALS_KEY: z.string().optional(),
+  /** The previous key during rotation: still decrypts, never encrypts. */
+  SUPPLIER_CREDENTIALS_KEY_PREVIOUS: z.string().optional(),
+  SUPPLIER_HEALTH_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(300),
+
   // ---------- Pricing ----------
   /** Commission passed to passenger as discount, per pax, NPR. Must be within your Buddha Air cap. */
   FARE_COMMISSION_ADULT_NPR: z.coerce.number().min(0).default(0),
@@ -125,6 +135,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid configuration:\n  ${issues}`);
   }
   const env = parsed.data;
+  for (const k of ['SUPPLIER_CREDENTIALS_KEY', 'SUPPLIER_CREDENTIALS_KEY_PREVIOUS'] as const) {
+    const v = env[k];
+    if (!v) continue;
+    const buf = /^[0-9a-fA-F]{64}$/.test(v.trim()) ? Buffer.from(v.trim(), 'hex') : Buffer.from(v.trim(), 'base64');
+    if (buf.length !== 32) throw new Error(`Invalid configuration:\n  ${k}: must be 32 bytes (base64 or 64 hex characters)`);
+  }
   if (env.NODE_ENV === 'production') {
     const problems: string[] = [];
     if ([env.JWT_SECRET, env.ADMIN_JWT_SECRET, env.CMS_JWT_SECRET, env.AGENCY_JWT_SECRET].some((x) => x.startsWith('dev-only')))
@@ -132,6 +148,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (new Set([env.JWT_SECRET, env.ADMIN_JWT_SECRET, env.CMS_JWT_SECRET, env.AGENCY_JWT_SECRET]).size < 4) problems.push('Each JWT secret must be different');
     if (env.DEV_PAYMENT_GATEWAY_ENABLED) problems.push('DEV_PAYMENT_GATEWAY_ENABLED must be false');
     if (env.BUDDHA_AIR_ENV === 'stub') problems.push('BUDDHA_AIR_ENV=stub is not allowed');
+    if (!env.SUPPLIER_CREDENTIALS_KEY) problems.push('SUPPLIER_CREDENTIALS_KEY must be set');
     if (!env.DATABASE_URL?.startsWith('postgres')) problems.push('DATABASE_URL must be a postgres:// URL');
     if (!env.COOKIE_SECURE) problems.push('COOKIE_SECURE must be true');
     if (!env.RATE_LIMIT_ENABLED) problems.push('RATE_LIMIT_ENABLED must be true');

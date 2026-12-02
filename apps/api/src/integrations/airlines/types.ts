@@ -1,4 +1,5 @@
 import type { ProviderCapabilities } from '@yatrahyve/shared';
+import type { SupplierAdapter } from '../suppliers/types';
 
 export interface Sector {
   code: string;
@@ -129,7 +130,8 @@ export interface InvoiceDocument {
   filename: string;
 }
 
-export interface IAirlineProvider {
+/** Flight supplier contract. */
+export interface IAirlineProvider extends SupplierAdapter {
   readonly code: string;
   readonly airlineCode: string;
   readonly airlineName: string;

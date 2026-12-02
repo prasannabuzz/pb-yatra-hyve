@@ -739,3 +739,53 @@ export const cmsSettings = pgTable('cms_settings', {
   updatedBy: uuid('updated_by').references(() => staffUsers.id),
   updatedAt: updatedAt(),
 });
+
+/* ------------------------------------------------------------------ suppliers (1.3) */
+
+/** One row per supplier connection (e.g. buddha-air). Endpoint and mode stay in deployment config. */
+export const suppliers = pgTable('suppliers', {
+  id: id(),
+  code: varchar('code', { length: 40 }).notNull().unique(),
+  name: varchar('name', { length: 120 }).notNull(),
+  productType: varchar('product_type', { length: 16 }).notNull(),
+  /** Which adapter implementation serves it (SUPPLIER_DEFINITIONS key). */
+  adapter: varchar('adapter', { length: 40 }).notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  priority: integer('priority').notNull().default(100),
+  settings: jsonb('settings').notNull().default({}),
+  updatedBy: uuid('updated_by').references(() => staffUsers.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Encrypted credentials (AES-256-GCM, bound to the supplier code). Never returned by any API. */
+export const supplierCredentials = pgTable('supplier_credentials', {
+  supplierId: uuid('supplier_id')
+    .primaryKey()
+    .references(() => suppliers.id, { onDelete: 'cascade' }),
+  /** v1.<keyId>.<iv>.<tag>.<ciphertext> */
+  encrypted: text('encrypted').notNull(),
+  keyId: varchar('key_id', { length: 16 }).notNull(),
+  /** Names of the fields that are set (not their values). */
+  fields: jsonb('fields').notNull().default([]),
+  updatedBy: uuid('updated_by').references(() => staffUsers.id),
+  updatedAt: updatedAt(),
+});
+
+/** Health probes and circuit-breaker events. */
+export const supplierHealth = pgTable(
+  'supplier_health',
+  {
+    id: id(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => suppliers.id, { onDelete: 'cascade' }),
+    /** probe | circuit_open | circuit_closed */
+    kind: varchar('kind', { length: 20 }).notNull(),
+    ok: boolean('ok').notNull(),
+    latencyMs: integer('latency_ms'),
+    message: text('message'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('supplier_health_supplier_idx').on(t.supplierId, t.createdAt)],
+);

@@ -149,7 +149,7 @@ export function ApiLogsPage() {
       <div className="flex flex-wrap gap-2">
         <select value={params.get('outcome') ?? ''} onChange={(e) => setFilter('outcome', e.target.value)} className="h-9 rounded-lg border border-line px-2 text-sm">
           <option value="">All outcomes</option>
-          {['FAILED', 'SUCCESS', 'HTTP_ERROR', 'TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE', 'AUTH_FAILED'].map((o) => (
+          {['FAILED', 'SUCCESS', 'HTTP_ERROR', 'TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE', 'AUTH_FAILED', 'CIRCUIT_OPEN', 'RATE_LIMITED'].map((o) => (
             <option key={o} value={o}>
               {o === 'FAILED' ? 'Any failure' : o}
             </option>

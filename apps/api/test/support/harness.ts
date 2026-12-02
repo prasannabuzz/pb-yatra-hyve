@@ -7,6 +7,8 @@ import { MemoryMailer } from '../../src/integrations/notifications/mailer';
 import { resetAirportCache } from '../../src/modules/airports/airports.service';
 import { startBuddhaAirStub } from './buddha-air-stub';
 import { syncRbac } from '../../src/modules/identity/rbac.service';
+import { syncSuppliers } from '../../src/modules/suppliers/supplier-manager';
+import { resetGuards } from '../../src/core/supplier-guard';
 
 export async function createHarness(envOverrides: Record<string, string> = {}) {
   const stub = await startBuddhaAirStub();
@@ -27,6 +29,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
     RATE_LIMIT_ENABLED: 'false',
     PUBLIC_API_URL: 'http://api.test',
     PUBLIC_WEB_URL: 'http://web.test',
+    SUPPLIER_CREDENTIALS_KEY: '0123456789abcdef'.repeat(4), // test-only key
     ...envOverrides,
   });
   setEnv(env);
@@ -34,9 +37,12 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   await handle.migrate();
   setDb(handle);
   await syncRbac(handle.db);
+  await syncSuppliers(handle.db);
+  resetGuards();
   resetAirportCache();
   const mailer = new MemoryMailer();
   const ctx: AppContext = buildContext(env, { mailer });
+  await ctx.suppliers.load();
   const app = createApp(ctx);
   const agent = supertest.agent(app);
   return {

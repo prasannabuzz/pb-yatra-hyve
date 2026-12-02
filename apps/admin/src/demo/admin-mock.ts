@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { APPROVAL_ACTIONS, DEFAULT_ROLES, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 
 /* ------------------------------------------------------------- utilities */
@@ -561,6 +561,34 @@ function reports(days: number) {
 }
 
 type H = (m: RegExpMatchArray, q: URLSearchParams, body: any) => unknown;
+function demoSupplier(): SupplierView {
+  const recent = logs.filter((l) => Date.parse(l.createdAt) > NOW - DAY);
+  const ok = recent.filter((l) => l.outcome === 'SUCCESS');
+  return {
+    code: 'buddha-air',
+    name: 'Buddha Air',
+    productType: 'FLIGHT',
+    mode: 'sandbox',
+    modeLabel: SUPPLIER_MODE_LABELS.sandbox,
+    enabled: true,
+    configured: true,
+    priority: 100,
+    settings: DEFAULT_SUPPLIER_SETTINGS,
+    credentials: [
+      { key: 'username', label: 'API username', secret: false, required: true, source: 'stored' },
+      { key: 'password', label: 'API password', secret: true, required: true, source: 'stored' },
+      { key: 'agencyId', label: 'Agency ID', secret: false, required: true, source: 'environment' },
+      { key: 'signingSecret', label: 'Request signing secret', secret: true, required: false, source: null },
+    ],
+    credentialsUpdatedAt: new Date(NOW - 9 * DAY).toISOString(),
+    circuit: { state: 'CLOSED', consecutiveFailures: 0, openedAt: null },
+    health: recent.length && ok.length / recent.length < 0.97 ? 'DEGRADED' : 'HEALTHY',
+    lastCheck: { ok: true, latencyMs: 412, message: '24 sectors', at: new Date(NOW - 4 * 60_000).toISOString() },
+    calls24h: { total: recent.length, failed: recent.length - ok.length, avgMs: Math.round(ok.reduce((a, l) => a + l.durationMs, 0) / Math.max(1, ok.length)) },
+    capabilities: summary(bookings[0]).capabilities as unknown as Record<string, boolean | string>,
+  };
+}
+
 const routes: [string, RegExp, H][] = [
   ['GET', /^\/auth\/me$/, () => ({ admin: demoAdmin })],
   ['POST', /^\/auth\/login$/, () => ({ admin: demoAdmin })],
@@ -692,6 +720,11 @@ const routes: [string, RegExp, H][] = [
       pricing: { commissionAdult: 125, commissionChild: 85, serviceFeePerPax: 150, gstSectors: '' },
     }),
   ],
+  ['GET', /^\/suppliers$/, () => ({ suppliers: [demoSupplier()], credentialStorage: true })],
+  ['GET', /^\/suppliers\/[\w-]+\/health$/, () => ({ history: [] })],
+  ['PATCH', /^\/suppliers\/[\w-]+$/, () => (toast('Demo: supplier settings are not saved in the preview.'), { supplier: demoSupplier() })],
+  ['PUT', /^\/suppliers\/[\w-]+\/credentials$/, () => (toast('Demo: credentials are never stored in the preview.'), { supplier: demoSupplier() })],
+  ['POST', /^\/suppliers\/[\w-]+\/(health-check|circuit\/reset)$/, () => (toast('Demo: no supplier was contacted.'), { result: { ok: true, latencyMs: 412, message: 'demo' }, supplier: demoSupplier() })],
   ['POST', /^\/system\/(sync-airports|run-jobs)$/, (m) => (toast(`Demo: “${m[1]}” simulated — no job was run.`), { ok: true, demo: true })],
   ['GET', /^\/users$/, () => ({ users: staff })],
   ['GET', /^\/roles$/, () => ({ roles: demoRoles, catalogue: PERMISSIONS })],

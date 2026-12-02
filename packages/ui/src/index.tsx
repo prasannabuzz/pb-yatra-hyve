@@ -104,6 +104,14 @@ const STATUS_TONE: Record<string, Tone> = {
   DEGRADED: 'warning',
   DOWN: 'danger',
   NOT_CONFIGURED: 'neutral',
+  CIRCUIT_OPEN: 'danger',
+  RATE_LIMITED: 'warning',
+  HEALTHY: 'success',
+  DISABLED: 'neutral',
+  UNKNOWN: 'neutral',
+  CLOSED: 'success',
+  OPEN: 'danger',
+  HALF_OPEN: 'warning',
 };
 
 export const statusTone = (s: string): Tone => STATUS_TONE[s] ?? 'brand';

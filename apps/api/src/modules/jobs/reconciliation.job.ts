@@ -35,8 +35,19 @@ export function startJobs(ctx: AppContext): () => void {
     promoteScheduled().catch((e) => logger.error({ err: e }, 'CMS scheduled publish failed'));
   }, 30_000);
   cms.unref();
+  // Supplier changes made on another instance, then periodic health probes.
+  const supRefresh = setInterval(() => {
+    ctx.suppliers.refreshIfChanged().catch((e) => logger.error({ err: e }, 'Supplier refresh failed'));
+  }, 60_000);
+  supRefresh.unref();
+  const health = setInterval(() => {
+    ctx.suppliers.healthCheckAll().catch((e) => logger.error({ err: e }, 'Supplier health check failed'));
+  }, ctx.env.SUPPLIER_HEALTH_INTERVAL_SECONDS * 1000);
+  health.unref();
   return () => {
     clearInterval(t);
     clearInterval(cms);
+    clearInterval(supRefresh);
+    clearInterval(health);
   };
 }

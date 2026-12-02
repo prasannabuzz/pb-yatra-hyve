@@ -1,9 +1,10 @@
 import { createHmac } from 'node:crypto';
-import type { ProviderCapabilities } from '@yatrahyve/shared';
+import type { ProviderCapabilities, SupplierMode } from '@yatrahyve/shared';
 import type { Env } from '../../../config/env';
 import { AppError } from '../../../core/errors';
 import { httpRequest, recordInvalidResponse } from '../../../core/http-client';
 import { logger } from '../../../core/logger';
+import type { HealthCheckResult } from '../../suppliers/types';
 import type {
   FlightStatusItem,
   IAirlineProvider,
@@ -43,6 +44,8 @@ export class BuddhaAirProvider implements IAirlineProvider {
   readonly code = 'buddha-air';
   readonly airlineCode = 'U4';
   readonly airlineName = 'Buddha Air';
+  readonly name = 'Buddha Air';
+  readonly productType = 'FLIGHT' as const;
   readonly capabilities: ProviderCapabilities = {
     roundTrip: true,
     infants: false, // no infant field in Flight Search / Issue Ticket
@@ -64,6 +67,21 @@ export class BuddhaAirProvider implements IAirlineProvider {
 
   environment(): string {
     return this.cfg.BUDDHA_AIR_ENV;
+  }
+
+  mode(): SupplierMode {
+    return this.cfg.BUDDHA_AIR_ENV === 'stub' ? 'mock' : this.cfg.BUDDHA_AIR_ENV;
+  }
+
+  /** Sector list: read-only, authenticated, cheap. */
+  async healthCheck(): Promise<HealthCheckResult> {
+    const started = Date.now();
+    try {
+      const sectors = await this.getSectors();
+      return { ok: true, latencyMs: Date.now() - started, message: `${sectors.length} sectors` };
+    } catch (e) {
+      return { ok: false, latencyMs: Date.now() - started, message: (e as Error).message };
+    }
   }
 
   private base(): string {
