@@ -4,10 +4,10 @@
  * Generates a realistic-looking but entirely invented operations dataset and
  * answers the admin API's routes with the same response shapes (including
  * /customers and /reports). Nothing here talks to
- * eYatra, Buddha Air or any payment provider. Actions only change this
+ * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { STATUS_LABELS, type BookingStatus, type BookingSummary, type FareBreakdown } from '@eyatra/shared';
+import { STATUS_LABELS, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 
 /* ------------------------------------------------------------- utilities */
@@ -165,7 +165,7 @@ function statusFor(ageDays: number): BookingStatus {
 
 function makeBooking(createdMs: number): Rec {
   const id = uuid();
-  const reference = `EY${code(6)}`;
+  const reference = `YH${code(6)}`;
   const route = weighted(ROUTES.map((r, i) => [r, ROUTE_WEIGHT[i]] as [(typeof ROUTES)[number], number]));
   const reverse = rand() < 0.4;
   const [o, dest] = reverse ? [route[1], route[0]] : [route[0], route[1]];
@@ -401,11 +401,11 @@ const logs = Array.from({ length: 420 }, (_, i) => {
 /* ------------------------------------------------------------- staff */
 
 const staff = [
-  { id: uuid(), email: 'ops.lead@eyatra.test', fullName: 'Pratik Maharjan', role: 'SUPER_ADMIN', isActive: true, lastLoginAt: new Date(NOW - 20 * 60_000).toISOString() },
-  { id: uuid(), email: 'ops1@eyatra.test', fullName: 'Sabina Thapa', role: 'OPERATIONS', isActive: true, lastLoginAt: new Date(NOW - 2 * 3600_000).toISOString() },
-  { id: uuid(), email: 'finance@eyatra.test', fullName: 'Rajan Shrestha', role: 'FINANCE', isActive: true, lastLoginAt: new Date(NOW - 5 * 3600_000).toISOString() },
-  { id: uuid(), email: 'support1@eyatra.test', fullName: 'Nisha Rai', role: 'SUPPORT', isActive: true, lastLoginAt: new Date(NOW - DAY).toISOString() },
-  { id: uuid(), email: 'support2@eyatra.test', fullName: 'Kiran Adhikari', role: 'SUPPORT', isActive: false, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
+  { id: uuid(), email: 'ops.lead@yatrahyve.test', fullName: 'Pratik Maharjan', role: 'SUPER_ADMIN', isActive: true, lastLoginAt: new Date(NOW - 20 * 60_000).toISOString() },
+  { id: uuid(), email: 'ops1@yatrahyve.test', fullName: 'Sabina Thapa', role: 'OPERATIONS', isActive: true, lastLoginAt: new Date(NOW - 2 * 3600_000).toISOString() },
+  { id: uuid(), email: 'finance@yatrahyve.test', fullName: 'Rajan Shrestha', role: 'FINANCE', isActive: true, lastLoginAt: new Date(NOW - 5 * 3600_000).toISOString() },
+  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Nisha Rai', role: 'SUPPORT', isActive: true, lastLoginAt: new Date(NOW - DAY).toISOString() },
+  { id: uuid(), email: 'support2@yatrahyve.test', fullName: 'Kiran Adhikari', role: 'SUPPORT', isActive: false, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
 ];
 const demoAdmin = { id: staff[0].id, email: staff[0].email, fullName: staff[0].fullName, role: 'SUPER_ADMIN' as const };
 
@@ -702,7 +702,7 @@ const routes: [string, RegExp, H][] = [
         ])
         .sort((a, b) => b.at.localeCompare(a.at))
         .slice(0, 25);
-      if (c.registered) activity.push({ at: c.createdAt, type: 'account', text: 'Registered an eYatra account' });
+      if (c.registered) activity.push({ at: c.createdAt, type: 'account', text: 'Registered an YatraHyve account' });
       return { customer: c, bookings: bs.map(row), activity };
     },
   ],

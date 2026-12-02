@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
 import { eq } from 'drizzle-orm';
-import type { AdminRole } from '@eyatra/shared';
+import type { AdminRole } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, CircleUserRound, LogOut, Mail, Menu, Phone, Plane, X } from 'lucide-react';
-import type { CmsImage } from '@eyatra/shared';
-import type { NavItem } from '@eyatra/shared';
-import { DemoTag, Logo, cx } from '@eyatra/ui';
+import type { CmsImage } from '@yatrahyve/shared';
+import type { NavItem } from '@yatrahyve/shared';
+import { DemoTag, Logo, cx } from '@yatrahyve/ui';
 import { useApp } from '../lib/app-context';
 import { isDemo } from '../lib/mode';
 import { useContact, useSite } from '../lib/cms';
@@ -149,7 +149,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <header className={cx('no-print sticky top-[var(--pv-offset,0px)] z-40 border-b transition-colors', home ? 'border-transparent bg-white/85 backdrop-blur-md' : 'border-line bg-white/95 backdrop-blur')}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
-          <Link to="/" aria-label="eYatra home" className="shrink-0">
+          <Link to="/" aria-label="YatraHyve home" className="shrink-0">
             <Logo />
           </Link>
           <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
@@ -291,7 +291,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-brand-300 sm:px-6">
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>{(footer?.copyright || '© {year} eYatra').replace('{year}', String(new Date().getFullYear()))}</span>
+              <span>{(footer?.copyright || '© {year} YatraHyve').replace('{year}', String(new Date().getFullYear()))}</span>
               {(footer?.legalLinks ?? []).map((l) => (
                 <CmsLink key={l.href} href={l.href} className="text-brand-200 hover:text-white">
                   {l.label}

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
-import type { BookingSummary } from '@eyatra/shared';
+import type { BookingSummary } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';

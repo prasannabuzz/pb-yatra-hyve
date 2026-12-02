@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Clock, CreditCard, Eye, Globe, Headset, Heart, MapPin, Megaphone, Plane, Receipt, ShieldCheck, Smartphone, Star, Ticket, X, Zap } from 'lucide-react';
-import type { CmsImage, FaqItem, PublicEntry } from '@eyatra/shared';
-import { cx } from '@eyatra/ui';
+import type { CmsImage, FaqItem, PublicEntry } from '@yatrahyve/shared';
+import { cx } from '@yatrahyve/ui';
 import { cms, useCms, useSite } from '../lib/cms';
 
 const ICONS = { BadgeCheck, Receipt, ShieldCheck, Smartphone, Headset, Ticket, Clock, CreditCard, Plane, MapPin, Heart, Star, Zap, Globe };

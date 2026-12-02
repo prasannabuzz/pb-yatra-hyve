@@ -4,12 +4,12 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: eyatra
-      POSTGRES_USER: eyatra
+      POSTGRES_DB: yatrahyve
+      POSTGRES_USER: yatrahyve
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U eyatra"]
+      test: ["CMD-SHELL", "pg_isready -U yatrahyve"]
       interval: 5s
       retries: 10
 
@@ -17,7 +17,7 @@ services:
     build: { context: ., dockerfile: deploy/api.Dockerfile }
     env_file: apps/api/.env
     environment:
-      DATABASE_URL: postgres://eyatra:${POSTGRES_PASSWORD}@db:5432/eyatra
+      DATABASE_URL: postgres://yatrahyve:${POSTGRES_PASSWORD}@db:5432/yatrahyve
     command: ["node", "dist/db/migrate-cli.js"]
     depends_on: { db: { condition: service_healthy } }
 
@@ -25,7 +25,7 @@ services:
     build: { context: ., dockerfile: deploy/api.Dockerfile }
     env_file: apps/api/.env
     environment:
-      DATABASE_URL: postgres://eyatra:${POSTGRES_PASSWORD}@db:5432/eyatra
+      DATABASE_URL: postgres://yatrahyve:${POSTGRES_PASSWORD}@db:5432/yatrahyve
       TRUST_PROXY: "true"
       MEDIA_STORAGE_DIR: /data/media
     volumes: [media:/data/media]   # CMS uploads (bytes never go in Postgres)

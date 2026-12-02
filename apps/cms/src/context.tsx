@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { CMS_TYPE_AREA, type CmsArea, type CmsCapability, type CmsType } from '@eyatra/shared';
+import { CMS_TYPE_AREA, type CmsArea, type CmsCapability, type CmsType } from '@yatrahyve/shared';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import type { CmsUser } from './api';
 

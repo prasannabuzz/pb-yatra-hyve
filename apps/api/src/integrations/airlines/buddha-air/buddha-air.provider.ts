@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import type { ProviderCapabilities } from '@eyatra/shared';
+import type { ProviderCapabilities } from '@yatrahyve/shared';
 import type { Env } from '../../../config/env';
 import { AppError } from '../../../core/errors';
 import { httpRequest, recordInvalidResponse } from '../../../core/http-client';

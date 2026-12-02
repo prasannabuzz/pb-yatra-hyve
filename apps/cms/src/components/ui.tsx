@@ -1,11 +1,11 @@
 import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { Pill, cx, type Tone } from '@eyatra/ui';
+import { Pill, cx, type Tone } from '@yatrahyve/ui';
 import type { LiveState } from '../api';
 
 // The operations console's UI kit, reused so both internal tools look and behave alike.
-export { Btn, Panel, PageHeader, DataTable, Tabs, Drawer, KV, ErrorNote, EmptyNote, Loading, StatCard, Tag, SearchBox, SelectSm, type Column } from '@eyatra/admin/src/ui';
+export { Btn, Panel, PageHeader, DataTable, Tabs, Drawer, KV, ErrorNote, EmptyNote, Loading, StatCard, Tag, SearchBox, SelectSm, type Column } from '@yatrahyve/admin/src/ui';
 export { cx };
 
 /* ------------------------------------------------------------ statuses */

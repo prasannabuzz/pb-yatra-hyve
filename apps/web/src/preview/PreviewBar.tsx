@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { LayoutDashboard, LayoutGrid, RotateCcw, ShoppingBag } from 'lucide-react';
-import { DemoTag, LogoMark, cx } from '@eyatra/ui';
+import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import { ADMIN_PREVIEW_BASE, CUSTOMER_PREVIEW_BASE } from '../lib/mode';
 
 const HEIGHT = 44;
@@ -18,7 +18,7 @@ export function PreviewBar({ current }: { current: 'customer' | 'admin' }) {
 
   const reset = () => {
     Object.keys(sessionStorage)
-      .filter((k) => k.startsWith('eyatra.demo') || k === 'eyatra.checkout')
+      .filter((k) => k.startsWith('yatrahyve.demo') || k === 'yatrahyve.checkout')
       .forEach((k) => sessionStorage.removeItem(k));
     window.location.href = current === 'admin' ? ADMIN_PREVIEW_BASE : CUSTOMER_PREVIEW_BASE;
   };

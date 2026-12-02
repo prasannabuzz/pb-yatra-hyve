@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Baby, Lock, Mail, Pencil, Phone, Plane, ShieldCheck, User, UserRound } from 'lucide-react';
-import type { PassengerInput, PricedOffer } from '@eyatra/shared';
-import { AirlineMonogram, cx } from '@eyatra/ui';
+import type { PassengerInput, PricedOffer } from '@yatrahyve/shared';
+import { AirlineMonogram, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';

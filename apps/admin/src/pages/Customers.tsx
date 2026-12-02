@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CalendarDays, CreditCard, Mail, MapPin, Phone, Plane, Repeat, Ticket, UserCheck, UserRound, Users, XCircle } from 'lucide-react';
-import { cx } from '@eyatra/ui';
+import { cx } from '@yatrahyve/ui';
 import { ago, d, get, npr } from '../api';
 import { DataTable, ErrorNote, Loading, PageHeader, Pagination, Panel, SearchBox, StatCard, Tabs, Tag } from '../ui';
 import { bookingColumns } from './Bookings';
@@ -47,7 +47,7 @@ export function CustomersPage() {
 
   return (
     <div>
-      <PageHeader title="Customers" subtitle="Everyone who has booked with eYatra — registered members and guest bookers." />
+      <PageHeader title="Customers" subtitle="Everyone who has booked with YatraHyve — registered members and guest bookers." />
       {data?.stats && (
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <StatCard label="Customers" value={data.stats.total.toLocaleString()} icon={<Users className="h-4 w-4" />} />

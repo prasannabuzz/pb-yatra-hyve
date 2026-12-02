@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Save } from 'lucide-react';
-import { CMS_SLUG_TYPES, CMS_TYPE_LABELS, CMS_TYPES, type CmsType } from '@eyatra/shared';
+import { CMS_SLUG_TYPES, CMS_TYPE_LABELS, CMS_TYPES, type CmsType } from '@yatrahyve/shared';
 import { ApiError, fromLocalInput, get, patch, post, toLocalInput, type Entry } from '../api';
 import { useCms } from '../context';
 import { NEW_DATA, TypeForm, previewPath, type Data } from '../components/TypeForms';

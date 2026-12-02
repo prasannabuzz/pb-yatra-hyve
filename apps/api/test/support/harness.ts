@@ -46,7 +46,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
     mailer,
     db: handle.db,
     /** Agent preconfigured with the CSRF header. */
-    post: (url: string) => agent.post(url).set('X-Requested-With', 'eyatra'),
+    post: (url: string) => agent.post(url).set('X-Requested-With', 'yatrahyve'),
     get: (url: string) => agent.get(url),
     close: async () => {
       await stub.close();

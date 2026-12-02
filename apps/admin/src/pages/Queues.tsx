@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Clock, Download, ExternalLink, Plane, RefreshCw, UserRound } from 'lucide-react';
-import type { BookingSummary } from '@eyatra/shared';
-import { cx } from '@eyatra/ui';
+import type { BookingSummary } from '@yatrahyve/shared';
+import { cx } from '@yatrahyve/ui';
 import { d, dt, get, npr, post } from '../api';
 import { useAdmin } from '../context';
 import { Btn, DataTable, Drawer, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, Status, Tabs, type Column } from '../ui';
@@ -40,7 +40,7 @@ export function printTicket(b: BookingSummary, demo: boolean) {
   if (!w) return;
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   w.document.write(`<!doctype html><title>E-ticket ${esc(b.reference)}</title><style>body{font-family:system-ui,sans-serif;color:#121A24;padding:32px}h1{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border-bottom:1px solid #E2E7ED;padding:8px;text-align:left;font-size:14px}.tag{display:inline-block;background:#fdf4ff;color:#a21caf;border:1px solid #f5d0fe;border-radius:99px;padding:2px 8px;font-size:11px;font-weight:700}</style>
-  <h1>eYatra e-ticket</h1>${demo ? '<span class="tag">DEMO SPECIMEN — NOT VALID FOR TRAVEL</span>' : ''}
+  <h1>YatraHyve e-ticket</h1>${demo ? '<span class="tag">DEMO SPECIMEN — NOT VALID FOR TRAVEL</span>' : ''}
   <p>Reference <b>${esc(b.reference)}</b> · Airline PNR <b>${esc(b.pnr ?? '—')}</b> · ${esc(b.statusLabel)}</p>
   <table><tr><th>Flight</th><th>From</th><th>To</th><th>Date</th><th>Dep</th><th>Arr</th></tr>${b.segments.map((s) => `<tr><td>${esc(s.airlineName)} ${esc(s.flightNumber)}</td><td>${esc(s.origin)}</td><td>${esc(s.destination)}</td><td>${esc(s.departureDate)}</td><td>${esc(s.departureTime)}</td><td>${esc(s.arrivalTime)}</td></tr>`).join('')}</table>
   <table><tr><th>Passenger</th><th>Type</th><th>Ticket number(s)</th></tr>${b.passengers.map((p) => `<tr><td>${esc(p.title)} ${esc(p.firstName)} ${esc(p.lastName)}</td><td>${esc(p.paxType)}</td><td>${p.tickets.map((t) => esc(t.ticketNumber)).join(', ') || '—'}</td></tr>`).join('')}</table>

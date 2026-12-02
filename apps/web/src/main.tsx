@@ -8,7 +8,7 @@ import { PreviewBar } from './preview/PreviewBar';
 
 const DesignPreviewPage = lazy(() => import('./preview/DesignPreview'));
 // The admin console's own source, rendered against its isolated demo transport.
-const AdminPreview = lazy(() => import('@eyatra/admin/src/AdminApp').then((m) => ({ default: m.AdminApp })));
+const AdminPreview = lazy(() => import('@yatrahyve/admin/src/AdminApp').then((m) => ({ default: m.AdminApp })));
 
 const path = window.location.pathname;
 const under = (base: string) => PREVIEW_ENABLED && (path === base || path.startsWith(`${base}/`));

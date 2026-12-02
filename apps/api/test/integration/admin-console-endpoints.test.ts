@@ -16,7 +16,7 @@ async function makeAdmin(email: string, role: string) {
   const password = 'admin-password-123';
   await h.db.insert(schema.adminUsers).values({ email, fullName: role, role, passwordHash: await hashPassword(password) });
   const agent = supertest.agent(h.app);
-  expect((await agent.post('/api/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email, password })).status).toBe(200);
+  expect((await agent.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email, password })).status).toBe(200);
   return { get: (u: string) => agent.get(u) };
 }
 

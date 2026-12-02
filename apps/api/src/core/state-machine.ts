@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { canTransition, type BookingStatus } from '@eyatra/shared';
+import { canTransition, type BookingStatus } from '@yatrahyve/shared';
 import { schema, type Tx } from '../db/client';
 import { AppError } from './errors';
 

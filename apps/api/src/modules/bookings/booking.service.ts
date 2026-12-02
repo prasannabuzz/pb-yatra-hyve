@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { BookingStatus, FareBreakdown } from '@eyatra/shared';
+import type { BookingStatus, FareBreakdown } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
@@ -15,7 +15,7 @@ import { validatePassengers, type PassengerIn } from './passenger-validation';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function newReference(): string {
   const bytes = randomBytes(6);
-  return 'EY' + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
+  return 'YH' + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
 
 export interface CreateBookingInput {
@@ -244,7 +244,7 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
       bookingId,
       providerOfferIds: matched.map((m) => m.providerOfferId),
       contact: { name: booking.contactName, email: booking.contactEmail, phone: booking.contactPhone },
-      remarks: `eYatra ${booking.reference}`,
+      remarks: `YatraHyve ${booking.reference}`,
     });
     const expiresAt = held.holdExpiresAt ?? new Date(Date.now() + ctx.env.BUDDHA_AIR_HOLD_MINUTES * 60_000);
     await db().transaction(async (tx) => {

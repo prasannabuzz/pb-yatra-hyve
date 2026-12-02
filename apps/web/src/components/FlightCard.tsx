@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Armchair, Check, ChevronDown, Luggage, Plane, ShieldCheck, ShieldX } from 'lucide-react';
-import type { FareBreakdown, PricedOffer } from '@eyatra/shared';
-import { AirlineMonogram, cx } from '@eyatra/ui';
+import type { FareBreakdown, PricedOffer } from '@yatrahyve/shared';
+import { AirlineMonogram, cx } from '@yatrahyve/ui';
 import { fmtDuration, npr } from '../lib/format';
 import { Badge, Button } from './ui';
 
@@ -23,7 +23,7 @@ export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; to
     ['VAT (13%)', 'vat'],
     ['GST', 'gst'],
     ['Passenger service charge', 'psc'],
-    ['eYatra service fee', 'serviceFee'],
+    ['YatraHyve service fee', 'serviceFee'],
   ];
   return (
     <div className="space-y-4 text-sm">
@@ -169,7 +169,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" /> Fare re-confirmed with the airline before your seat is held.
               </li>
               <li className="flex gap-2">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" /> Cancellations handled by eYatra support under airline fare rules.
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" /> Cancellations handled by YatraHyve support under airline fare rules.
               </li>
             </ul>
           </div>

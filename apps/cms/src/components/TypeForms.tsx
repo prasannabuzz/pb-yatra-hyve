@@ -10,7 +10,7 @@ import {
   PROMOTION_PLACEMENT_LABELS,
   type CmsType,
   type FaqItem,
-} from '@eyatra/shared';
+} from '@yatrahyve/shared';
 import { ImageField } from './MediaPicker';
 import { Suspense, lazy } from 'react';
 
@@ -332,7 +332,7 @@ function PromotionForm({ data, set, title, disabled }: Props) {
           <AlertTriangle className={cx('h-4 w-4', claims ? 'text-marigold-600' : 'text-ink-faint')} /> Pricing claims
         </p>
         <p className="mt-1 text-sm text-ink-soft">
-          eYatra has no discount or coupon engine: every fare comes from the airline. Don’t promise discounts, cashback or promo codes unless a real pricing integration honours them.
+          YatraHyve has no discount or coupon engine: every fare comes from the airline. Don’t promise discounts, cashback or promo codes unless a real pricing integration honours them.
           {claims && <b className="text-marigold-700"> This campaign’s wording looks like a discount, so it can’t be published until you confirm.</b>}
         </p>
         <div className="mt-3">

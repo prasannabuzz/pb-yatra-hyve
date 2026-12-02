@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ExternalLink, Loader2, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
-import { CMS_TYPE_LABELS } from '@eyatra/shared';
+import { CMS_TYPE_LABELS } from '@yatrahyve/shared';
 import { ApiError, get, previewUrl, type Entry } from '../api';
 import { editPath } from './Dashboard';
 import { Btn, ErrorNote, LiveBadge, Loading, Notice, PageHeader, Panel, Select, StatusBadge, cx } from '../components/ui';

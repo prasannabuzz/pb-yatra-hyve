@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
-import type { HomeSection, HomeSectionKey, PublicEntry, PublicHomepage } from '@eyatra/shared';
-import { cx } from '@eyatra/ui';
+import type { HomeSection, HomeSectionKey, PublicEntry, PublicHomepage } from '@yatrahyve/shared';
+import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
 import { SearchForm } from '../components/SearchForm';
 import { SectionTitle } from '../components/ui';
@@ -379,7 +379,7 @@ function WhyChoose({ items, s, body }: { items: PublicEntry<'feature'>[]; s: Hom
         <div className="grid gap-10 p-8 sm:p-12 lg:grid-cols-[1fr_1.3fr]">
           <div>
             {s.eyebrow && <p className="text-xs font-bold uppercase tracking-[0.18em] text-marigold-300">{s.eyebrow}</p>}
-            <h2 className="mt-2 text-3xl font-extrabold leading-tight">{s.title || 'Why choose eYatra'}</h2>
+            <h2 className="mt-2 text-3xl font-extrabold leading-tight">{s.title || 'Why choose YatraHyve'}</h2>
             {body && <p className="mt-3 text-brand-200">{body}</p>}
             <Link to="/manage" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-brand-800 hover:bg-marigold-100">
               Manage a booking <ArrowRight className="h-4 w-4" />
@@ -444,7 +444,7 @@ function Support({ s }: { s: HomeSection }) {
 export function HomePage() {
   const quick = useQuickSearch();
   const { data: hp, error, loading } = useCms(() => cms.homepage(), []);
-  useSeo(hp ? seoOf('eYatra — Flights across Nepal', { seo: hp.layout.seo }) : { title: null });
+  useSeo(hp ? seoOf('YatraHyve — Flights across Nepal', { seo: hp.layout.seo }) : { title: null });
 
   const render = (s: HomeSection): ReactNode => {
     if (!hp || !s.enabled) return null;

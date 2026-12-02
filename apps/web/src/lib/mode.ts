@@ -2,7 +2,7 @@
  * Live vs design-preview mode.
  *
  * Everything under /preview/* runs the real UI against an in-browser mock
- * transport (src/demo). Nothing in preview mode reaches the eYatra API, so it
+ * transport (src/demo). Nothing in preview mode reaches the YatraHyve API, so it
  * can never reserve seats, take payments, issue tickets or cancel bookings.
  */
 export const CUSTOMER_PREVIEW_BASE = '/preview/customer';

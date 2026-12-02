@@ -133,7 +133,7 @@ describe('one-way booking lifecycle', () => {
     expect(issueCall.body).toMatchObject({
       passengers: [{ pax_type: 'ADULT', title: 'Mr', gender: 'Male', first_name: 'RAM', last_name: 'SHARMA', nationality: 'NP' }],
       contact_phone: '9841000000',
-      invoice_party: 'eYatra',
+      invoice_party: 'YatraHyve',
     });
     expect(typeof (issueCall.body as { transaction_id: string }).transaction_id).toBe('string');
 
@@ -319,9 +319,9 @@ describe('manage booking', () => {
     const ref = c.body.booking.reference;
     const other = (await import('supertest')).default.agent(h.app);
     expect((await other.get(`/api/bookings/${ref}`)).status).toBe(404);
-    const bad = await other.post('/api/bookings/lookup').set('X-Requested-With', 'eyatra').send({ reference: ref, email: 'wrong@example.com' });
+    const bad = await other.post('/api/bookings/lookup').set('X-Requested-With', 'yatrahyve').send({ reference: ref, email: 'wrong@example.com' });
     expect(bad.status).toBe(404);
-    const ok = await other.post('/api/bookings/lookup').set('X-Requested-With', 'eyatra').send({ reference: ref, email: 'GUEST@example.com' });
+    const ok = await other.post('/api/bookings/lookup').set('X-Requested-With', 'yatrahyve').send({ reference: ref, email: 'GUEST@example.com' });
     expect(ok.status).toBe(200);
     expect((await other.get(`/api/bookings/${ref}`)).status).toBe(200);
   });

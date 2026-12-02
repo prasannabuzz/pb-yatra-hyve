@@ -1,8 +1,8 @@
-import type { PricedOffer } from '@eyatra/shared';
+import type { PricedOffer } from '@yatrahyve/shared';
 import type { SearchParams } from './api';
 
 /** Per-tab checkout state (selection only — prices are always re-derived server-side). */
-const KEY = 'eyatra.checkout';
+const KEY = 'yatrahyve.checkout';
 
 export interface CheckoutState {
   search: SearchParams;

@@ -69,14 +69,14 @@ const EnvSchema = z.object({
   /** PDF says M/F, Postman example says Male. */
   BUDDHA_AIR_GENDER_FORMAT: z.enum(['word', 'letter']).default('word'),
   BUDDHA_AIR_GST_SECTORS: csv.prefault('VNS-KTM,KTM-VNS,CCU-KTM,KTM-CCU'),
-  BUDDHA_AIR_INVOICE_PARTY: z.string().default('eYatra'),
+  BUDDHA_AIR_INVOICE_PARTY: z.string().default('YatraHyve'),
   BUDDHA_AIR_PAN_NO: z.string().optional(),
 
   // ---------- Pricing ----------
   /** Commission passed to passenger as discount, per pax, NPR. Must be within your Buddha Air cap. */
   FARE_COMMISSION_ADULT_NPR: z.coerce.number().min(0).default(0),
   FARE_COMMISSION_CHILD_NPR: z.coerce.number().min(0).default(0),
-  /** eYatra convenience fee per pax on top of Net Fare. */
+  /** YatraHyve convenience fee per pax on top of Net Fare. */
   PLATFORM_SERVICE_FEE_NPR: z.coerce.number().min(0).default(0),
   SEARCH_OFFER_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   AIRPORT_CACHE_MINUTES: z.coerce.number().int().positive().default(360),
@@ -98,7 +98,7 @@ const EnvSchema = z.object({
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
-  SMTP_FROM: z.string().default('eYatra <no-reply@eyatra.local>'),
+  SMTP_FROM: z.string().default('YatraHyve <no-reply@yatrahyve.local>'),
 
   // ---------- Jobs ----------
   JOBS_ENABLED: bool(true),

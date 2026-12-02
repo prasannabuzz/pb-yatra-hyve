@@ -8,7 +8,7 @@
         "run",
         "stub:buddha",
         "--workspace",
-        "@eyatra/api"
+        "@yatrahyve/api"
       ],
       "port": 4010
     },
@@ -19,7 +19,7 @@
         "run",
         "dev",
         "--workspace",
-        "@eyatra/api"
+        "@yatrahyve/api"
       ],
       "port": 4000
     },
@@ -30,7 +30,7 @@
         "run",
         "dev",
         "--workspace",
-        "@eyatra/web"
+        "@yatrahyve/web"
       ],
       "port": 5173
     },
@@ -41,7 +41,7 @@
         "run",
         "dev",
         "--workspace",
-        "@eyatra/admin"
+        "@yatrahyve/admin"
       ],
       "port": 5174
     },
@@ -52,7 +52,7 @@
         "run",
         "dev",
         "--workspace",
-        "@eyatra/cms"
+        "@yatrahyve/cms"
       ],
       "port": 5175
     }

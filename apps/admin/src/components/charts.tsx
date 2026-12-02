@@ -4,7 +4,7 @@
  * hover tooltip on every chart, legend whenever there are 2+ series.
  */
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cx } from '@eyatra/ui';
+import { cx } from '@yatrahyve/ui';
 
 /** Categorical order — validated for CVD separation and 3:1 contrast on white. Assign in order, never cycle. */
 export const SERIES = ['#00A08F', '#C97D0B', '#4C6EDB', '#C2417E'] as const;

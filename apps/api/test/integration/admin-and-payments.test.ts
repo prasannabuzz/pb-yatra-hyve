@@ -12,11 +12,11 @@ let h: Harness;
 async function makeAdmin(email: string, role: string, password = 'admin-password-123') {
   await h.db.insert(schema.adminUsers).values({ email, fullName: role, role, passwordHash: await hashPassword(password) });
   const agent = supertest.agent(h.app);
-  const r = await agent.post('/api/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email, password });
+  const r = await agent.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email, password });
   expect(r.status).toBe(200);
   return {
     get: (u: string) => agent.get(u),
-    post: (u: string) => agent.post(u).set('X-Requested-With', 'eyatra'),
+    post: (u: string) => agent.post(u).set('X-Requested-With', 'yatrahyve'),
   };
 }
 
@@ -121,23 +121,23 @@ describe('eSewa payment verification', () => {
 describe('admin', () => {
   it('requires authentication and enforces roles', async () => {
     expect((await h.get('/api/admin/dashboard')).status).toBe(401);
-    const support = await makeAdmin('support@eyatra.test', 'SUPPORT');
+    const support = await makeAdmin('support@yatrahyve.test', 'SUPPORT');
     expect((await support.get('/api/admin/dashboard')).status).toBe(200);
     expect((await support.get('/api/admin/users')).status).toBe(403);
     expect((await support.post('/api/admin/system/run-jobs').send({})).status).toBe(403);
   });
 
   it('locks the account after repeated failed logins', async () => {
-    await h.db.insert(schema.adminUsers).values({ email: 'lock@eyatra.test', fullName: 'L', role: 'SUPPORT', passwordHash: await hashPassword('right-password-1') });
+    await h.db.insert(schema.adminUsers).values({ email: 'lock@yatrahyve.test', fullName: 'L', role: 'SUPPORT', passwordHash: await hashPassword('right-password-1') });
     const a = supertest.agent(h.app);
-    for (let i = 0; i < 5; i++) await a.post('/api/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email: 'lock@eyatra.test', password: 'wrong' });
-    const r = await a.post('/api/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email: 'lock@eyatra.test', password: 'right-password-1' });
+    for (let i = 0; i < 5; i++) await a.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'lock@yatrahyve.test', password: 'wrong' });
+    const r = await a.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'lock@yatrahyve.test', password: 'right-password-1' });
     expect(r.status).toBe(401);
     expect(r.body.error.message).toMatch(/locked/);
   });
 
   it('dashboard, search, booking detail with history & masked API logs', async () => {
-    const ops = await makeAdmin('ops@eyatra.test', 'OPERATIONS');
+    const ops = await makeAdmin('ops@yatrahyve.test', 'OPERATIONS');
     const b = await reservedBooking('detail@example.com');
     const d = await ops.get('/api/admin/dashboard');
     expect(d.body.totals.bookings).toBeGreaterThan(0);
@@ -161,8 +161,8 @@ describe('admin', () => {
   });
 
   it('resolves a cancellation request and processes the refund (finance only)', async () => {
-    const ops = await makeAdmin('ops2@eyatra.test', 'OPERATIONS');
-    const fin = await makeAdmin('fin@eyatra.test', 'FINANCE');
+    const ops = await makeAdmin('ops2@yatrahyve.test', 'OPERATIONS');
+    const fin = await makeAdmin('fin@yatrahyve.test', 'FINANCE');
     const b = await reservedBooking('refund@example.com');
     const init = await h.post(`/api/bookings/${b.reference}/payments`).send({ gateway: 'dev' });
     const mref = new URL(init.body.initiation.url).pathname.split('/').pop();
@@ -187,7 +187,7 @@ describe('admin', () => {
   });
 
   it('reports system configuration without secrets', async () => {
-    const sa = await makeAdmin('root@eyatra.test', 'SUPER_ADMIN');
+    const sa = await makeAdmin('root@yatrahyve.test', 'SUPER_ADMIN');
     const r = await sa.get('/api/admin/system');
     expect(r.body.airlines[0]).toMatchObject({ code: 'buddha-air', configured: true });
     expect(JSON.stringify(r.body)).not.toContain('stub-pass');

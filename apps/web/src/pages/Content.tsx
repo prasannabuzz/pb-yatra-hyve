@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CalendarDays, Loader2, Mail, Phone, PlaneTakeoff, UserRound } from 'lucide-react';
-import { ARTICLE_CATEGORIES } from '@eyatra/shared';
-import { cx } from '@eyatra/ui';
+import { ARTICLE_CATEGORIES } from '@yatrahyve/shared';
+import { cx } from '@yatrahyve/ui';
 import { Button } from '../components/ui';
 import { CmsImg, FaqList, RichContent } from '../components/CmsBlocks';
 import { DestinationArt } from '../components/Artwork';

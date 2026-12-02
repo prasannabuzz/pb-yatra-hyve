@@ -1,5 +1,5 @@
 /**
- * @eyatra/ui — brand marks, tone vocabulary and tiny primitives shared by
+ * @yatrahyve/ui — brand marks, tone vocabulary and tiny primitives shared by
  * the customer site (apps/web) and the operations console (apps/admin).
  * App-specific components live in each app; this package holds what must
  * look identical in both.

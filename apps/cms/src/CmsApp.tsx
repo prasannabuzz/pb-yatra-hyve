@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Lock, ShieldCheck } from 'lucide-react';
-import { Logo } from '@eyatra/ui';
+import { Logo } from '@yatrahyve/ui';
 import { ApiError, get, post, type CmsUser } from './api';
 import { CmsProvider, useCms } from './context';
 import { Shell } from './components/Shell';
@@ -41,9 +41,9 @@ function Login({ onDone }: { onDone: (u: CmsUser) => void }) {
           <Logo light suffix={<span className="ml-1 text-xs font-bold uppercase tracking-[0.2em] text-marigold-300">Content studio</span>} />
           <div className="max-w-md">
             <p className="text-3xl font-extrabold leading-tight">Tell Nepal where to fly next.</p>
-            <p className="mt-3 text-brand-200">Manage the eYatra homepage, destinations, travel stories, campaigns and pages — draft, review and publish without a developer.</p>
+            <p className="mt-3 text-brand-200">Manage the YatraHyve homepage, destinations, travel stories, campaigns and pages — draft, review and publish without a developer.</p>
           </div>
-          <p className="text-xs text-brand-300">For eYatra marketing and content staff. Booking operations live in the Operations console.</p>
+          <p className="text-xs text-brand-300">For YatraHyve marketing and content staff. Booking operations live in the Operations console.</p>
         </div>
       </div>
       <div className="flex items-center justify-center bg-white px-6">

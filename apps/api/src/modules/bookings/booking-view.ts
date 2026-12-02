@@ -1,5 +1,5 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { STATUS_LABELS, type BookingStatus, type BookingSummary, type FareBreakdown, type PaymentStatus } from '@eyatra/shared';
+import { STATUS_LABELS, type BookingStatus, type BookingSummary, type FareBreakdown, type PaymentStatus } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';

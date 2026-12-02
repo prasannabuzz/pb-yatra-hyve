@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BOOKING_STATUSES, BOOKING_TRANSITIONS, canTransition } from '@eyatra/shared';
+import { BOOKING_STATUSES, BOOKING_TRANSITIONS, canTransition } from '@yatrahyve/shared';
 import { loadEnv } from '../../src/config/env';
 import { maskDeep } from '../../src/core/mask';
 import { esewaSignature } from '../../src/integrations/payments/esewa.gateway';

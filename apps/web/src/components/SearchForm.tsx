@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpDown, CalendarDays, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Users, X } from 'lucide-react';
-import type { Airport } from '@eyatra/shared';
-import { cx } from '@eyatra/ui';
+import type { Airport } from '@yatrahyve/shared';
+import { cx } from '@yatrahyve/ui';
 import { useApp } from '../lib/app-context';
 import type { SearchParams } from '../lib/api';
 import { destinationOf } from '../lib/destinations';

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { ADMIN_ROLES, BOOKING_STATUSES, type BookingStatus } from '@eyatra/shared';
+import { ADMIN_ROLES, BOOKING_STATUSES, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';

@@ -1,4 +1,4 @@
-import type { ProviderCapabilities } from '@eyatra/shared';
+import type { ProviderCapabilities } from '@yatrahyve/shared';
 
 export interface Sector {
   code: string;

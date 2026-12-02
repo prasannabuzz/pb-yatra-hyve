@@ -2,7 +2,7 @@ import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from '
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Inbox, Loader2, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
-import { StatusPill, cx, humanize, statusTone, TONE_CLASSES, type Tone } from '@eyatra/ui';
+import { StatusPill, cx, humanize, statusTone, TONE_CLASSES, type Tone } from '@yatrahyve/ui';
 
 export { cx };
 

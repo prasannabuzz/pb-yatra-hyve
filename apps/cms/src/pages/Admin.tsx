@@ -10,7 +10,7 @@ import {
   type CmsPermissionMatrix,
   type CmsRole,
   type CmsSiteSettings,
-} from '@eyatra/shared';
+} from '@yatrahyve/shared';
 import { ApiError, ago, dt, get, patch, post } from '../api';
 import { useCms } from '../context';
 import { ImageField } from '../components/MediaPicker';
@@ -304,7 +304,7 @@ export function SettingsPage() {
         <Panel title="Site defaults" subtitle="Used when a page doesn’t set its own SEO.">
           <div className="space-y-4">
             <Field label="Site name"><Input value={s.siteName} onChange={(e) => up({ siteName: e.target.value })} disabled={!editable} /></Field>
-            <Field label="Page title template" hint="%s is replaced by the page title, e.g. “About us · eYatra”."><Input value={s.titleTemplate} onChange={(e) => up({ titleTemplate: e.target.value })} disabled={!editable} /></Field>
+            <Field label="Page title template" hint="%s is replaced by the page title, e.g. “About us · YatraHyve”."><Input value={s.titleTemplate} onChange={(e) => up({ titleTemplate: e.target.value })} disabled={!editable} /></Field>
             <Field label="Default meta description" count={s.defaultDescription.length} max={170}><Input value={s.defaultDescription} onChange={(e) => up({ defaultDescription: e.target.value })} disabled={!editable} /></Field>
             <ImageField label="Default social share image" value={s.defaultOgImageId ?? null} onChange={(v) => up({ defaultOgImageId: v })} aspect="aspect-[1.91/1]" disabled={!editable} />
           </div>

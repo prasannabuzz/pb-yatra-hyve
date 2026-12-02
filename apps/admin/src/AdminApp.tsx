@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Lock, ShieldCheck } from 'lucide-react';
-import { Logo } from '@eyatra/ui';
+import { Logo } from '@yatrahyve/ui';
 import { ApiError, get, post } from './api';
 import { AdminCtx, type Admin } from './context';
 import { Shell } from './components/Shell';
@@ -43,7 +43,7 @@ function Login({ onDone }: { onDone: (a: Admin) => void }) {
             <p className="text-3xl font-extrabold leading-tight">Every reservation, payment and ticket — in one console.</p>
             <p className="mt-3 text-brand-200">Monitor Buddha Air bookings in real time, resolve ticketing issues and reconcile payments.</p>
           </div>
-          <p className="text-xs text-brand-300">Authorised eYatra staff only.</p>
+          <p className="text-xs text-brand-300">Authorised YatraHyve staff only.</p>
         </div>
       </div>
       <div className="flex items-center justify-center bg-white px-6">

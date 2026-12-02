@@ -252,7 +252,7 @@ export async function getCustomer(email: string) {
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 25);
-  if (customer.registered && customer.createdAt) activity.push({ at: customer.createdAt, type: 'account', text: 'Registered an eYatra account' });
+  if (customer.registered && customer.createdAt) activity.push({ at: customer.createdAt, type: 'account', text: 'Registered an YatraHyve account' });
   return { customer, bookings: rows, activity };
 }
 

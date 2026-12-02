@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@eyatra/ui/theme.css";
+@import "@yatrahyve/ui/theme.css";
 
 /* Shared design-system components and the admin console (rendered at /preview/admin). */
 @source "../../../packages/ui/src";

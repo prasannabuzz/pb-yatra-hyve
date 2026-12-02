@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, Search, Settings, ShieldCheck, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
-import { DemoTag, LogoMark, cx } from '@eyatra/ui';
+import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import { useAdmin, type Admin } from '../context';
 import { get } from '../api';
 

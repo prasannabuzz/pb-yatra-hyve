@@ -104,7 +104,7 @@ export function DashboardPage() {
     <div className="space-y-5">
       <PageHeader
         title="Operations overview"
-        subtitle={`Buddha Air bookings across eYatra · updated ${updated ? updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}`}
+        subtitle={`Buddha Air bookings across YatraHyve · updated ${updated ? updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}`}
         actions={
           <>
             <Btn variant="secondary" onClick={load}>
@@ -158,7 +158,7 @@ export function DashboardPage() {
               ['Today', npr(dash.revenue.today.gross)],
               ['30 days', npr(dash.revenue.last30Days.gross)],
               ['Net fare owed to airline (30d)', npr(dash.revenue.ticketedNetFare30d)],
-              ['eYatra service fees (30d)', npr(dash.revenue.serviceFees30d)],
+              ['YatraHyve service fees (30d)', npr(dash.revenue.serviceFees30d)],
             ].map(([k, v]) => (
               <div key={k} className="rounded-lg bg-cloud p-3 ring-1 ring-line">
                 <dt className="text-[11px] font-semibold text-ink-faint">{k}</dt>

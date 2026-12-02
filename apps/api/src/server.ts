@@ -30,7 +30,7 @@ async function main() {
         airlines: ctx.airlines.all().map((p) => `${p.code}:${p.isConfigured() ? p.environment() : 'NOT CONFIGURED'}`),
         payments: ctx.payments.available().map((g) => g.code),
       },
-      'eYatra API listening',
+      'YatraHyve API listening',
     );
   });
   const shutdown = async () => {

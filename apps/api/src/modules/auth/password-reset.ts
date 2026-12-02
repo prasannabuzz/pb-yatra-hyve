@@ -48,13 +48,13 @@ export async function requestPasswordReset(ctx: AppContext, email: string): Prom
     else logger.error({ email: maskValue(email) }, 'SMTP not configured: password reset code could not be sent');
     return;
   }
-  const text = `Your eYatra password reset code is ${code}. It expires in ${RESET_CODE_TTL_MIN} minutes. If you didn't ask for this, you can ignore this email.`;
+  const text = `Your YatraHyve password reset code is ${code}. It expires in ${RESET_CODE_TTL_MIN} minutes. If you didn't ask for this, you can ignore this email.`;
   try {
     await ctx.mailer.send({
       to: u.email,
-      subject: `${code} is your eYatra password reset code`,
+      subject: `${code} is your YatraHyve password reset code`,
       text,
-      html: `<p>Your eYatra password reset code is</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${RESET_CODE_TTL_MIN} minutes. If you didn't ask for this, you can ignore this email.</p>`,
+      html: `<p>Your YatraHyve password reset code is</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${RESET_CODE_TTL_MIN} minutes. If you didn't ask for this, you can ignore this email.</p>`,
     });
   } catch (err) {
     logger.error({ err, email: maskValue(email) }, 'Failed to send password reset email');

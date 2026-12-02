@@ -25,8 +25,8 @@ import {
   X,
   GalleryHorizontalEnd,
 } from 'lucide-react';
-import { CMS_ROLE_LABELS, type CmsArea, type CmsCapability } from '@eyatra/shared';
-import { LogoMark } from '@eyatra/ui';
+import { CMS_ROLE_LABELS, type CmsArea, type CmsCapability } from '@yatrahyve/shared';
+import { LogoMark } from '@yatrahyve/ui';
 import { get } from '../api';
 import { useCms } from '../context';
 import { cx } from './ui';
@@ -61,7 +61,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: '/content/destination', label: 'Popular destinations', Icon: Map, area: 'destinations' },
       { to: '/content/route', label: 'Popular routes', Icon: Plane, area: 'routes' },
       { to: '/content/article', label: 'Travel inspiration', Icon: Newspaper, area: 'articles' },
-      { to: '/content/feature', label: 'Why choose eYatra', Icon: Sparkles, area: 'homepage' },
+      { to: '/content/feature', label: 'Why choose YatraHyve', Icon: Sparkles, area: 'homepage' },
     ],
   },
   { title: 'Pages', items: [{ to: '/content/page', label: 'All pages', Icon: FileText, area: 'pages' }] },

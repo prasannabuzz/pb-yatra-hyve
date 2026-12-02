@@ -1,5 +1,5 @@
 /**
- * eYatra CMS contract shared by the API (validation, seed), the CMS app (forms)
+ * YatraHyve CMS contract shared by the API (validation, seed), the CMS app (forms)
  * and the customer app (rendering). Content is marketing copy only: fares,
  * seats and schedules always come from the airline integration.
  */
@@ -71,7 +71,7 @@ export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
   destination: { one: 'Destination', many: 'Popular destinations' },
   route: { one: 'Route', many: 'Popular routes' },
   article: { one: 'Article', many: 'Travel inspiration' },
-  feature: { one: 'Feature', many: 'Why choose eYatra' },
+  feature: { one: 'Feature', many: 'Why choose YatraHyve' },
   page: { one: 'Page', many: 'Pages' },
   promotion: { one: 'Promotion', many: 'Promotions & campaigns' },
   navigation: { one: 'Navigation', many: 'Navigation' },
@@ -101,7 +101,7 @@ export const PROMOTION_PLACEMENT_LABELS: Record<PromotionPlacement, string> = {
 /** Words that suggest a fare discount. Promotions using them need an explicit pricing confirmation. */
 export const DISCOUNT_TERMS = /\b(\d+\s?%|percent|discount|off\b|coupon|promo ?code|voucher|cashback|cash back|save npr|free flight|half price)/i;
 
-/** Icons allowed for "Why choose eYatra" features (lucide names). */
+/** Icons allowed for "Why choose YatraHyve" features (lucide names). */
 export const FEATURE_ICONS = ['BadgeCheck', 'Receipt', 'ShieldCheck', 'Smartphone', 'Headset', 'Ticket', 'Clock', 'CreditCard', 'Plane', 'MapPin', 'Heart', 'Star', 'Zap', 'Globe'] as const;
 export type FeatureIcon = (typeof FEATURE_ICONS)[number];
 
@@ -147,7 +147,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
   destinations: 'Popular destinations',
   howItWorks: 'How booking works',
   inspiration: 'Travel inspiration',
-  whyChoose: 'Why choose eYatra',
+  whyChoose: 'Why choose YatraHyve',
   support: 'Customer support',
 };
 
@@ -303,8 +303,8 @@ export interface CmsSiteSettings {
 }
 
 export const DEFAULT_SITE_SETTINGS: CmsSiteSettings = {
-  siteName: 'eYatra',
-  titleTemplate: '%s · eYatra',
+  siteName: 'YatraHyve',
+  titleTemplate: '%s · YatraHyve',
   defaultDescription: 'Book domestic flights across Nepal with live airline fares, every tax shown up front, and e-tickets in minutes.',
   defaultOgImageId: null,
   requireApproval: true,

@@ -1,9 +1,9 @@
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { FooterData, PublicEntry, PublicHomepage, PublicSite } from '@eyatra/shared';
+import type { FooterData, PublicEntry, PublicHomepage, PublicSite } from '@yatrahyve/shared';
 import { isDemo } from './mode';
 
 /**
- * Website content from the eYatra CMS (/api/cms). Only published content is
+ * Website content from the YatraHyve CMS (/api/cms). Only published content is
  * served, unless this browser holds a CMS preview session. Flight data never
  * comes from here.
  */
@@ -23,7 +23,7 @@ async function cmsGet<T>(path: string): Promise<T> {
   try {
     res = await fetch(`/api/cms${path}`, { credentials: 'include' });
   } catch {
-    throw new CmsError(0, 'We could not reach eYatra.');
+    throw new CmsError(0, 'We could not reach YatraHyve.');
   }
   const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (!res.ok) throw new CmsError(res.status, json?.error?.message ?? 'Content unavailable');
@@ -39,10 +39,10 @@ export const cms = {
   article: (slug: string) => cmsGet<{ article: PublicEntry<'article'>; related: PublicEntry<'article'>[] }>(`/articles/${encodeURIComponent(slug)}`),
   page: (slug: string) => cmsGet<{ page: PublicEntry<'page'> }>(`/pages/${encodeURIComponent(slug)}`),
   startPreview: async (token: string) => {
-    const r = await fetch('/api/cms/preview/session', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'eyatra' }, body: JSON.stringify({ token }) });
+    const r = await fetch('/api/cms/preview/session', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'yatrahyve' }, body: JSON.stringify({ token }) });
     if (!r.ok) throw new CmsError(r.status, (await r.json().catch(() => null))?.error?.message ?? 'Preview link is invalid');
   },
-  endPreview: () => fetch('/api/cms/preview/session', { method: 'DELETE', credentials: 'include', headers: { 'X-Requested-With': 'eyatra' } }),
+  endPreview: () => fetch('/api/cms/preview/session', { method: 'DELETE', credentials: 'include', headers: { 'X-Requested-With': 'yatrahyve' } }),
 };
 
 /** Fetch hook with loading/error state. */
@@ -146,8 +146,8 @@ export function useSeo(seo: SeoInput | null) {
   useEffect(() => {
     if (!seo) return;
     const s = site?.settings;
-    const template = s?.titleTemplate || '%s · eYatra';
-    const title = seo.title ? (seo.title.includes(s?.siteName ?? 'eYatra') ? seo.title : template.replace('%s', seo.title)) : 'eYatra — Flights across Nepal';
+    const template = s?.titleTemplate || '%s · YatraHyve';
+    const title = seo.title ? (seo.title.includes(s?.siteName ?? 'YatraHyve') ? seo.title : template.replace('%s', seo.title)) : 'YatraHyve — Flights across Nepal';
     document.title = title;
     const desc = seo.description || s?.defaultDescription || null;
     setMeta('name', 'description', desc);

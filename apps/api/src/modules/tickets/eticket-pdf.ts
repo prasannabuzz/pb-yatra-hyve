@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import type { BookingSummary } from '@eyatra/shared';
+import type { BookingSummary } from '@yatrahyve/shared';
 
 const BRAND = '#0B5D5B';
 const INK = '#1C2430';
@@ -15,7 +15,7 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
     return Promise.reject(new Error('E-ticket is only available for ticketed bookings'));
   }
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `eYatra e-ticket ${b.reference}` } });
+    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `YatraHyve e-ticket ${b.reference}` } });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -23,7 +23,7 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
 
     // Header
     doc.rect(0, 0, doc.page.width, 92).fill(BRAND);
-    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text('eYatra', 48, 30);
+    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text('YatraHyve', 48, 30);
     doc.font('Helvetica').fontSize(10).text('Electronic Ticket / Itinerary Receipt', 48, 60);
     doc.font('Helvetica-Bold').fontSize(10).text(`Booking ${b.reference}`, 340, 34, { width: 207, align: 'right' });
     doc.font('Helvetica-Bold').fontSize(16).text(`PNR ${b.pnr ?? '—'}`, 340, 50, { width: 207, align: 'right' });
@@ -92,7 +92,7 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
     doc.fill(MUTED).fontSize(8).text(
       'Please report at the airport check-in counter at least 1 hour before domestic departure with a valid photo ID. ' +
         'Flight schedules are subject to change by the airline; check flight status before travel. ' +
-        'Cancellations and refunds are subject to airline fare rules and are processed by eYatra support.',
+        'Cancellations and refunds are subject to airline fare rules and are processed by YatraHyve support.',
       48,
       y,
       { width: 499 },

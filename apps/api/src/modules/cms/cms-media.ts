@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp, { type Metadata } from 'sharp';
 import { and, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
-import type { CmsImage } from '@eyatra/shared';
+import type { CmsImage } from '@yatrahyve/shared';
 import { env } from '../../config/env';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';

@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
-import type { CmsImage, CmsType, FooterData, HomepageData, NavItem, PublicEntry, PublicHomepage, PublicSite } from '@eyatra/shared';
-import { HOME_SECTION_KEYS } from '@eyatra/shared';
+import type { CmsImage, CmsType, FooterData, HomepageData, NavItem, PublicEntry, PublicHomepage, PublicSite } from '@yatrahyve/shared';
+import { HOME_SECTION_KEYS } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { getSiteSettings, type EntryRow } from './cms-entries.service';

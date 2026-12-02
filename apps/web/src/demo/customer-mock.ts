@@ -1,20 +1,20 @@
 /**
  * DEMO DATA — design preview only (/preview/customer).
  *
- * An in-browser stand-in for the eYatra public API. It returns the same
+ * An in-browser stand-in for the YatraHyve public API. It returns the same
  * response shapes as apps/api so the real pages render unchanged, but every
  * flight, fare, PNR and ticket number here is invented. State lives in
  * sessionStorage and is never sent anywhere.
  */
-import type { Airport, BookingSummary, FareBreakdown, PricedOffer, ProviderCapabilities, SearchResponse } from '@eyatra/shared';
-import { STATUS_LABELS, type BookingStatus } from '@eyatra/shared';
+import type { Airport, BookingSummary, FareBreakdown, PricedOffer, ProviderCapabilities, SearchResponse } from '@yatrahyve/shared';
+import { STATUS_LABELS, type BookingStatus } from '@yatrahyve/shared';
 import { ApiError, type Meta, type SearchParams } from '../lib/api';
 import { DESTINATIONS } from '../lib/destinations';
 import { CUSTOMER_PREVIEW_BASE } from '../lib/mode';
 
 export const DEMO_OTP = '246810';
 
-const KEY = 'eyatra.demo.customer.v1';
+const KEY = 'yatrahyve.demo.customer.v1';
 const LATENCY = 450;
 
 const CAPS: ProviderCapabilities = {
@@ -125,7 +125,7 @@ function seedBookings(): Record<string, DemoBooking> {
         nationality: 'NP',
         tickets: ticketed ? [{ segmentId: segId, ticketNumber: `1092${String(4418231 + i * 17).padStart(9, '0')}`, status: 'ISSUED' }] : [],
       })),
-      contact: { name: `${pax[0][1]} ${pax[0][2]}`, email: 'demo@eyatra.test', phone: '9800000001' },
+      contact: { name: `${pax[0][1]} ${pax[0][2]}`, email: 'demo@yatrahyve.test', phone: '9800000001' },
       payments: ticketed
         ? [{ id: `${reference}-PAY`, gateway: 'esewa', status: 'SUCCESS', amount: fb.reduce((s, b) => s + b.totalPerPax * b.count, 0), reference: `DEMO-${reference}`, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString(), verifiedAt: new Date(Date.now() - 3 * 86400_000 + 60_000).toISOString() }]
         : [],
@@ -137,8 +137,8 @@ function seedBookings(): Record<string, DemoBooking> {
     };
   };
   return {
-    EYDEMO01: mk('EYDEMO01', 'TICKETED', 'KTM', 'PKR', addDays(today, 6), '07:15', [['Ms', 'Aasha', 'Gurung'], ['Mr', 'Bikash', 'Gurung']], 'K7Q2XP', true),
-    EYDEMO02: mk('EYDEMO02', 'RESERVED', 'KTM', 'BWA', addDays(today, 12), '11:40', [['Mr', 'Suman', 'Shrestha']], 'M3HT9A', false),
+    YHDEMO01: mk('YHDEMO01', 'TICKETED', 'KTM', 'PKR', addDays(today, 6), '07:15', [['Ms', 'Aasha', 'Gurung'], ['Mr', 'Bikash', 'Gurung']], 'K7Q2XP', true),
+    YHDEMO02: mk('YHDEMO02', 'RESERVED', 'KTM', 'BWA', addDays(today, 12), '11:40', [['Mr', 'Suman', 'Shrestha']], 'M3HT9A', false),
   };
 }
 
@@ -149,7 +149,7 @@ function load(): DemoState {
   } catch {
     /* ignore */
   }
-  const s: DemoState = { offers: {}, bookings: seedBookings(), recent: ['EYDEMO01', 'EYDEMO02'], user: null };
+  const s: DemoState = { offers: {}, bookings: seedBookings(), recent: ['YHDEMO01', 'YHDEMO02'], user: null };
   save(s);
   return s;
 }
@@ -319,7 +319,7 @@ const routes: [string, RegExp, Handler][] = [
       const out = st.offers[body.outboundOfferId];
       const inb = body.inboundOfferId ? st.offers[body.inboundOfferId] : null;
       if (!out || Date.parse(out.expiresAt) < Date.now()) throw new ApiError(409, 'OFFER_EXPIRED', 'This fare has expired. Please search again for current prices.');
-      const reference = `EY${code(6)}`;
+      const reference = `YH${code(6)}`;
       const offers = [out, inb].filter(Boolean) as PricedOffer[];
       const segments = offers.map((o, i) => ({ id: `${reference}-S${i}`, direction: o.direction, airlineName: o.airlineName, flightNumber: o.flightNumber, origin: o.origin, destination: o.destination, departureDate: o.departureDate, departureTime: o.departureTime, arrivalTime: o.arrivalTime, fareClass: o.fareClass }));
       const fb = new Map<string, FareBreakdown>();
@@ -360,7 +360,7 @@ const routes: [string, RegExp, Handler][] = [
     (st, _m, body) => {
       const q = String(body.reference ?? '').trim().toUpperCase();
       const b = Object.values(st.bookings).find((x) => (x.reference === q || x.pnr === q) && x.contact.email.toLowerCase() === String(body.email ?? '').trim().toLowerCase());
-      if (!b) throw new ApiError(404, 'NOT_FOUND', 'No booking matches that reference and email. Demo hint: try EYDEMO01 or PNR K7Q2XP with demo@eyatra.test');
+      if (!b) throw new ApiError(404, 'NOT_FOUND', 'No booking matches that reference and email. Demo hint: try YHDEMO01 or PNR K7Q2XP with demo@yatrahyve.test');
       st.recent = [b.reference, ...st.recent.filter((r) => r !== b.reference)];
       return { booking: getBooking(st, b.reference) };
     },
@@ -426,7 +426,7 @@ const routes: [string, RegExp, Handler][] = [
     },
   ],
   ['GET', /^\/me\/recent-bookings$/, (st) => ({ bookings: st.recent.map((r) => st.bookings[r]).filter(Boolean).map((b) => (refreshTimeline(b), b)) })],
-  ['GET', /^\/me\/bookings$/, (st) => ({ bookings: Object.values(st.bookings).filter((b) => b.contact.email === st.user?.email || b.reference.startsWith('EYDEMO')) })],
+  ['GET', /^\/me\/bookings$/, (st) => ({ bookings: Object.values(st.bookings).filter((b) => b.contact.email === st.user?.email || b.reference.startsWith('YHDEMO')) })],
   ['GET', /^\/auth\/me$/, (st) => ({ user: st.user })],
   // Password reset: no email is sent in the preview; the code is always 246810.
   ['POST', /^\/auth\/password\/forgot$/, () => ({ ok: true, expiresInMinutes: 15 })],
@@ -444,7 +444,7 @@ const routes: [string, RegExp, Handler][] = [
     /^\/auth\/login$/,
     (st, _m, body) => {
       if (!body.email || !body.password) throw new ApiError(400, 'VALIDATION_ERROR', 'Enter your email and password');
-      st.user = { id: 'demo-user', email: body.email, fullName: body.email === 'demo@eyatra.test' ? 'Aasha Gurung' : body.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()), phone: '9800000001' };
+      st.user = { id: 'demo-user', email: body.email, fullName: body.email === 'demo@yatrahyve.test' ? 'Aasha Gurung' : body.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()), phone: '9800000001' };
       return { user: { fullName: st.user.fullName } };
     },
   ],

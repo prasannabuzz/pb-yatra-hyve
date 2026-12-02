@@ -8,7 +8,7 @@ import {
   type CmsSiteSettings,
   type CmsStatus,
   type CmsType,
-} from '@eyatra/shared';
+} from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema, type Tx } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -111,7 +111,7 @@ async function assertPublishable(ctx: AppContext, e: EntryRow) {
   if (e.type === 'promotion') {
     const text = `${e.title} ${data.description ?? ''} ${data.ctaLabel ?? ''}`;
     if (DISCOUNT_TERMS.test(text) && !data.pricingClaimConfirmed)
-      throw new AppError('VALIDATION_ERROR', 'This promotion mentions a discount or offer. eYatra pricing has no discount engine, so confirm the offer is honoured by real airline pricing (tick “Pricing confirmed”) or reword it.');
+      throw new AppError('VALIDATION_ERROR', 'This promotion mentions a discount or offer. YatraHyve pricing has no discount engine, so confirm the offer is honoured by real airline pricing (tick “Pricing confirmed”) or reword it.');
   }
   if (e.endsAt && e.endsAt < new Date()) throw new AppError('VALIDATION_ERROR', 'The end date is in the past — update the display window first');
   return data;

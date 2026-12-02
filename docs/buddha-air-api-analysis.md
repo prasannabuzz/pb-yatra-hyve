@@ -13,7 +13,7 @@ Nothing below is assumed beyond these two files. Where the documents are silent 
 
 * "Base URLs for Sandbox (Testing) and Production environments will be provided separately by your account manager."
 * The Postman collection uses a `{{baseUrl}}` variable — no URL is published.
-* → eYatra reads `BUDDHA_AIR_BASE_URL` and `BUDDHA_AIR_ENV` (`sandbox` | `production` | `stub`) from the environment. Without a base URL the provider reports `NOT_CONFIGURED` and search returns a clear error — **no fallback data is ever shown**.
+* → YatraHyve reads `BUDDHA_AIR_BASE_URL` and `BUDDHA_AIR_ENV` (`sandbox` | `production` | `stub`) from the environment. Without a base URL the provider reports `NOT_CONFIGURED` and search returns a clear error — **no fallback data is ever shown**.
 
 ## 2. Authentication
 
@@ -61,7 +61,7 @@ All paths are relative to `{{baseUrl}}`. All bodies are JSON.
 { "flight_search_id": ["<uuid>"], "mobile_no": null, "email": null, "contact_name": null, "remarks": null }
 ```
 Round trip: "ensure … both flight IDs are included in the reservation array".
-(The PDF annotates `flight_search_id` as "Optional", which contradicts its own purpose; eYatra always sends it.)
+(The PDF annotates `flight_search_id` as "Optional", which contradicts its own purpose; YatraHyve always sends it.)
 
 ### 3.3 Issue Ticket request
 
@@ -94,39 +94,39 @@ No date of birth, passport or ID document fields exist in the API.
 
 ```
 Sectors → Flight Search → (customer selects) → Flight Reserve (hold)
-       → [collect passenger details, take payment — eYatra side]
+       → [collect passenger details, take payment — YatraHyve side]
        → Issue Ticket (billing from agency balance) → Transaction Lookup / Download Invoice
 ```
 Flight Status is independent.
 
 ## 6. Net Fare (PDF §8)
 
-Search fares are **gross**. eYatra must compute what it owes Buddha Air:
+Search fares are **gross**. YatraHyve must compute what it owes Buddha Air:
 
 ```
 VAT  = 13% × (FareCharge + Surcharge − Commission)   unless GST sector
 GST  =  5% × (FareCharge + Surcharge − Commission)   only GST sectors (e.g. VNS–KTM, CCU–KTM); 0 on AVT fares
 Net  = FareCharge + Surcharge − Commission + VAT + GST + PSC
 ```
-VAT and GST are mutually exclusive. Implemented in `apps/api/src/modules/fares/fare-calculator.ts` using integer paisa arithmetic and verified against the PDF's worked examples (7280 and 7054) in unit tests. Commission (`FARE_COMMISSION_*`) and an optional eYatra service fee (`PLATFORM_SERVICE_FEE_NPR`) are configurable; GST sectors are configurable (`BUDDHA_AIR_GST_SECTORS`).
+VAT and GST are mutually exclusive. Implemented in `apps/api/src/modules/fares/fare-calculator.ts` using integer paisa arithmetic and verified against the PDF's worked examples (7280 and 7054) in unit tests. Commission (`FARE_COMMISSION_*`) and an optional YatraHyve service fee (`PLATFORM_SERVICE_FEE_NPR`) are configurable; GST sectors are configurable (`BUDDHA_AIR_GST_SECTORS`).
 
 ## 7. Capability matrix
 
-| Capability | Status | eYatra behaviour |
+| Capability | Status | YatraHyve behaviour |
 |---|---|---|
 | Airport list | ✅ Sectors | Synced into `airports` (reference data, not inventory) |
 | One-way / round-trip search | ✅ | Both supported |
 | Adults / children | ✅ | |
 | **Infants** | ❌ not in API | Shown in UI as unavailable online, with explanation |
-| Fare revalidation / quote | ❌ no endpoint | eYatra re-runs Flight Search and matches the selected flight before reserving; fare changes require customer acceptance |
+| Fare revalidation / quote | ❌ no endpoint | YatraHyve re-runs Flight Search and matches the selected flight before reserving; fare changes require customer acceptance |
 | Hold / reservation | ✅ Reserve | |
 | Hold expiry time | ❌ undocumented | Read from response if present, else `BUDDHA_AIR_HOLD_MINUTES` |
 | PNR | ⚠️ implied by invoice endpoint | Captured from reserve or issue response if present |
-| Payment collection | ❌ not airline's job | eYatra payment gateways (eSewa, Khalti, …); airline bills agency balance at issuance |
+| Payment collection | ❌ not airline's job | YatraHyve payment gateways (eSewa, Khalti, …); airline bills agency balance at issuance |
 | Ticket issuance | ✅ Issue Ticket | Only after backend-verified payment |
-| Idempotency | ⚠️ via optional `transaction_id` + Lookup | eYatra always sends a unique `transaction_id` per booking and reconciles with Lookup on timeout/ambiguity |
-| E-ticket document | ⚠️ Invoice only | eYatra generates its own e-ticket PDF from airline-confirmed data and proxies the airline invoice |
-| Booking retrieval by PNR | ❌ | eYatra uses its own records + Transaction Lookup |
+| Idempotency | ⚠️ via optional `transaction_id` + Lookup | YatraHyve always sends a unique `transaction_id` per booking and reconciles with Lookup on timeout/ambiguity |
+| E-ticket document | ⚠️ Invoice only | YatraHyve generates its own e-ticket PDF from airline-confirmed data and proxies the airline invoice |
+| Booking retrieval by PNR | ❌ | YatraHyve uses its own records + Transaction Lookup |
 | **Cancellation** | ❌ not in API | Customers can *request* cancellation; operations handles it with the airline offline; recorded in `cancellations` |
 | **Refund** | ❌ not in API | Recorded and tracked in `refunds`; payment-side refund executed by finance |
 | Flight status | ✅ | Shown on booking page and home page |

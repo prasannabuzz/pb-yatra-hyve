@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Lock, Plane, Printer, XCircle } from 'lucide-react';
-import type { BookingSummary } from '@eyatra/shared';
-import { DemoTag, Logo, StatusPill } from '@eyatra/ui';
+import type { BookingSummary } from '@yatrahyve/shared';
+import { DemoTag, Logo, StatusPill } from '@yatrahyve/ui';
 import { Alert, Button, Card, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { fmtDate, npr } from '../lib/format';
@@ -40,12 +40,12 @@ export function DemoGatewayPage() {
         </div>
         <div className="space-y-4 p-6">
           <p className="text-sm text-ink-soft">Merchant</p>
-          <p className="-mt-3 font-bold text-ink">eYatra · Booking {b.reference}</p>
+          <p className="-mt-3 font-bold text-ink">YatraHyve · Booking {b.reference}</p>
           <div className="rounded-2xl bg-cloud p-4 ring-1 ring-line">
             <p className="text-xs text-ink-faint">Amount</p>
             <p className="text-3xl font-extrabold tabular text-ink">{npr(b.totalAmount)}</p>
           </div>
-          <Alert tone="info">This is a stand-in for the wallet’s own page. Choose an outcome to see how eYatra handles it — no money moves.</Alert>
+          <Alert tone="info">This is a stand-in for the wallet’s own page. Choose an outcome to see how YatraHyve handles it — no money moves.</Alert>
           <Button variant="accent" size="lg" className="w-full" loading={busy === 'success'} disabled={!!busy} onClick={() => finish('success')}>
             <CheckCircle2 className="h-5 w-5" /> Simulate successful payment
           </Button>
@@ -93,7 +93,7 @@ export function TicketPrintPage() {
         </header>
         <div className="grid grid-cols-2 gap-4 border-b border-line p-6 sm:grid-cols-4">
           {[
-            ['eYatra reference', b.reference],
+            ['YatraHyve reference', b.reference],
             ['Airline PNR', b.pnr ?? '—'],
             ['Issued', issued ? 'Yes' : 'Not yet'],
             ['Total paid', npr(b.payments.find((p) => p.status === 'SUCCESS')?.amount ?? 0)],

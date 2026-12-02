@@ -1,4 +1,4 @@
-import type { CmsRole, CmsRolePolicy, CmsStatus, CmsType } from '@eyatra/shared';
+import type { CmsRole, CmsRolePolicy, CmsStatus, CmsType } from '@yatrahyve/shared';
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details?: any) {
@@ -12,7 +12,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown, 
     method,
     credentials: 'include',
     headers: {
-      'X-Requested-With': 'eyatra',
+      'X-Requested-With': 'yatrahyve',
       ...(init.raw ? { 'Content-Type': init.raw.type || 'application/octet-stream' } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },

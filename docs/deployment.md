@@ -1,4 +1,4 @@
-# eYatra — Deployment & Operations
+# YatraHyve — Deployment & Operations
 
 ## 1. What must be obtained before go-live
 
@@ -14,7 +14,7 @@
 | Khalti live secret key | Khalti merchant dashboard | Payments | `KHALTI_SECRET_KEY`, `KHALTI_ENV` |
 | Fonepay / bank gateway specs | Provider | Not implemented yet — add an `IPaymentGateway` | — |
 | SMTP credentials + verified sender domain | Email provider | E-ticket emails | `SMTP_*` |
-| PAN number for invoicing (optional) | eYatra finance | `pan_no` on issue_ticket | `BUDDHA_AIR_PAN_NO` |
+| PAN number for invoicing (optional) | YatraHyve finance | `pan_no` on issue_ticket | `BUDDHA_AIR_PAN_NO` |
 
 The open questions about the API itself are listed in `docs/buddha-air-api-analysis.md` → *Gaps and ambiguities*.
 
@@ -23,10 +23,10 @@ The open questions about the API itself are listed in `docs/buddha-air-api-analy
 1. Fill `apps/api/.env` with sandbox values (`BUDDHA_AIR_ENV=sandbox`).
 2. Run the live read-only suite and inspect the printed, masked payloads:
    ```bash
-   npm run test:integration:sandbox -w @eyatra/api
+   npm run test:integration:sandbox -w @yatrahyve/api
    ```
    If any search items are reported as *dropped*, add the real field names to the alias lists at the top of `apps/api/src/integrations/airlines/buddha-air/buddha-air.mapper.ts` and add a unit test with the real (anonymised) response.
-3. Opt-in hold test: `SANDBOX_RESERVE=1 npm run test:integration:sandbox -w @eyatra/api`.
+3. Opt-in hold test: `SANDBOX_RESERVE=1 npm run test:integration:sandbox -w @yatrahyve/api`.
 4. Do one full booking through the UI with eSewa UAT, then confirm in the admin app:
    * booking `TICKETED`, ticket numbers present;
    * `api_transactions` show `issue-ticket` SUCCESS and payloads are masked;
@@ -72,8 +72,8 @@ These Docker files were written but **not built in this environment** (no Docker
 
 ## 5. Database migrations
 
-* Schema source: `apps/api/src/db/schema.ts`. Generate after changes: `npm run db:generate -w @eyatra/api` (commit the SQL in `apps/api/drizzle/`).
-* Apply: `npm run db:migrate -w @eyatra/api` (or the `migrate` compose service). Migrations are forward-only; take a backup before applying in production.
+* Schema source: `apps/api/src/db/schema.ts`. Generate after changes: `npm run db:generate -w @yatrahyve/api` (commit the SQL in `apps/api/drizzle/`).
+* Apply: `npm run db:migrate -w @yatrahyve/api` (or the `migrate` compose service). Migrations are forward-only; take a backup before applying in production.
 
 ## 6. Scaling notes
 

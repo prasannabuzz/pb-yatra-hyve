@@ -3,7 +3,7 @@
  * Run only when credentials are supplied:
  *
  *   SANDBOX_INTEGRATION=1 BUDDHA_AIR_BASE_URL=… BUDDHA_AIR_USERNAME=… BUDDHA_AIR_PASSWORD=… BUDDHA_AIR_AGENCY_ID=… \
- *     npm run test:integration:sandbox -w @eyatra/api
+ *     npm run test:integration:sandbox -w @yatrahyve/api
  *
  * Read-only by default (sectors, search, flight status). Reservation is opt-in with SANDBOX_RESERVE=1.
  * Ticket issuance is NEVER called here — it bills the agency balance.
@@ -64,8 +64,8 @@ describe.skipIf(!enabled)('Buddha Air sandbox (live)', () => {
     const held = await provider.reserve({
       bookingId: '00000000-0000-0000-0000-000000000000',
       providerOfferIds: [r.offers[0].providerOfferId],
-      contact: { name: 'eYatra Sandbox Test', email: 'sandbox@example.com', phone: '9800000000' },
-      remarks: 'eYatra sandbox integration test',
+      contact: { name: 'YatraHyve Sandbox Test', email: 'sandbox@example.com', phone: '9800000000' },
+      remarks: 'YatraHyve sandbox integration test',
     });
     console.log('reserve', held);
   });

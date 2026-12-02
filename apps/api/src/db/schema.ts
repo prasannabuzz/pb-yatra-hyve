@@ -138,7 +138,7 @@ export const bookings = pgTable(
   'bookings',
   {
     id: id(),
-    reference: varchar('reference', { length: 12 }).notNull().unique(), // EYxxxxxx
+    reference: varchar('reference', { length: 12 }).notNull().unique(), // YHxxxxxx (legacy EYxxxxxx)
     idempotencyKey: varchar('idempotency_key', { length: 80 }).notNull().unique(),
     userId: uuid('user_id').references(() => users.id),
     provider: varchar('provider', { length: 40 }).notNull(),

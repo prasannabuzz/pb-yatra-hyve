@@ -9,5 +9,5 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   // Workspace package is TS source — bundle it.
-  noExternal: ['@eyatra/shared'],
+  noExternal: ['@yatrahyve/shared'],
 });

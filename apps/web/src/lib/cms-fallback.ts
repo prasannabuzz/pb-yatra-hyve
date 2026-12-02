@@ -3,7 +3,7 @@
  * design preview (/preview/customer), which never reaches the API, and (2) for
  * navigation/footer only, when the CMS API can't be reached at all.
  */
-import { LAUNCH_CONTENT, type CmsType, type HomepageData, type PublicEntry, type PublicHomepage, type PublicSite } from '@eyatra/shared';
+import { LAUNCH_CONTENT, type CmsType, type HomepageData, type PublicEntry, type PublicHomepage, type PublicSite } from '@yatrahyve/shared';
 import { CmsError } from './cms';
 
 const now = new Date().toISOString();
@@ -23,7 +23,7 @@ export function fallbackSite(): PublicSite {
   return {
     navigation: (entries('navigation')[0]?.data.items ?? []) as PublicSite['navigation'],
     footer: (entries('footer')[0]?.data ?? null) as PublicSite['footer'],
-    settings: { siteName: 'eYatra', titleTemplate: '%s · eYatra', defaultDescription: 'Book domestic flights in Nepal with transparent fares.', defaultOgImage: null },
+    settings: { siteName: 'YatraHyve', titleTemplate: '%s · YatraHyve', defaultDescription: 'Book domestic flights in Nepal with transparent fares.', defaultOgImage: null },
     announcements: [],
     preview: false,
   };

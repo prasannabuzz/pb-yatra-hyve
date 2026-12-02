@@ -1,4 +1,4 @@
-# eYatra — System Architecture
+# YatraHyve — System Architecture
 
 ## Technology choice
 
@@ -102,7 +102,7 @@ interface IPaymentGateway {
 | Outbound HTTP | `core/http-client.ts`: timeout, retry only for idempotent GETs, records every call in `api_transactions` |
 | Errors | `AppError` with stable `code` → JSON `{ error: { code, message } }`. Provider errors map to `PROVIDER_UNAVAILABLE`, `PROVIDER_TIMEOUT`, `PROVIDER_INVALID_RESPONSE`, `FARE_CHANGED`, `FLIGHT_UNAVAILABLE` |
 | Auth | Customer and admin JWTs in separate httpOnly, SameSite cookies; bcrypt password hashes; admin RBAC roles `SUPER_ADMIN`, `OPERATIONS`, `FINANCE`, `SUPPORT` |
-| CSRF | SameSite cookies + mandatory `X-Requested-With: eyatra` header on state-changing requests + strict CORS allow-list |
+| CSRF | SameSite cookies + mandatory `X-Requested-With: yatrahyve` header on state-changing requests + strict CORS allow-list |
 | Rate limiting | Global limiter, stricter limits on search, auth and payment endpoints |
 | Audit | `booking_status_history` (every state change, actor, reason) and `audit_logs` (admin actions, logins) |
 | Background jobs | In-process reconciliation worker (interval configurable, `JOBS_ENABLED`). Uses CAS updates so several API instances can run it safely |
@@ -129,7 +129,7 @@ flight_searches (search log), search_offers (TTL cache, purged — not inventory
 
 Key constraints:
 
-* `bookings.reference` unique (customer-facing `EY…` code), `bookings.idempotency_key` unique.
+* `bookings.reference` unique (customer-facing `YH…` code; legacy `EY…` refs remain valid), `bookings.idempotency_key` unique.
 * `bookings.provider_transaction_id` unique — the `transaction_id` sent to Buddha Air.
 * `payments`: unique `(gateway, gateway_reference)`; partial unique index allowing **one** `SUCCESS` payment per booking and one `PENDING` per booking.
 * `tickets`: unique `(booking_id, passenger_id, segment_id)` ⇒ no double ticket rows.

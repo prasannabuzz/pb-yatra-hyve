@@ -13,7 +13,7 @@ import {
   type CmsRole,
   type CmsRolePolicy,
   type CmsType,
-} from '@eyatra/shared';
+} from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -138,13 +138,13 @@ export interface PreviewClaims {
 }
 
 export function signPreviewToken(ctx: AppContext, userId: string): string {
-  return jwt.sign({ kind: 'cms-preview', sub: userId } satisfies PreviewClaims, ctx.env.CMS_JWT_SECRET, { expiresIn: '30m', audience: 'eyatra-preview' });
+  return jwt.sign({ kind: 'cms-preview', sub: userId } satisfies PreviewClaims, ctx.env.CMS_JWT_SECRET, { expiresIn: '30m', audience: 'yatrahyve-preview' });
 }
 
 export function verifyPreviewToken(ctx: AppContext, token: string | undefined): PreviewClaims | null {
   if (!token) return null;
   try {
-    const c = jwt.verify(token, ctx.env.CMS_JWT_SECRET, { audience: 'eyatra-preview' }) as PreviewClaims;
+    const c = jwt.verify(token, ctx.env.CMS_JWT_SECRET, { audience: 'yatrahyve-preview' }) as PreviewClaims;
     return c.kind === 'cms-preview' ? c : null;
   } catch {
     return null;

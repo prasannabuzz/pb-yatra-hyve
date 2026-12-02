@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, CornerDownRight, Eye, EyeOff, GripVertical, Plus, Save, Trash2 } from 'lucide-react';
-import { HOME_SECTION_KEYS, HOME_SECTION_LABELS, NAV_INTERNAL_ROUTES, type CmsType, type FooterData, type HomeSection, type NavItem } from '@eyatra/shared';
+import { HOME_SECTION_KEYS, HOME_SECTION_LABELS, NAV_INTERNAL_ROUTES, type CmsType, type FooterData, type HomeSection, type NavItem } from '@yatrahyve/shared';
 import { ApiError, get, type Entry } from '../api';
 import { useCms } from '../context';
 import { ImageField } from '../components/MediaPicker';
@@ -180,11 +180,11 @@ export function HomepagePage() {
                 </div>
               )}
             </Panel>
-            <Panel title="“Why choose eYatra” intro">
+            <Panel title="“Why choose YatraHyve” intro">
               <TextField label="Paragraph under the heading" value={data.whyChooseBody} onChange={(v) => set({ ...data, whyChooseBody: v })} max={400} multiline disabled={disabled} />
             </Panel>
             <Panel title="Homepage SEO">
-              <SeoFields value={data.seo} onChange={(v) => set({ ...data, seo: v })} fallbackTitle="eYatra — Flights across Nepal" path="/" disabled={disabled} />
+              <SeoFields value={data.seo} onChange={(v) => set({ ...data, seo: v })} fallbackTitle="YatraHyve — Flights across Nepal" path="/" disabled={disabled} />
             </Panel>
           </>
         );

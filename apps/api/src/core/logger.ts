@@ -13,5 +13,5 @@ export const logger = pino({
     ],
     censor: '[REDACTED]',
   },
-  base: { service: 'eyatra-api' },
+  base: { service: 'yatrahyve-api' },
 });

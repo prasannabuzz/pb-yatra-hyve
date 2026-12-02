@@ -15,7 +15,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
   const res = await fetch(`/api/admin${url}`, {
     method,
     credentials: 'include',
-    headers: { 'X-Requested-With': 'eyatra', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-Requested-With': 'yatrahyve', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
@@ -46,4 +46,4 @@ export const ago = (s: string) => {
   return `${Math.round(m / 1440)} d ago`;
 };
 
-/** Endpoints the eYatra API doesn't provide yet return 404 in live mode; pages show a clear notice. */
+/** Endpoints the YatraHyve API doesn't provide yet return 404 in live mode; pages show a clear notice. */

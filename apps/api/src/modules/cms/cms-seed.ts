@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { DEFAULT_CMS_PERMISSIONS, DEFAULT_SITE_SETTINGS, LAUNCH_CONTENT } from '@eyatra/shared';
+import { DEFAULT_CMS_PERMISSIONS, DEFAULT_SITE_SETTINGS, LAUNCH_CONTENT } from '@yatrahyve/shared';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/client';
 import { schema } from '../../db/client';

@@ -1,4 +1,4 @@
-# eYatra
+# YatraHyve
 
 Flight distribution and booking platform for Nepal. Buddha Air (Reservation API V2) is the first airline; the core never depends on airline-specific code, so more airlines plug in as new `IAirlineProvider` implementations.
 
@@ -14,7 +14,7 @@ Flight distribution and booking platform for Nepal. Buddha Air (Reservation API 
 
 **CMS:** marketing and content staff manage the customer site's homepage, banners, promotions, destinations, routes, travel articles, static pages, navigation, footer and SEO at http://localhost:5175/cms, with draft → review → approve → publish/schedule, version history and secure preview. See [CMS architecture & guide](docs/cms-architecture.md).
 
-Docs: [CMS](docs/cms-architecture.md) · [API analysis](docs/buddha-air-api-analysis.md) · [Architecture](docs/system-architecture.md) · [Booking workflow](docs/booking-workflow.md) · [Deployment](docs/deployment.md)
+Docs: [Progress](docs/PROGRESS.md) · [Step 0 plan](docs/step-0-assessment.md) · [CMS](docs/cms-architecture.md) · [API analysis](docs/buddha-air-api-analysis.md) · [Architecture](docs/system-architecture.md) · [Booking workflow](docs/booking-workflow.md) · [Deployment](docs/deployment.md)
 
 ## Quick start (local, no credentials needed)
 
@@ -37,21 +37,21 @@ BUDDHA_AIR_USERNAME=stub-user
 BUDDHA_AIR_PASSWORD=stub-pass
 BUDDHA_AIR_AGENCY_ID=stub
 DEV_PAYMENT_GATEWAY_ENABLED=true
-ADMIN_BOOTSTRAP_EMAIL=admin@eyatra.local
+ADMIN_BOOTSTRAP_EMAIL=admin@yatrahyve.local
 ADMIN_BOOTSTRAP_PASSWORD=<choose 12+ chars>
 # CMS Super Admin (separate login from Operations). Falls back to ADMIN_BOOTSTRAP_* if unset.
-CMS_BOOTSTRAP_EMAIL=cms@eyatra.local
+CMS_BOOTSTRAP_EMAIL=cms@yatrahyve.local
 CMS_BOOTSTRAP_PASSWORD=<choose 12+ chars>
 ```
 
 Run the seed **before** starting the API: the embedded dev database is single-process. (With the embedded database the API also creates the CMS Super Admin itself on boot.)
 
 ```bash
-npm run db:seed -w @eyatra/api
+npm run db:seed -w @yatrahyve/api
 ```
 
 ```bash
-npm run stub:buddha -w @eyatra/api
+npm run stub:buddha -w @yatrahyve/api
 ```
 
 ```bash
@@ -73,14 +73,14 @@ npm test
 Live sandbox tests (opt-in, read-only, never issue tickets):
 
 ```bash
-npm run test:integration:sandbox -w @eyatra/api
+npm run test:integration:sandbox -w @yatrahyve/api
 ```
 
 ## What is and isn't supported by the Buddha Air API
 
 Supported and implemented: sectors, one-way and round-trip search, hold, ticket issuance, transaction lookup, flight status, invoice download.
 
-**Not in the API, handled by eYatra:** fare revalidation (re-search before hold), e-ticket PDF (generated from airline-confirmed data), payment collection (eSewa/Khalti), cancellation and refunds (request → operations → finance, tracked in admin).
+**Not in the API, handled by YatraHyve:** fare revalidation (re-search before hold), e-ticket PDF (generated from airline-confirmed data), payment collection (eSewa/Khalti), cancellation and refunds (request → operations → finance, tracked in admin).
 
 **Not possible online:** infants (the API has no infant field).
 

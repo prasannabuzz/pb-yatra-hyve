@@ -14,7 +14,7 @@ import { TYPE_SCHEMAS } from '../../src/modules/cms/cms-schemas';
 import { createHarness, type Harness } from '../support/harness';
 
 let h: Harness;
-const mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eyatra-media-'));
+const mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yatrahyve-media-'));
 const PASSWORD = 'cms-password-1234';
 
 type Agent = ReturnType<typeof supertest.agent>;
@@ -29,14 +29,14 @@ interface Client {
 async function cmsUser(email: string, role: string): Promise<Client> {
   await h.db.insert(schema.cmsUsers).values({ email, fullName: `${role} user`, role, passwordHash: await hashPassword(PASSWORD) });
   const agent = supertest.agent(h.app);
-  const r = await agent.post('/api/cms/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email, password: PASSWORD });
+  const r = await agent.post('/api/cms/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email, password: PASSWORD });
   expect(r.status).toBe(200);
   return {
     agent,
     get: (u) => agent.get(`/api/cms/admin${u}`),
-    post: (u, b = {}) => agent.post(`/api/cms/admin${u}`).set('X-Requested-With', 'eyatra').send(b),
-    patch: (u, b = {}) => agent.patch(`/api/cms/admin${u}`).set('X-Requested-With', 'eyatra').send(b),
-    del: (u) => agent.delete(`/api/cms/admin${u}`).set('X-Requested-With', 'eyatra'),
+    post: (u, b = {}) => agent.post(`/api/cms/admin${u}`).set('X-Requested-With', 'yatrahyve').send(b),
+    patch: (u, b = {}) => agent.patch(`/api/cms/admin${u}`).set('X-Requested-With', 'yatrahyve').send(b),
+    del: (u) => agent.delete(`/api/cms/admin${u}`).set('X-Requested-With', 'yatrahyve'),
   };
 }
 
@@ -76,7 +76,7 @@ describe('launch content', () => {
     expect(home.body.articles[0].data.body).toBe(''); // lists don't ship bodies
     const site = await pub('/site');
     expect(site.body.navigation.map((n: any) => n.label)).toContain('Manage booking');
-    expect(site.body.footer.contact.email).toBe('support@eyatra.com.np');
+    expect(site.body.footer.contact.email).toBe('support@yatrahyve.com.np');
     expect((await pub('/pages/faqs')).body.page.data.faqItems.length).toBe(6);
   });
 
@@ -92,7 +92,7 @@ describe('authentication and separation from operations', () => {
     expect((await supertest(h.app).get('/api/cms/admin/entries')).status).toBe(401);
     await h.db.insert(schema.adminUsers).values({ email: 'ops@ops.test', fullName: 'Ops', role: 'SUPER_ADMIN', passwordHash: await hashPassword(PASSWORD) });
     const ops = supertest.agent(h.app);
-    expect((await ops.post('/api/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email: 'ops@ops.test', password: PASSWORD })).status).toBe(200);
+    expect((await ops.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'ops@ops.test', password: PASSWORD })).status).toBe(200);
     expect((await ops.get('/api/cms/admin/entries')).status).toBe(401);
     // …and a CMS session can't reach operations.
     expect((await admin.agent.get('/api/admin/dashboard')).status).toBe(401);
@@ -100,8 +100,8 @@ describe('authentication and separation from operations', () => {
 
   it('locks the account after repeated failures and audits it', async () => {
     const a = supertest(h.app);
-    for (let i = 0; i < 5; i++) await a.post('/api/cms/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email: 'marketing@cms.test', password: 'wrong-password' });
-    const r = await a.post('/api/cms/admin/auth/login').set('X-Requested-With', 'eyatra').send({ email: 'marketing@cms.test', password: PASSWORD });
+    for (let i = 0; i < 5; i++) await a.post('/api/cms/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'marketing@cms.test', password: 'wrong-password' });
+    const r = await a.post('/api/cms/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'marketing@cms.test', password: PASSWORD });
     expect(r.status).toBe(401);
     expect(r.body.error.message).toMatch(/locked/);
     await h.db.update(schema.cmsUsers).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.cmsUsers.email, 'marketing@cms.test'));
@@ -263,8 +263,8 @@ describe('preview', () => {
     const t = await admin.post('/preview/token', { path: `/inspiration/${slug}` });
     expect(t.body.url).toContain('/cms-preview?token=');
     const visitor = supertest.agent(h.app);
-    expect((await visitor.post('/api/cms/preview/session').set('X-Requested-With', 'eyatra').send({ token: 'not-a-real-token-at-all' })).status).toBe(401);
-    expect((await visitor.post('/api/cms/preview/session').set('X-Requested-With', 'eyatra').send({ token: t.body.token })).status).toBe(200);
+    expect((await visitor.post('/api/cms/preview/session').set('X-Requested-With', 'yatrahyve').send({ token: 'not-a-real-token-at-all' })).status).toBe(401);
+    expect((await visitor.post('/api/cms/preview/session').set('X-Requested-With', 'yatrahyve').send({ token: t.body.token })).status).toBe(200);
     const r = await visitor.get(`/api/cms/articles/${slug}`);
     expect(r.status).toBe(200);
     expect(r.headers['cache-control']).toBe('no-store');
@@ -272,7 +272,7 @@ describe('preview', () => {
     expect((await visitor.get('/api/cms/homepage')).body.preview).toBe(true);
     // Everyone else still gets the published site.
     expect((await pub(`/articles/${slug}`)).status).toBe(404);
-    await visitor.delete('/api/cms/preview/session').set('X-Requested-With', 'eyatra');
+    await visitor.delete('/api/cms/preview/session').set('X-Requested-With', 'yatrahyve');
     expect((await visitor.get(`/api/cms/articles/${slug}`)).status).toBe(404);
   });
 });
@@ -282,7 +282,7 @@ describe('media library', () => {
 
   it('uploads, optimises and serves images; refuses non-images', async () => {
     const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#0B5D5B' } }).png().toBuffer();
-    const r = await admin.agent.post('/api/cms/admin/media?alt=Teal%20sky&folder=banners').set('X-Requested-With', 'eyatra').set('X-File-Name', 'sky.png').set('Content-Type', 'image/png').send(png);
+    const r = await admin.agent.post('/api/cms/admin/media?alt=Teal%20sky&folder=banners').set('X-Requested-With', 'yatrahyve').set('X-File-Name', 'sky.png').set('Content-Type', 'image/png').send(png);
     expect(r.status).toBe(201);
     mediaId = r.body.media.id;
     expect(r.body.media.width).toBe(2000);
@@ -292,7 +292,7 @@ describe('media library', () => {
     expect(file.status).toBe(200);
     expect(file.headers['content-type']).toBe('image/webp');
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
-    expect((await admin.agent.post('/api/cms/admin/media').set('X-Requested-With', 'eyatra').set('Content-Type', 'image/svg+xml').send(svg)).status).toBe(400);
+    expect((await admin.agent.post('/api/cms/admin/media').set('X-Requested-With', 'yatrahyve').set('Content-Type', 'image/svg+xml').send(svg)).status).toBe(400);
     expect((await editor.agent.get('/api/cms/admin/media')).status).toBe(200);
   });
 
@@ -333,9 +333,9 @@ describe('caching, SEO and audit', () => {
   it('lets SEO editors change SEO fields only', async () => {
     const item = (await marketing.get('/seo')).body.items.find((i: any) => i.slug === 'about-us');
     expect(item.canEditSeo).toBe(true);
-    const ok = await marketing.patch(`/seo/${item.id}`, { seo: { ...item.seo, title: 'About eYatra — Nepal flights' }, version: item.version });
+    const ok = await marketing.patch(`/seo/${item.id}`, { seo: { ...item.seo, title: 'About YatraHyve — Nepal flights' }, version: item.version });
     expect(ok.status).toBe(200);
-    expect(ok.body.entry.data.seo.title).toBe('About eYatra — Nepal flights');
+    expect(ok.body.entry.data.seo.title).toBe('About YatraHyve — Nepal flights');
     expect((await marketing.patch(`/entries/${item.id}`, { data: { ...item.data, body: '<p>changed</p>' } })).status).toBe(403);
   });
 

@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { ARTICLE_CATEGORIES, PROMOTION_PLACEMENTS } from '@eyatra/shared';
+import { ARTICLE_CATEGORIES, PROMOTION_PLACEMENTS } from '@yatrahyve/shared';
 import { limiter } from '../core/rate-limit';
 import { AppError } from '../core/errors';
 import { asyncHandler, parse } from '../core/http';

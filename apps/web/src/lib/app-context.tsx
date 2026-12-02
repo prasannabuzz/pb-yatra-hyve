@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Airport } from '@eyatra/shared';
+import type { Airport } from '@yatrahyve/shared';
 import { api, type Meta } from './api';
 
 interface AppState {

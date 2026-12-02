@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarClock, FilePlus2, FileText, GalleryHorizontalEnd, ImagePlus, Inbox, Map, Megaphone, Newspaper, Send } from 'lucide-react';
-import { CMS_TYPE_LABELS, type CmsType } from '@eyatra/shared';
+import { CMS_TYPE_LABELS, type CmsType } from '@yatrahyve/shared';
 import { ago, dt, get, type Entry } from '../api';
 import { useCms } from '../context';
 import { LIST_PATH } from './EntryEditor';
@@ -86,7 +86,7 @@ export function DashboardPage() {
   ];
   return (
     <div className="space-y-5">
-      <PageHeader title={`Namaste, ${user.fullName.split(' ')[0]}`} subtitle="What’s live on eYatra, what’s waiting, and what changed recently." />
+      <PageHeader title={`Namaste, ${user.fullName.split(' ')[0]}`} subtitle="What’s live on YatraHyve, what’s waiting, and what changed recently." />
       <ErrorNote msg={err} />
       <div className="flex flex-wrap gap-2">
         {quick

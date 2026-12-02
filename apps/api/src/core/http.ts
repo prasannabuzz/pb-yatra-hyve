@@ -39,7 +39,7 @@ export function requireAppHeader(exempt: RegExp[] = []): RequestHandler {
   return (req, _res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     if (exempt.some((r) => r.test(req.path))) return next();
-    if (req.get('x-requested-with') !== 'eyatra') return next(new AppError('FORBIDDEN', 'Missing request header'));
+    if (req.get('x-requested-with') !== 'yatrahyve') return next(new AppError('FORBIDDEN', 'Missing request header'));
     next();
   };
 }

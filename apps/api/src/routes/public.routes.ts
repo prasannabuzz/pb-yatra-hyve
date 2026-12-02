@@ -58,7 +58,7 @@ const createBookingSchema = z.object({
   contact: contactSchema,
 });
 
-const REF = z.string().trim().toUpperCase().regex(/^EY[A-Z0-9]{6}$/, 'Invalid booking reference');
+const REF = z.string().trim().toUpperCase().regex(/^(EY|YH)[A-Z0-9]{6}$/, 'Invalid booking reference');
 
 /** Customer may access a booking if they own it or hold a guest access grant. */
 async function authorizedBooking(req: Request, reference: string): Promise<BookingRow> {
@@ -162,8 +162,8 @@ export function publicRoutes(): Router {
     asyncHandler(async (req, res) => {
       const { reference, email } = parse(
         z.object({
-          /** eYatra reference (EYxxxxxx) or the airline PNR. */
-          reference: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{5,20}$/, 'Enter your eYatra reference or airline PNR'),
+          /** YatraHyve reference (YHxxxxxx; legacy EYxxxxxx still accepted) or the airline PNR. */
+          reference: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{5,20}$/, 'Enter your YatraHyve reference or airline PNR'),
           email: z.string().trim().toLowerCase().email(),
         }),
         req.body,
@@ -243,7 +243,7 @@ export function publicRoutes(): Router {
       }
       const pdf = await renderETicket(await toSummary(req.ctx, b));
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="eYatra-${b.reference}.pdf"`);
+      res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(pdf);
     }),

@@ -29,12 +29,12 @@ export async function sendTicketEmail(ctx: AppContext, bookingId: string): Promi
   try {
     await ctx.mailer.send({
       to: b.contact.email,
-      subject: `Your eYatra e-ticket — PNR ${b.pnr} (${b.reference})`,
-      text: `Namaste ${b.contact.name},\n\nYour ticket is issued.\nPNR: ${b.pnr}\nBooking: ${b.reference}\n\n${lines.join('\n')}\n\nYour e-ticket is attached.\n\n— eYatra`,
+      subject: `Your YatraHyve e-ticket — PNR ${b.pnr} (${b.reference})`,
+      text: `Namaste ${b.contact.name},\n\nYour ticket is issued.\nPNR: ${b.pnr}\nBooking: ${b.reference}\n\n${lines.join('\n')}\n\nYour e-ticket is attached.\n\n— YatraHyve`,
       html: `<p>Namaste ${esc(b.contact.name)},</p><p>Your ticket is issued.</p><p><b>PNR:</b> ${esc(b.pnr ?? '')}<br/><b>Booking:</b> ${esc(b.reference)}</p><ul>${lines
         .map((l) => `<li>${esc(l)}</li>`)
-        .join('')}</ul><p>Your e-ticket is attached. You can also download it any time from <a href="${ctx.env.PUBLIC_WEB_URL}/manage">Manage booking</a>.</p><p>— eYatra</p>`,
-      attachments: [{ filename: `eYatra-${b.reference}.pdf`, content: pdf, contentType: 'application/pdf' }],
+        .join('')}</ul><p>Your e-ticket is attached. You can also download it any time from <a href="${ctx.env.PUBLIC_WEB_URL}/manage">Manage booking</a>.</p><p>— YatraHyve</p>`,
+      attachments: [{ filename: `YatraHyve-${b.reference}.pdf`, content: pdf, contentType: 'application/pdf' }],
     });
     await db().insert(schema.notifications).values({ bookingId, channel: 'EMAIL', template, recipient: b.contact.email, status: 'SENT' }).onConflictDoNothing();
   } catch (e) {

@@ -1,4 +1,4 @@
-# eYatra CMS — technical plan and architecture
+# YatraHyve CMS — technical plan and architecture
 
 ## 1. What was already there (Phase 1 findings)
 
@@ -6,11 +6,11 @@
 |---|---|
 | Monorepo | npm workspaces: `apps/api` (Express 5 + Drizzle + Postgres/PGlite), `apps/web` (customer, React 19 + Vite + Tailwind v4), `apps/admin` (operations console), `packages/shared` (types), `packages/ui` (tokens, `Logo`, `StatusPill`) |
 | Auth | bcrypt + JWT in httpOnly cookies. Customer `ey_session` (lax), admin `ey_admin` (strict). Admin RBAC `SUPER_ADMIN/OPERATIONS/FINANCE/SUPPORT`, lockout after 5 failures, `audit_logs` table |
-| CSRF | `X-Requested-With: eyatra` header on every state-changing request + CORS allow-list |
+| CSRF | `X-Requested-With: yatrahyve` header on every state-changing request + CORS allow-list |
 | API style | `asyncHandler` + zod `parse`, `AppError(code)` → `{ error: { code, message } }` |
 | Jobs | In-process interval worker (`modules/jobs/reconciliation.job.ts`) |
 | Deploy | docker-compose: Postgres, migrate, API, nginx serving web (:8080) and admin (:8081) |
-| Customer content | **All marketing content was hardcoded**: hero copy (`pages/Home.tsx`), popular routes/destinations/inspiration (`lib/destinations.ts`), "why eYatra", trust strip, support block, header nav and footer (`components/Layout.tsx`), contact details (`lib/brand.ts`), FAQ/about/terms/privacy snippets (`pages/Misc.tsx`) |
+| Customer content | **All marketing content was hardcoded**: hero copy (`pages/Home.tsx`), popular routes/destinations/inspiration (`lib/destinations.ts`), "why YatraHyve", trust strip, support block, header nav and footer (`components/Layout.tsx`), contact details (`lib/brand.ts`), FAQ/about/terms/privacy snippets (`pages/Misc.tsx`) |
 | Dynamic data | Only airline/booking data: `/api/meta`, `/api/airports` (synced from the Buddha Air sectors API), search, bookings, payments |
 
 ## 2. Architecture decisions
@@ -94,7 +94,7 @@ Display settings (Active, order, show-from/until) apply immediately because they
 ## 7. Known limits and follow-ups
 
 - **Legal copy:** the Terms, Privacy, Cancellation and Refund pages were seeded from the one-line statements the site already made. Have them reviewed before launch.
-- **Contact details** are still the placeholders the site used before (`01-5970000`, `support@eyatra.com.np`); update them in CMS → Footer.
+- **Contact details** are still the placeholders the site used before (`01-5970000`, `support@yatrahyve.com.np`); update them in CMS → Footer.
 - **SEO for crawlers that don't run JavaScript:** metadata is applied client-side (the customer app is a SPA). Google renders JS; for social-card scrapers, add server-side rendering or a prerender step.
 - **Multi-instance caching:** each API instance caches public content for `CMS_CACHE_SECONDS` (30 s); publishing clears it instantly on the instance that handled the request.
 - **Media URLs** are random and unguessable but not access-controlled, so an image uploaded for a draft is reachable if someone has its URL (same as most CMSs).

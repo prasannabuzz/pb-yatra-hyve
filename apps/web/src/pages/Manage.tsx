@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
-import type { BookingSummary } from '@eyatra/shared';
-import { StatusPill } from '@eyatra/ui';
+import type { BookingSummary } from '@yatrahyve/shared';
+import { StatusPill } from '@yatrahyve/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Skeleton } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
@@ -60,9 +60,9 @@ export function ManagePage() {
     e.preventDefault();
     setError(null);
     const q = reference.trim().toUpperCase();
-    const isRef = /^EY[A-Z0-9]{6}$/.test(q);
-    const isPnr = /^[A-Z0-9]{5,8}$/.test(q) && !q.startsWith('EY');
-    if (!isRef && !isPnr) return setError('Enter your eYatra reference (e.g. EY7K2M9Q) or airline PNR.');
+    const isRef = /^(EY|YH)[A-Z0-9]{6}$/.test(q);
+    const isPnr = /^[A-Z0-9]{5,8}$/.test(q) && !isRef;
+    if (!isRef && !isPnr) return setError('Enter your YatraHyve reference (e.g. YH7K2M9Q) or airline PNR.');
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter the email address used for the booking.');
     setBusy(true);
     try {
@@ -88,7 +88,7 @@ export function ManagePage() {
         <Card className="p-5 shadow-[var(--shadow-float)] sm:p-6">
           <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <Field label="Booking reference or PNR" htmlFor="ref">
-              <Input id="ref" placeholder="EY7K2M9Q or K7Q2XP" value={reference} onChange={(e) => setReference(e.target.value)} autoCapitalize="characters" className="font-mono uppercase tracking-wider" />
+              <Input id="ref" placeholder="YH7K2M9Q or K7Q2XP" value={reference} onChange={(e) => setReference(e.target.value)} autoCapitalize="characters" className="font-mono uppercase tracking-wider" />
             </Field>
             <Field label="Contact email" htmlFor="em">
               <Input id="em" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -98,7 +98,7 @@ export function ManagePage() {
             </Button>
           </form>
           {error && <Alert tone="error" className="mt-4">{error}</Alert>}
-          {isDemo() && <p className="mt-3 text-xs text-ink-faint">Demo: try <b className="font-mono">EYDEMO01</b> or PNR <b className="font-mono">K7Q2XP</b> with <b>demo@eyatra.test</b>.</p>}
+          {isDemo() && <p className="mt-3 text-xs text-ink-faint">Demo: try <b className="font-mono">YHDEMO01</b> or PNR <b className="font-mono">K7Q2XP</b> with <b>demo@yatrahyve.test</b>.</p>}
         </Card>
 
         <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">

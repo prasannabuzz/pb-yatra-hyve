@@ -1,5 +1,5 @@
 import { ArrowRight, BarChart3, CheckCircle2, CreditCard, LayoutDashboard, Plane, Search, ShieldCheck, ShoppingBag, Smartphone, Ticket, Users } from 'lucide-react';
-import { DemoTag, Logo, StatusPill } from '@eyatra/ui';
+import { DemoTag, Logo, StatusPill } from '@yatrahyve/ui';
 import { ADMIN_PREVIEW_BASE, CUSTOMER_PREVIEW_BASE } from '../lib/mode';
 import { addDays, nepalToday } from '../lib/format';
 
@@ -43,7 +43,7 @@ export default function DesignPreviewPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">eYatra redesign · v1</p>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">YatraHyve redesign · v1</p>
         <h1 className="mt-2 max-w-3xl text-3xl font-extrabold tracking-tight text-ink sm:text-5xl">Two products, one brand. Pick one to explore.</h1>
         <p className="mt-3 max-w-2xl text-ink-soft">Both run the real interface code against an in-browser mock. Nothing here contacts Buddha Air or a payment provider — no seats are reserved, nothing is charged, and no tickets are issued or cancelled.</p>
 
@@ -105,8 +105,8 @@ export default function DesignPreviewPage() {
                     ['Homepage & search widget', C],
                     ['Sample results: Kathmandu → Pokhara, 2 adults', sample],
                     ['Select a flight → passengers → review → pay (simulated)', sample],
-                    ['Manage booking: EYDEMO01 / demo@eyatra.test', `${C}/manage`],
-                    ['Ticketed booking & printable e-ticket', `${C}/booking/EYDEMO01`],
+                    ['Manage booking: YHDEMO01 / demo@yatrahyve.test', `${C}/manage`],
+                    ['Ticketed booking & printable e-ticket', `${C}/booking/YHDEMO01`],
                     ['Login, register, forgot password (OTP)', `${C}/login`],
                   ]}
                 />
@@ -195,7 +195,7 @@ export default function DesignPreviewPage() {
         <section className="mt-14 rounded-[32px] border border-line bg-white p-6 sm:p-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Shared design system · @eyatra/ui</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Shared design system · @yatrahyve/ui</p>
               <h2 className="mt-1 text-2xl font-extrabold text-ink">Same brand, different priorities</h2>
             </div>
             <p className="max-w-md text-sm text-ink-soft">The customer app leans on generous spacing, marigold CTAs and large type. The admin console uses a dark sidebar, dense tables and the same status vocabulary.</p>

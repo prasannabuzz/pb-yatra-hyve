@@ -1,8 +1,8 @@
-# eYatra — Booking Workflow
+# YatraHyve — Booking Workflow
 
 ## Customer journey ↔ API calls
 
-| # | Customer step | eYatra backend | Buddha Air call | Booking status |
+| # | Customer step | YatraHyve backend | Buddha Air call | Booking status |
 |---|---|---|---|---|
 | 1 | Opens home page | `GET /api/airports` (cached sectors) | Sectors (sync, cached `AIRPORT_CACHE_MINUTES`) | — |
 | 2 | Searches | `POST /api/flights/search` → offers stored in `search_offers` with TTL | Flight Search | — (search results, not a booking) |
@@ -21,7 +21,7 @@ Distinct concepts shown in the UI:
 * **Search result** — transient offer, may vanish.
 * **Selected flight** — customer's choice, not held.
 * **Reserved** — seat held by airline until `hold_expires_at`; *not paid, not ticketed*.
-* **Paid** — eYatra holds verified funds; *not yet a ticket*.
+* **Paid** — YatraHyve holds verified funds; *not yet a ticket*.
 * **Ticketed** — airline confirmed issuance; ticket numbers/PNR displayed; e-ticket downloadable.
 
 ## State machine
@@ -67,7 +67,7 @@ Admins can trigger the same steps for a single booking from the dashboard.
 
 ## Cancellation & refund
 
-The Buddha Air API exposes no cancellation or refund endpoint. eYatra therefore:
+The Buddha Air API exposes no cancellation or refund endpoint. YatraHyve therefore:
 * lets customers submit a **cancellation request** (`CANCELLATION_REQUESTED`), clearly labelled "subject to airline confirmation";
 * operations staff process it with Buddha Air offline and record the outcome in the admin app (`CANCELLED`, refund amount);
 * finance records the refund in the payment gateway and marks the refund `PROCESSED` (`REFUNDED`).

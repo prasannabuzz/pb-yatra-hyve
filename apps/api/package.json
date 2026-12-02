@@ -1,5 +1,5 @@
 {
-  "name": "@eyatra/api",
+  "name": "@yatrahyve/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
-    "@eyatra/shared": "*",
+    "@yatrahyve/shared": "*",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",

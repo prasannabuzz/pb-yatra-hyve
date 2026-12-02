@@ -7,7 +7,7 @@ export const SUPPORT = {
   phoneDisplay: '01-5970000',
   phoneHref: 'tel:+97715970000',
   mobileDisplay: '9801000000',
-  email: 'support@eyatra.com.np',
+  email: 'support@yatrahyve.com.np',
   hours: '24/7',
   office: 'Kathmandu, Nepal',
 };

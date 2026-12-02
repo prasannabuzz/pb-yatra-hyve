@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Armchair, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
-import type { BookingSummary } from '@eyatra/shared';
-import { AirlineMonogram, StatusPill, cx } from '@eyatra/ui';
+import type { BookingSummary } from '@yatrahyve/shared';
+import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
 import { Alert, Button, ButtonLink, Card, Spinner, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
@@ -177,7 +177,7 @@ export function BookingPage() {
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <div className="no-print mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold text-ink-faint">eYatra booking reference</p>
+          <p className="text-sm font-semibold text-ink-faint">YatraHyve booking reference</p>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-wider text-ink sm:text-3xl">{b.reference}</h1>
             <StatusPill status={b.status} label={b.statusLabel} />
@@ -200,7 +200,7 @@ export function BookingPage() {
           )}
           {paymentParam === 'failed' && b.status === 'PAYMENT_FAILED' && (
             <Alert tone="error" title="Payment was not completed">
-              No money was taken by eYatra. You can try again while your seat is on hold.
+              No money was taken by YatraHyve. You can try again while your seat is on hold.
             </Alert>
           )}
 
@@ -254,7 +254,7 @@ export function BookingPage() {
                 )}
                 {methods.length === 0 ? (
                   <Alert tone="warning" title="Online payment is not available">
-                    No payment provider is configured. Please contact eYatra support to complete this booking.
+                    No payment provider is configured. Please contact YatraHyve support to complete this booking.
                   </Alert>
                 ) : (
                   <>

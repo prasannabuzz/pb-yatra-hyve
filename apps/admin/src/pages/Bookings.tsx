@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, Filter, X } from 'lucide-react';
-import { BOOKING_STATUSES, STATUS_LABELS, type BookingStatus } from '@eyatra/shared';
+import { BOOKING_STATUSES, STATUS_LABELS, type BookingStatus } from '@yatrahyve/shared';
 import { d, dt, get, npr } from '../api';
 import { Btn, DataTable, ErrorNote, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, type Column } from '../ui';
 import type { BookingRow } from './Dashboard';
@@ -63,7 +63,7 @@ function toCsv(rows: BookingRow[]) {
   const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `eyatra-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `yatrahyve-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
 }
@@ -100,7 +100,7 @@ export function BookingsPage() {
     <div>
       <PageHeader
         title="Booking management"
-        subtitle="Search, filter and act on every eYatra booking."
+        subtitle="Search, filter and act on every YatraHyve booking."
         actions={
           <Btn variant="secondary" disabled={!data?.bookings.length} onClick={() => data && toCsv(data.bookings)}>
             <Download className="h-4 w-4" /> Export page (CSV)

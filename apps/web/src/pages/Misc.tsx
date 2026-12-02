@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
-import type { Airport, BookingSummary } from '@eyatra/shared';
-import { DemoTag, Logo, StatusPill, cx } from '@eyatra/ui';
+import type { Airport, BookingSummary } from '@yatrahyve/shared';
+import { DemoTag, Logo, StatusPill, cx } from '@yatrahyve/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
 import { HeroBackdrop } from '../components/Artwork';
 import { useApp } from '../lib/app-context';
@@ -238,7 +238,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       footer={
         mode === 'login' ? (
           <>
-            New to eYatra?{' '}
+            New to YatraHyve?{' '}
             <Link to="/register" className="font-bold text-brand-700">
               Create an account
             </Link>
@@ -281,7 +281,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <Button type="submit" size="lg" className="w-full" loading={busy}>
           {mode === 'login' ? 'Log in' : 'Create account'}
         </Button>
-        {isDemo() && mode === 'login' && <p className="text-center text-xs text-ink-faint">Demo: any email and password works, e.g. demo@eyatra.test.</p>}
+        {isDemo() && mode === 'login' && <p className="text-center text-xs text-ink-faint">Demo: any email and password works, e.g. demo@yatrahyve.test.</p>}
         <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-ink-faint">
           <ShieldCheck className="h-3.5 w-3.5" /> Your details are encrypted and never shared.
         </p>
@@ -291,12 +291,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 }
 
 /**
- * Password reset with OTP. The eYatra API has no reset/OTP endpoint yet, so
+ * Password reset with OTP. The YatraHyve API has no reset/OTP endpoint yet, so
  * in live mode this explains the alternative; the full flow runs in preview.
  */
 function SupportLine() {
   const c = useContact();
-  return <>{c.phoneDisplay || c.email ? `Contact support${c.phoneDisplay ? ` on ${c.phoneDisplay}` : ''}${c.email ? ` or ${c.email}` : ''}.` : 'Contact eYatra support.'}</>;
+  return <>{c.phoneDisplay || c.email ? `Contact support${c.phoneDisplay ? ` on ${c.phoneDisplay}` : ''}${c.email ? ` or ${c.email}` : ''}.` : 'Contact YatraHyve support.'}</>;
 }
 
 export function ForgotPasswordPage() {
@@ -336,8 +336,8 @@ export function ForgotPasswordPage() {
     });
 
   const titles = {
-    email: ['Forgot your password?', 'Enter the email for your eYatra account and we’ll send a 6-digit code.'],
-    otp: ['Enter verification code', `If ${email || 'that email'} has an eYatra account, we’ve sent a code. It expires in ${ttl} minutes.`],
+    email: ['Forgot your password?', 'Enter the email for your YatraHyve account and we’ll send a 6-digit code.'],
+    otp: ['Enter verification code', `If ${email || 'that email'} has an YatraHyve account, we’ve sent a code. It expires in ${ttl} minutes.`],
     reset: ['Choose a new password', 'Use at least 10 characters.'],
     done: ['Password updated', 'You can now log in with your new password.'],
   } as const;
@@ -430,7 +430,7 @@ export function AccountPage() {
       <div className="flex flex-wrap items-center gap-5 rounded-[28px] bg-brand-900 p-6 text-white sm:p-8">
         <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-marigold-400 text-xl font-extrabold text-ink">{initials}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-brand-200">My eYatra</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-200">My YatraHyve</p>
           <h1 className="text-2xl font-extrabold">Namaste, {user.fullName.split(' ')[0]}</h1>
           <p className="truncate text-sm text-brand-200">{user.email}</p>
         </div>
@@ -514,7 +514,7 @@ export function HelpPage() {
   const c = useContact();
   const { data } = useCms(() => cms.page('faqs'), []);
   const faq = data?.page.data.faqItems ?? [];
-  useSeo({ title: 'Help centre', description: 'Answers about baggage, tickets, ID, check-in, cancellations and refunds, plus how to reach eYatra support.' });
+  useSeo({ title: 'Help centre', description: 'Answers about baggage, tickets, ID, check-in, cancellations and refunds, plus how to reach YatraHyve support.' });
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Help centre</p>
@@ -555,10 +555,10 @@ export function HelpPage() {
       )}
       <div className="mt-10 grid gap-4 text-sm text-ink-soft sm:grid-cols-3">
         {[
-          ['/about-us', 'About eYatra', 'Who we are and how bookings work.'],
-          ['/terms-and-conditions', 'Terms and conditions', 'The terms that apply to bookings made on eYatra.'],
+          ['/about-us', 'About YatraHyve', 'Who we are and how bookings work.'],
+          ['/terms-and-conditions', 'Terms and conditions', 'The terms that apply to bookings made on YatraHyve.'],
           ['/privacy-policy', 'Privacy policy', 'How we use and protect your personal information.'],
-          ['/cancellation-policy', 'Cancellation policy', 'How to cancel a flight booked on eYatra.'],
+          ['/cancellation-policy', 'Cancellation policy', 'How to cancel a flight booked on YatraHyve.'],
           ['/refund-policy', 'Refund policy', 'How refunds are processed.'],
           ['/contact-us', 'Contact us', 'Phone and email support.'],
         ].map(([to, t, sub]) => (

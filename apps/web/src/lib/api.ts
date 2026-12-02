@@ -1,4 +1,4 @@
-import type { Airport, BookingSummary, ProviderCapabilities, SearchResponse } from '@eyatra/shared';
+import type { Airport, BookingSummary, ProviderCapabilities, SearchResponse } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -23,11 +23,11 @@ async function request<T>(method: string, url: string, body?: unknown, headers: 
     res = await fetch(`/api${url}`, {
       method,
       credentials: 'include',
-      headers: { 'X-Requested-With': 'eyatra', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { 'X-Requested-With': 'yatrahyve', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'NETWORK', 'We could not reach eYatra. Check your connection and try again.');
+    throw new ApiError(0, 'NETWORK', 'We could not reach YatraHyve. Check your connection and try again.');
   }
   const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (!res.ok) {

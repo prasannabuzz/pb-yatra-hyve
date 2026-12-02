@@ -1,4 +1,4 @@
-import type { FareBreakdown } from '@eyatra/shared';
+import type { FareBreakdown } from '@yatrahyve/shared';
 import type { ProviderFare } from '../../integrations/airlines/types';
 
 /**

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ImageOff, Plus, Star } from 'lucide-react';
-import { CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, type CmsType } from '@eyatra/shared';
+import { CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, type CmsType } from '@yatrahyve/shared';
 import { ApiError, ago, dt, get, post, type Entry } from '../api';
 import { useCms } from '../context';
 import { useMedia } from '../components/MediaPicker';
@@ -13,7 +13,7 @@ const DESCRIPTIONS: Partial<Record<CmsType, string>> = {
   destination: 'Destination cards on the homepage. Each links to a live flight search.',
   route: 'Route shortcuts on the homepage. Airports must be in the airline network; fares always come live from the airline.',
   article: 'Travel guides and stories at /inspiration.',
-  feature: 'The “Why choose eYatra” reasons on the homepage.',
+  feature: 'The “Why choose YatraHyve” reasons on the homepage.',
   page: 'Static pages such as About, Contact, FAQs and policies.',
   hero: 'The big headline area at the top of the homepage. The first active, live hero is shown.',
 };

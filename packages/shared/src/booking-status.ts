@@ -1,6 +1,6 @@
 /**
  * Booking lifecycle, adapted to the documented Buddha Air flow:
- * search → reserve (hold) → [eYatra payment] → issue_ticket.
+ * search → reserve (hold) → [YatraHyve payment] → issue_ticket.
  * See docs/booking-workflow.md.
  */
 export const BOOKING_STATUSES = [

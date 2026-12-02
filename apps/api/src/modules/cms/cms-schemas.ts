@@ -9,7 +9,7 @@ import {
   PROMOTION_PLACEMENTS,
   RESERVED_PAGE_SLUGS,
   type CmsType,
-} from '@eyatra/shared';
+} from '@yatrahyve/shared';
 
 // ------------------------------------------------------------------ rich text
 

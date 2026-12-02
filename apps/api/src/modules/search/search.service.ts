@@ -1,5 +1,5 @@
 import { eq, lt } from 'drizzle-orm';
-import type { PricedOffer, SearchResponse } from '@eyatra/shared';
+import type { PricedOffer, SearchResponse } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';

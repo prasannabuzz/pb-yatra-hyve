@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ExternalLink, AlertTriangle } from 'lucide-react';
-import { CMS_TYPE_LABELS, type SeoFields as Seo } from '@eyatra/shared';
+import { CMS_TYPE_LABELS, type SeoFields as Seo } from '@yatrahyve/shared';
 import { ApiError, get, patch, type Entry } from '../api';
 import { useCms } from '../context';
 import { SeoFields } from '../components/fields';

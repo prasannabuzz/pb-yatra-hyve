@@ -33,7 +33,7 @@ export interface FareBreakdown {
   gst: number;
   psc: number;
   netFare: number; // owed to airline per pax
-  serviceFee: number; // eYatra fee per pax
+  serviceFee: number; // YatraHyve fee per pax
   totalPerPax: number; // charged to customer per pax
 }
 

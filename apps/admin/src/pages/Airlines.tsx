@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity, CheckCircle2, Clock, KeyRound, Plus, ServerCrash, XCircle, Zap } from 'lucide-react';
-import { AirlineMonogram, StatusPill, cx } from '@eyatra/ui';
+import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { ago, dt, get } from '../api';
 import { HBarList, SERIES, StackBar, STATUS_COLORS } from '../components/charts';
 import { DataTable, ErrorNote, Loading, PageHeader, Panel, StatCard, Status, Tabs } from '../ui';

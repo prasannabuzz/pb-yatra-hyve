@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Airport, SeoFields as Seo } from '@eyatra/shared';
-import { NAV_INTERNAL_ROUTES } from '@eyatra/shared';
+import type { Airport, SeoFields as Seo } from '@yatrahyve/shared';
+import { NAV_INTERNAL_ROUTES } from '@yatrahyve/shared';
 import { get } from '../api';
 import { ImageField } from './MediaPicker';
 import { Field, Input, Select, Textarea, Toggle } from './ui';
@@ -83,7 +83,7 @@ export function SeoFields({ value, onChange, fallbackTitle, fallbackDescription,
     <div className="space-y-4">
       <div className="rounded-xl border border-line bg-white p-4">
         <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Search result preview</p>
-        <p className="mt-2 truncate text-xs text-emerald-700">eyatra.com.np{path}</p>
+        <p className="mt-2 truncate text-xs text-emerald-700">yatrahyve.com.np{path}</p>
         <p className="truncate text-lg font-semibold text-sky-700">{title.length > 60 ? `${title.slice(0, 60)}…` : title}</p>
         <p className="line-clamp-2 text-sm text-ink-soft">{desc || <i className="text-ink-faint">No description — search engines will pick text from the page.</i>}</p>
       </div>

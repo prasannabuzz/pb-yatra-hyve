@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PromoSlot } from '../components/CmsBlocks';
 import { ArrowLeft, ArrowRight, Moon, Pencil, PlaneTakeoff, RefreshCw, SearchX, SlidersHorizontal, Sun, Sunrise, Sunset, X } from 'lucide-react';
-import type { PricedOffer, SearchResponse } from '@eyatra/shared';
-import { cx } from '@eyatra/ui';
+import type { PricedOffer, SearchResponse } from '@yatrahyve/shared';
+import { cx } from '@yatrahyve/ui';
 import { FlightCard } from '../components/FlightCard';
 import { SearchForm } from '../components/SearchForm';
 import { Alert, Button, Card, EmptyState, Modal, Segmented, Skeleton, Stepper } from '../components/ui';

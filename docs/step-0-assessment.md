@@ -1,6 +1,6 @@
 # YatraHyve — Step 0: Repository Assessment & Architecture Plan
 
-Date: 2026-12-03 · Status: **awaiting sign-off before Step 1**
+Date: 2026-12-03 · Status: **approved** — repo moved into `~/Desktop/Travel` (see [PROGRESS.md](PROGRESS.md))
 
 ## 0. What exists
 

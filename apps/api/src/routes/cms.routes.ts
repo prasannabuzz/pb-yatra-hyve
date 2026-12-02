@@ -10,7 +10,7 @@ import {
   CMS_TYPE_AREA,
   DEFAULT_SITE_SETTINGS,
   type CmsType,
-} from '@eyatra/shared';
+} from '@yatrahyve/shared';
 import { limiter } from '../core/rate-limit';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';

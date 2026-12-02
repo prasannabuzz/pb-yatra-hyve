@@ -1,4 +1,4 @@
-# eYatra redesign & design preview
+# YatraHyve redesign & design preview
 
 ## Where to look
 
@@ -7,8 +7,8 @@
 | `/design-preview` | Review landing page: pick the customer app or the admin console |
 | `/preview/customer/*` | The real customer app, running on **demo data** |
 | `/preview/admin/*` | The real admin console, running on **demo data** |
-| `/` … | The live customer site (real eYatra API) |
-| `:5174/` | The live admin console (real eYatra admin API) |
+| `/` … | The live customer site (real YatraHyve API) |
+| `:5174/` | The live admin console (real YatraHyve admin API) |
 
 A dark bar at the top of every preview page switches between the two products, returns to the review page, and resets the demo data.
 
@@ -18,11 +18,11 @@ A dark bar at the top of every preview page switches between the two products, r
   - `apps/web/src/demo/customer-mock.ts`
   - `apps/admin/src/demo/admin-mock.ts`
 - The mocks return the same response shapes as `apps/api`, so the preview runs the same page code as production. They're lazy-loaded chunks, so live pages never download them.
-- Nothing in preview mode reaches the eYatra API, Buddha Air or a payment gateway: no seats are held, nothing is charged, and no tickets are issued or cancelled. Payment goes to a simulated gateway page (`/preview/customer/pay/:ref`). Admin actions change only an in-memory copy and show a "Demo" toast.
+- Nothing in preview mode reaches the YatraHyve API, Buddha Air or a payment gateway: no seats are held, nothing is charged, and no tickets are issued or cancelled. Payment goes to a simulated gateway page (`/preview/customer/pay/:ref`). Admin actions change only an in-memory copy and show a "Demo" toast.
 - Everything invented is labelled: a "Demo data" tag in both shells, a banner on the customer site, and "specimen" marks on e-tickets.
 - `vite dev` always enables the preview. Production builds include it only with `VITE_DESIGN_PREVIEW=true` (for example on a staging review site). Without that flag, `/preview/*` is just a normal route on the live site.
 
-Demo shortcuts: booking `EYDEMO01` or PNR `K7Q2XP` with `demo@eyatra.test`, any login, OTP code `246810`.
+Demo shortcuts: booking `YHDEMO01` or PNR `K7Q2XP` with `demo@yatrahyve.test`, any login, OTP code `246810`.
 
 ## Design system
 
@@ -30,7 +30,7 @@ Tokens live in `packages/ui/src/theme.css` (Tailwind v4 `@theme`). Shared marks 
 
 ## Screens
 
-**Customer:** home (search widget, popular routes and destinations, inspiration, why eYatra, support), results (date strip, time/price/refundable filters, sorting, round-trip leg selection), a 5-step journey (Flight → Passengers → Review → Payment → Ticket), and a booking page that shows **reservation**, **payment** and **ticket issuance** as three separate confirmations. Also manage booking (by reference or PNR), flight status, help centre, login/register, forgot password with an emailed code, profile and trips, and a printable e-ticket.
+**Customer:** home (search widget, popular routes and destinations, inspiration, why YatraHyve, support), results (date strip, time/price/refundable filters, sorting, round-trip leg selection), a 5-step journey (Flight → Passengers → Review → Payment → Ticket), and a booking page that shows **reservation**, **payment** and **ticket issuance** as three separate confirmations. Also manage booking (by reference or PNR), flight status, help centre, login/register, forgot password with an emailed code, profile and trips, and a printable e-ticket.
 
 **Admin:** dashboard (8 KPIs, booking trend, status mix, revenue, recent bookings, upcoming departures, recent transactions), bookings (search, filters, sortable columns, pagination, CSV export, detail with operations actions), reservations queue (hold countdown), ticket queue (retry issuance, print ticket), payments, refunds, customers and profiles, Buddha Air integration health and API log, reports (bookings, revenue, routes, payments, cancellations, airline performance; 7/30/90 days), system, and staff.
 
@@ -46,12 +46,12 @@ Every screen in the preview is now backed by the live API (`apps/api/src/modules
 | `GET /api/admin/bookings` | Rows now include `paymentStatus`, `ticketStatus`, `holdExpiresAt`, `ticketNumbers`, `contactEmail`, `customerId`, `gateway`, `airline`. New filters: `paymentStatus`, `ticketStatus`, `departFrom`, `sort=departure`, comma-separated `status`. Search also matches ticket numbers. |
 | `GET /api/admin/payments` | New `gateway` and `q` filters. Rows include `customer` and the linked `refund`. |
 | `GET /api/admin/dashboard` | Adds `bookingsDaily` (30 days, Nepal time) and `totals.cancelled`. |
-| `POST /api/bookings/lookup` | `reference` accepts an eYatra reference or the airline PNR (always together with the booking email). |
+| `POST /api/bookings/lookup` | `reference` accepts an YatraHyve reference or the airline PNR (always together with the booking email). |
 | `POST /api/auth/password/forgot` → `/verify` → `/reset` | Emails a 6-digit code. It never says whether the email has an account, stores only a bcrypt hash, expires after 15 minutes, locks after 5 wrong tries, is single use, and replaces older codes. New table `password_resets` (migration `0001_password_resets.sql`). |
 
 Notes:
 - Password reset needs SMTP in production. Without SMTP, local development prints the code in the API log (never in production).
 - Reports are computed per request from the selected window. That's fine at current volumes. If bookings grow into the tens of thousands per quarter, move the aggregation into SQL or a nightly rollup.
-- Run `npm run db:migrate -w @eyatra/api` on Postgres before deploying. The embedded dev database migrates itself on start.
+- Run `npm run db:migrate -w @yatrahyve/api` on Postgres before deploying. The embedded dev database migrates itself on start.
 
 Support phone numbers and email in `apps/web/src/lib/brand.ts` are **placeholders**.
