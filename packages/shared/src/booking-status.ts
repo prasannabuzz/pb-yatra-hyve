@@ -95,5 +95,3 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
 export const PAYMENT_STATUSES = ['PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'REFUNDED'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
-export const ADMIN_ROLES = ['SUPER_ADMIN', 'OPERATIONS', 'FINANCE', 'SUPPORT'] as const;
-export type AdminRole = (typeof ADMIN_ROLES)[number];

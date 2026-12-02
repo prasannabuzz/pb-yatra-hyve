@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { Logo } from '@yatrahyve/ui';
 import { ApiError, get, post } from './api';
+import type { Permission } from '@yatrahyve/shared';
+import { ApprovalsPage, RolesPage, StaffPage } from './pages/Access';
 import { AdminCtx, type Admin } from './context';
 import { Shell } from './components/Shell';
 import { Btn, ErrorNote } from './ui';
@@ -14,7 +16,7 @@ import { PaymentsPage } from './pages/Payments';
 import { CustomerDetailPage, CustomersPage } from './pages/Customers';
 import { AirlinesPage } from './pages/Airlines';
 import { ReportsPage } from './pages/Reports';
-import { RefundsPage, SystemPage, UsersPage } from './pages/Other';
+import { RefundsPage, SystemPage } from './pages/Other';
 
 function Login({ onDone }: { onDone: (a: Admin) => void }) {
   const [email, setEmail] = useState('');
@@ -92,7 +94,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
   }, [demo]);
   if (admin === undefined) return null;
   if (!admin) return <Login onDone={setAdmin} />;
-  const can = (...roles: Admin['role'][]) => admin.role === 'SUPER_ADMIN' || roles.includes(admin.role);
+  const can = (...perms: Permission[]) => perms.some((p) => admin.permissions.includes(p));
   return (
     <AdminCtx.Provider value={{ admin, can, demo }}>
       <Shell admin={admin} onLogout={logout}>
@@ -110,7 +112,9 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/api-logs" element={<Navigate to="/airlines?tab=logs" replace />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/system" element={<SystemPage />} />
-          <Route path="/users" element={<UsersPage />} />
+          <Route path="/users" element={<StaffPage />} />
+          <Route path="/roles" element={<RolesPage />} />
+          <Route path="/approvals" element={<ApprovalsPage />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </Shell>

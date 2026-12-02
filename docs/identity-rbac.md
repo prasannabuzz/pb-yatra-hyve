@@ -1,0 +1,74 @@
+# YatraHyve — Identity, roles and approvals
+
+Milestone 1.1. Authoritative code: `packages/shared/src/permissions.ts` (catalogue and default roles) and
+`apps/api/src/modules/identity/`.
+
+## Who signs in where
+
+| Person | Table | Signs in to | Cookie / secret |
+|---|---|---|---|
+| Customer | `users` | Customer site | `ey_session` / `JWT_SECRET` |
+| Staff (operations, finance, content…) | `staff_users` | Operations and/or CMS | `ey_admin` / `ADMIN_JWT_SECRET`, `ey_cms` / `CMS_JWT_SECRET` |
+| Agency user | `agency_users` | YatraHyve Business (portal arrives in Step 5) | `yh_b2b` / `AGENCY_JWT_SECRET` |
+
+- **One staff account per person.** Which apps they can open follows from their roles: `ops.access` for
+  Operations, `cms.access` for the CMS. Each app still has its own cookie and secret, so a CMS session can
+  never call `/api/admin/*` and vice versa.
+- Agency users can sign in only while their agency is `APPROVED`.
+- Production refuses to start unless the four JWT secrets are set and all different.
+
+## Permissions and roles
+
+- **Permissions are code.** Each has a code (`refund.process`), an audience (STAFF or AGENCY), a group and a
+  label. Routes check permissions, never role names: `requirePermission('booking.view')`.
+- **Roles are data.** `roles` + `role_permissions`. At boot `syncRbac` adds new permissions, marks removed
+  ones retired, creates any missing built-in role and grants its defaults **once** (`seeded_at`). After
+  that, edits made in Operations → Roles & permissions are kept across deploys.
+- Built-in staff roles: Super Admin, Operations Manager, Booking Executive, Finance Manager, Finance
+  Executive, Customer Support, Agency Manager, Supplier Manager, Reporting Analyst, Marketing Manager,
+  CMS Administrator, Content Manager, Content Editor, SEO Manager. Agency roles: Agency Admin, Agency
+  Booking Agent, Agency Accountant. Custom roles can be added.
+- **Super Admin** always has every staff permission, including ones added later, and can't be edited.
+
+### Guards against privilege escalation
+- You can grant only permissions you hold (on roles, and when assigning roles to people).
+- Only a Super Admin can make someone Super Admin or change a Super Admin.
+- Nobody can change their own roles or disable themselves.
+- Disabling a person, resetting their password or changing their roles bumps `token_version`; their open
+  sessions stop working on the next request.
+
+## Maker-checker approvals
+
+Sensitive actions (`APPROVAL_ACTIONS`: `refund.process`, `finance.wallet.adjust`, `finance.credit.manage`)
+go through `requestOrExecute`:
+
+1. If the action's policy is enabled (and the amount is at or above its `min_amount`), the request is stored
+   in `approval_requests` as `PENDING` and the API answers **202**.
+2. Another person with `approval.decide` **and** the action's own permission approves or rejects it in
+   Operations → Approvals. The requester can't approve their own request. Only one decision can win
+   (compare-and-set), and only one pending request may exist per action and record.
+3. On approval the registered handler runs the action, recording the original requester as the actor.
+   Requests expire after 72 hours.
+
+Only a Super Admin can switch a policy off or raise its threshold. Today only `refund.process` has a handler.
+Wallet and credit handlers arrive with the ledger in 1.5.
+
+## Agencies (foundation only)
+
+`agencies` (with optional parent for sub-agents), `agency_status_history`, `agency_users`, `agency_user_roles`.
+Status machine: `PENDING → UNDER_REVIEW → APPROVED`, with `REJECTED`, `SUSPENDED`, `INACTIVE`. Every change is
+logged with actor and reason. Operations API: `/api/admin/agencies` (list, detail, create, status, add user).
+The onboarding screens (documents, KYC review, contracts) come with the Business portal.
+
+## Migration from the eYatra accounts
+
+`0003_identity_rbac` copies `admin_users` into `staff_users`, keeping IDs. CMS users with the same email are
+merged into that person's account (the Operations password is kept); others are copied. Roles map
+OPERATIONS → Operations Manager, FINANCE → Finance Manager, SUPPORT → Customer Support, CMS Super Admin → CMS
+Administrator. The old CMS permission matrix is converted to role grants on first boot. `0004` re-points
+content ownership and drops the old tables.
+
+## Bootstrap
+
+In development (PGlite), `ADMIN_BOOTSTRAP_EMAIL`/`_PASSWORD` creates a Super Admin and
+`CMS_BOOTSTRAP_EMAIL`/`_PASSWORD` a CMS Administrator, only if no account with that email exists.

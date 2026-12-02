@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { CMS_ROLE_LABELS, type CmsArea, type CmsCapability } from '@yatrahyve/shared';
 import { LogoMark } from '@yatrahyve/ui';
-import { get } from '../api';
+import { get, roleLabel } from '../api';
 import { useCms } from '../context';
 import { cx } from './ui';
 
@@ -124,7 +124,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <LogoMark className="h-8 w-8" />
         <span className="leading-tight">
           <span className="block text-lg font-extrabold">
-            e<span className="text-marigold-300">Yatra</span>
+            Yatra<span className="text-marigold-300">Hyve</span>
           </span>
           <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-marigold-300/90">Content studio</span>
         </span>
@@ -201,7 +201,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-marigold-400 text-xs font-bold text-ink">{initials}</span>
                   <span className="hidden text-left leading-tight md:block">
                     <span className="block text-sm font-bold text-ink">{user.fullName}</span>
-                    <span className="block text-[11px] text-ink-faint">{CMS_ROLE_LABELS[user.role]}</span>
+                    <span className="block text-[11px] text-ink-faint">{roleLabel(user)}</span>
                   </span>
                   <ChevronDown className="hidden h-4 w-4 text-ink-faint md:block" />
                 </button>

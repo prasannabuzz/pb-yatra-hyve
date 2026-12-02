@@ -6,14 +6,17 @@
 
 // ------------------------------------------------------------------ roles & permissions
 
-export const CMS_ROLES = ['SUPER_ADMIN', 'CONTENT_MANAGER', 'CONTENT_EDITOR', 'MARKETING_MANAGER'] as const;
+/** The CMS's own roles (managed from the CMS user screen). Definitions and default grants: permissions.ts. */
+export const CMS_ROLES = ['CMS_ADMIN', 'CONTENT_MANAGER', 'CONTENT_EDITOR', 'MARKETING_MANAGER', 'SEO_MANAGER'] as const;
 export type CmsRole = (typeof CMS_ROLES)[number];
 
-export const CMS_ROLE_LABELS: Record<CmsRole, string> = {
+export const CMS_ROLE_LABELS: Record<CmsRole | 'SUPER_ADMIN', string> = {
   SUPER_ADMIN: 'Super Admin',
+  CMS_ADMIN: 'CMS Administrator',
   CONTENT_MANAGER: 'Content Manager',
   CONTENT_EDITOR: 'Content Editor',
   MARKETING_MANAGER: 'Marketing Manager',
+  SEO_MANAGER: 'SEO Manager',
 };
 
 /** Content areas a role may edit. */
@@ -24,6 +27,7 @@ export type CmsArea = (typeof CMS_AREAS)[number];
 export const CMS_CAPABILITIES = ['publish', 'approve', 'media', 'users', 'settings', 'activity'] as const;
 export type CmsCapability = (typeof CMS_CAPABILITIES)[number];
 
+/** A role's CMS permissions expressed in CMS terms (derived from its cms.* permission grants). */
 export interface CmsRolePolicy {
   areas: CmsArea[];
   capabilities: CmsCapability[];
@@ -32,12 +36,6 @@ export interface CmsRolePolicy {
 }
 export type CmsPermissionMatrix = Record<CmsRole, CmsRolePolicy>;
 
-export const DEFAULT_CMS_PERMISSIONS: CmsPermissionMatrix = {
-  SUPER_ADMIN: { areas: [...CMS_AREAS], capabilities: [...CMS_CAPABILITIES], ownOnly: false },
-  CONTENT_MANAGER: { areas: ['homepage', 'destinations', 'routes', 'pages', 'articles', 'navigation', 'footer'], capabilities: ['media', 'activity'], ownOnly: false },
-  CONTENT_EDITOR: { areas: ['destinations', 'routes', 'pages', 'articles'], capabilities: ['media'], ownOnly: true },
-  MARKETING_MANAGER: { areas: ['banners', 'promotions', 'articles', 'seo'], capabilities: ['media', 'activity'], ownOnly: false },
-};
 
 // ------------------------------------------------------------------ content types & workflow
 

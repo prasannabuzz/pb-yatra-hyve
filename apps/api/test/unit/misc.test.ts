@@ -80,6 +80,7 @@ describe('config', () => {
         JWT_SECRET: 'x'.repeat(32),
         ADMIN_JWT_SECRET: 'y'.repeat(32),
         CMS_JWT_SECRET: 'z'.repeat(32),
+        AGENCY_JWT_SECRET: 'w'.repeat(32),
         DATABASE_URL: 'postgres://u:p@h/db',
         COOKIE_SECURE: 'true',
         BUDDHA_AIR_ENV: 'production',

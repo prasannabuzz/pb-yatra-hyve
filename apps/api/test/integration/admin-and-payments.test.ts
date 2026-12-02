@@ -3,22 +3,13 @@ import supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { schema } from '../../src/db/client';
-import { hashPassword } from '../../src/modules/auth/auth';
 import { esewaSignature } from '../../src/integrations/payments/esewa.gateway';
 import { createHarness, futureDate, waitFor, type Harness } from '../support/harness';
+import { insertStaff, opsAgent } from '../support/staff';
 
 let h: Harness;
 
-async function makeAdmin(email: string, role: string, password = 'admin-password-123') {
-  await h.db.insert(schema.adminUsers).values({ email, fullName: role, role, passwordHash: await hashPassword(password) });
-  const agent = supertest.agent(h.app);
-  const r = await agent.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email, password });
-  expect(r.status).toBe(200);
-  return {
-    get: (u: string) => agent.get(u),
-    post: (u: string) => agent.post(u).set('X-Requested-With', 'yatrahyve'),
-  };
-}
+const makeAdmin = (email: string, role: string, password = 'admin-password-123') => opsAgent(h.app, h.db, email, role, password);
 
 async function reservedBooking(email: string) {
   const s = await h.post('/api/flights/search').send({ origin: 'KTM', destination: 'PKR', departureDate: futureDate(30), tripType: 'ONE_WAY', adults: 1, children: 0 });
@@ -121,14 +112,14 @@ describe('eSewa payment verification', () => {
 describe('admin', () => {
   it('requires authentication and enforces roles', async () => {
     expect((await h.get('/api/admin/dashboard')).status).toBe(401);
-    const support = await makeAdmin('support@yatrahyve.test', 'SUPPORT');
+    const support = await makeAdmin('support@yatrahyve.test', 'CUSTOMER_SUPPORT');
     expect((await support.get('/api/admin/dashboard')).status).toBe(200);
     expect((await support.get('/api/admin/users')).status).toBe(403);
     expect((await support.post('/api/admin/system/run-jobs').send({})).status).toBe(403);
   });
 
   it('locks the account after repeated failed logins', async () => {
-    await h.db.insert(schema.adminUsers).values({ email: 'lock@yatrahyve.test', fullName: 'L', role: 'SUPPORT', passwordHash: await hashPassword('right-password-1') });
+    await insertStaff(h.db, 'lock@yatrahyve.test', 'CUSTOMER_SUPPORT', 'right-password-1');
     const a = supertest.agent(h.app);
     for (let i = 0; i < 5; i++) await a.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'lock@yatrahyve.test', password: 'wrong' });
     const r = await a.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'lock@yatrahyve.test', password: 'right-password-1' });
@@ -137,7 +128,7 @@ describe('admin', () => {
   });
 
   it('dashboard, search, booking detail with history & masked API logs', async () => {
-    const ops = await makeAdmin('ops@yatrahyve.test', 'OPERATIONS');
+    const ops = await makeAdmin('ops@yatrahyve.test', 'OPERATIONS_MANAGER');
     const b = await reservedBooking('detail@example.com');
     const d = await ops.get('/api/admin/dashboard');
     expect(d.body.totals.bookings).toBeGreaterThan(0);
@@ -160,9 +151,10 @@ describe('admin', () => {
     expect(JSON.stringify(reserveLog.requestBody)).not.toContain('detail@example.com');
   });
 
-  it('resolves a cancellation request and processes the refund (finance only)', async () => {
-    const ops = await makeAdmin('ops2@yatrahyve.test', 'OPERATIONS');
-    const fin = await makeAdmin('fin@yatrahyve.test', 'FINANCE');
+  it('resolves a cancellation request; refund payout needs a second finance person (maker-checker)', async () => {
+    const ops = await makeAdmin('ops2@yatrahyve.test', 'OPERATIONS_MANAGER');
+    const fin = await makeAdmin('fin@yatrahyve.test', 'FINANCE_EXECUTIVE');
+    const finLead = await makeAdmin('fin.lead@yatrahyve.test', 'FINANCE_MANAGER');
     const b = await reservedBooking('refund@example.com');
     const init = await h.post(`/api/bookings/${b.reference}/payments`).send({ gateway: 'dev' });
     const mref = new URL(init.body.initiation.url).pathname.split('/').pop();
@@ -179,7 +171,22 @@ describe('admin', () => {
     const refunds = await fin.get('/api/admin/refunds');
     const rf = refunds.body.refunds.find((x: { reference: string }) => x.reference === b.reference).refund;
     expect((await ops.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' })).status).toBe(403);
-    expect((await fin.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' })).status).toBe(200);
+    // Maker: the request is parked, nothing is paid out yet.
+    const req1 = await fin.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' });
+    expect(req1.status).toBe(202);
+    expect(req1.body.approval).toMatchObject({ action: 'refund.process', status: 'PENDING', amount: 5000 });
+    expect((await fin.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' })).status).toBe(409); // one pending request per refund
+    expect((await h.get(`/api/bookings/${b.reference}`)).body.booking.status).toBe('REFUND_PENDING');
+    const approvalId = req1.body.approval.id;
+    // Checker rules: not yourself, and you need approval.decide + refund.process.
+    expect((await fin.post(`/api/admin/approvals/${approvalId}/approve`).send({})).status).toBe(403);
+    expect((await ops.post(`/api/admin/approvals/${approvalId}/approve`).send({})).status).toBe(403);
+    const queue = await finLead.get('/api/admin/approvals');
+    expect(queue.body.approvals.find((x: { id: string }) => x.id === approvalId)).toMatchObject({ canDecide: true, mine: false });
+    const ok = await finLead.post(`/api/admin/approvals/${approvalId}/approve`).send({ note: 'Matches gateway statement' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.approval.status).toBe('APPROVED');
+    expect((await finLead.post(`/api/admin/approvals/${approvalId}/approve`).send({})).status).toBe(409);
     expect((await h.get(`/api/bookings/${b.reference}`)).body.booking.status).toBe('REFUNDED');
 
     const audits = await h.db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, 'admin.refund.process'));

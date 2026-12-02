@@ -28,6 +28,8 @@ const EnvSchema = z.object({
   PUBLIC_ADMIN_URL: z.string().url().default('http://localhost:5174'),
   /** Origin of the CMS app (served under /cms). */
   PUBLIC_CMS_URL: z.string().url().default('http://localhost:5175'),
+  /** YatraHyve Business (B2B portal). */
+  PUBLIC_BUSINESS_URL: z.string().url().default('http://localhost:5176'),
   /** Public URL of this API — used for payment gateway callbacks. */
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
   CORS_ORIGINS: csv,
@@ -40,6 +42,8 @@ const EnvSchema = z.object({
   COOKIE_SECURE: bool(false),
   /** Signs CMS sessions and preview tokens. Separate from admin so the two logins never overlap. */
   CMS_JWT_SECRET: z.string().min(16).default('dev-only-insecure-cms-secret-change-me'),
+  /** Signs YatraHyve Business (agency user) sessions. */
+  AGENCY_JWT_SECRET: z.string().min(16).default('dev-only-insecure-agency-secret-change-me'),
 
   // ---------- CMS ----------
   /** Local directory for uploaded media (use a mounted volume in production). */
@@ -123,8 +127,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const env = parsed.data;
   if (env.NODE_ENV === 'production') {
     const problems: string[] = [];
-    if (env.JWT_SECRET.startsWith('dev-only') || env.ADMIN_JWT_SECRET.startsWith('dev-only') || env.CMS_JWT_SECRET.startsWith('dev-only'))
-      problems.push('JWT_SECRET / ADMIN_JWT_SECRET / CMS_JWT_SECRET must be set');
+    if ([env.JWT_SECRET, env.ADMIN_JWT_SECRET, env.CMS_JWT_SECRET, env.AGENCY_JWT_SECRET].some((x) => x.startsWith('dev-only')))
+      problems.push('JWT_SECRET / ADMIN_JWT_SECRET / CMS_JWT_SECRET / AGENCY_JWT_SECRET must be set');
+    if (new Set([env.JWT_SECRET, env.ADMIN_JWT_SECRET, env.CMS_JWT_SECRET, env.AGENCY_JWT_SECRET]).size < 4) problems.push('Each JWT secret must be different');
     if (env.DEV_PAYMENT_GATEWAY_ENABLED) problems.push('DEV_PAYMENT_GATEWAY_ENABLED must be false');
     if (env.BUDDHA_AIR_ENV === 'stub') problems.push('BUDDHA_AIR_ENV=stub is not allowed');
     if (!env.DATABASE_URL?.startsWith('postgres')) problems.push('DATABASE_URL must be a postgres:// URL');

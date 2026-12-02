@@ -2,13 +2,15 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { ADMIN_ROLES, BOOKING_STATUSES, type BookingStatus } from '@yatrahyve/shared';
+import { BOOKING_STATUSES, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import { maskValue } from '../core/mask';
 import { transition } from '../core/state-machine';
-import { ADMIN_COOKIE, hashPassword, issueAdminSession, requireAdmin, verifyPassword } from '../modules/auth/auth';
+import { clearStaffSession, requirePermission, requireStaff, staffLogin, toPrincipal, type StaffActor } from '../modules/identity/staff-auth';
+import { registerApprovalHandler, requestOrExecute } from '../modules/identity/approvals.service';
+import { staffAccessRoutes } from './staff-access.routes';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { verifyPayment } from '../modules/payments/payment.service';
@@ -18,57 +20,67 @@ import { bookingRows, bookingsDaily, emailFromCustomerId, getCustomer, listCusto
 
 const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
 
+interface RefundProcessPayload {
+  refundId: string;
+  gatewayReference: string;
+}
+
+/** Marks the refund paid out and closes the booking. Runs directly, or after approval. */
+registerApprovalHandler<RefundProcessPayload>('refund.process', async (p, { req, requestedBy, approvedBy }) => {
+  await db().transaction(async (tx) => {
+    const [done] = await tx
+      .update(schema.refunds)
+      .set({ status: 'PROCESSED', gatewayReference: p.gatewayReference, processedBy: requestedBy, processedAt: new Date() })
+      .where(and(eq(schema.refunds.id, p.refundId), eq(schema.refunds.status, 'PENDING')))
+      .returning();
+    if (!done) throw new AppError('CONFLICT', 'Refund is no longer pending');
+    const [b] = await tx.select().from(schema.bookings).where(eq(schema.bookings.id, done.bookingId));
+    if (b.status === 'REFUND_PENDING') {
+      await transition(tx, b.id, 'REFUND_PENDING', 'REFUNDED', { type: 'admin', id: approvedBy }, `Refund processed (${p.gatewayReference})`);
+    }
+  });
+  await audit(req, 'admin.refund.process', { type: 'refund', id: p.refundId }, { gatewayReference: p.gatewayReference, requestedBy, approvedBy });
+  return { refundId: p.refundId };
+});
+
+/** What the Operations app receives about the signed-in person. `role` = primary role, for display. */
+function opsPrincipal(a: StaffActor) {
+  return { ...toPrincipal(a), role: a.roles[0]?.code ?? null };
+}
+
 export function adminRoutes(): Router {
   const r = Router();
   const loginLimiter = limiter(15 * 60_000, 10);
 
-  // ---------------- auth
+  // ---------------- auth (shared staff identity; this app needs ops.access)
   r.post(
     '/auth/login',
     loginLimiter,
     asyncHandler(async (req, res) => {
-      const body = parse(z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(128) }), req.body);
-      const [a] = await db().select().from(schema.adminUsers).where(eq(schema.adminUsers.email, body.email));
-      if (a?.lockedUntil && a.lockedUntil > new Date()) throw new AppError('UNAUTHORIZED', 'Account temporarily locked. Try again later.');
-      if (!a || !a.isActive || !(await verifyPassword(body.password, a.passwordHash))) {
-        if (a) {
-          const failed = a.failedLogins + 1;
-          await db()
-            .update(schema.adminUsers)
-            .set({ failedLogins: failed, lockedUntil: failed >= 5 ? new Date(Date.now() + 15 * 60_000) : null })
-            .where(eq(schema.adminUsers.id, a.id));
-        }
-        await audit(req, 'admin.login_failed', undefined, { email: maskValue(body.email) });
-        throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
-      }
-      await db().update(schema.adminUsers).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(schema.adminUsers.id, a.id));
-      issueAdminSession(res, req.ctx, { id: a.id, email: a.email, role: a.role as (typeof ADMIN_ROLES)[number] });
-      req.admin = { sub: a.id, email: a.email, role: a.role as never, kind: 'admin' };
-      await audit(req, 'admin.login');
-      res.json({ admin: { id: a.id, email: a.email, fullName: a.fullName, role: a.role } });
+      const actor = await staffLogin(req, res, 'ops');
+      res.json({ admin: opsPrincipal(actor) });
     }),
   );
 
-  r.post('/auth/logout', (req, res) => {
-    res.clearCookie(ADMIN_COOKIE, { path: '/' });
+  r.post('/auth/logout', (_req, res) => {
+    clearStaffSession(res, 'ops');
     res.json({ ok: true });
   });
 
-  r.get(
-    '/auth/me',
-    requireAdmin(),
-    asyncHandler(async (req, res) => {
-      const [a] = await db().select().from(schema.adminUsers).where(eq(schema.adminUsers.id, req.admin!.sub));
-      res.json({ admin: { id: a.id, email: a.email, fullName: a.fullName, role: a.role } });
-    }),
-  );
+  // Everything below requires an Operations session.
+  r.use(requireStaff('ops'));
 
-  // Everything below requires an admin session.
-  r.use(requireAdmin());
+  r.get('/auth/me', (req, res) => {
+    res.json({ admin: opsPrincipal(req.staff!) });
+  });
+
+  // Staff accounts, roles & permissions, approval policies and the approvals queue.
+  r.use(staffAccessRoutes());
 
   // ---------------- dashboard
   r.get(
     '/dashboard',
+    requirePermission('dashboard.view'),
     asyncHandler(async (req, res) => {
       const startOfDay = new Date(new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10) + 'T00:00:00+05:45');
       const d30 = new Date(Date.now() - 30 * 86400_000);
@@ -148,6 +160,7 @@ export function adminRoutes(): Router {
   // ---------------- bookings
   r.get(
     '/bookings',
+    requirePermission('booking.view'),
     asyncHandler(async (req, res) => {
       const q = parse(
         page.extend({
@@ -202,6 +215,7 @@ export function adminRoutes(): Router {
 
   r.get(
     '/bookings/:ref',
+    requirePermission('booking.view'),
     asyncHandler(async (req, res) => {
       const b = await getBookingByRef(String(req.params.ref));
       const [history, apiCalls, paymentEvents, reservations, notifications, cancellations, refunds] = await Promise.all([
@@ -246,10 +260,10 @@ export function adminRoutes(): Router {
 
   r.post(
     '/bookings/:ref/reconcile',
-    requireAdmin('OPERATIONS', 'FINANCE'),
+    requirePermission('booking.reconcile'),
     asyncHandler(async (req, res) => {
       const b = await getBookingByRef(String(req.params.ref));
-      const actor = { type: 'admin' as const, id: req.admin!.sub };
+      const actor = { type: 'admin' as const, id: req.staff!.id };
       const pending = await db().select().from(schema.payments).where(and(eq(schema.payments.bookingId, b.id), eq(schema.payments.status, 'PENDING')));
       for (const p of pending) await verifyPayment(req.ctx, p.id, actor);
       const status = await reconcileIssuance(req.ctx, b.id, actor);
@@ -260,11 +274,11 @@ export function adminRoutes(): Router {
 
   r.post(
     '/bookings/:ref/retry-ticketing',
-    requireAdmin('OPERATIONS'),
+    requirePermission('booking.ticketing.retry'),
     asyncHandler(async (req, res) => {
       const b = await getBookingByRef(String(req.params.ref));
       if (b.status !== 'TICKETING_FAILED') throw new AppError('INVALID_STATE_TRANSITION', 'Only failed ticketing can be retried');
-      await issueTickets(req.ctx, b.id, { type: 'admin', id: req.admin!.sub });
+      await issueTickets(req.ctx, b.id, { type: 'admin', id: req.staff!.id });
       await audit(req, 'admin.booking.retry_ticketing', { type: 'booking', id: b.id });
       res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
@@ -273,7 +287,7 @@ export function adminRoutes(): Router {
   /** Ticketing failed and won't be retried → refund the customer. */
   r.post(
     '/bookings/:ref/start-refund',
-    requireAdmin('OPERATIONS', 'FINANCE'),
+    requirePermission('refund.initiate'),
     asyncHandler(async (req, res) => {
       const b = await getBookingByRef(String(req.params.ref));
       const { amount, reason } = parse(z.object({ amount: z.number().positive().optional(), reason: z.string().trim().min(3).max(500) }), req.body);
@@ -282,7 +296,7 @@ export function adminRoutes(): Router {
       const refundAmount = amount ?? paid.verifiedAmount ?? paid.amount;
       if (refundAmount > (paid.verifiedAmount ?? paid.amount)) throw new AppError('VALIDATION_ERROR', 'Refund cannot exceed amount paid');
       await db().transaction(async (tx) => {
-        await transition(tx, b.id, ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'], 'REFUND_PENDING', { type: 'admin', id: req.admin!.sub }, reason);
+        await transition(tx, b.id, ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'], 'REFUND_PENDING', { type: 'admin', id: req.staff!.id }, reason);
         await tx.insert(schema.refunds).values({ bookingId: b.id, paymentId: paid.id, status: 'PENDING', amount: refundAmount, reason });
       });
       await audit(req, 'admin.refund.start', { type: 'booking', id: b.id }, { amount: refundAmount });
@@ -293,7 +307,7 @@ export function adminRoutes(): Router {
   /** Resolve a customer cancellation request after handling it with the airline offline. */
   r.post(
     '/bookings/:ref/cancellation',
-    requireAdmin('OPERATIONS'),
+    requirePermission('booking.cancellation.resolve'),
     asyncHandler(async (req, res) => {
       const b = await getBookingByRef(String(req.params.ref));
       const body = parse(
@@ -302,11 +316,11 @@ export function adminRoutes(): Router {
       );
       const [open] = await db().select().from(schema.cancellations).where(and(eq(schema.cancellations.bookingId, b.id), eq(schema.cancellations.status, 'REQUESTED')));
       if (!open) throw new AppError('CONFLICT', 'No open cancellation request');
-      const actor = { type: 'admin' as const, id: req.admin!.sub };
+      const actor = { type: 'admin' as const, id: req.staff!.id };
       await db().transaction(async (tx) => {
         await tx
           .update(schema.cancellations)
-          .set({ status: body.approve ? 'APPROVED' : 'REJECTED', resolutionNote: body.note, resolvedBy: req.admin!.sub, resolvedAt: new Date() })
+          .set({ status: body.approve ? 'APPROVED' : 'REJECTED', resolutionNote: body.note, resolvedBy: req.staff!.id, resolvedAt: new Date() })
           .where(eq(schema.cancellations.id, open.id));
         if (!body.approve) {
           await transition(tx, b.id, 'CANCELLATION_REQUESTED', 'TICKETED', actor, `Cancellation rejected: ${body.note}`);
@@ -329,6 +343,7 @@ export function adminRoutes(): Router {
   // ---------------- refunds (finance)
   r.get(
     '/refunds',
+    requirePermission('payment.view'),
     asyncHandler(async (req, res) => {
       const rows = await db()
         .select({ refund: schema.refunds, reference: schema.bookings.reference, gateway: schema.payments.gateway, merchantReference: schema.payments.merchantReference })
@@ -341,32 +356,39 @@ export function adminRoutes(): Router {
     }),
   );
 
+  /**
+   * Record that a refund was paid out at the gateway. Maker-checker: with the refund.process approval
+   * policy on, this creates an approval request and a second person with refund.process +
+   * approval.decide completes it (see approvals routes).
+   */
   r.post(
     '/refunds/:id/process',
-    requireAdmin('FINANCE'),
+    requirePermission('refund.process'),
     asyncHandler(async (req, res) => {
-      const body = parse(z.object({ gatewayReference: z.string().trim().min(3).max(100) }), req.body);
+      const body = parse(z.object({ gatewayReference: z.string().trim().min(3).max(100), note: z.string().trim().max(500).optional() }), req.body);
       const id = parse(z.string().uuid(), req.params.id);
-      const [rf] = await db().select().from(schema.refunds).where(eq(schema.refunds.id, id));
-      if (!rf || rf.status !== 'PENDING') throw new AppError('CONFLICT', 'Refund is not pending');
-      await db().transaction(async (tx) => {
-        await tx
-          .update(schema.refunds)
-          .set({ status: 'PROCESSED', gatewayReference: body.gatewayReference, processedBy: req.admin!.sub, processedAt: new Date() })
-          .where(and(eq(schema.refunds.id, id), eq(schema.refunds.status, 'PENDING')));
-        const [b] = await tx.select().from(schema.bookings).where(eq(schema.bookings.id, rf.bookingId));
-        if (b.status === 'REFUND_PENDING') {
-          await transition(tx, b.id, 'REFUND_PENDING', 'REFUNDED', { type: 'admin', id: req.admin!.sub }, `Refund processed (${body.gatewayReference})`);
-        }
+      const [rf] = await db()
+        .select({ refund: schema.refunds, reference: schema.bookings.reference })
+        .from(schema.refunds)
+        .innerJoin(schema.bookings, eq(schema.bookings.id, schema.refunds.bookingId))
+        .where(eq(schema.refunds.id, id));
+      if (!rf || rf.refund.status !== 'PENDING') throw new AppError('CONFLICT', 'Refund is not pending');
+      const out = await requestOrExecute(req, 'refund.process', {
+        payload: { refundId: id, gatewayReference: body.gatewayReference } satisfies RefundProcessPayload,
+        amount: rf.refund.amount,
+        entity: { type: 'refund', id },
+        summary: `Refund NPR ${rf.refund.amount.toLocaleString('en-IN')} for ${rf.reference} (gateway ref ${body.gatewayReference})`,
+        note: body.note ?? null,
       });
-      await audit(req, 'admin.refund.process', { type: 'refund', id }, { gatewayReference: body.gatewayReference });
-      res.json({ ok: true });
+      if (out.status === 'PENDING_APPROVAL') return res.status(202).json({ status: out.status, approval: out.approval });
+      res.json({ ok: true, status: out.status });
     }),
   );
 
   // ---------------- payments
   r.get(
     '/payments',
+    requirePermission('payment.view'),
     asyncHandler(async (req, res) => {
       const q = parse(
         page.extend({
@@ -425,6 +447,7 @@ export function adminRoutes(): Router {
   // ---------------- customers
   r.get(
     '/customers',
+    requirePermission('customer.view'),
     asyncHandler(async (req, res) => {
       const q = parse(page.extend({ q: z.string().trim().max(80).optional(), segment: z.enum(['registered', 'guest', 'frequent']).optional() }), req.query);
       res.json(await listCustomers(q));
@@ -433,6 +456,7 @@ export function adminRoutes(): Router {
 
   r.get(
     '/customers/:id',
+    requirePermission('customer.view'),
     asyncHandler(async (req, res) => {
       const email = emailFromCustomerId(String(req.params.id));
       const out = email ? await getCustomer(email) : null;
@@ -445,7 +469,7 @@ export function adminRoutes(): Router {
   // ---------------- reports
   r.get(
     '/reports',
-    requireAdmin('SUPER_ADMIN', 'OPERATIONS', 'FINANCE'),
+    requirePermission('report.view'),
     asyncHandler(async (req, res) => {
       const { days } = parse(z.object({ days: z.coerce.number().int().min(7).max(90).default(30) }), req.query);
       res.json(await report(days));
@@ -455,6 +479,7 @@ export function adminRoutes(): Router {
   // ---------------- integration monitoring
   r.get(
     '/api-logs',
+    requirePermission('integration.logs.view'),
     asyncHandler(async (req, res) => {
       const q = parse(
         page.extend({
@@ -495,7 +520,7 @@ export function adminRoutes(): Router {
 
   r.get(
     '/audit-logs',
-    requireAdmin('SUPER_ADMIN'),
+    requirePermission('audit.view'),
     asyncHandler(async (req, res) => {
       const q = parse(page, req.query);
       const rows = await db().select().from(schema.auditLogs).orderBy(desc(schema.auditLogs.createdAt)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
@@ -504,7 +529,7 @@ export function adminRoutes(): Router {
   );
 
   // ---------------- system
-  r.get('/system', (req, res) => {
+  r.get('/system', requirePermission('system.view'), (req, res) => {
     const ctx = req.ctx;
     res.json({
       nodeEnv: ctx.env.NODE_ENV,
@@ -523,7 +548,7 @@ export function adminRoutes(): Router {
 
   r.post(
     '/system/sync-airports',
-    requireAdmin('OPERATIONS'),
+    requirePermission('system.operate'),
     asyncHandler(async (req, res) => {
       const out = await syncAirports(req.ctx);
       await audit(req, 'admin.airports.sync', undefined, out);
@@ -533,56 +558,11 @@ export function adminRoutes(): Router {
 
   r.post(
     '/system/run-jobs',
-    requireAdmin('OPERATIONS'),
+    requirePermission('system.operate'),
     asyncHandler(async (req, res) => {
       const out = await runJobsOnce(req.ctx);
       await audit(req, 'admin.jobs.run', undefined, out);
       res.json(out);
-    }),
-  );
-
-  // ---------------- admin users
-  r.get(
-    '/users',
-    requireAdmin('SUPER_ADMIN'),
-    asyncHandler(async (req, res) => {
-      const rows = await db()
-        .select({ id: schema.adminUsers.id, email: schema.adminUsers.email, fullName: schema.adminUsers.fullName, role: schema.adminUsers.role, isActive: schema.adminUsers.isActive, lastLoginAt: schema.adminUsers.lastLoginAt })
-        .from(schema.adminUsers)
-        .orderBy(asc(schema.adminUsers.email));
-      res.json({ users: rows });
-    }),
-  );
-
-  r.post(
-    '/users',
-    requireAdmin('SUPER_ADMIN'),
-    asyncHandler(async (req, res) => {
-      const body = parse(
-        z.object({ email: z.string().trim().toLowerCase().email(), fullName: z.string().trim().min(2).max(120), role: z.enum(ADMIN_ROLES), password: z.string().min(12).max(128) }),
-        req.body,
-      );
-      const [exists] = await db().select({ id: schema.adminUsers.id }).from(schema.adminUsers).where(eq(schema.adminUsers.email, body.email));
-      if (exists) throw new AppError('CONFLICT', 'Admin with this email exists');
-      const [a] = await db()
-        .insert(schema.adminUsers)
-        .values({ email: body.email, fullName: body.fullName, role: body.role, passwordHash: await hashPassword(body.password) })
-        .returning({ id: schema.adminUsers.id });
-      await audit(req, 'admin.user.create', { type: 'admin_user', id: a.id }, { role: body.role });
-      res.status(201).json({ id: a.id });
-    }),
-  );
-
-  r.patch(
-    '/users/:id',
-    requireAdmin('SUPER_ADMIN'),
-    asyncHandler(async (req, res) => {
-      const id = parse(z.string().uuid(), req.params.id);
-      const body = parse(z.object({ role: z.enum(ADMIN_ROLES).optional(), isActive: z.boolean().optional() }), req.body);
-      if (id === req.admin!.sub) throw new AppError('CONFLICT', 'You cannot change your own role or status');
-      await db().update(schema.adminUsers).set({ ...body, updatedAt: new Date() }).where(eq(schema.adminUsers.id, id));
-      await audit(req, 'admin.user.update', { type: 'admin_user', id }, body);
-      res.json({ ok: true });
     }),
   );
 

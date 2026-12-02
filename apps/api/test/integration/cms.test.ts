@@ -6,12 +6,12 @@ import supertest from 'supertest';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { schema } from '../../src/db/client';
-import { hashPassword } from '../../src/modules/auth/auth';
 import { bustCmsCache } from '../../src/modules/cms/cms-cache';
 import { promoteScheduled, resetPromotionThrottle } from '../../src/modules/cms/cms-entries.service';
 import { LAUNCH_CONTENT, ensureCmsSeed } from '../../src/modules/cms/cms-seed';
 import { TYPE_SCHEMAS } from '../../src/modules/cms/cms-schemas';
 import { createHarness, type Harness } from '../support/harness';
+import { insertStaff } from '../support/staff';
 
 let h: Harness;
 const mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yatrahyve-media-'));
@@ -27,7 +27,7 @@ interface Client {
 }
 
 async function cmsUser(email: string, role: string): Promise<Client> {
-  await h.db.insert(schema.cmsUsers).values({ email, fullName: `${role} user`, role, passwordHash: await hashPassword(PASSWORD) });
+  await insertStaff(h.db, email, role, PASSWORD, `${role} user`);
   const agent = supertest.agent(h.app);
   const r = await agent.post('/api/cms/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email, password: PASSWORD });
   expect(r.status).toBe(200);
@@ -48,7 +48,7 @@ beforeAll(async () => {
   h = await createHarness({ MEDIA_STORAGE_DIR: mediaDir, CMS_CACHE_SECONDS: '30' });
   await ensureCmsSeed(h.db, h.env);
   await h.get('/api/airports'); // sync airports from the stub sector list
-  admin = await cmsUser('super@cms.test', 'SUPER_ADMIN');
+  admin = await cmsUser('super@cms.test', 'CMS_ADMIN');
   manager = await cmsUser('manager@cms.test', 'CONTENT_MANAGER');
   editor = await cmsUser('editor@cms.test', 'CONTENT_EDITOR');
   marketing = await cmsUser('marketing@cms.test', 'MARKETING_MANAGER');
@@ -90,7 +90,7 @@ describe('launch content', () => {
 describe('authentication and separation from operations', () => {
   it('requires a CMS session and rejects an operations admin session', async () => {
     expect((await supertest(h.app).get('/api/cms/admin/entries')).status).toBe(401);
-    await h.db.insert(schema.adminUsers).values({ email: 'ops@ops.test', fullName: 'Ops', role: 'SUPER_ADMIN', passwordHash: await hashPassword(PASSWORD) });
+    await insertStaff(h.db, 'ops@ops.test', 'SUPER_ADMIN', PASSWORD, 'Ops');
     const ops = supertest.agent(h.app);
     expect((await ops.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'ops@ops.test', password: PASSWORD })).status).toBe(200);
     expect((await ops.get('/api/cms/admin/entries')).status).toBe(401);
@@ -104,7 +104,7 @@ describe('authentication and separation from operations', () => {
     const r = await a.post('/api/cms/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email: 'marketing@cms.test', password: PASSWORD });
     expect(r.status).toBe(401);
     expect(r.body.error.message).toMatch(/locked/);
-    await h.db.update(schema.cmsUsers).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.cmsUsers.email, 'marketing@cms.test'));
+    await h.db.update(schema.staffUsers).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.staffUsers.email, 'marketing@cms.test'));
   });
 
   it('needs the CSRF header on writes', async () => {
@@ -198,7 +198,7 @@ describe('permissions', () => {
     expect((await editor.get('/activity')).status).toBe(403);
   });
 
-  it('lets a Super Admin change the permission matrix', async () => {
+  it('lets a CMS Administrator change the permission matrix', async () => {
     const m = (await admin.get('/permissions')).body.matrix;
     m.MARKETING_MANAGER.capabilities.push('publish');
     expect((await admin.patch('/permissions', { matrix: m })).status).toBe(200);
@@ -208,10 +208,10 @@ describe('permissions', () => {
     await marketing.post(`/entries/${c.body.entry.id}/submit`);
     await admin.post(`/entries/${c.body.entry.id}/approve`);
     expect((await marketing.post(`/entries/${c.body.entry.id}/publish`)).status).toBe(200);
-    // Super Admin can never be locked out by the matrix.
-    m.SUPER_ADMIN = { areas: [], capabilities: [], ownOnly: true };
+    // The CMS Administrator can never be locked out by the matrix.
+    m.CMS_ADMIN = { areas: [], capabilities: [], ownOnly: true };
     const r = await admin.patch('/permissions', { matrix: m });
-    expect(r.body.matrix.SUPER_ADMIN.capabilities).toContain('users');
+    expect(r.body.matrix.CMS_ADMIN.capabilities).toContain('users');
   });
 });
 

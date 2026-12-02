@@ -11,7 +11,7 @@ import {
   type CmsRole,
   type CmsSiteSettings,
 } from '@yatrahyve/shared';
-import { ApiError, ago, dt, get, patch, post } from '../api';
+import { ApiError, ago, dt, get, patch, post, roleLabel } from '../api';
 import { useCms } from '../context';
 import { ImageField } from '../components/MediaPicker';
 import { ActivityLine, type Activity } from './Dashboard';
@@ -23,7 +23,9 @@ interface U {
   id: string;
   email: string;
   fullName: string;
-  role: CmsRole;
+  role: CmsRole | null;
+  /** False when the person also works in Operations: their account is managed there. */
+  cmsOnly: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
   lockedUntil: string | null;
@@ -36,7 +38,7 @@ export function UsersPage() {
   const [tab, setTab] = useState<'users' | 'roles'>('users');
   return (
     <div>
-      <PageHeader title="Users & permissions" subtitle="CMS accounts are separate from Operations accounts. Changes are audited." />
+      <PageHeader title="Users & permissions" subtitle="One staff account per person, shared with Operations. People who also work in Operations are managed there. Changes are audited." />
       <div className="mb-4">
         <Tabs value={tab} onChange={setTab} tabs={[{ value: 'users', label: 'Users' }, { value: 'roles', label: 'Role permissions' }]} />
       </div>
@@ -55,7 +57,7 @@ function UsersTab() {
   useEffect(load, [load]);
   const columns: Column<U>[] = [
     { key: 'name', label: 'Name', render: (u) => <span><span className="block font-semibold text-ink">{u.fullName}{u.id === user.id && <span className="ml-1 text-xs font-normal text-ink-faint">(you)</span>}</span><span className="text-xs text-ink-faint">{u.email}</span></span>, sort: (u) => u.fullName },
-    { key: 'role', label: 'Role', render: (u) => <Tag tone={u.role === 'SUPER_ADMIN' ? 'brand' : 'neutral'}>{CMS_ROLE_LABELS[u.role]}</Tag>, sort: (u) => u.role },
+    { key: 'role', label: 'Role', render: (u) => <span className="flex flex-wrap items-center gap-1"><Tag tone={u.role === 'CMS_ADMIN' ? 'brand' : 'neutral'}>{u.role ? CMS_ROLE_LABELS[u.role] : '—'}</Tag>{!u.cmsOnly && <Tag>Also in Operations</Tag>}</span>, sort: (u) => u.role ?? '' },
     { key: 'status', label: 'Status', render: (u) => (!u.isActive ? <Tag tone="danger">Disabled</Tag> : u.lockedUntil && new Date(u.lockedUntil) > new Date() ? <Tag tone="warning">Locked</Tag> : <Tag tone="success">Active</Tag>) },
     { key: 'login', label: 'Last sign-in', render: (u) => <span className="text-xs text-ink-soft">{u.lastLoginAt ? ago(u.lastLoginAt) : 'Never'}</span>, sort: (u) => u.lastLoginAt ?? '' },
   ];
@@ -87,7 +89,8 @@ function UserDialog({ u, self, onClose, onSaved }: { u: U | null; self: boolean;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const roles = CMS_ROLES.filter((r) => r !== 'SUPER_ADMIN' || user.role === 'SUPER_ADMIN');
+  const roles = CMS_ROLES.filter((r) => r !== 'CMS_ADMIN' || user.isCmsAdmin);
+  const managedElsewhere = !!u && !u.cmsOnly;
   const save = async () => {
     setBusy(true);
     setErr(null);
@@ -118,12 +121,13 @@ function UserDialog({ u, self, onClose, onSaved }: { u: U | null; self: boolean;
             </Btn>
           )}
           <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
-          <Btn onClick={save} loading={busy}>{u ? 'Save' : 'Add user'}</Btn>
+          <Btn onClick={save} loading={busy} disabled={managedElsewhere}>{u ? 'Save' : 'Add user'}</Btn>
         </>
       }
     >
       <div className="space-y-4">
         <ErrorNote msg={err} />
+        {managedElsewhere && <Notice>{u!.fullName} also works in YatraHyve Operations, so their account (password, status, roles) is managed there by a staff administrator.</Notice>}
         <Field label="Full name" required><Input value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
         <Field label="Work email" required><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!u} /></Field>
         <Field label="Role" hint={self ? 'You can’t change your own role.' : undefined}>
@@ -151,7 +155,7 @@ function RolesTab() {
   const editable = cap('users');
   const toggle = (role: CmsRole, key: 'areas' | 'capabilities', v: string) =>
     setM({ ...m, [role]: { ...m[role], [key]: (m[role][key] as string[]).includes(v) ? (m[role][key] as string[]).filter((x) => x !== v) : [...m[role][key], v] } });
-  const roles = CMS_ROLES.filter((r) => r !== 'SUPER_ADMIN');
+  const roles = CMS_ROLES.filter((r) => r !== 'CMS_ADMIN');
   const cell = (on: boolean, onClick?: () => void) => (
     <td className="px-3 py-2 text-center">
       <input type="checkbox" checked={on} onChange={onClick} disabled={!onClick} className="h-4 w-4 accent-[var(--color-brand-600)]" />
@@ -159,19 +163,19 @@ function RolesTab() {
   );
   return (
     <div className="space-y-4">
-      <Notice>Super Admins always have every permission. Approval is still required before publishing when “Require approval” is on in CMS settings — unless the person can approve.</Notice>
+      <Notice>CMS Administrators (and platform Super Admins) always have every CMS permission. You can only switch on permissions you hold yourself. Approval is still required before publishing when “Require approval” is on in CMS settings — unless the person can approve.</Notice>
       <Panel flush title="What each role can do" actions={editable && <Btn size="sm" loading={busy} onClick={async () => { setBusy(true); try { setM((await patch('/permissions', { matrix: m })).matrix); toast('Permissions saved — they apply on the next request'); } catch (e) { toast(e instanceof ApiError ? e.message : 'Save failed', 'error'); } finally { setBusy(false); } }}>Save permissions</Btn>}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-line bg-cloud text-[11px] uppercase tracking-wider text-ink-faint">
                 <th className="px-3 py-2.5 text-left font-bold">Permission</th>
-                <th className="px-3 py-2.5 font-bold">{CMS_ROLE_LABELS.SUPER_ADMIN}</th>
+                <th className="px-3 py-2.5 font-bold">{CMS_ROLE_LABELS.CMS_ADMIN}</th>
                 {roles.map((r) => <th key={r} className="px-3 py-2.5 font-bold">{CMS_ROLE_LABELS[r]}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              <tr><td colSpan={5} className="bg-mist/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Edit content</td></tr>
+              <tr><td colSpan={roles.length + 2} className="bg-mist/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Edit content</td></tr>
               {CMS_AREAS.map((a) => (
                 <tr key={a}>
                   <td className="px-3 py-2 font-semibold text-ink">{AREA_LABEL[a]}</td>
@@ -179,7 +183,7 @@ function RolesTab() {
                   {roles.map((r) => <Fragment key={r}>{cell(m[r].areas.includes(a), editable ? () => toggle(r, 'areas', a) : undefined)}</Fragment>)}
                 </tr>
               ))}
-              <tr><td colSpan={5} className="bg-mist/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Actions</td></tr>
+              <tr><td colSpan={roles.length + 2} className="bg-mist/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Actions</td></tr>
               {CMS_CAPABILITIES.map((c) => (
                 <tr key={c}>
                   <td className="px-3 py-2 font-semibold text-ink">{CAP_LABEL[c]}</td>
@@ -331,10 +335,10 @@ export function AccountPage() {
       <div className="space-y-4">
         <Panel>
           <p className="flex items-center gap-2 font-bold text-ink"><ShieldCheck className="h-4 w-4 text-emerald-600" /> {user.fullName}</p>
-          <p className="text-sm text-ink-soft">{user.email} · {CMS_ROLE_LABELS[user.role]}</p>
+          <p className="text-sm text-ink-soft">{user.email} · {roleLabel(user)}</p>
           <div className="mt-3 flex flex-wrap gap-1">
-            {(user.role === 'SUPER_ADMIN' ? CMS_AREAS : user.policy.areas).map((a) => <Tag key={a} tone="brand">{AREA_LABEL[a]}</Tag>)}
-            {(user.role === 'SUPER_ADMIN' ? CMS_CAPABILITIES : user.policy.capabilities).map((c) => <Tag key={c}>{CAP_LABEL[c]}</Tag>)}
+            {user.policy.areas.map((a) => <Tag key={a} tone="brand">{AREA_LABEL[a]}</Tag>)}
+            {user.policy.capabilities.map((c) => <Tag key={c}>{CAP_LABEL[c]}</Tag>)}
           </div>
         </Panel>
         <Panel title={<span className="flex items-center gap-1.5"><Lock className="h-4 w-4" /> Change password</span>}>

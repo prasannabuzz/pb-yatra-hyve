@@ -10,6 +10,7 @@ import { errorHandler, requireAppHeader } from './core/http';
 import { logger } from './core/logger';
 import { optionalCustomer } from './modules/auth/auth';
 import { adminRoutes } from './routes/admin.routes';
+import { b2bAuthRoutes } from './routes/agencies.routes';
 import { publicRoutes } from './routes/public.routes';
 import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
@@ -20,7 +21,7 @@ export function createApp(ctx: AppContext) {
   if (ctx.env.TRUST_PROXY) app.set('trust proxy', 1);
 
   app.use(helmet());
-  const origins = new Set([ctx.env.PUBLIC_WEB_URL, ctx.env.PUBLIC_ADMIN_URL, ctx.env.PUBLIC_CMS_URL, ...ctx.env.CORS_ORIGINS]);
+  const origins = new Set([ctx.env.PUBLIC_WEB_URL, ctx.env.PUBLIC_ADMIN_URL, ctx.env.PUBLIC_CMS_URL, ctx.env.PUBLIC_BUSINESS_URL, ...ctx.env.CORS_ORIGINS]);
   app.use(
     cors({
       origin: (origin, cb) => cb(null, !origin || origins.has(origin)),
@@ -45,6 +46,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', requireAppHeader([/^\/payments\/dev\//]));
   app.use('/api', optionalCustomer);
   app.use('/api/admin', adminRoutes());
+  app.use('/api/b2b', b2bAuthRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', publicRoutes());

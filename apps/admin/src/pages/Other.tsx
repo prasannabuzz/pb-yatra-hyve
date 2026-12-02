@@ -54,13 +54,15 @@ export function RefundsPage() {
   const [rows, setRows] = useState<{ refund: any; reference: string; gateway: string | null; merchantReference: string | null }[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refs, setRefs] = useState<Record<string, string>>({});
+  const [note, setNote] = useState<string | null>(null);
   const load = useCallback(() => get('/refunds').then((r) => setRows(r.refunds)).catch((e) => setErr(e.message)), []);
   useEffect(() => {
     void load();
   }, [load]);
   const process = async (id: string) => {
     try {
-      await post(`/refunds/${id}/process`, { gatewayReference: refs[id] });
+      const r = await post<{ status: string }>(`/refunds/${id}/process`, { gatewayReference: refs[id] });
+      setNote(r.status === 'PENDING_APPROVAL' ? 'Sent for approval: a second finance person must confirm this payout in Approvals before the refund is closed.' : 'Refund recorded as paid out.');
       await load();
     } catch (e) {
       setErr((e as Error).message);
@@ -71,6 +73,7 @@ export function RefundsPage() {
       <h1 className="text-xl font-extrabold text-ink">Refunds</h1>
       <p className="text-sm text-ink-soft">Neither Buddha Air nor the payment API exposes an automated refund here. Execute the refund in the gateway's merchant portal, then record its reference.</p>
       <ErrorNote msg={err} />
+      {note && <p role="status" className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">{note} {note.startsWith('Sent') && <Link to="/approvals" className="font-bold underline">Open approvals</Link>}</p>}
       <Panel>
         <Table head={['Booking', 'Status', 'Amount', 'Gateway / payment', 'Reason', 'Created', 'Action']} empty={rows?.length === 0}>
           {rows?.map(({ refund: r, reference, gateway, merchantReference }) => (
@@ -90,7 +93,7 @@ export function RefundsPage() {
               <td className="px-3 py-2 text-xs">{r.reason}</td>
               <td className="px-3 py-2 text-xs">{dt(r.createdAt)}</td>
               <td className="px-3 py-2">
-                {r.status === 'PENDING' && can('FINANCE') ? (
+                {r.status === 'PENDING' && can('refund.process') ? (
                   <div className="flex gap-2">
                     <input placeholder="Gateway refund ref" value={refs[r.id] ?? ''} onChange={(e) => setRefs({ ...refs, [r.id]: e.target.value })} className="h-9 w-40 rounded-lg border border-line px-2 text-xs" />
                     <Btn disabled={(refs[r.id] ?? '').length < 3} onClick={() => process(r.id)}>
@@ -253,7 +256,7 @@ export function SystemPage() {
           <Json value={s.pricing} />
         </Panel>
       </div>
-      {can('OPERATIONS') && (
+      {can('system.operate') && (
         <Panel title="Maintenance">
           <div className="flex flex-wrap gap-2">
             <Btn variant="secondary" onClick={() => run('/system/sync-airports')}>
@@ -265,78 +268,6 @@ export function SystemPage() {
           </div>
         </Panel>
       )}
-    </div>
-  );
-}
-
-export function UsersPage() {
-  const [users, setUsers] = useState<any[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [f, setF] = useState({ email: '', fullName: '', role: 'SUPPORT', password: '' });
-  const load = useCallback(() => get('/users').then((r) => setUsers(r.users)).catch((e) => setErr(e.message)), []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    setErr(null);
-    try {
-      await post('/users', f);
-      setF({ email: '', fullName: '', role: 'SUPPORT', password: '' });
-      await load();
-    } catch (e2) {
-      setErr((e2 as Error).message);
-    }
-  };
-  const patch = async (id: string, body: unknown) => {
-    try {
-      await api('PATCH', `/users/${id}`, body);
-      await load();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
-  return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-extrabold text-ink">Staff accounts</h1>
-      <ErrorNote msg={err} />
-      <Panel title="Add staff">
-        <form onSubmit={create} className="flex flex-wrap items-end gap-2">
-          <input required placeholder="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} className="h-9 rounded-lg border border-line px-2 text-sm" />
-          <input required placeholder="Full name" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} className="h-9 rounded-lg border border-line px-2 text-sm" />
-          <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} className="h-9 rounded-lg border border-line px-2 text-sm">
-            {['SUPPORT', 'OPERATIONS', 'FINANCE', 'SUPER_ADMIN'].map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-          <input required minLength={12} placeholder="Temporary password (12+)" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} className="h-9 rounded-lg border border-line px-2 text-sm" />
-          <Btn type="submit">Create</Btn>
-        </form>
-      </Panel>
-      <Panel>
-        <Table head={['Email', 'Name', 'Role', 'Active', 'Last login', '']}>
-          {users?.map((u) => (
-            <tr key={u.id}>
-              <td className="px-3 py-2">{u.email}</td>
-              <td className="px-3 py-2">{u.fullName}</td>
-              <td className="px-3 py-2">
-                <select value={u.role} onChange={(e) => patch(u.id, { role: e.target.value })} className="h-8 rounded border border-line px-1 text-xs">
-                  {['SUPPORT', 'OPERATIONS', 'FINANCE', 'SUPER_ADMIN'].map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-              </td>
-              <td className="px-3 py-2">{u.isActive ? 'Yes' : 'No'}</td>
-              <td className="px-3 py-2 text-xs">{dt(u.lastLoginAt)}</td>
-              <td className="px-3 py-2">
-                <Btn variant={u.isActive ? 'danger' : 'secondary'} onClick={() => patch(u.id, { isActive: !u.isActive })}>
-                  {u.isActive ? 'Disable' : 'Enable'}
-                </Btn>
-              </td>
-            </tr>
-          ))}
-        </Table>
-      </Panel>
     </div>
   );
 }

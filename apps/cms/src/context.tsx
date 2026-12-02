@@ -22,9 +22,9 @@ export function CmsProvider({ user, logout, children }: { user: CmsUser; logout:
     setToasts((t) => [...t, { id, msg, tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
   }, []);
-  const su = user.role === 'SUPER_ADMIN';
-  const area = (a: CmsArea) => su || user.policy.areas.includes(a);
-  const cap = (c: CmsCapability) => su || user.policy.capabilities.includes(c);
+  // The server sends effective permissions (complete for administrators), so no role special-casing here.
+  const area = (a: CmsArea) => user.policy.areas.includes(a);
+  const cap = (c: CmsCapability) => user.policy.capabilities.includes(c);
   return (
     <C.Provider value={{ user, area, cap, canType: (t) => area(CMS_TYPE_AREA[t]), toast, logout }}>
       {children}

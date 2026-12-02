@@ -29,7 +29,7 @@ export async function cmsAudit(req: Request | null, action: string, entity?: { t
     await db()
       .insert(schema.auditLogs)
       .values({
-        actorType: req?.cms ? 'cms' : 'system',
+        actorType: req?.cms ? 'staff' : 'system',
         actorId: req?.cms?.sub ?? null,
         action: `cms.${action}`,
         entityType: entity?.type ?? null,
@@ -187,7 +187,7 @@ export function toAdminEntry(e: EntryRow, users?: Map<string, string>) {
 }
 
 export async function userNames(): Promise<Map<string, string>> {
-  const rows = await db().select({ id: schema.cmsUsers.id, fullName: schema.cmsUsers.fullName }).from(schema.cmsUsers);
+  const rows = await db().select({ id: schema.staffUsers.id, fullName: schema.staffUsers.fullName }).from(schema.staffUsers);
   return new Map(rows.map((r) => [r.id, r.fullName]));
 }
 

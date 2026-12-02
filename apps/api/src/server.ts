@@ -4,7 +4,9 @@ import { createDb, setDb } from './db/client';
 import { createApp } from './app';
 import { logger } from './core/logger';
 import { startJobs } from './modules/jobs/reconciliation.job';
-import { ensureCmsBootstrapUser, ensureCmsSeed } from './modules/cms/cms-seed';
+import { ensureCmsSeed } from './modules/cms/cms-seed';
+import { syncRbac } from './modules/identity/rbac.service';
+import { ensureBootstrapStaff } from './modules/identity/staff.service';
 
 async function main() {
   const env = loadEnv();
@@ -13,11 +15,13 @@ async function main() {
   setDb(handle);
   // Embedded dev DB migrates on boot; Postgres is migrated explicitly (npm run db:migrate) in deploy.
   if (handle.kind === 'pglite') await handle.migrate();
+  // Permission catalogue + default roles + approval policies (idempotent).
+  await syncRbac(handle.db);
   await ensureCmsSeed(handle.db, env);
-  // The embedded dev DB is single-process, so create the dev CMS admin here rather than from a second process.
+  // The embedded dev DB is single-process, so create bootstrap staff here rather than from a second process.
   if (handle.kind === 'pglite') {
-    const created = await ensureCmsBootstrapUser(handle.db, env);
-    if (created) logger.info({ email: created }, 'Created CMS Super Admin from CMS_BOOTSTRAP_*');
+    const created = await ensureBootstrapStaff(handle.db, env);
+    if (created.length) logger.info({ created }, 'Created bootstrap staff from ADMIN_BOOTSTRAP_* / CMS_BOOTSTRAP_*');
   }
   const ctx = buildContext(env);
   const app = createApp(ctx);

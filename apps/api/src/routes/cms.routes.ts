@@ -15,22 +15,14 @@ import { limiter } from '../core/rate-limit';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, parse } from '../core/http';
+import { inArray } from 'drizzle-orm';
 import { maskValue } from '../core/mask';
 import { hashPassword, verifyPassword } from '../modules/auth/auth';
 import { listAirports } from '../modules/airports/airports.service';
-import {
-  CMS_COOKIE,
-  canEditEntry,
-  clearPermissionCache,
-  getPermissionMatrix,
-  hasArea,
-  hasCap,
-  issueCmsSession,
-  normaliseMatrix,
-  requireCap,
-  requireCms,
-  signPreviewToken,
-} from '../modules/cms/cms-auth';
+import { canEditEntry, getPermissionMatrix, hasArea, hasCap, requireCap, requireCms, savePermissionMatrix, signPreviewToken, toCmsActor, type CmsActor } from '../modules/cms/cms-auth';
+import { clearStaffSession, issueStaffSession, staffLogin } from '../modules/identity/staff-auth';
+import { bumpTokenVersion, createStaff, replaceStaffRoles, roleIdsByCode } from '../modules/identity/staff.service';
+import { invalidatePermissionCache } from '../modules/identity/rbac.service';
 import {
   cmsAudit,
   createEntry,
@@ -56,6 +48,30 @@ const typeSchema = z.enum(CMS_TYPES);
 const uuid = z.string().uuid();
 const TRANSITIONS = ['submit', 'approve', 'reject', 'publish', 'schedule', 'unpublish', 'archive'] as const;
 
+function cmsUserOut(a: CmsActor) {
+  return { id: a.sub, email: a.email, fullName: a.fullName, role: a.role, roles: a.roles, isCmsAdmin: a.isCmsAdmin, policy: a.policy };
+}
+
+/** Staff with at least one CMS role, with their CMS role and whether their access is CMS-only. */
+async function cmsStaff() {
+  const links = await db()
+    .select({ staffUserId: schema.staffUserRoles.staffUserId, code: schema.roles.code })
+    .from(schema.staffUserRoles)
+    .innerJoin(schema.roles, eq(schema.roles.id, schema.staffUserRoles.roleId));
+  const cmsCodes = new Set<string>(CMS_ROLES);
+  const ids = [...new Set(links.filter((l) => cmsCodes.has(l.code)).map((l) => l.staffUserId))];
+  if (!ids.length) return [];
+  const users = await db()
+    .select({ id: schema.staffUsers.id, email: schema.staffUsers.email, fullName: schema.staffUsers.fullName, isActive: schema.staffUsers.isActive, lastLoginAt: schema.staffUsers.lastLoginAt, createdAt: schema.staffUsers.createdAt, lockedUntil: schema.staffUsers.lockedUntil })
+    .from(schema.staffUsers)
+    .where(and(inArray(schema.staffUsers.id, ids), isNull(schema.staffUsers.deletedAt)))
+    .orderBy(asc(schema.staffUsers.fullName));
+  return users.map((u) => {
+    const codes = links.filter((l) => l.staffUserId === u.id).map((l) => l.code);
+    return { ...u, role: (CMS_ROLES.find((c) => codes.includes(c)) ?? null) as (typeof CMS_ROLES)[number] | null, cmsOnly: codes.every((c) => cmsCodes.has(c)) };
+  });
+}
+
 export function cmsAdminRoutes(): Router {
   const r = Router();
   // Rich-text bodies are larger than the API-wide JSON limit.
@@ -71,49 +87,36 @@ export function cmsAdminRoutes(): Router {
     '/auth/login',
     loginLimiter,
     asyncHandler(async (req, res) => {
-      const body = parse(z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(128) }), req.body);
-      const [u] = await db().select().from(schema.cmsUsers).where(eq(schema.cmsUsers.email, body.email));
-      if (u?.lockedUntil && u.lockedUntil > new Date()) throw new AppError('UNAUTHORIZED', 'Account temporarily locked. Try again later.');
-      if (!u || !u.isActive || !(await verifyPassword(body.password, u.passwordHash))) {
-        if (u) {
-          const failed = u.failedLogins + 1;
-          await db()
-            .update(schema.cmsUsers)
-            .set({ failedLogins: failed, lockedUntil: failed >= 5 ? new Date(Date.now() + 15 * 60_000) : null })
-            .where(eq(schema.cmsUsers.id, u.id));
-        }
-        await cmsAudit(req, 'login_failed', undefined, { email: maskValue(body.email) });
-        throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
-      }
-      await db().update(schema.cmsUsers).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(schema.cmsUsers.id, u.id));
-      issueCmsSession(res, req.ctx, { id: u.id, email: u.email, role: u.role as never });
-      const policy = (await getPermissionMatrix())[u.role as keyof Awaited<ReturnType<typeof getPermissionMatrix>>];
-      req.cms = { sub: u.id, email: u.email, role: u.role as never, kind: 'cms', fullName: u.fullName, policy };
-      await cmsAudit(req, 'login');
-      res.json({ user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, policy } });
+      const actor = toCmsActor(await staffLogin(req, res, 'cms'));
+      req.cms = actor;
+      res.json({ user: cmsUserOut(actor) });
     }),
   );
 
-  r.post('/auth/logout', (req, res) => {
-    res.clearCookie(CMS_COOKIE, { path: '/' });
+  r.post('/auth/logout', (_req, res) => {
+    clearStaffSession(res, 'cms');
     res.json({ ok: true });
   });
 
   r.use(requireCms());
 
   r.get('/auth/me', (req, res) => {
-    const a = me(req);
-    res.json({ user: { id: a.sub, email: a.email, fullName: a.fullName, role: a.role, policy: a.policy } });
+    res.json({ user: cmsUserOut(me(req)) });
   });
 
   r.post(
     '/auth/password',
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ currentPassword: z.string().min(1).max(128), newPassword: z.string().min(12, 'Use at least 12 characters').max(128) }), req.body);
-      const [u] = await db().select().from(schema.cmsUsers).where(eq(schema.cmsUsers.id, me(req).sub));
+      const [u] = await db().select().from(schema.staffUsers).where(eq(schema.staffUsers.id, me(req).sub));
       if (!(await verifyPassword(body.currentPassword, u.passwordHash))) throw new AppError('VALIDATION_ERROR', 'Current password is incorrect');
-      await db().update(schema.cmsUsers).set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date() }).where(eq(schema.cmsUsers.id, u.id));
-      await cmsAudit(req, 'password_change', { type: 'cms_user', id: u.id });
+      // New password signs the person out everywhere (both apps); this session is re-issued.
+      await db().transaction(async (tx) => {
+        await tx.update(schema.staffUsers).set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date() }).where(eq(schema.staffUsers.id, u.id));
+        await bumpTokenVersion(tx, u.id);
+      });
+      issueStaffSession(res, req.ctx, 'cms', { id: u.id, tokenVersion: u.tokenVersion + 1 });
+      await cmsAudit(req, 'password_change', { type: 'staff_user', id: u.id });
       res.json({ ok: true });
     }),
   );
@@ -411,24 +414,24 @@ export function cmsAdminRoutes(): Router {
   );
 
   // ---------------------------------------------------------------- users & permissions
+  // CMS users are staff accounts holding a CMS role. From here a CMS administrator manages only CMS
+  // roles and only people whose access is purely CMS: anyone who also works in Operations is managed
+  // from Operations (so the CMS can never reset an Operations account's password).
 
+  /** People who can be assigned content (anyone with CMS access). */
   r.get(
     '/users/directory',
-    asyncHandler(async (req, res) => {
-      const rows = await db().select({ id: schema.cmsUsers.id, fullName: schema.cmsUsers.fullName, role: schema.cmsUsers.role }).from(schema.cmsUsers).where(eq(schema.cmsUsers.isActive, true)).orderBy(asc(schema.cmsUsers.fullName));
-      res.json({ users: rows });
+    asyncHandler(async (_req, res) => {
+      const rows = (await cmsStaff()).filter((u) => u.isActive);
+      res.json({ users: rows.map((u) => ({ id: u.id, fullName: u.fullName, role: u.role })) });
     }),
   );
 
   r.get(
     '/users',
     requireCap('users'),
-    asyncHandler(async (req, res) => {
-      const rows = await db()
-        .select({ id: schema.cmsUsers.id, email: schema.cmsUsers.email, fullName: schema.cmsUsers.fullName, role: schema.cmsUsers.role, isActive: schema.cmsUsers.isActive, lastLoginAt: schema.cmsUsers.lastLoginAt, createdAt: schema.cmsUsers.createdAt, lockedUntil: schema.cmsUsers.lockedUntil })
-        .from(schema.cmsUsers)
-        .orderBy(asc(schema.cmsUsers.fullName));
-      res.json({ users: rows });
+    asyncHandler(async (_req, res) => {
+      res.json({ users: await cmsStaff() });
     }),
   );
 
@@ -440,14 +443,9 @@ export function cmsAdminRoutes(): Router {
         z.object({ email: z.string().trim().toLowerCase().email(), fullName: z.string().trim().min(2).max(120), role: z.enum(CMS_ROLES), password: z.string().min(12, 'Use at least 12 characters').max(128) }),
         req.body,
       );
-      if (body.role === 'SUPER_ADMIN' && me(req).role !== 'SUPER_ADMIN') throw new AppError('FORBIDDEN', 'Only a Super Admin can create Super Admins');
-      const [exists] = await db().select({ id: schema.cmsUsers.id }).from(schema.cmsUsers).where(eq(schema.cmsUsers.email, body.email));
-      if (exists) throw new AppError('CONFLICT', 'A CMS user with this email already exists');
-      const [u] = await db()
-        .insert(schema.cmsUsers)
-        .values({ email: body.email, fullName: body.fullName, role: body.role, passwordHash: await hashPassword(body.password) })
-        .returning({ id: schema.cmsUsers.id });
-      await cmsAudit(req, 'user.create', { type: 'cms_user', id: u.id }, { role: body.role, email: maskValue(body.email) });
+      if (body.role === 'CMS_ADMIN' && !me(req).isCmsAdmin) throw new AppError('FORBIDDEN', 'Only a CMS Administrator can create CMS Administrators');
+      const u = await createStaff({ email: body.email, fullName: body.fullName, password: body.password, roleCodes: [body.role], grantedBy: me(req).sub });
+      await cmsAudit(req, 'user.create', { type: 'staff_user', id: u.id }, { role: body.role, email: maskValue(body.email) });
       res.status(201).json({ id: u.id });
     }),
   );
@@ -462,22 +460,29 @@ export function cmsAdminRoutes(): Router {
         req.body,
       );
       if (id === me(req).sub && (body.role || body.isActive === false)) throw new AppError('CONFLICT', 'You cannot change your own role or disable yourself');
-      const [target] = await db().select().from(schema.cmsUsers).where(eq(schema.cmsUsers.id, id));
+      const target = (await cmsStaff()).find((u) => u.id === id);
       if (!target) throw new AppError('NOT_FOUND', 'User not found');
-      if ((target.role === 'SUPER_ADMIN' || body.role === 'SUPER_ADMIN') && me(req).role !== 'SUPER_ADMIN') throw new AppError('FORBIDDEN', 'Only a Super Admin can change Super Admins');
-      await db()
-        .update(schema.cmsUsers)
-        .set({
-          ...(body.role ? { role: body.role } : {}),
-          ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-          ...(body.fullName ? { fullName: body.fullName } : {}),
-          ...(body.password ? { passwordHash: await hashPassword(body.password) } : {}),
-          ...(body.unlock || body.password ? { failedLogins: 0, lockedUntil: null } : {}),
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.cmsUsers.id, id));
+      if (!target.cmsOnly) throw new AppError('FORBIDDEN', 'This person also works in Operations; manage their account from YatraHyve Operations');
+      if ((target.role === 'CMS_ADMIN' || body.role === 'CMS_ADMIN') && !me(req).isCmsAdmin) throw new AppError('FORBIDDEN', 'Only a CMS Administrator can change CMS Administrators');
+      if (body.role) {
+        const scope = await roleIdsByCode(db(), CMS_ROLES);
+        await replaceStaffRoles(id, await roleIdsByCode(db(), [body.role]), { scope, grantedBy: me(req).sub });
+      }
+      await db().transaction(async (tx) => {
+        await tx
+          .update(schema.staffUsers)
+          .set({
+            ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+            ...(body.fullName ? { fullName: body.fullName } : {}),
+            ...(body.password ? { passwordHash: await hashPassword(body.password) } : {}),
+            ...(body.unlock || body.password ? { failedLogins: 0, lockedUntil: null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.staffUsers.id, id));
+        if (body.isActive === false || body.password) await bumpTokenVersion(tx, id);
+      });
       const { password, ...meta } = body;
-      await cmsAudit(req, 'user.update', { type: 'cms_user', id }, { ...meta, passwordReset: !!password });
+      await cmsAudit(req, 'user.update', { type: 'staff_user', id }, { ...meta, passwordReset: !!password });
       res.json({ ok: true });
     }),
   );
@@ -495,13 +500,18 @@ export function cmsAdminRoutes(): Router {
     asyncHandler(async (req, res) => {
       const policy = z.object({ areas: z.array(z.enum(CMS_AREAS)), capabilities: z.array(z.enum(CMS_CAPABILITIES)), ownOnly: z.boolean() });
       const body = parse(z.object({ matrix: z.object(Object.fromEntries(CMS_ROLES.map((r2) => [r2, policy])) as Record<(typeof CMS_ROLES)[number], typeof policy>) }), req.body);
-      const matrix = normaliseMatrix(body.matrix);
-      await db()
-        .insert(schema.cmsSettings)
-        .values({ key: 'permissions', value: matrix, updatedBy: me(req).sub })
-        .onConflictDoUpdate({ target: schema.cmsSettings.key, set: { value: matrix, updatedBy: me(req).sub, updatedAt: new Date() } });
-      clearPermissionCache();
-      await cmsAudit(req, 'permissions.update', { type: 'cms_settings', id: 'permissions' }, { matrix });
+      // You can only hand out CMS capabilities you hold yourself.
+      const mine = me(req).policy;
+      for (const [role, p] of Object.entries(body.matrix)) {
+        if (role === 'CMS_ADMIN') continue;
+        const extraAreas = p.areas.filter((a) => !mine.areas.includes(a));
+        const extraCaps = p.capabilities.filter((c) => !mine.capabilities.includes(c));
+        if (extraAreas.length || extraCaps.length || (!p.ownOnly && mine.ownOnly)) throw new AppError('FORBIDDEN', "You can't grant CMS permissions you don't hold");
+      }
+      await savePermissionMatrix(body.matrix);
+      invalidatePermissionCache();
+      const matrix = await getPermissionMatrix();
+      await cmsAudit(req, 'permissions.update', { type: 'roles', id: 'cms' }, { matrix });
       res.json({ matrix });
     }),
   );

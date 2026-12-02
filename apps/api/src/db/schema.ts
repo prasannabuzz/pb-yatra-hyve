@@ -7,6 +7,8 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
+  type AnyPgColumn,
   text,
   timestamp,
   uniqueIndex,
@@ -30,6 +32,7 @@ export const users = pgTable('users', {
   phone: varchar('phone', { length: 20 }),
   isActive: boolean('is_active').notNull().default(true),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  tokenVersion: integer('token_version').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -51,19 +54,205 @@ export const passwordResets = pgTable(
   (t) => [index('password_resets_user_idx').on(t.userId, t.createdAt)],
 );
 
-export const adminUsers = pgTable('admin_users', {
+// ---------------------------------------------------------------- identity & access (shared by every app)
+
+/**
+ * YatraHyve employees. One account per person; which apps they reach (Operations, CMS) and what they
+ * can do there comes from their roles. Replaces the former admin_users + cms_users tables.
+ */
+export const staffUsers = pgTable('staff_users', {
   id: id(),
   email: varchar('email', { length: 254 }).notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   fullName: varchar('full_name', { length: 120 }).notNull(),
-  role: varchar('role', { length: 20 }).notNull(), // AdminRole
   isActive: boolean('is_active').notNull().default(true),
   failedLogins: integer('failed_logins').notNull().default(0),
   lockedUntil: timestamp('locked_until', { withTimezone: true }),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  /** Bumped on password change, disable or role change: every existing session token stops working. */
+  tokenVersion: integer('token_version').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
+
+/** Permission catalogue, synced from @yatrahyve/shared at boot. */
+export const permissions = pgTable('permissions', {
+  code: varchar('code', { length: 60 }).primaryKey(),
+  audience: varchar('audience', { length: 10 }).notNull(), // STAFF | AGENCY
+  groupName: varchar('group_name', { length: 40 }).notNull(),
+  label: varchar('label', { length: 200 }).notNull(),
+  sensitive: boolean('sensitive').notNull().default(false),
+  /** Set when the code no longer defines the permission; grants are kept but ignored. */
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
+});
+
+export const roles = pgTable(
+  'roles',
+  {
+    id: id(),
+    code: varchar('code', { length: 40 }).notNull(),
+    name: varchar('name', { length: 80 }).notNull(),
+    description: text('description'),
+    audience: varchar('audience', { length: 10 }).notNull(), // STAFF | AGENCY
+    /** System roles can't be deleted. */
+    isSystem: boolean('is_system').notNull().default(false),
+    /** Agency-defined roles (future). Null = platform role. */
+    agencyId: uuid('agency_id'),
+    /** When default grants were applied. Null = apply on next boot. */
+    seededAt: timestamp('seeded_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('roles_code_uq').on(t.code).where(sql`agency_id IS NULL`)],
+);
+
+export const rolePermissions = pgTable(
+  'role_permissions',
+  {
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    permission: varchar('permission', { length: 60 })
+      .notNull()
+      .references(() => permissions.code),
+    grantedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permission] })],
+);
+
+export const staffUserRoles = pgTable(
+  'staff_user_roles',
+  {
+    staffUserId: uuid('staff_user_id')
+      .notNull()
+      .references(() => staffUsers.id, { onDelete: 'cascade' }),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id),
+    grantedBy: uuid('granted_by'),
+    grantedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.staffUserId, t.roleId] }), index('staff_user_roles_role_idx').on(t.roleId)],
+);
+
+/** Travel agencies (and sub-agents, via parent_agency_id). Full onboarding/KYC arrives with the Business portal. */
+export const agencies = pgTable(
+  'agencies',
+  {
+    id: id(),
+    code: varchar('code', { length: 20 }).notNull().unique(),
+    legalName: varchar('legal_name', { length: 200 }).notNull(),
+    tradeName: varchar('trade_name', { length: 200 }),
+    panVatNumber: varchar('pan_vat_number', { length: 20 }),
+    email: varchar('email', { length: 254 }).notNull(),
+    phone: varchar('phone', { length: 20 }),
+    address: text('address'),
+    status: varchar('status', { length: 16 }).notNull(), // AgencyStatus
+    parentAgencyId: uuid('parent_agency_id').references((): AnyPgColumn => agencies.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: uuid('approved_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('agencies_status_idx').on(t.status), index('agencies_parent_idx').on(t.parentAgencyId)],
+);
+
+export const agencyStatusHistory = pgTable(
+  'agency_status_history',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    fromStatus: varchar('from_status', { length: 16 }),
+    toStatus: varchar('to_status', { length: 16 }).notNull(),
+    reason: text('reason'),
+    actorId: uuid('actor_id').references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('agency_status_history_agency_idx').on(t.agencyId, t.createdAt)],
+);
+
+/** People who sign in to YatraHyve Business on behalf of an agency. */
+export const agencyUsers = pgTable(
+  'agency_users',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    email: varchar('email', { length: 254 }).notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    fullName: varchar('full_name', { length: 120 }).notNull(),
+    phone: varchar('phone', { length: 20 }),
+    isActive: boolean('is_active').notNull().default(true),
+    failedLogins: integer('failed_logins').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    tokenVersion: integer('token_version').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('agency_users_agency_idx').on(t.agencyId)],
+);
+
+export const agencyUserRoles = pgTable(
+  'agency_user_roles',
+  {
+    agencyUserId: uuid('agency_user_id')
+      .notNull()
+      .references(() => agencyUsers.id, { onDelete: 'cascade' }),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id),
+    grantedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.agencyUserId, t.roleId] })],
+);
+
+/** Maker-checker: which sensitive actions need a second person, and above what amount. */
+export const approvalPolicies = pgTable('approval_policies', {
+  action: varchar('action', { length: 60 }).primaryKey(), // ApprovalAction
+  enabled: boolean('enabled').notNull(),
+  /** Only amounts at or above this need approval (null = always). */
+  minAmount: money('min_amount'),
+  updatedBy: uuid('updated_by').references(() => staffUsers.id),
+  updatedAt: updatedAt(),
+});
+
+/** A sensitive action waiting for (or decided by) a second person. The requester can never approve. */
+export const approvalRequests = pgTable(
+  'approval_requests',
+  {
+    id: id(),
+    action: varchar('action', { length: 60 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull(), // ApprovalStatus
+    /** Validated input the action will execute with once approved. */
+    payload: jsonb('payload').notNull(),
+    amount: money('amount'),
+    entityType: varchar('entity_type', { length: 40 }),
+    entityId: varchar('entity_id', { length: 60 }),
+    summary: varchar('summary', { length: 300 }).notNull(),
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => staffUsers.id),
+    requestNote: text('request_note'),
+    decidedBy: uuid('decided_by').references(() => staffUsers.id),
+    decisionNote: text('decision_note'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    result: jsonb('result'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('approval_requests_status_idx').on(t.status, t.createdAt),
+    // One open request per action + entity: no duplicate pending approvals for the same refund.
+    uniqueIndex('approval_requests_one_pending_uq').on(t.action, t.entityType, t.entityId).where(sql`status = 'PENDING'`),
+  ],
+);
 
 // ---------------------------------------------------------------- reference data
 
@@ -346,7 +535,7 @@ export const cancellations = pgTable(
     reason: text('reason'),
     requestedBy: varchar('requested_by', { length: 10 }).notNull(),
     resolutionNote: text('resolution_note'),
-    resolvedBy: uuid('resolved_by').references(() => adminUsers.id),
+    resolvedBy: uuid('resolved_by').references(() => staffUsers.id),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -368,7 +557,7 @@ export const refunds = pgTable(
     amount: money('amount').notNull(),
     reason: text('reason'),
     gatewayReference: varchar('gateway_reference', { length: 100 }),
-    processedBy: uuid('processed_by').references(() => adminUsers.id),
+    processedBy: uuid('processed_by').references(() => staffUsers.id),
     processedAt: timestamp('processed_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -438,21 +627,6 @@ export const auditLogs = pgTable(
 
 // ---------------------------------------------------------------- CMS (customer-facing website content)
 
-/** CMS staff. Separate from operations admins: separate login, cookie and permissions. */
-export const cmsUsers = pgTable('cms_users', {
-  id: id(),
-  email: varchar('email', { length: 254 }).notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
-  fullName: varchar('full_name', { length: 120 }).notNull(),
-  role: varchar('role', { length: 24 }).notNull(), // CmsRole
-  isActive: boolean('is_active').notNull().default(true),
-  failedLogins: integer('failed_logins').notNull().default(0),
-  lockedUntil: timestamp('locked_until', { withTimezone: true }),
-  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
-
 /**
  * Every content item (banner, page, article, …) is one row. `data` is the working
  * copy editors change; `published_data` is the snapshot the public API serves.
@@ -470,7 +644,7 @@ export const cmsEntries = pgTable(
     publishedTitle: varchar('published_title', { length: 200 }),
     publishedSlug: varchar('published_slug', { length: 120 }),
     publishedAt: timestamp('published_at', { withTimezone: true }),
-    publishedBy: uuid('published_by').references(() => cmsUsers.id),
+    publishedBy: uuid('published_by').references(() => staffUsers.id),
     /** When a SCHEDULED entry goes live. */
     scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
     /** Display window (banners, promotions). Outside it the live copy is hidden. */
@@ -479,9 +653,9 @@ export const cmsEntries = pgTable(
     displayOrder: integer('display_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     reviewNote: text('review_note'),
-    assignedTo: uuid('assigned_to').references(() => cmsUsers.id),
-    createdBy: uuid('created_by').references(() => cmsUsers.id),
-    updatedBy: uuid('updated_by').references(() => cmsUsers.id),
+    assignedTo: uuid('assigned_to').references(() => staffUsers.id),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -511,7 +685,7 @@ export const cmsEntryVersions = pgTable(
     slug: varchar('slug', { length: 120 }),
     data: jsonb('data').notNull(),
     note: text('note'),
-    actorId: uuid('actor_id').references(() => cmsUsers.id),
+    actorId: uuid('actor_id').references(() => staffUsers.id),
     createdAt: createdAt(),
   },
   (t) => [index('cms_entry_versions_entry_idx').on(t.entryId, t.createdAt)],
@@ -531,7 +705,7 @@ export const cmsMedia = pgTable(
     alt: varchar('alt', { length: 300 }).notNull().default(''),
     folder: varchar('folder', { length: 40 }).notNull().default('general'), // general | banners | destinations | articles | logos
     variants: jsonb('variants').notNull().default(sql`'[]'::jsonb`), // [{ width, key, size }]
-    uploadedBy: uuid('uploaded_by').references(() => cmsUsers.id),
+    uploadedBy: uuid('uploaded_by').references(() => staffUsers.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -543,6 +717,6 @@ export const cmsMedia = pgTable(
 export const cmsSettings = pgTable('cms_settings', {
   key: varchar('key', { length: 40 }).primaryKey(),
   value: jsonb('value').notNull(),
-  updatedBy: uuid('updated_by').references(() => cmsUsers.id),
+  updatedBy: uuid('updated_by').references(() => staffUsers.id),
   updatedAt: updatedAt(),
 });

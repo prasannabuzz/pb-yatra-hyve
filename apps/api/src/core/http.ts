@@ -54,12 +54,12 @@ export async function audit(
     await db()
       .insert(schema.auditLogs)
       .values({
-        actorType: req.admin ? 'admin' : req.customer ? 'customer' : 'anonymous',
-        actorId: req.admin?.sub ?? req.customer?.sub ?? null,
+        actorType: req.staff ? 'staff' : req.agencyUser ? 'agency' : req.customer ? 'customer' : 'anonymous',
+        actorId: req.staff?.id ?? req.agencyUser?.id ?? req.customer?.sub ?? null,
         action,
         entityType: entity?.type ?? null,
         entityId: entity?.id ?? null,
-        metadata: metadata ?? null,
+        metadata: req.staff ? { ...(metadata ?? {}), actorName: req.staff.fullName } : (metadata ?? null),
         ip: req.ip ?? null,
       });
   } catch (e) {

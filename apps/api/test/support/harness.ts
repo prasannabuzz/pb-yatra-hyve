@@ -6,6 +6,7 @@ import { createApp } from '../../src/app';
 import { MemoryMailer } from '../../src/integrations/notifications/mailer';
 import { resetAirportCache } from '../../src/modules/airports/airports.service';
 import { startBuddhaAirStub } from './buddha-air-stub';
+import { syncRbac } from '../../src/modules/identity/rbac.service';
 
 export async function createHarness(envOverrides: Record<string, string> = {}) {
   const stub = await startBuddhaAirStub();
@@ -32,6 +33,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   const handle = await createDb(env.DATABASE_URL);
   await handle.migrate();
   setDb(handle);
+  await syncRbac(handle.db);
   resetAirportCache();
   const mailer = new MemoryMailer();
   const ctx: AppContext = buildContext(env, { mailer });

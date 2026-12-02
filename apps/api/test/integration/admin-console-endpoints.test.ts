@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { schema } from '../../src/db/client';
-import { hashPassword } from '../../src/modules/auth/auth';
 import { customerIdFor } from '../../src/modules/admin/admin-queries';
 import { createHarness, futureDate, waitFor, type Harness } from '../support/harness';
+import { opsAgent } from '../support/staff';
 
 let h: Harness;
 let admin: { get: (u: string) => supertest.Test };
@@ -12,13 +12,7 @@ let ticketedRef: string;
 let ticketedPnr: string;
 let heldRef: string;
 
-async function makeAdmin(email: string, role: string) {
-  const password = 'admin-password-123';
-  await h.db.insert(schema.adminUsers).values({ email, fullName: role, role, passwordHash: await hashPassword(password) });
-  const agent = supertest.agent(h.app);
-  expect((await agent.post('/api/admin/auth/login').set('X-Requested-With', 'yatrahyve').send({ email, password })).status).toBe(200);
-  return { get: (u: string) => agent.get(u) };
-}
+const makeAdmin = (email: string, role: string) => opsAgent(h.app, h.db, email, role);
 
 async function book(email: string, name: string) {
   const s = await h.post('/api/flights/search').send({ origin: 'KTM', destination: 'PKR', departureDate: futureDate(20), tripType: 'ONE_WAY', adults: 1, children: 0 });
@@ -44,7 +38,7 @@ async function payWithDev(ref: string) {
 
 beforeAll(async () => {
   h = await createHarness();
-  admin = await makeAdmin('ops-console@example.com', 'OPERATIONS');
+  admin = await makeAdmin('ops-console@example.com', 'OPERATIONS_MANAGER');
 
   const t = await book('Ram.Thapa@Example.com', 'Ram Thapa');
   await payWithDev(t.reference);
@@ -140,7 +134,7 @@ describe('GET /api/admin/reports and dashboard', () => {
   });
 
   it('hides reports from support staff', async () => {
-    const support = await makeAdmin('support-console@example.com', 'SUPPORT');
+    const support = await makeAdmin('support-console@example.com', 'CUSTOMER_SUPPORT');
     expect((await support.get('/api/admin/reports')).status).toBe(403);
   });
 

@@ -34,7 +34,7 @@ export function Logo({ light = false, suffix, className }: { light?: boolean; su
     <span className={cx('inline-flex items-center gap-2.5', className)}>
       <LogoMark inverted={light} />
       <span className={cx('text-[22px] font-extrabold leading-none tracking-tight', light ? 'text-white' : 'text-ink')}>
-        e<span className={light ? 'text-marigold-300' : 'text-brand-700'}>Yatra</span>
+        Yatra<span className={light ? 'text-marigold-300' : 'text-brand-700'}>Hyve</span>
       </span>
       {suffix}
     </span>

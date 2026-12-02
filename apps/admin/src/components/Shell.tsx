@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, Search, Settings, ShieldCheck, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
+import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
 import { get } from '../api';
 
@@ -9,7 +10,8 @@ interface NavItem {
   to: string;
   label: string;
   Icon: typeof Plane;
-  roles?: Admin['role'][];
+  /** Shown when the staff member holds any of these. */
+  perm?: Permission[];
   badge?: number;
 }
 
@@ -63,42 +65,49 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
   }, []);
 
   const groups: { title: string; items: NavItem[] }[] = [
-    { title: 'Overview', items: [{ to: '/', label: 'Dashboard', Icon: LayoutDashboard }] },
+    { title: 'Overview', items: [{ to: '/', label: 'Dashboard', Icon: LayoutDashboard, perm: ['dashboard.view'] }] },
     {
       title: 'Bookings',
       items: [
-        { to: '/bookings', label: 'All bookings', Icon: Plane },
-        { to: '/reservations', label: 'Reservations', Icon: Armchair, badge: alerts?.confirmedReservations },
-        { to: '/tickets', label: 'Tickets', Icon: Ticket, badge: alerts ? alerts.paidAwaitingTicket + alerts.failed : undefined },
+        { to: '/bookings', label: 'All bookings', Icon: Plane, perm: ['booking.view'] },
+        { to: '/reservations', label: 'Reservations', Icon: Armchair, badge: alerts?.confirmedReservations, perm: ['booking.view'] },
+        { to: '/tickets', label: 'Tickets', Icon: Ticket, badge: alerts ? alerts.paidAwaitingTicket + alerts.failed : undefined, perm: ['booking.view'] },
       ],
     },
     {
       title: 'Finance',
       items: [
-        { to: '/payments', label: 'Payments', Icon: CreditCard, badge: alerts?.pendingPayments },
-        { to: '/refunds', label: 'Refunds', Icon: Undo2 },
+        { to: '/payments', label: 'Payments', Icon: CreditCard, badge: alerts?.pendingPayments, perm: ['payment.view'] },
+        { to: '/refunds', label: 'Refunds', Icon: Undo2, perm: ['payment.view'] },
+        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'finance.wallet.adjust', 'finance.credit.manage'] },
       ],
     },
-    { title: 'Customers', items: [{ to: '/customers', label: 'Customers', Icon: Users }] },
+    { title: 'Customers', items: [{ to: '/customers', label: 'Customers', Icon: Users, perm: ['customer.view'] }] },
     {
       title: 'Platform',
       items: [
-        { to: '/airlines', label: 'Airline integrations', Icon: PlugZap, badge: alerts?.apiFailures24h },
-        { to: '/reports', label: 'Reports & analytics', Icon: BarChart3, roles: ['SUPER_ADMIN', 'OPERATIONS', 'FINANCE'] },
-        { to: '/system', label: 'System', Icon: Settings },
-        { to: '/users', label: 'Staff & roles', Icon: UserCog, roles: ['SUPER_ADMIN'] },
+        { to: '/airlines', label: 'Airline integrations', Icon: PlugZap, badge: alerts?.apiFailures24h, perm: ['integration.logs.view', 'system.view'] },
+        { to: '/reports', label: 'Reports & analytics', Icon: BarChart3, perm: ['report.view'] },
+        { to: '/system', label: 'System', Icon: Settings, perm: ['system.view'] },
+      ],
+    },
+    {
+      title: 'Access',
+      items: [
+        { to: '/users', label: 'Staff', Icon: UserCog, perm: ['staff.manage'] },
+        { to: '/roles', label: 'Roles & permissions', Icon: KeyRound, perm: ['staff.manage', 'rbac.manage'] },
       ],
     },
   ];
 
   const nav = (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Admin">
-      {groups.map((g) => (
+      {groups.filter((g) => g.items.some((i) => !i.perm || i.perm.some((p) => admin.permissions.includes(p)))).map((g) => (
         <div key={g.title}>
           <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-brand-300/60">{g.title}</p>
           <ul className="space-y-0.5">
             {g.items
-              .filter((i) => !i.roles || i.roles.includes(admin.role))
+              .filter((i) => !i.perm || i.perm.some((p) => admin.permissions.includes(p)))
               .map(({ to, label, Icon, badge }) => (
                 <li key={to}>
                   <NavLink to={to} end={to === '/'} className={({ isActive }) => cx('group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors', isActive ? 'bg-white/10 text-white' : 'text-brand-100/80 hover:bg-white/5 hover:text-white')}>
@@ -124,7 +133,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         <LogoMark className="h-8 w-8" />
         <span className="leading-tight">
           <span className="block text-lg font-extrabold">
-            e<span className="text-marigold-300">Yatra</span>
+            Yatra<span className="text-marigold-300">Hyve</span>
           </span>
           <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-brand-300">Operations</span>
         </span>
@@ -226,7 +235,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-white">{initials}</span>
                     <span className="hidden text-left leading-tight md:block">
                       <span className="block text-sm font-bold text-ink">{admin.fullName}</span>
-                      <span className="block text-[11px] text-ink-faint">{admin.role.replace('_', ' ').toLowerCase()}</span>
+                      <span className="block max-w-[180px] truncate text-[11px] text-ink-faint">{admin.roles.map((r) => r.name).join(', ') || 'Staff'}</span>
                     </span>
                     <ChevronDown className="hidden h-4 w-4 text-ink-faint md:block" />
                   </button>

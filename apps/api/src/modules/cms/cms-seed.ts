@@ -1,17 +1,15 @@
 import { eq, sql } from 'drizzle-orm';
-import { DEFAULT_CMS_PERMISSIONS, DEFAULT_SITE_SETTINGS, LAUNCH_CONTENT } from '@yatrahyve/shared';
+import { DEFAULT_SITE_SETTINGS, LAUNCH_CONTENT } from '@yatrahyve/shared';
 import type { Env } from '../../config/env';
 import type { Db } from '../../db/client';
 import { schema } from '../../db/client';
 import { logger } from '../../core/logger';
-import { hashPassword } from '../auth/auth';
 
 export { LAUNCH_CONTENT };
 
 /** Settings + launch content, once. Safe to call on every boot. */
 export async function ensureCmsSeed(db: Db, env: Env) {
   await db.insert(schema.cmsSettings).values({ key: 'general', value: { ...DEFAULT_SITE_SETTINGS, customerSiteUrl: env.PUBLIC_WEB_URL } }).onConflictDoNothing();
-  await db.insert(schema.cmsSettings).values({ key: 'permissions', value: DEFAULT_CMS_PERMISSIONS }).onConflictDoNothing();
   if (!env.CMS_SEED_CONTENT) return;
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.cmsEntries);
   const [marker] = await db.select().from(schema.cmsSettings).where(eq(schema.cmsSettings.key, 'seeded'));
@@ -42,13 +40,3 @@ export async function ensureCmsSeed(db: Db, env: Env) {
   logger.info({ entries: LAUNCH_CONTENT.length }, 'Seeded CMS launch content');
 }
 
-/** First CMS Super Admin from CMS_BOOTSTRAP_* (or ADMIN_BOOTSTRAP_*). */
-export async function ensureCmsBootstrapUser(db: Db, env: Env): Promise<string | null> {
-  const email = (env.CMS_BOOTSTRAP_EMAIL ?? env.ADMIN_BOOTSTRAP_EMAIL)?.toLowerCase();
-  const password = env.CMS_BOOTSTRAP_PASSWORD ?? env.ADMIN_BOOTSTRAP_PASSWORD;
-  if (!email || !password) return null;
-  const [exists] = await db.select({ id: schema.cmsUsers.id }).from(schema.cmsUsers).where(eq(schema.cmsUsers.email, email));
-  if (exists) return null;
-  await db.insert(schema.cmsUsers).values({ email, fullName: 'CMS Super Admin', role: 'SUPER_ADMIN', passwordHash: await hashPassword(password) });
-  return email;
-}

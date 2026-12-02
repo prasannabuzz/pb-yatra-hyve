@@ -82,23 +82,23 @@ export function BookingDetailPage() {
 
       <Panel title="Operations">
         <div className="flex flex-wrap gap-2">
-          {can('OPERATIONS', 'FINANCE') && (
+          {can('booking.reconcile') && (
             <Btn variant="secondary" loading={busy === 'Reconcile'} onClick={() => act('Reconcile', `/bookings/${b.reference}/reconcile`)}>
               Reconcile payment & ticket
             </Btn>
           )}
-          {can('OPERATIONS') && b.status === 'TICKETING_FAILED' && (
+          {can('booking.ticketing.retry') && b.status === 'TICKETING_FAILED' && (
             <Btn loading={busy === 'Retry ticketing'} onClick={() => act('Retry ticketing', `/bookings/${b.reference}/retry-ticketing`)}>
               Retry ticketing (lookup first)
             </Btn>
           )}
-          {can('OPERATIONS', 'FINANCE') && paid && ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'].includes(b.status) && (
+          {can('refund.initiate') && paid && ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'].includes(b.status) && (
             <Btn variant="danger" loading={busy === 'Start refund'} onClick={() => act('Start refund', `/bookings/${b.reference}/start-refund`, { reason: note || 'Refund approved by operations', amount: refundAmount ? Number(refundAmount) : undefined })}>
               Start refund
             </Btn>
           )}
         </div>
-        {b.status === 'CANCELLATION_REQUESTED' && can('OPERATIONS') && (
+        {b.status === 'CANCELLATION_REQUESTED' && can('booking.cancellation.resolve') && (
           <div className="mt-4 space-y-2 rounded-lg border border-marigold-100 bg-marigold-50 p-3">
             <p className="text-sm font-semibold text-marigold-700">Customer requested cancellation — process with Buddha Air (no API), then record the outcome:</p>
             <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note (airline reference, fare rule applied…)" className="w-full rounded-lg border border-line p-2 text-sm" rows={2} />

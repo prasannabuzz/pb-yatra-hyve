@@ -101,7 +101,8 @@ interface IPaymentGateway {
 | Logging | pino JSON logs; `core/mask.ts` masks credentials, phone, email, names, PAN in logs and in `api_transactions` |
 | Outbound HTTP | `core/http-client.ts`: timeout, retry only for idempotent GETs, records every call in `api_transactions` |
 | Errors | `AppError` with stable `code` → JSON `{ error: { code, message } }`. Provider errors map to `PROVIDER_UNAVAILABLE`, `PROVIDER_TIMEOUT`, `PROVIDER_INVALID_RESPONSE`, `FARE_CHANGED`, `FLIGHT_UNAVAILABLE` |
-| Auth | Customer and admin JWTs in separate httpOnly, SameSite cookies; bcrypt password hashes; admin RBAC roles `SUPER_ADMIN`, `OPERATIONS`, `FINANCE`, `SUPPORT` |
+| Auth | Customer, staff (Operations, CMS) and agency JWTs in separate httpOnly, SameSite cookies with separate secrets; bcrypt password hashes; session revocation via `token_version` |
+| Authorisation | Permission-based RBAC: permissions defined in code, roles and grants stored in the DB and editable in Operations; maker-checker approvals for sensitive finance actions. See [identity-rbac.md](identity-rbac.md) |
 | CSRF | SameSite cookies + mandatory `X-Requested-With: yatrahyve` header on state-changing requests + strict CORS allow-list |
 | Rate limiting | Global limiter, stricter limits on search, auth and payment endpoints |
 | Audit | `booking_status_history` (every state change, actor, reason) and `audit_logs` (admin actions, logins) |
@@ -123,7 +124,10 @@ users ─< bookings >─ airlines
               ├─< refunds
               ├─< notifications
               └─< booking_status_history
-airports, admin_users, audit_logs, api_transactions,
+staff_users ─< staff_user_roles >─ roles ─< role_permissions >─ permissions
+agencies ─< agency_users ─< agency_user_roles >─ roles;  agencies ─< agency_status_history
+approval_policies, approval_requests
+airports, audit_logs, api_transactions,
 flight_searches (search log), search_offers (TTL cache, purged — not inventory)
 ```
 

@@ -1,0 +1,124 @@
+import jwt from 'jsonwebtoken';
+import type { NextFunction, Request, Response } from 'express';
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { AgencyStatus, Permission, SessionPrincipal } from '@yatrahyve/shared';
+import type { AppContext } from '../../context';
+import { db, schema } from '../../db/client';
+import { AppError } from '../../core/errors';
+import { audit, parse } from '../../core/http';
+import { maskValue } from '../../core/mask';
+import { verifyPassword } from '../auth/auth';
+import { resolveAgencyUser } from './rbac.service';
+
+export const AGENCY_COOKIE = 'yh_b2b';
+const SESSION_HOURS = 10;
+
+interface AgencyClaims {
+  sub: string;
+  kind: 'agency';
+  tv: number;
+}
+
+export interface AgencyActor {
+  id: string;
+  email: string;
+  fullName: string;
+  agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };
+  roles: { id: string; code: string; name: string }[];
+  permissions: Set<Permission>;
+}
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    agencyUser?: AgencyActor;
+  }
+}
+
+function issue(res: Response, ctx: AppContext, u: { id: string; tokenVersion: number }) {
+  const token = jwt.sign({ sub: u.id, kind: 'agency', tv: u.tokenVersion } satisfies AgencyClaims, ctx.env.AGENCY_JWT_SECRET, { expiresIn: `${SESSION_HOURS}h` });
+  res.cookie(AGENCY_COOKIE, token, { httpOnly: true, secure: ctx.env.COOKIE_SECURE, sameSite: 'strict', maxAge: SESSION_HOURS * 3600_000, path: '/' });
+}
+
+export const clearAgencySession = (res: Response) => res.clearCookie(AGENCY_COOKIE, { path: '/' });
+
+async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: number; isActive: boolean } | null> {
+  const [row] = await db()
+    .select({ u: schema.agencyUsers, a: schema.agencies })
+    .from(schema.agencyUsers)
+    .innerJoin(schema.agencies, eq(schema.agencies.id, schema.agencyUsers.agencyId))
+    .where(eq(schema.agencyUsers.id, id));
+  if (!row || row.u.deletedAt || row.a.deletedAt) return null;
+  const r = await resolveAgencyUser(row.u.id);
+  return {
+    tokenVersion: row.u.tokenVersion,
+    isActive: row.u.isActive,
+    actor: {
+      id: row.u.id,
+      email: row.u.email,
+      fullName: row.u.fullName,
+      agency: { id: row.a.id, code: row.a.code, name: row.a.tradeName ?? row.a.legalName, status: row.a.status as AgencyStatus, parentAgencyId: row.a.parentAgencyId },
+      roles: r.roles,
+      permissions: r.permissions,
+    },
+  };
+}
+
+function assertUsable(l: NonNullable<Awaited<ReturnType<typeof load>>>) {
+  if (!l.isActive) throw new AppError('UNAUTHORIZED', 'Account disabled');
+  if (l.actor.agency.status !== 'APPROVED') {
+    throw new AppError('FORBIDDEN', l.actor.agency.status === 'SUSPENDED' ? 'Your agency is suspended. Contact YatraHyve.' : 'Your agency is not approved yet.');
+  }
+  if (!l.actor.permissions.has('b2b.access')) throw new AppError('FORBIDDEN', 'Your account does not have access to YatraHyve Business');
+}
+
+export function requireAgency(...perms: Permission[]) {
+  return async (req: Request, _res: Response, next: NextFunction) => {
+    try {
+      const t = req.cookies?.[AGENCY_COOKIE];
+      if (!t) throw new AppError('UNAUTHORIZED', 'Sign-in required');
+      let c: AgencyClaims;
+      try {
+        c = jwt.verify(t, req.ctx.env.AGENCY_JWT_SECRET) as AgencyClaims;
+      } catch {
+        throw new AppError('UNAUTHORIZED', 'Session expired');
+      }
+      if (c.kind !== 'agency') throw new AppError('UNAUTHORIZED', 'Sign-in required');
+      const l = await load(c.sub);
+      if (!l) throw new AppError('UNAUTHORIZED', 'Account disabled');
+      if (l.tokenVersion !== c.tv) throw new AppError('UNAUTHORIZED', 'Session ended. Please sign in again.');
+      assertUsable(l);
+      if (perms.length && !perms.some((p) => l.actor.permissions.has(p))) throw new AppError('FORBIDDEN', 'You do not have permission for this action');
+      req.agencyUser = l.actor;
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
+export function agencyPrincipal(a: AgencyActor): SessionPrincipal & { agency: AgencyActor['agency'] } {
+  return { id: a.id, email: a.email, fullName: a.fullName, roles: a.roles.map(({ code, name }) => ({ code, name })), permissions: [...a.permissions].sort(), agency: a.agency };
+}
+
+export async function agencyLogin(req: Request, res: Response): Promise<AgencyActor> {
+  const body = parse(z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(128) }), req.body);
+  const [u] = await db().select().from(schema.agencyUsers).where(eq(schema.agencyUsers.email, body.email));
+  if (u?.lockedUntil && u.lockedUntil > new Date()) throw new AppError('UNAUTHORIZED', 'Account temporarily locked. Try again later.');
+  if (!u || u.deletedAt || !(await verifyPassword(body.password, u.passwordHash))) {
+    if (u) {
+      const failed = u.failedLogins + 1;
+      await db().update(schema.agencyUsers).set({ failedLogins: failed, lockedUntil: failed >= 5 ? new Date(Date.now() + 15 * 60_000) : null }).where(eq(schema.agencyUsers.id, u.id));
+    }
+    await audit(req, 'b2b.login_failed', undefined, { email: maskValue(body.email) });
+    throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
+  }
+  const l = await load(u.id);
+  if (!l) throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
+  assertUsable(l);
+  await db().update(schema.agencyUsers).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(schema.agencyUsers.id, u.id));
+  issue(res, req.ctx, { id: u.id, tokenVersion: u.tokenVersion });
+  req.agencyUser = l.actor;
+  await audit(req, 'b2b.login', { type: 'agency', id: l.actor.agency.id });
+  return l.actor;
+}

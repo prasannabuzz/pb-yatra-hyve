@@ -72,7 +72,7 @@ function BookingDrawer({ reference, onClose, mode }: { reference: string | null;
       }
       footer={
         <div className="flex flex-wrap justify-end gap-2">
-          {b && mode === 'ticket' && b.status === 'TICKETING_FAILED' && can('OPERATIONS') && (
+          {b && mode === 'ticket' && b.status === 'TICKETING_FAILED' && can('booking.ticketing.retry') && (
             <Btn
               variant="secondary"
               loading={busy}

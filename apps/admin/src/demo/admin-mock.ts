@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { STATUS_LABELS, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, DEFAULT_ROLES, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 
 /* ------------------------------------------------------------- utilities */
@@ -400,14 +400,26 @@ const logs = Array.from({ length: 420 }, (_, i) => {
 
 /* ------------------------------------------------------------- staff */
 
+const demoRoles = DEFAULT_ROLES.map((r, i) => ({ id: `demo-role-${i}`, code: r.code, name: r.name, description: r.description, audience: r.audience, isSystem: true, allPermissions: r.code === 'SUPER_ADMIN', permissions: [...r.permissions], members: 0 }));
+const roleRef = (code: string) => {
+  const r = demoRoles.find((x) => x.code === code)!;
+  r.members++;
+  return { id: r.id, code: r.code, name: r.name };
+};
 const staff = [
-  { id: uuid(), email: 'ops.lead@yatrahyve.test', fullName: 'Pratik Maharjan', role: 'SUPER_ADMIN', isActive: true, lastLoginAt: new Date(NOW - 20 * 60_000).toISOString() },
-  { id: uuid(), email: 'ops1@yatrahyve.test', fullName: 'Sabina Thapa', role: 'OPERATIONS', isActive: true, lastLoginAt: new Date(NOW - 2 * 3600_000).toISOString() },
-  { id: uuid(), email: 'finance@yatrahyve.test', fullName: 'Rajan Shrestha', role: 'FINANCE', isActive: true, lastLoginAt: new Date(NOW - 5 * 3600_000).toISOString() },
-  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Nisha Rai', role: 'SUPPORT', isActive: true, lastLoginAt: new Date(NOW - DAY).toISOString() },
-  { id: uuid(), email: 'support2@yatrahyve.test', fullName: 'Kiran Adhikari', role: 'SUPPORT', isActive: false, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
+  { id: uuid(), email: 'ops.lead@yatrahyve.test', fullName: 'Pratik Maharjan', roles: [roleRef('SUPER_ADMIN')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 20 * 60_000).toISOString() },
+  { id: uuid(), email: 'ops1@yatrahyve.test', fullName: 'Sabina Thapa', roles: [roleRef('OPERATIONS_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 2 * 3600_000).toISOString() },
+  { id: uuid(), email: 'finance@yatrahyve.test', fullName: 'Rajan Shrestha', roles: [roleRef('FINANCE_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 5 * 3600_000).toISOString() },
+  { id: uuid(), email: 'finance2@yatrahyve.test', fullName: 'Anita Gurung', roles: [roleRef('FINANCE_EXECUTIVE')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 3 * 3600_000).toISOString() },
+  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Nisha Rai', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - DAY).toISOString() },
+  { id: uuid(), email: 'content@yatrahyve.test', fullName: 'Sujan Karki', roles: [roleRef('CONTENT_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 2 * DAY).toISOString() },
+  { id: uuid(), email: 'support2@yatrahyve.test', fullName: 'Kiran Adhikari', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: false, lockedUntil: null, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
 ];
-const demoAdmin = { id: staff[0].id, email: staff[0].email, fullName: staff[0].fullName, role: 'SUPER_ADMIN' as const };
+const demoAdmin = { id: staff[0].id, email: staff[0].email, fullName: staff[0].fullName, role: 'SUPER_ADMIN', roles: [{ code: 'SUPER_ADMIN', name: 'Super Admin' }], permissions: permissionsFor('STAFF') };
+const demoApprovals = [
+  { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'PENDING', summary: 'Refund NPR 4,850 (gateway ref KH-RF-20931)', amount: 4850, requestNote: 'Khalti merchant portal shows the refund settled', decisionNote: null, requestedByName: 'Anita Gurung', decidedByName: null, createdAt: new Date(NOW - 40 * 60_000).toISOString(), decidedAt: null, expiresAt: new Date(NOW + 2 * DAY).toISOString(), result: null, mine: false, canDecide: true },
+  { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'APPROVED', summary: 'Refund NPR 12,300 (gateway ref ES-88412)', amount: 12300, requestNote: null, decisionNote: 'Matches eSewa statement', requestedByName: 'Anita Gurung', decidedByName: 'Rajan Shrestha', createdAt: new Date(NOW - DAY).toISOString(), decidedAt: new Date(NOW - DAY + 3600_000).toISOString(), expiresAt: new Date(NOW + DAY).toISOString(), result: null, mine: false, canDecide: false },
+];
 
 /* ----------------------------------------------------------- routing */
 
@@ -669,6 +681,18 @@ const routes: [string, RegExp, H][] = [
   ],
   ['POST', /^\/system\/(sync-airports|run-jobs)$/, (m) => (toast(`Demo: “${m[1]}” simulated — no job was run.`), { ok: true, demo: true })],
   ['GET', /^\/users$/, () => ({ users: staff })],
+  ['GET', /^\/roles$/, () => ({ roles: demoRoles, catalogue: PERMISSIONS })],
+  ['POST', /^\/roles$/, () => { throw new ApiError(400, 'DEMO', 'Demo: roles can’t be created in the preview.'); }],
+  ['PATCH', /^\/roles\/([\w-]+)$/, () => (toast('Demo: role changes are not saved in the preview.'), { added: [], removed: [] })],
+  ['GET', /^\/approval-policies$/, () => ({ policies: Object.entries(APPROVAL_ACTIONS).map(([action, d]) => ({ action, label: d.label, permission: d.permission, enabled: d.defaultEnabled, minAmount: null })) })],
+  ['PATCH', /^\/approval-policies\/([\w.]+)$/, () => (toast('Demo: approval rules are not saved in the preview.'), { ok: true })],
+  ['GET', /^\/approvals$/, (_m, q) => ({ approvals: q.get('status') === 'ALL' ? demoApprovals : demoApprovals.filter((a) => a.status === 'PENDING') })],
+  ['POST', /^\/approvals\/([\w-]+)\/(approve|reject|cancel)$/, (m) => {
+    const a = demoApprovals.find((x) => x.id === m[1]);
+    if (a) Object.assign(a, { status: m[2] === 'approve' ? 'APPROVED' : m[2] === 'reject' ? 'REJECTED' : 'CANCELLED', decidedByName: demoAdmin.fullName, decidedAt: new Date().toISOString(), canDecide: false });
+    toast('Demo: decision recorded in the preview copy only.');
+    return { approval: a };
+  }],
   ['POST', /^\/users$/, () => (toast('Demo: staff accounts can’t be created in the preview.'), { ok: true })],
   ['PATCH', /^\/users\/([\w-]+)$/, () => (toast('Demo: staff changes are not saved in the preview.'), { ok: true })],
   ['GET', /^\/audit-logs$/, () => ({ logs: [] })],

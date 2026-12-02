@@ -1,4 +1,4 @@
-import type { CmsRole, CmsRolePolicy, CmsStatus, CmsType } from '@yatrahyve/shared';
+import { CMS_ROLE_LABELS, type CmsRole, type CmsRolePolicy, type CmsStatus, type CmsType } from '@yatrahyve/shared';
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details?: any) {
@@ -35,9 +35,16 @@ export interface CmsUser {
   id: string;
   email: string;
   fullName: string;
-  role: CmsRole;
+  /** CMS role for display, SUPER_ADMIN, or null when CMS access comes from a custom role. */
+  role: CmsRole | 'SUPER_ADMIN' | null;
+  roles: { code: string; name: string }[];
+  /** CMS Administrator or Super Admin: may manage CMS administrators. */
+  isCmsAdmin: boolean;
+  /** Effective CMS permissions (already complete for administrators). */
   policy: CmsRolePolicy;
 }
+
+export const roleLabel = (u: Pick<CmsUser, 'role' | 'roles'>) => (u.role ? CMS_ROLE_LABELS[u.role] : (u.roles[0]?.name ?? 'Staff'));
 
 export type LiveState = 'live' | 'scheduled' | 'upcoming' | 'expired' | 'inactive' | 'not_live';
 
