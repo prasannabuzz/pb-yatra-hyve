@@ -20,6 +20,8 @@ export interface HttpRequest {
   retries?: number;
   /** Accept non-JSON (e.g. PDF) responses. */
   binary?: boolean;
+  /** Accept a text/XML response (read it from `text`). */
+  textResponse?: boolean;
 }
 
 export interface HttpResponse<T = unknown> {
@@ -115,7 +117,7 @@ async function once<T>(req: HttpRequest): Promise<HttpResponse<T>> {
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), req.timeoutMs);
-  const headers: Record<string, string> = { Accept: req.binary ? '*/*' : 'application/json', ...req.headers };
+  const headers: Record<string, string> = { Accept: req.binary ? '*/*' : req.textResponse ? 'application/xml, text/xml, application/json, */*' : 'application/json', ...req.headers };
   let body: string | undefined;
   if (req.form) {
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -173,7 +175,7 @@ async function once<T>(req: HttpRequest): Promise<HttpResponse<T>> {
     await record(req, 'HTTP_ERROR', duration, res.status, logged, `HTTP ${res.status}`);
     throw new AppError('PROVIDER_UNAVAILABLE', `${req.provider} returned an error (${res.status})`);
   }
-  if (!req.binary && text && json === null) {
+  if (!req.binary && !req.textResponse && text && json === null) {
     await record(req, 'INVALID_RESPONSE', duration, res.status, text, 'Non-JSON response');
     throw new AppError('PROVIDER_INVALID_RESPONSE', `${req.provider} returned an unreadable response`);
   }

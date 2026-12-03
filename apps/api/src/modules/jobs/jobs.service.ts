@@ -63,17 +63,26 @@ let kickTimer: NodeJS.Timeout | null = null;
 /** Lets enqueueJob start delivery straight away in this process (the poller is the safety net). */
 export function attachJobRunner(ctx: AppContext | null) {
   attached = ctx;
+  if (!ctx && kickTimer) {
+    clearTimeout(kickTimer);
+    kickTimer = null;
+  }
+}
+
+/** Run due jobs with whatever runner is attached *now*; a timer set before a detach does nothing. */
+function runAttached() {
+  const ctx = attached;
+  if (ctx) runDueJobs(ctx).catch((e) => logger.error({ err: e }, 'Job run failed'));
 }
 
 /** Run due jobs soon, without waiting for the next poll. Debounced; never throws. */
 export function kickJobs() {
   if (!attached || kickTimer) return;
-  const ctx = attached;
   kickTimer = setTimeout(() => {
     kickTimer = null;
-    runDueJobs(ctx).catch((e) => logger.error({ err: e }, 'Job run failed'));
+    runAttached();
     // Another process' transaction may not have committed yet when we looked; look once more shortly.
-    setTimeout(() => runDueJobs(ctx).catch((e) => logger.error({ err: e }, 'Job run failed')), 1000).unref();
+    setTimeout(runAttached, 1000).unref();
   }, 25);
   kickTimer.unref();
 }

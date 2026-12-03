@@ -17,6 +17,7 @@ import { quotesFor } from '../modules/pricing/pricing.service';
 import { syncBookingLedgerSafe } from '../modules/ledger/ledger.service';
 import { financeRoutes } from './finance.routes';
 import { jobRoutes, notificationRoutes } from './notifications.routes';
+import { bankTransferRoutes, paymentMethodRoutes } from './payment-methods.routes';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { queueRefund } from '../modules/bookings/orchestrator';
@@ -90,6 +91,8 @@ export function adminRoutes(): Router {
   r.use('/pricing', pricingRoutes());
   r.use('/finance', financeRoutes());
   r.use('/notifications', notificationRoutes());
+  r.use('/payment-methods', paymentMethodRoutes());
+  r.use('/bank-transfers', bankTransferRoutes());
   r.use('/jobs', jobRoutes());
 
   // ---------------- dashboard
@@ -135,6 +138,11 @@ export function adminRoutes(): Router {
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.topupRequests)
         .where(eq(schema.topupRequests.status, 'PENDING'));
+      // Bank transfers the payer has reported and finance hasn't confirmed yet (1.7).
+      const [pendingBankTransfers] = await db()
+        .select({ count: sql<number>`count(*)::int` })
+        .from(schema.payments)
+        .where(and(eq(schema.payments.gateway, 'bank_transfer'), eq(schema.payments.status, 'PENDING'), sql`${schema.payments.depositReportedAt} is not null`));
       const [apiFailures] = await db()
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.apiTransactions)
@@ -162,6 +170,7 @@ export function adminRoutes(): Router {
           needsAttention: sum('TICKETING_FAILED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING'),
           pendingPayments: pendingPayments.count,
           pendingTopups: pendingTopups.count,
+          pendingBankTransfers: pendingBankTransfers.count,
           apiFailures24h: apiFailures.count,
           cancelled: sum('CANCELLATION_REQUESTED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED'),
         },

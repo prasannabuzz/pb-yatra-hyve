@@ -2,7 +2,7 @@ import type { Request } from 'express';
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { APPROVAL_ACTIONS, type ApprovalAction, type ApprovalStatus } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
-import { AppError } from '../../core/errors';
+import { AppError, isUniqueViolation } from '../../core/errors';
 import { audit } from '../../core/http';
 import { logger } from '../../core/logger';
 
@@ -119,12 +119,6 @@ export async function decide(req: Request, id: string, approve: boolean, note: s
   }
 }
 
-function isUniqueViolation(e: unknown): boolean {
-  for (let x: any = e, i = 0; x && i < 4; x = x.cause, i++) {
-    if (x.code === '23505' || /duplicate key|unique constraint/i.test(String(x.message ?? ''))) return true;
-  }
-  return false;
-}
 
 export async function cancelRequest(req: Request, id: string) {
   const [r] = await db()

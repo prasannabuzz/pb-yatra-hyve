@@ -26,7 +26,7 @@ apps/
       integrations/
         airlines/            IAirlineProvider + registry
           buddha-air/        BuddhaAirProvider, mapper, signer
-        payments/            IPaymentGateway + registry (esewa, khalti, fonepay*, dev)
+        payments/            IPaymentGateway + registry (esewa, khalti, fonepay, connectips, bank_transfer, wallet, dev)
         notifications/       channel senders: email (SMTP) live; SMS / push / WhatsApp interface
       modules/
         auth/                customer + admin auth, RBAC

@@ -14,6 +14,9 @@ import { topupViews, walletSummary } from '../modules/ledger/ledger-views';
 import { period } from './finance.routes';
 import { agencyLogin, agencyPrincipal, clearAgencySession, requireAgency } from '../modules/identity/agency-auth';
 import { limiter } from '../core/rate-limit';
+import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
+import { payFromWallet } from '../modules/payments/payment.service';
+import { methodsForBooking } from '../modules/payments/payment-methods.service';
 
 const uuid = z.string().uuid();
 const AGENCY_ROLE_CODES = DEFAULT_ROLES.filter((r) => r.audience === 'AGENCY').map((r) => r.code) as [string, ...string[]];
@@ -137,6 +140,31 @@ export function b2bAuthRoutes(): Router {
   r.get('/auth/me', requireAgency(), (req, res) => {
     res.json({ user: agencyPrincipal(req.agencyUser!) });
   });
+
+  // ---------------- booking payment (1.7). Agency bookings only; wallet is the method offered today.
+  const ownBooking = async (req: { agencyUser?: { agency: { id: string } } }, ref: string) => {
+    const b = await getBookingByRef(parse(z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6,12}$/), ref));
+    if (b.agencyId !== req.agencyUser!.agency.id) throw new AppError('NOT_FOUND', 'Booking not found');
+    return b;
+  };
+  r.get(
+    '/bookings/:ref/payment-methods',
+    requireAgency('b2b.booking.view'),
+    asyncHandler(async (req, res) => {
+      const b = await ownBooking(req, String(req.params.ref));
+      res.json({ methods: await methodsForBooking(req.ctx, b) });
+    }),
+  );
+  r.post(
+    '/bookings/:ref/pay',
+    requireAgency('b2b.booking.create'),
+    asyncHandler(async (req, res) => {
+      const b = await ownBooking(req, String(req.params.ref));
+      const { method } = parse(z.object({ method: z.literal('wallet') }), req.body);
+      const p = await payFromWallet(req.ctx, b.reference, { agencyId: req.agencyUser!.agency.id, agencyUserId: req.agencyUser!.id });
+      res.json({ payment: { id: p.id, method, status: p.status, amount: p.amount, walletJournal: p.gatewayReference }, booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+    }),
+  );
 
   // ---------------- wallet (1.5). Always scoped to the signed-in user's own agency.
   r.get(

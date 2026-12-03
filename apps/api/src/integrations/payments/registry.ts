@@ -3,11 +3,14 @@ import { AppError } from '../../core/errors';
 import { DevGateway } from './dev.gateway';
 import { EsewaGateway } from './esewa.gateway';
 import { KhaltiGateway } from './khalti.gateway';
+import { FonepayGateway } from './fonepay.gateway';
+import { ConnectIpsGateway } from './connectips.gateway';
+import { AgencyWalletMethod, BankTransferMethod } from './manual.gateways';
 import type { IPaymentGateway } from './types';
 
 /**
- * Payment gateway registry. Fonepay / bank gateways: implement IPaymentGateway and register here
- * once merchant onboarding provides their API specification.
+ * Payment method registry: online gateways (from PAYMENT_GATEWAYS) plus the manual bank transfer and the agency
+ * wallet. Whether each is offered, and on which channel, is set in Operations (see payment-methods.service).
  */
 export class PaymentRegistry {
   private readonly gateways = new Map<string, IPaymentGateway>();
@@ -39,6 +42,10 @@ export function buildPaymentRegistry(cfg: Env): PaymentRegistry {
   const enabled = new Set(cfg.PAYMENT_GATEWAYS);
   if (enabled.has('esewa')) r.register(new EsewaGateway(cfg));
   if (enabled.has('khalti')) r.register(new KhaltiGateway(cfg));
+  if (enabled.has('fonepay')) r.register(new FonepayGateway(cfg));
+  if (enabled.has('connectips')) r.register(new ConnectIpsGateway(cfg));
+  r.register(new BankTransferMethod());
+  r.register(new AgencyWalletMethod());
   if (cfg.DEV_PAYMENT_GATEWAY_ENABLED && cfg.NODE_ENV !== 'production') r.register(new DevGateway(cfg));
   return r;
 }

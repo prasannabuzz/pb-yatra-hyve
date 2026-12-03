@@ -1,4 +1,4 @@
-import type { Airport, BookingSummary, ProviderCapabilities, SearchResponse } from '@yatrahyve/shared';
+import type { Airport, BookingSummary, PaymentMethodOption, ProviderCapabilities, SearchResponse } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -57,7 +57,11 @@ export interface SearchParams {
 
 export type PaymentInitiation =
   | { kind: 'redirect'; url: string }
-  | { kind: 'form'; action: string; method: 'POST'; fields: Record<string, string> };
+  | { kind: 'form'; action: string; method: 'POST'; fields: Record<string, string> }
+  /** Bank transfer: nothing to open; the booking page shows the account details. */
+  | { kind: 'instructions'; instructions: string; reference: string; amount: number }
+  /** Paid on the spot (agency wallet). */
+  | { kind: 'completed'; gatewayReference: string };
 
 export const api = {
   meta: () => request<Meta>('GET', '/meta'),
@@ -75,6 +79,9 @@ export const api = {
   booking: (ref: string) => request<{ booking: BookingSummary }>('GET', `/bookings/${ref}`),
   reserve: (ref: string) => request<{ booking: BookingSummary }>('POST', `/bookings/${ref}/reserve`, {}),
   pay: (ref: string, gateway: string) => request<{ paymentId: string; initiation: PaymentInitiation }>('POST', `/bookings/${ref}/payments`, { gateway }),
+  paymentMethods: (ref: string) => request<{ methods: PaymentMethodOption[] }>('GET', `/bookings/${ref}/payment-methods`),
+  reportBankDeposit: (ref: string, paymentId: string, body: { bankReference: string; depositDate?: string; note?: string }) =>
+    request<{ booking: BookingSummary }>('POST', `/bookings/${ref}/payments/${paymentId}/bank-deposit`, body),
   verifyPayment: (ref: string) => request<{ booking: BookingSummary }>('POST', `/bookings/${ref}/payments/verify`, {}),
   cancel: (ref: string, reason: string) => request<{ booking: BookingSummary }>('POST', `/bookings/${ref}/cancel`, { reason }),
   lookup: (reference: string, email: string) => request<{ booking: BookingSummary }>('POST', '/bookings/lookup', { reference, email }),
@@ -93,11 +100,15 @@ export const api = {
 export const eticketUrl = (ref: string) => (isDemo() ? `${customerBasename()}/ticket/${ref}` : `/api/bookings/${ref}/eticket.pdf`);
 export const invoiceUrl = (ref: string) => (isDemo() ? `${customerBasename()}/ticket/${ref}` : `/api/bookings/${ref}/invoice`);
 
-/** Navigate the browser to a gateway (redirect URL or auto-submitted form POST). */
-export function goToGateway(i: PaymentInitiation) {
+/**
+ * Navigate the browser to a gateway (redirect URL or auto-submitted form POST).
+ * Returns false when there is nowhere to go (bank transfer instructions, or already paid): reload the booking.
+ */
+export function goToGateway(i: PaymentInitiation): boolean {
+  if (i.kind === 'instructions' || i.kind === 'completed') return false;
   if (i.kind === 'redirect') {
     window.location.assign(i.url);
-    return;
+    return true;
   }
   const form = document.createElement('form');
   form.method = i.method;
@@ -111,4 +122,5 @@ export function goToGateway(i: PaymentInitiation) {
   }
   document.body.appendChild(form);
   form.submit();
+  return true;
 }

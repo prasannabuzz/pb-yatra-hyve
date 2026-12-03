@@ -10,6 +10,7 @@ import { syncRbac } from '../../src/modules/identity/rbac.service';
 import { syncSuppliers } from '../../src/modules/suppliers/supplier-manager';
 import { syncPricing } from '../../src/modules/pricing/pricing.service';
 import { syncNotificationTemplates } from '../../src/modules/notifications/notification.service';
+import { syncPaymentMethods } from '../../src/modules/payments/payment-methods.service';
 import { startJobs } from '../../src/modules/jobs/reconciliation.job';
 import { syncSchedules } from '../../src/modules/jobs/scheduler';
 import { resetGuards } from '../../src/core/supplier-guard';
@@ -44,6 +45,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   await syncSuppliers(handle.db);
   await syncPricing(env, handle.db);
   await syncNotificationTemplates(handle.db);
+  await syncPaymentMethods(handle.db);
   await syncSchedules(handle.db);
   resetGuards();
   resetAirportCache();

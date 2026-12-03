@@ -12,8 +12,9 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.4 — Pricing engine | ✅ Done (2026-12-03) |
 | 1.5 — Ledger & wallet | ✅ Done (2026-12-03) |
 | 1.6 — Notifications & jobs | ✅ Done (2026-12-03) |
-| 1.7 — Payments | ⏭ Next |
-| Steps 2–7 | Pending |
+| 1.7 — Payments | ✅ Done (2026-12-03) |
+| Step 2 — Consumer MVP | ⏭ Next |
+| Steps 3–7 | Pending |
 
 ---
 
@@ -562,3 +563,113 @@ Typecheck is clean and the build succeeds. Checked in the design preview:
 - Later: an SMS / WhatsApp provider.
 
 **Next:** 1.7 Payments.
+
+---
+
+## 1.7 — Payments (2026-12-03)
+
+Design: [payments.md](payments.md).
+
+**Completed**
+- **Payment method settings per channel** (`payment_gateway_configs`, one row per method × channel):
+  - on/off, order, customer-facing name, minimum and maximum amount, and minimum time left on the seat hold;
+  - account details for bank transfer;
+  - versioned (a stale edit is refused), audited, and created at boot when missing.
+- **A method is offered only when** it is switched on for the channel, the server has working credentials,
+  and the booking fits its limits. The booking page lists every live method and says why one can't be used
+  ("Needs at least 4 hours before the seat hold ends…"). The server re-checks on payment.
+- **Fonepay and connectIPS adapters** behind `IPaymentGateway`, built from the published specs:
+  - Fonepay: HMAC-SHA512 request signing, return signature check, and server-side verification (XML).
+  - connectIPS: RSA-SHA256 token signing, amount in paisa, `validatetxn` with basic auth, and a fixed return
+    URL (`/api/payments/callback/connectips`) that forwards to the normal callback.
+  - **Both are off by default and not certified** on their sandboxes. Neither is presented as live.
+- **Bank transfer with manual confirmation:**
+  - The customer sees the account details and a reference for the transfer remarks, then reports their bank
+    reference.
+  - Finance confirms against the statement in Operations → Bank transfers; confirming starts ticketing through
+    the same path as a gateway payment. Finance can also reject; money that did arrive is refunded.
+  - A transfer still open when the seat hold ends is cancelled. If its money arrives later, confirming records
+    it and queues a full refund.
+  - A bank reference can only be claimed once, and choosing another method after reporting a transfer is
+    refused, so nobody pays twice.
+- **Agency wallet payments** (`POST /api/b2b/bookings/:ref/pay`): debit the wallet, record the payment, and
+  move to ticketing in one transaction, checked against balance plus credit limit. Refunds of wallet payments
+  go back to the wallet.
+- **Ledger:** bank transfers are captured into `BANK`. Wallet payments post no gateway capture (the wallet
+  debit already moved the money). The ledger check stays balanced in every flow tested.
+- **Customer web:** per-booking methods with reasons, the bank transfer panel and report form, Fonepay and bank
+  transfer tiles, method names instead of codes in payment details, and slower polling while a bank transfer
+  waits for finance. The design preview has a full demo bank transfer flow.
+- **Operations:** new **Payment methods** page (per channel; status *Offered* / *Not connected* / *Off* /
+  *Needs details*; edit drawer) and **Bank transfers** queue (waiting / hold ended / confirmed / rejected /
+  refunded; confirm and reject drawers). There's a nav badge, a bell alert and a dashboard count, and both pages
+  have demo data.
+
+**Database changes:** `0010_payments_methods` adds `payment_gateway_configs` and adds `deposit_reported_at`,
+`deposit_date`, `deposit_note` and `decided_by` to `payments`. The migration is additive. Verified on a copy of
+the real dev database: all 11 migrations apply, the 7 default method rows are created, and the existing
+payments are unchanged.
+
+**API changes**
+- `GET /api/meta` → `paymentMethods` now comes from the settings (live B2C methods, in order).
+- New: `GET /api/bookings/:ref/payment-methods`, `POST /api/bookings/:ref/payments/:paymentId/bank-deposit`,
+  `GET /api/payments/callback/:gateway`.
+- Payment initiation can now return `{kind:"instructions"}` (bank transfer).
+- B2B: `GET /api/b2b/bookings/:ref/payment-methods`, `POST /api/b2b/bookings/:ref/pay`.
+- Admin: `GET`/`PUT /api/admin/payment-methods`, and `GET /api/admin/bank-transfers` with `POST …/confirm`
+  and `…/reject`. The dashboard has `totals.pendingBankTransfers`.
+- New permissions: `payment.config.manage` (Finance Manager) and `payment.bank.verify` (Finance Manager,
+  Finance Executive).
+- New env: `FONEPAY_ENV`, and `CONNECTIPS_ENV`, `CONNECTIPS_MERCHANT_ID`, `_APP_ID`, `_APP_NAME`,
+  `_APP_PASSWORD`, `_PRIVATE_KEY`. The `PAYMENT_GATEWAYS` default now includes `fonepay,connectips`; they
+  stay unconnected without credentials.
+
+**Tests:** 192/192 pass (175 existing, 17 new in `payments-methods.test.ts`).
+- Settings: the list shows connected / live status; order and name changes reach customers; switching a
+  method off blocks it; validation, stale edits and permissions are enforced, and edits are audited.
+- Limits: amount limits; the hold-time rule blocks bank transfer on short airline holds.
+- Bank transfer:
+  - instructions are shown; the report is validated; re-verifying never settles it;
+  - switching method after reporting is refused; a bank reference can't be claimed twice;
+  - confirming starts ticketing and posts to `BANK`; a short amount is refused; confirm and reject are audited;
+  - rejecting with received money refunds it; a late confirm after the hold ended queues a full refund;
+  - the ledger check passes throughout.
+- Wallet:
+  - insufficient funds is refused with no payment created; a successful payment tickets;
+  - the ledger holds only the wallet debit and the ticketing journal; the agency gets an email;
+  - a refund is credited back to the wallet; other agencies can't see or pay the booking.
+- Fonepay request and return signatures and verification, and connectIPS token signing and validation (with a
+  generated key), all against local HTTP stubs. A bad key leaves connectIPS unconnected; the fixed-URL callback
+  redirects safely.
+- **Fix found by the full run:** the in-process job runner's delayed re-check kept running after the runner
+  was detached, which made 3 notification tests timing-dependent. It now checks the attached runner when it
+  fires.
+- **Fix found by the new tests:** two people reporting the same bank reference crashed (500). It now returns
+  409. The unique-violation check now lives in `core/errors.ts` and is shared with approvals.
+
+Typecheck is clean, the build succeeds, and `npm audit` shows the same 4 moderate dev-only advisories. Checked
+in the design preview: the customer bank transfer panel, and the Ops Payment methods and Bank transfers pages,
+including the confirm drawer.
+
+**Outstanding / notes**
+- **Fonepay and connectIPS are not certified.** Get merchant sandbox accounts, run a payment through each, then
+  switch them on. Register the connectIPS return URL.
+- **Fonepay payers who never return** to our site can't be verified automatically, because Fonepay's check needs
+  values from the return. Finance resolves these from the Fonepay portal.
+- **Bank transfer is unavailable on short airline holds** (Buddha Air holds are short). Enable it only with a
+  hold-time rule finance can meet.
+- **Wallet refunds** still go through the normal *Process refund* step (maker-checker, with a reference
+  entered). Once processed, the ledger credits the agency wallet instead of a gateway; there's no automatic
+  instant credit yet.
+- **Gateway payments for agencies** (paying a B2B booking by card or app) arrive with the Business portal in
+  Step 5; agencies pay from the wallet today.
+- **Existing roles** don't get `payment.config.manage` / `payment.bank.verify` automatically. Add them in
+  Roles & permissions.
+- No automatic bank statement import; finance matches transfers by hand.
+
+**External dependencies:**
+- Fonepay merchant code and secret, plus sandbox access.
+- connectIPS (NCHL) merchant id, app id, name and password, and signing key, plus UAT access.
+- Company bank account details for the bank transfer instructions.
+
+**Next:** Step 2 — Consumer MVP.

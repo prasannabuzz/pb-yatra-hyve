@@ -35,7 +35,7 @@ export const ACCOUNTS = {
   platformRevenue: (): AccountSpec => ({ code: 'PLATFORM_REVENUE', type: 'PLATFORM_REVENUE', name: 'YatraHyve revenue' }),
   cancellationSuspense: (): AccountSpec => ({ code: 'CANCELLATION_SUSPENSE', type: 'CANCELLATION_SUSPENSE', name: 'Cancellation suspense (settle with supplier)' }),
   manualAdjustments: (): AccountSpec => ({ code: 'MANUAL_ADJUSTMENTS', type: 'MANUAL_ADJUSTMENTS', name: 'Manual wallet adjustments' }),
-  bank: (): AccountSpec => ({ code: 'BANK', type: 'BANK', name: 'Bank (agency deposits)' }),
+  bank: (): AccountSpec => ({ code: 'BANK', type: 'BANK', name: 'Bank account (agency deposits, bank transfers)' }),
   supplierPayable: (supplier: string): AccountSpec => ({ code: `SUPPLIER_PAYABLE:${supplier}`, type: 'SUPPLIER_PAYABLE', name: `Supplier payable — ${supplier}` }),
   gatewayClearing: (gateway: string): AccountSpec => ({ code: `GATEWAY_CLEARING:${gateway}`, type: 'GATEWAY_CLEARING', name: `Gateway clearing — ${gateway}` }),
   agencyWallet: (agencyId: string, label: string): AccountSpec => ({ code: `AGENCY_WALLET:${agencyId}`, type: 'AGENCY_WALLET', name: `Wallet — ${label}`, agencyId }),
@@ -207,7 +207,7 @@ export async function creditWalletForRefund(tx: Tx, input: { agencyId: string; r
 }
 
 /** Email the agency about a wallet movement (in the posting transaction). */
-async function notifyWallet(tx: Tx, agencyId: string, input: { what: string; amount: number; reference: string; note?: string | null; dedupeKey: string }) {
+export async function notifyWallet(tx: Tx, agencyId: string, input: { what: string; amount: number; reference: string; note?: string | null; dedupeKey: string }) {
   const [a] = await tx.select().from(schema.agencies).where(eq(schema.agencies.id, agencyId));
   if (!a) return;
   const balance = await walletBalance(agencyId, tx);
@@ -440,6 +440,9 @@ export function statementCsv(s: Awaited<ReturnType<typeof walletStatement>>): st
  *   refund approved    Dr customer funds, or cancellation suspense when the ticket was already issued · Cr refunds payable
  *   refund paid out    Dr refunds payable            Cr gateway clearing
  */
+/** Where money from a payment method lands. */
+const receivingAccount = (gateway: string): AccountSpec => (gateway === 'bank_transfer' ? ACCOUNTS.bank() : ACCOUNTS.gatewayClearing(gateway));
+
 export async function syncBookingLedger(bookingId: string): Promise<number> {
   const [b] = await db().select().from(schema.bookings).where(eq(schema.bookings.id, bookingId));
   if (!b) return 0;
@@ -456,6 +459,8 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     .where(and(eq(schema.payments.bookingId, b.id), inArray(schema.payments.status, ['SUCCESS', 'REFUNDED'])));
   for (const p of pays) {
     if (p.verifiedAmount == null || p.verifiedAmount <= 0) continue;
+    // A wallet payment's money moved in the wallet debit journal posted with the payment (1.7).
+    if (p.gateway === 'wallet') continue;
     await post({
       idempotencyKey: `payment:${p.id}:captured`,
       kind: 'PAYMENT_CAPTURED',
@@ -465,7 +470,7 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
       agencyId: b.agencyId,
       actor: system,
       lines: [
-        { account: ACCOUNTS.gatewayClearing(p.gateway), amount: p.verifiedAmount },
+        { account: receivingAccount(p.gateway), amount: p.verifiedAmount, memo: p.gateway === 'bank_transfer' ? (p.gatewayReference ?? undefined) : undefined },
         { account: ACCOUNTS.customerFunds(), amount: -p.verifiedAmount, memo: b.reference },
       ],
     });
@@ -521,9 +526,10 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     });
     if (r.status === 'PROCESSED') {
       const gw = pays.find((p) => p.id === r.paymentId)?.gateway ?? 'unknown';
+      const toWallet = gw === 'wallet' && !!b.agencyId;
       await post({
         idempotencyKey: `refund:${r.id}:paid`,
-        kind: 'REFUND_PAID',
+        kind: toWallet ? 'WALLET_REFUND_CREDIT' : 'REFUND_PAID',
         description: `Refund paid out for ${b.reference}${r.gatewayReference ? ` (${r.gatewayReference})` : ''}`,
         bookingId: b.id,
         refundId: r.id,
@@ -532,7 +538,8 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
         actor: r.processedBy ? { type: 'staff', id: r.processedBy } : system,
         lines: [
           { account: ACCOUNTS.refundsPayable(), amount: r.amount, memo: b.reference },
-          { account: ACCOUNTS.gatewayClearing(gw), amount: -r.amount, memo: r.gatewayReference ?? undefined },
+          // Wallet payments are refunded to the wallet; bank transfers from the bank account; gateways via clearing.
+          { account: toWallet ? await walletSpec(db(), b.agencyId!) : receivingAccount(gw), amount: -r.amount, memo: toWallet ? 'Refund' : (r.gatewayReference ?? undefined) },
         ],
       });
     }

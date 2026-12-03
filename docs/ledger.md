@@ -32,7 +32,7 @@ Each journal's entries sum to zero. An account's balance is the sum of its entri
 | `SUPPLIER_PAYABLE:<supplier>` | SUPPLIER_PAYABLE | credit | Net fares owed to the supplier for issued tickets. |
 | `PLATFORM_REVENUE` | PLATFORM_REVENUE | credit | Markup + fees − discounts − agency commission. |
 | `GATEWAY_CLEARING:<gateway>` | GATEWAY_CLEARING | debit | Collected by a gateway, not yet settled to our bank. |
-| `BANK` | BANK | debit | Agency deposits received. |
+| `BANK` | BANK | debit | Agency deposits and customer bank transfers received. |
 | `CANCELLATION_SUSPENSE` | CANCELLATION_SUSPENSE | debit | Refunds on issued tickets, to recover from the supplier. |
 | `MANUAL_ADJUSTMENTS` | MANUAL_ADJUSTMENTS | debit | Offset for approved manual wallet corrections. |
 
@@ -42,7 +42,7 @@ Accounts are created on first use.
 
 | Event | Journal kind | Debit | Credit | Idempotency key |
 | --- | --- | --- | --- | --- |
-| Payment verified (SUCCESS) | `PAYMENT_CAPTURED` | Gateway clearing | Customer funds | `payment:<id>:captured` |
+| Payment verified (SUCCESS) | `PAYMENT_CAPTURED` | Gateway clearing (bank transfer: Bank) | Customer funds | `payment:<id>:captured` |
 | Booking ticketed | `BOOKING_TICKETED` | Customer funds (total) | Supplier payable (net fare), revenue (total − net − commission), agency wallet (commission, B2B) | `booking:<id>:ticketed` |
 | Refund approved | `REFUND_QUEUED` | Cancellation suspense (refund of the payment the ticket used) **or** customer funds (e.g. a duplicate payment) | Refunds payable | `refund:<id>:queued` |
 | Refund paid out | `REFUND_PAID` | Refunds payable | Gateway clearing | `refund:<id>:paid` |
@@ -51,8 +51,9 @@ Accounts are created on first use.
 | Booking paid from wallet | `WALLET_BOOKING_DEBIT` | Agency wallet | Customer funds | `booking:<id>:wallet-debit` |
 | Refund to wallet | `WALLET_REFUND_CREDIT` | Refunds payable | Agency wallet | `refund:<id>:paid` |
 
-The last two are ready in the service (`debitWalletForBooking`, `creditWalletForRefund`) but nothing calls
-them yet: the wallet payment method arrives in 1.7 and the B2B portal booking UI in Step 5.
+Since 1.7 the wallet payment method ([payments.md](payments.md#agency-wallet)) posts the last two. A wallet
+payment gets no `PAYMENT_CAPTURED` journal (the debit already moved the money), and a refund of a wallet payment
+is credited back to the wallet instead of paid out through a gateway.
 
 **Booking postings are derived, not inline.** After each payment, ticketing, cancellation or refund
 transaction commits, `syncBookingLedger(bookingId)` reads the booking's current facts and posts whatever

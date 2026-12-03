@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Armchair, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
-import type { BookingSummary } from '@yatrahyve/shared';
+import { Armchair, Building2, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
+import { paymentMethodName, type BookingSummary, type PaymentMethodOption } from '@yatrahyve/shared';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
-import { Alert, Button, ButtonLink, Card, Spinner, Stepper } from '../components/ui';
+import { Alert, Button, ButtonLink, Card, Field, Input, Spinner, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
 import { fmtDate, npr } from '../lib/format';
@@ -14,7 +14,9 @@ const POLL_STATUSES = new Set(['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'TICKET_ISS
 const WALLET_STYLE: Record<string, { bg: string; fg: string; sub: string }> = {
   esewa: { bg: '#E9F7EC', fg: '#2E8B3A', sub: 'Pay with your eSewa wallet' },
   khalti: { bg: '#F1ECFA', fg: '#5C2D91', sub: 'Pay with Khalti wallet or bank' },
+  fonepay: { bg: '#FDECEC', fg: '#B3261E', sub: 'Scan or pay from your mobile banking app' },
   connectips: { bg: '#E8F0FB', fg: '#1C4E9A', sub: 'Direct from your bank account' },
+  bank_transfer: { bg: '#EEF2F6', fg: '#27445E', sub: 'Transfer from any bank; we confirm it by hand' },
   dev: { bg: '#F4F6F8', fg: '#46525F', sub: 'Simulated gateway (test only)' },
 };
 
@@ -39,13 +41,14 @@ type StepState = 'done' | 'active' | 'pending' | 'failed';
 function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const s = b.status;
   const paid = b.payments.find((p) => p.status === 'SUCCESS');
+  const bankPending = b.payments.some((p) => p.status === 'PENDING' && p.bankTransfer);
   const tickets = b.passengers.flatMap((p) => p.tickets).filter((t) => t.ticketNumber);
   const reservation: StepState = b.pnr && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', 'FAILED'].includes(s) ? 'done' : s === 'FAILED' ? 'failed' : 'active';
   const payment: StepState = paid ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) ? 'active' : 'pending';
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
   const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = [
     { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>Seat held · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? 'Seat could not be held' : 'Waiting for the airline' },
-    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paid.gateway} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? 'Confirming with provider…' : 'Awaiting payment') : 'After reservation' },
+    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After reservation' },
     { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? 'Airline is issuing…' : 'After payment' },
   ];
   return (
@@ -79,6 +82,85 @@ function CopyPnr({ pnr }: { pnr: string }) {
     >
       <Copy className="h-3.5 w-3.5" /> {copied ? 'Copied' : 'Copy'}
     </button>
+  );
+}
+
+function CopyText({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={`Copy ${label}`}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900"
+    >
+      <Copy className="h-3.5 w-3.5" /> {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+type BankPayment = BookingSummary['payments'][number] & { bankTransfer: NonNullable<BookingSummary['payments'][number]['bankTransfer']> };
+
+/** Bank transfer: where to pay, what to write in the remarks, and a form to tell us it's done. */
+function BankTransferPanel({ booking, payment, onUpdated }: { booking: BookingSummary; payment: BankPayment; onUpdated: (b: BookingSummary) => void }) {
+  const t = payment.bankTransfer;
+  const [bankReference, setBankReference] = useState('');
+  const [depositDate, setDepositDate] = useState(new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onUpdated((await api.reportBankDeposit(booking.reference, payment.id, { bankReference: bankReference.trim(), depositDate: depositDate || undefined })).booking);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not send. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-cloud p-4 ring-1 ring-line">
+        <p className="mb-2 flex items-center gap-2 text-sm font-bold text-ink">
+          <Building2 className="h-4 w-4 text-brand-600" /> Transfer {npr(t.amount)} to
+        </p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">{t.instructions}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-line">
+          <span className="text-xs text-ink-faint">
+            Write this in the transfer remarks: <b className="font-mono text-sm tracking-wide text-ink">{t.reference}</b>
+          </span>
+          <CopyText text={t.reference} label="payment reference" />
+        </div>
+      </div>
+      {t.reportedReference ? (
+        <Alert tone="info" title="Thanks, we’ve got your transfer details">
+          Bank reference <b>{t.reportedReference}</b>. Our finance team matches it against the bank statement, then your ticket is issued
+          automatically. This page updates by itself, and we’ll email you.
+        </Alert>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          <p className="text-sm font-semibold text-ink-soft">Done the transfer? Tell us so we can confirm it sooner.</p>
+          <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+            <Field label="Bank reference / transaction ID" htmlFor="bank-ref" hint="As printed on your receipt or banking app">
+              <Input id="bank-ref" value={bankReference} onChange={(e) => setBankReference(e.target.value)} minLength={4} maxLength={80} required autoComplete="off" />
+            </Field>
+            <Field label="Date of transfer" htmlFor="bank-date">
+              <Input id="bank-date" type="date" value={depositDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDepositDate(e.target.value)} />
+            </Field>
+          </div>
+          {error && <Alert tone="error">{error}</Alert>}
+          <Button type="submit" loading={busy} disabled={bankReference.trim().length < 4}>
+            I’ve made the transfer
+          </Button>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -119,20 +201,37 @@ export function BookingPage() {
   // Poll while something is in flight. For pending payments ask the server to re-verify with the gateway.
   useEffect(() => {
     if (!b || !POLL_STATUSES.has(b.status)) return;
+    // A bank transfer is confirmed by a person, not the gateway: check now and then, don't re-verify.
+    const bank = b.status === 'PAYMENT_PENDING' && b.payments.some((p) => p.status === 'PENDING' && p.bankTransfer);
     const t = setTimeout(async () => {
       try {
-        if (b.status === 'PAYMENT_PENDING' && verifyTicks.current++ % 2 === 0) setB((await api.verifyPayment(ref)).booking);
+        if (!bank && b.status === 'PAYMENT_PENDING' && verifyTicks.current++ % 2 === 0) setB((await api.verifyPayment(ref)).booking);
         else await load();
       } catch {
         /* keep polling */
       }
-    }, 3000);
+    }, bank ? 30_000 : 3000);
     return () => clearTimeout(t);
   }, [b, load, ref]);
 
-  const methods = meta?.paymentMethods ?? [];
+  // Per-booking options (limits, time left on the hold); the site-wide list until they arrive.
+  const [options, setOptions] = useState<PaymentMethodOption[] | null>(null);
+  const canPay = !!b && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status);
   useEffect(() => {
-    if (!method && methods.length) setMethod(methods[0].code);
+    if (!canPay) return;
+    let live = true;
+    api
+      .paymentMethods(ref)
+      .then((r) => live && setOptions(r.methods))
+      .catch(() => live && setOptions(null));
+    return () => {
+      live = false;
+    };
+  }, [ref, canPay, b?.totalAmount]);
+  const methods: PaymentMethodOption[] = options ?? (meta?.paymentMethods ?? []).map((m) => ({ ...m, kind: 'gateway' as const, available: true, reason: null }));
+  useEffect(() => {
+    const first = methods.find((m) => m.available);
+    if ((!method || !methods.some((m) => m.code === method && m.available)) && first) setMethod(first.code);
   }, [methods, method]);
 
   const act = async (name: string, fn: () => Promise<void>) => {
@@ -168,6 +267,10 @@ export function BookingPage() {
   }
 
   const ticketed = b.status === 'TICKETED' || b.status === 'CANCELLATION_REQUESTED';
+  const bankPayment = b.status === 'PAYMENT_PENDING' ? (b.payments.find((p) => p.status === 'PENDING' && p.bankTransfer) as BankPayment | undefined) : undefined;
+  // Once the payer says they've transferred, offering other methods invites paying twice.
+  const bankReported = !!bankPayment?.bankTransfer.reportedReference;
+  const chosen = methods.find((m) => m.code === method);
   const payable = ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status) && !countdown?.expired;
   const issuing = ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(b.status);
   const stepIndex = ticketed || issuing ? 4 : 3;
@@ -247,30 +350,38 @@ export function BookingPage() {
                 )}
               </div>
               <div className="p-5">
-                {b.status === 'PAYMENT_PENDING' && (
+                {bankPayment && (
+                  <div className="mb-5">
+                    <BankTransferPanel booking={b} payment={bankPayment} onUpdated={setB} />
+                    {!bankReported && <p className="mt-4 border-t border-line pt-4 text-sm font-semibold text-ink-soft">Or pay another way</p>}
+                  </div>
+                )}
+                {b.status === 'PAYMENT_PENDING' && !bankPayment && (
                   <Alert tone="info" title="Waiting for payment confirmation" className="mb-4">
                     If you’ve completed payment, we’re confirming it with the provider — this page updates automatically. Please don’t pay twice.
                   </Alert>
                 )}
-                {methods.length === 0 ? (
+                {bankReported ? null : methods.length === 0 ? (
                   <Alert tone="warning" title="Online payment is not available">
                     No payment provider is configured. Please contact YatraHyve support to complete this booking.
                   </Alert>
                 ) : (
                   <>
-                    <p className="mb-3 text-sm font-semibold text-ink-soft">Choose a payment method</p>
+                    {!bankPayment && <p className="mb-3 text-sm font-semibold text-ink-soft">Choose a payment method</p>}
                     <div role="radiogroup" aria-label="Payment method" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                       {methods.map((m) => {
                         const st = WALLET_STYLE[m.code] ?? WALLET_STYLE.dev;
                         const on = method === m.code;
                         return (
-                          <button key={m.code} role="radio" aria-checked={on} disabled={!!busy} onClick={() => setMethod(m.code)} className={cx('flex items-center gap-3 rounded-2xl p-4 text-left ring-1 transition-all disabled:opacity-60', on ? 'bg-brand-50/50 ring-2 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
+                          <button key={m.code} role="radio" aria-checked={on} aria-disabled={!m.available} title={m.reason ?? undefined} disabled={!!busy || !m.available} onClick={() => setMethod(m.code)} className={cx('flex items-center gap-3 rounded-2xl p-4 text-left ring-1 transition-all disabled:opacity-60', on ? 'bg-brand-50/50 ring-2 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
                             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold" style={{ background: st.bg, color: st.fg }}>
                               {m.name.slice(0, 2)}
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="block font-bold text-ink">{m.name}</span>
-                              <span className="block truncate text-xs text-ink-faint">{m.environment === 'production' ? st.sub : `${m.environment} environment`}</span>
+                              <span className={cx('block text-xs', m.available ? 'truncate text-ink-faint' : 'text-marigold-700')}>
+                                {!m.available ? m.reason : m.kind === 'bank_transfer' || m.environment === 'production' ? st.sub : `${m.environment} environment`}
+                              </span>
                             </span>
                             <span className={cx('h-5 w-5 shrink-0 rounded-full ring-2', on ? 'bg-brand-600 ring-brand-600 [box-shadow:inset_0_0_0_3px_white]' : 'ring-line-strong')} />
                           </button>
@@ -279,10 +390,25 @@ export function BookingPage() {
                     </div>
                     <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <p className="flex items-start gap-2 text-xs text-ink-faint">
-                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" /> You’ll be redirected to the provider. Your ticket is issued only after we verify the payment with them directly.
+                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                        {chosen?.kind === 'bank_transfer'
+                          ? 'We’ll show the account to pay into. Your ticket is issued once our finance team sees the money arrive.'
+                          : 'You’ll be redirected to the provider. Your ticket is issued only after we verify the payment with them directly.'}
                       </p>
-                      <Button variant="accent" size="lg" disabled={!method} loading={!!busy && busy.startsWith('pay-')} onClick={() => method && act(`pay-${method}`, async () => goToGateway((await api.pay(b.reference, method)).initiation))} className="shrink-0">
-                        Pay {npr(b.totalAmount)}
+                      <Button
+                        variant="accent"
+                        size="lg"
+                        disabled={!chosen?.available}
+                        loading={!!busy && busy.startsWith('pay-')}
+                        onClick={() =>
+                          method &&
+                          act(`pay-${method}`, async () => {
+                            if (!goToGateway((await api.pay(b.reference, method)).initiation)) await load();
+                          })
+                        }
+                        className="shrink-0"
+                      >
+                        {chosen?.kind === 'bank_transfer' ? 'Show bank details' : `Pay ${npr(b.totalAmount)}`}
                       </Button>
                     </div>
                   </>
@@ -463,7 +589,7 @@ export function BookingPage() {
                 {b.payments.map((p) => (
                   <li key={p.id} className="rounded-xl bg-cloud p-3 ring-1 ring-line">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold capitalize text-ink">{p.gateway}</span>
+                      <span className="font-bold text-ink">{paymentMethodName(p.gateway)}</span>
                       <StatusPill status={p.status} />
                     </div>
                     <p className="mt-1 text-xs text-ink-faint">

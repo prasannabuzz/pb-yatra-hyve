@@ -3,7 +3,7 @@ import { and, desc, eq, lt } from 'drizzle-orm';
 import type { BookingStatus } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
-import { AppError, isAppError } from '../../core/errors';
+import { AppError, isAppError, isUniqueViolation } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { PaymentInitiation } from '../../integrations/payments/types';
@@ -12,6 +12,8 @@ import { issueTickets } from '../tickets/ticketing.service';
 import { queueRefund } from '../bookings/orchestrator';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import { notifyRefund } from '../notifications/booking-events';
+import { debitWalletForBooking, notifyWallet } from '../ledger/ledger.service';
+import { assertMethodAllowed } from './payment-methods.service';
 
 type PaymentRow = typeof schema.payments.$inferSelect;
 
@@ -29,6 +31,7 @@ export async function initiatePayment(
   gatewayCode: string,
   actor: Actor,
 ): Promise<{ paymentId: string; initiation: PaymentInitiation }> {
+  if (gatewayCode === 'wallet') throw new AppError('VALIDATION_ERROR', 'Wallet payments are made by the agency from the Business portal');
   const gateway = ctx.payments.get(gatewayCode);
   const booking = await getBookingByRef(reference);
   const status = booking.status as BookingStatus;
@@ -48,6 +51,8 @@ export async function initiatePayment(
     .from(schema.payments)
     .where(and(eq(schema.payments.bookingId, booking.id), eq(schema.payments.status, 'SUCCESS')));
   if (success) throw new AppError('CONFLICT', 'This booking has already been paid.');
+  // Enabled for this channel, configured on this server, and within its limits (amount, hold time).
+  const method = await assertMethodAllowed(ctx, booking, gatewayCode);
 
   // Reuse a pending payment on the same gateway; otherwise check the old one before replacing it.
   const [pending] = await db()
@@ -58,6 +63,9 @@ export async function initiatePayment(
     const verified = await verifyPayment(ctx, pending.id, { type: 'system' });
     if (verified.status === 'SUCCESS') throw new AppError('CONFLICT', 'This booking has already been paid.');
     if (verified.status === 'PENDING') {
+      if (pending.gateway === 'bank_transfer' && pending.depositReportedAt && gatewayCode !== 'bank_transfer') {
+        throw new AppError('CONFLICT', 'You’ve told us you paid by bank transfer, and our finance team is checking it. Please contact support if you’d rather pay another way.');
+      }
       if (pending.gateway === gatewayCode) {
         const [ev] = await db()
           .select()
@@ -96,6 +104,7 @@ export async function initiatePayment(
       bookingReference: booking.reference,
       contact: { name: booking.contactName, email: booking.contactEmail, phone: booking.contactPhone },
       bookingId: booking.id,
+      instructions: method.instructions,
       ...callbackUrls(ctx, gatewayCode, merchantReference),
     });
   } catch (e) {
@@ -176,62 +185,87 @@ export async function verifyPayment(ctx: AppContext, paymentId: string, actor: A
     return (await db().select().from(schema.payments).where(eq(schema.payments.id, payment.id)))[0];
   }
 
-  if (result.status === 'SUCCESS') {
-    if (result.amount === null || Math.round(result.amount * 100) < Math.round(payment.amount * 100)) {
-      logger.error({ paymentId: payment.id, expected: payment.amount, got: result.amount }, 'Payment amount mismatch');
-      return markPaymentFailed(payment, `Amount mismatch: expected ${payment.amount}, gateway reported ${result.amount}`, actor);
-    }
-    const outcome = await db().transaction(async (tx) => {
-      const [already] = await tx
-        .select({ id: schema.payments.id })
-        .from(schema.payments)
-        .where(and(eq(schema.payments.bookingId, payment.bookingId), eq(schema.payments.status, 'SUCCESS')));
-      if (already) {
-        // Customer paid twice — record and queue a refund for this one.
-        await tx
-          .update(schema.payments)
-          .set({ status: 'REFUNDED', verifiedAmount: result.amount, gatewayReference: result.gatewayReference ?? payment.gatewayReference, verifiedAt: new Date(), failureReason: 'Duplicate payment — refund required', updatedAt: new Date() })
-          .where(eq(schema.payments.id, payment.id));
-        await queueRefund(tx, { bookingId: payment.bookingId, payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! }, reason: 'Duplicate payment', actor });
-        return 'duplicate' as const;
-      }
-      await tx
-        .update(schema.payments)
-        .set({ status: 'SUCCESS', verifiedAmount: result.amount, gatewayReference: result.gatewayReference ?? payment.gatewayReference, verifiedAt: new Date(), updatedAt: new Date() })
-        .where(eq(schema.payments.id, payment.id));
-      const [b] = await tx.select({ status: schema.bookings.status }).from(schema.bookings).where(eq(schema.bookings.id, payment.bookingId));
-      const from = b.status as BookingStatus;
-      if (['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED', 'RESERVED'].includes(from)) {
-        if (from === 'RESERVED') {
-          await transition(tx, payment.bookingId, 'RESERVED', 'PAYMENT_PENDING', actor, 'Late payment verification');
-          await transition(tx, payment.bookingId, 'PAYMENT_PENDING', 'PAYMENT_SUCCESS', actor, `Verified with ${payment.gateway}`);
-        } else {
-          await transition(tx, payment.bookingId, from, 'PAYMENT_SUCCESS', actor, `Verified with ${payment.gateway}`);
-        }
-        return 'paid' as const;
-      }
-      if (from === 'CANCELLED') {
-        await queueRefund(tx, {
-          bookingId: payment.bookingId,
-          payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! },
-          reason: 'Payment received after cancellation',
-          actor,
-          from: 'CANCELLED',
-          transitionReason: 'Paid after cancellation',
-        });
-      }
-      return 'recorded' as const;
-    });
-    // Ledger: payment captured (and any refund just queued). Never blocks the booking.
-    await syncBookingLedgerSafe(payment.bookingId);
-    if (outcome === 'paid') {
-      // Fire-and-forget; reconciliation worker retries if this process dies.
-      void issueTickets(ctx, payment.bookingId, { type: 'system' }).catch((e) => logger.error({ err: e, bookingId: payment.bookingId }, 'Issuance after payment failed'));
-    }
-    return (await db().select().from(schema.payments).where(eq(schema.payments.id, payment.id)))[0];
-  }
+  if (result.status === 'SUCCESS') return settleSuccess(ctx, payment, result, actor);
 
   return markPaymentFailed(payment, result.message ?? 'Payment failed', actor);
+}
+
+
+/**
+ * A payment is confirmed (by the gateway, or by finance for a bank transfer). Checks the amount, records it,
+ * moves the booking to PAYMENT_SUCCESS and starts ticketing. A second payment for the same booking, or one
+ * for a cancelled booking, is recorded and queued for refund instead.
+ */
+async function settleSuccess(
+  ctx: AppContext,
+  payment: PaymentRow,
+  result: { amount: number | null; gatewayReference: string | null },
+  actor: Actor,
+  opts: { decidedBy?: string | null; refundIfEnded?: boolean } = {},
+): Promise<PaymentRow> {
+  const decided = opts.decidedBy ? { decidedBy: opts.decidedBy } : {};
+  if (result.amount === null || Math.round(result.amount * 100) < Math.round(payment.amount * 100)) {
+    logger.error({ paymentId: payment.id, expected: payment.amount, got: result.amount }, 'Payment amount mismatch');
+    return markPaymentFailed(payment, `Amount mismatch: expected ${payment.amount}, gateway reported ${result.amount}`, actor);
+  }
+  const outcome = await db().transaction(async (tx) => {
+    const [already] = await tx
+      .select({ id: schema.payments.id })
+      .from(schema.payments)
+      .where(and(eq(schema.payments.bookingId, payment.bookingId), eq(schema.payments.status, 'SUCCESS')));
+    if (already) {
+      // Customer paid twice — record and queue a refund for this one.
+      await tx
+        .update(schema.payments)
+        .set({ status: 'REFUNDED', verifiedAmount: result.amount, gatewayReference: result.gatewayReference ?? payment.gatewayReference, verifiedAt: new Date(), failureReason: 'Duplicate payment — refund required', updatedAt: new Date(), ...decided })
+        .where(eq(schema.payments.id, payment.id));
+      await queueRefund(tx, { bookingId: payment.bookingId, payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! }, reason: 'Duplicate payment', actor });
+      return 'duplicate' as const;
+    }
+    const [b] = await tx.select({ status: schema.bookings.status }).from(schema.bookings).where(eq(schema.bookings.id, payment.bookingId));
+    const from = b.status as BookingStatus;
+    if (opts.refundIfEnded && !PAYABLE.includes(from)) {
+      // A bank transfer confirmed after the booking expired or was cancelled: the seats are gone, so the
+      // money goes back. (Gateway payments keep the older behaviour below and try to ticket.)
+      await tx
+        .update(schema.payments)
+        .set({ status: 'REFUNDED', verifiedAmount: result.amount, gatewayReference: result.gatewayReference ?? payment.gatewayReference, verifiedAt: new Date(), failureReason: `Received after the booking ended (${from.toLowerCase()}) — refund required`, updatedAt: new Date(), ...decided })
+        .where(eq(schema.payments.id, payment.id));
+      await queueRefund(tx, { bookingId: payment.bookingId, payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! }, reason: 'Bank transfer received after the booking ended', actor });
+      return 'recorded' as const;
+    }
+    await tx
+      .update(schema.payments)
+      .set({ status: 'SUCCESS', verifiedAmount: result.amount, gatewayReference: result.gatewayReference ?? payment.gatewayReference, verifiedAt: new Date(), updatedAt: new Date(), ...decided })
+      .where(eq(schema.payments.id, payment.id));
+    if (['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED', 'RESERVED'].includes(from)) {
+      if (from === 'RESERVED') {
+        await transition(tx, payment.bookingId, 'RESERVED', 'PAYMENT_PENDING', actor, 'Late payment verification');
+        await transition(tx, payment.bookingId, 'PAYMENT_PENDING', 'PAYMENT_SUCCESS', actor, `Verified with ${payment.gateway}`);
+      } else {
+        await transition(tx, payment.bookingId, from, 'PAYMENT_SUCCESS', actor, `Verified with ${payment.gateway}`);
+      }
+      return 'paid' as const;
+    }
+    if (from === 'CANCELLED') {
+      await queueRefund(tx, {
+        bookingId: payment.bookingId,
+        payment: { id: payment.id, amount: result.amount!, verifiedAmount: result.amount! },
+        reason: 'Payment received after cancellation',
+        actor,
+        from: 'CANCELLED',
+        transitionReason: 'Paid after cancellation',
+      });
+    }
+    return 'recorded' as const;
+  });
+  // Ledger: payment captured (and any refund just queued). Never blocks the booking.
+  await syncBookingLedgerSafe(payment.bookingId);
+  if (outcome === 'paid') {
+    // Fire-and-forget; reconciliation worker retries if this process dies.
+    void issueTickets(ctx, payment.bookingId, { type: 'system' }).catch((e) => logger.error({ err: e, bookingId: payment.bookingId }, 'Issuance after payment failed'));
+  }
+  return (await db().select().from(schema.payments).where(eq(schema.payments.id, payment.id)))[0];
 }
 
 async function markPaymentFailed(payment: PaymentRow, reason: string, actor: Actor): Promise<PaymentRow> {
@@ -302,4 +336,132 @@ export async function reconcilePayments(ctx: AppContext, olderThanMs = 2 * 60_00
     }
   }
   return rows.length;
+}
+
+// ---------------------------------------------------------------- bank transfer (1.7)
+
+/** The payer says they've transferred the money. Finance matches it against the bank statement. */
+export async function reportBankDeposit(reference: string, paymentId: string, input: { bankReference: string; depositDate: string | null; note: string | null }) {
+  const b = await getBookingByRef(reference);
+  const [p] = await db().select().from(schema.payments).where(and(eq(schema.payments.id, paymentId), eq(schema.payments.bookingId, b.id)));
+  if (!p || p.gateway !== 'bank_transfer') throw new AppError('NOT_FOUND', 'Bank transfer not found');
+  if (p.status !== 'PENDING') throw new AppError('CONFLICT', p.status === 'SUCCESS' ? 'This transfer is already confirmed.' : 'This transfer is no longer open. Please choose a payment method again.');
+  try {
+    await db().transaction(async (tx) => {
+      await tx
+        .update(schema.payments)
+        .set({ gatewayReference: input.bankReference, depositDate: input.depositDate, depositNote: input.note, depositReportedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(schema.payments.id, p.id), eq(schema.payments.status, 'PENDING')));
+      await tx.insert(schema.paymentEvents).values({ paymentId: p.id, type: 'DEPOSIT_REPORTED', payload: { bankReference: input.bankReference, depositDate: input.depositDate, note: input.note } });
+    });
+  } catch (e) {
+    if (isUniqueViolation(e))
+      throw new AppError('CONFLICT', 'That bank reference has already been reported for another payment. Check the reference on your receipt.');
+    throw e;
+  }
+}
+
+async function loadBankTransfer(paymentId: string) {
+  const [p] = await db().select().from(schema.payments).where(eq(schema.payments.id, paymentId));
+  if (!p || p.gateway !== 'bank_transfer') throw new AppError('NOT_FOUND', 'Bank transfer not found');
+  return p;
+}
+
+/**
+ * Finance saw the money on the bank statement. The booking is paid and ticketing starts; if the booking has
+ * already expired or been cancelled, the money is recorded and a refund queued instead.
+ */
+export async function confirmBankTransfer(ctx: AppContext, paymentId: string, input: { amountReceived: number; bankReference: string }, staffId: string) {
+  const p = await loadBankTransfer(paymentId);
+  // A transfer cancelled because the hold ran out can still be confirmed when the money turns up later.
+  if (!(p.status === 'PENDING' || p.status === 'CANCELLED')) throw new AppError('CONFLICT', `This transfer is already ${p.status.toLowerCase()}`);
+  if (Math.round(input.amountReceived * 100) < Math.round(p.amount * 100)) {
+    throw new AppError('VALIDATION_ERROR', `Received NPR ${input.amountReceived.toLocaleString('en-IN')} but NPR ${p.amount.toLocaleString('en-IN')} is due. Reject it and enter the amount received so it is refunded, or ask the customer to transfer the rest first.`);
+  }
+  const [clash] = await db()
+    .select({ id: schema.payments.id })
+    .from(schema.payments)
+    .where(and(eq(schema.payments.gateway, 'bank_transfer'), eq(schema.payments.gatewayReference, input.bankReference)));
+  if (clash && clash.id !== p.id) throw new AppError('CONFLICT', 'That bank reference is already matched to another payment');
+  await db().insert(schema.paymentEvents).values({ paymentId: p.id, type: 'BANK_CONFIRMED', payload: { amountReceived: input.amountReceived, bankReference: input.bankReference, staffId } });
+  return settleSuccess(ctx, p, { amount: input.amountReceived, gatewayReference: input.bankReference }, { type: 'admin', id: staffId }, { decidedBy: staffId, refundIfEnded: true });
+}
+
+/**
+ * Finance can't match the transfer (or it was short). The payer can choose another method. If some money did
+ * arrive, enter it: the payment is recorded and refunded.
+ */
+export async function rejectBankTransfer(paymentId: string, input: { reason: string; receivedAmount: number | null; bankReference: string | null }, staffId: string) {
+  const p = await loadBankTransfer(paymentId);
+  if (!(p.status === 'PENDING' || p.status === 'CANCELLED')) throw new AppError('CONFLICT', `This transfer is already ${p.status.toLowerCase()}`);
+  const actor: Actor = { type: 'admin', id: staffId };
+  await db().insert(schema.paymentEvents).values({ paymentId: p.id, type: 'BANK_REJECTED', payload: { reason: input.reason, receivedAmount: input.receivedAmount, staffId } });
+  if (input.receivedAmount && input.receivedAmount > 0) {
+    await db().transaction(async (tx) => {
+      await tx
+        .update(schema.payments)
+        .set({ status: 'REFUNDED', verifiedAmount: input.receivedAmount, verifiedAt: new Date(), gatewayReference: input.bankReference ?? p.gatewayReference, failureReason: input.reason, decidedBy: staffId, updatedAt: new Date() })
+        .where(eq(schema.payments.id, p.id));
+      await queueRefund(tx, { bookingId: p.bookingId, payment: { id: p.id, amount: input.receivedAmount!, verifiedAmount: input.receivedAmount! }, reason: `Bank transfer not accepted: ${input.reason}`, actor });
+      const [b] = await tx.select({ status: schema.bookings.status }).from(schema.bookings).where(eq(schema.bookings.id, p.bookingId));
+      if (b.status === 'PAYMENT_PENDING') await transition(tx, p.bookingId, 'PAYMENT_PENDING', 'PAYMENT_FAILED', actor, `Bank transfer not accepted: ${input.reason}`);
+    });
+    await syncBookingLedgerSafe(p.bookingId);
+  } else {
+    await db().update(schema.payments).set({ decidedBy: staffId }).where(eq(schema.payments.id, p.id));
+    await markPaymentFailed(p, `Bank transfer not accepted: ${input.reason}`, actor);
+  }
+  return (await db().select().from(schema.payments).where(eq(schema.payments.id, p.id)))[0];
+}
+
+// ---------------------------------------------------------------- agency wallet (1.7)
+
+/**
+ * Pay an agency booking from the agency's wallet (balance + credit limit). Settles at once: the wallet debit,
+ * the payment and the booking's move to PAYMENT_SUCCESS commit together, then ticketing starts.
+ */
+export async function payFromWallet(ctx: AppContext, reference: string, by: { agencyId: string; agencyUserId: string }) {
+  const booking = await getBookingByRef(reference);
+  if (booking.agencyId !== by.agencyId) throw new AppError('NOT_FOUND', 'Booking not found');
+  const status = booking.status as BookingStatus;
+  if (!PAYABLE.includes(status)) throw new AppError('INVALID_STATE_TRANSITION', `This booking cannot be paid now (${status}).`);
+  if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() < Date.now() + 60_000) throw new AppError('HOLD_EXPIRED', 'The seat hold has expired. Please search again.');
+  const actor: Actor = { type: 'agency', id: by.agencyUserId };
+  const payment = await db().transaction(async (tx) => {
+    await assertMethodAllowed(ctx, booking, 'wallet', tx);
+    const [paid] = await tx
+      .select({ id: schema.payments.id })
+      .from(schema.payments)
+      .where(and(eq(schema.payments.bookingId, booking.id), eq(schema.payments.status, 'SUCCESS')));
+    if (paid) throw new AppError('CONFLICT', 'This booking has already been paid.');
+    const [pending] = await tx
+      .select({ id: schema.payments.id })
+      .from(schema.payments)
+      .where(and(eq(schema.payments.bookingId, booking.id), eq(schema.payments.status, 'PENDING')));
+    if (pending) throw new AppError('CONFLICT', 'Another payment for this booking is still in progress.');
+    const { journal } = await debitWalletForBooking(tx, { agencyId: by.agencyId, bookingId: booking.id, amount: booking.totalAmount, description: `Booking ${booking.reference} paid from wallet`, actor: { type: 'agency', id: by.agencyUserId } });
+    const now = new Date();
+    const [p] = await tx
+      .insert(schema.payments)
+      .values({
+        bookingId: booking.id,
+        gateway: 'wallet',
+        merchantReference: `${booking.reference}-W${randomBytes(2).toString('hex').toUpperCase()}`,
+        gatewayReference: journal.reference,
+        status: 'SUCCESS',
+        amount: booking.totalAmount,
+        verifiedAmount: booking.totalAmount,
+        currency: booking.currency,
+        verifiedAt: now,
+      })
+      .returning();
+    await tx.insert(schema.paymentEvents).values({ paymentId: p.id, type: 'WALLET_DEBITED', payload: { journal: journal.reference } });
+    if (status === 'RESERVED') await transition(tx, booking.id, 'RESERVED', 'PAYMENT_PENDING', actor, 'Paying from agency wallet');
+    await transition(tx, booking.id, status === 'RESERVED' ? 'PAYMENT_PENDING' : status, 'PAYMENT_SUCCESS', actor, `Paid from wallet (${journal.reference})`);
+    await notifyWallet(tx, by.agencyId, { what: `Booking ${booking.reference} paid`, amount: booking.totalAmount, reference: journal.reference, dedupeKey: `wallet:${journal.id}` });
+    return p;
+  });
+  await syncBookingLedgerSafe(booking.id);
+  void issueTickets(ctx, booking.id, { type: 'system' }).catch((e) => logger.error({ err: e, bookingId: booking.id }, 'Issuance after wallet payment failed'));
+  return payment;
 }

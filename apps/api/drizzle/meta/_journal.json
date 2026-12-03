@@ -71,6 +71,13 @@
       "when": 1796266435412,
       "tag": "0009_notifications_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796268331876,
+      "tag": "0010_payments_methods",
+      "breakpoints": true
     }
   ]
 }

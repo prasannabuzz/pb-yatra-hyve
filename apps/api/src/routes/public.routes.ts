@@ -19,7 +19,8 @@ import { listAirports } from '../modules/airports/airports.service';
 import { cancelBooking, createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
-import { handleCallback, initiatePayment, verifyLatestForBooking } from '../modules/payments/payment.service';
+import { handleCallback, initiatePayment, reportBankDeposit, verifyLatestForBooking } from '../modules/payments/payment.service';
+import { liveMethods, methodsForBooking } from '../modules/payments/payment-methods.service';
 import { searchFlights } from '../modules/search/search.service';
 import { renderETicket } from '../modules/tickets/eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
@@ -80,7 +81,7 @@ export function publicRoutes(): Router {
 
   r.get('/health', (req, res) => res.json({ ok: true }));
 
-  r.get('/meta', (req, res) => {
+  r.get('/meta', asyncHandler(async (req, res) => {
     const ctx = req.ctx;
     res.json({
       airlines: ctx.airlines.all().map((p) => ({
@@ -92,10 +93,11 @@ export function publicRoutes(): Router {
         testInventory: p.mode() === 'mock',
         capabilities: p.capabilities,
       })),
-      paymentMethods: ctx.payments.available().map((g) => ({ code: g.code, name: g.displayName, environment: g.environment() })),
+      // Methods offered to customers (enabled in Operations and configured on this server).
+      paymentMethods: await liveMethods(ctx, 'B2C'),
       nonProduction: ctx.env.NODE_ENV !== 'production' || ctx.airlines.all().some((p) => p.environment() !== 'production'),
     });
-  });
+  }));
 
   r.get(
     '/airports',
@@ -213,6 +215,34 @@ export function publicRoutes(): Router {
     }),
   );
 
+  /** Methods this booking can be paid with, and why any can't (amount limits, time left on the hold). */
+  r.get(
+    '/bookings/:ref/payment-methods',
+    asyncHandler(async (req, res) => {
+      const b = await authorizedBooking(req, String(req.params.ref));
+      res.json({ methods: await methodsForBooking(req.ctx, b) });
+    }),
+  );
+
+  /** Bank transfer: the payer reports the transfer so finance can match it (1.7). */
+  r.post(
+    '/bookings/:ref/payments/:paymentId/bank-deposit',
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const b = await authorizedBooking(req, String(req.params.ref));
+      const body = parse(
+        z.object({
+          bankReference: z.string().trim().min(4).max(80).regex(/^[A-Za-z0-9 ./#-]+$/, 'Use the reference printed on your receipt'),
+          depositDate: z.iso.date().optional(),
+          note: z.string().trim().max(300).optional(),
+        }),
+        req.body,
+      );
+      await reportBankDeposit(b.reference, parse(z.string().uuid(), req.params.paymentId), { bankReference: body.bankReference, depositDate: body.depositDate ?? null, note: body.note ?? null });
+      res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+    }),
+  );
+
   /** Ask the server to re-check pending payments with the gateway (never trusts the browser). */
   r.post(
     '/bookings/:ref/payments/verify',
@@ -269,6 +299,17 @@ export function publicRoutes(): Router {
   );
 
   // ---------------- payment callbacks (browser redirects from gateways)
+  // Gateways with a fixed return URL (connectIPS; Fonepay also sends PRN) carry our reference in the query.
+  r.get(
+    '/payments/callback/:gateway',
+    asyncHandler(async (req, res) => {
+      const gateway = String(req.params.gateway);
+      const g = req.ctx.payments.all().find((x) => x.code === gateway);
+      const merchantRef = g?.referenceFromCallback?.(req.query as Record<string, unknown>) ?? null;
+      if (!merchantRef || !/^[A-Z0-9-]{4,60}$/i.test(merchantRef)) return res.redirect(303, `${req.ctx.env.PUBLIC_WEB_URL}/manage?payment=error`);
+      res.redirect(303, `/api/payments/callback/${encodeURIComponent(gateway)}/${encodeURIComponent(merchantRef)}?${new URLSearchParams(req.query as Record<string, string>).toString()}`);
+    }),
+  );
   r.get(
     '/payments/callback/:gateway/:merchantRef',
     asyncHandler(async (req, res) => {

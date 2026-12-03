@@ -495,6 +495,12 @@ export const payments = pgTable(
     failureReason: text('failure_reason'),
     verificationAttempts: integer('verification_attempts').notNull().default(0),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    /** Bank transfer (1.7): what the payer reported. The reported bank reference is `gateway_reference`. */
+    depositReportedAt: timestamp('deposit_reported_at', { withTimezone: true }),
+    depositDate: date('deposit_date'),
+    depositNote: text('deposit_note'),
+    /** Staff member who confirmed or rejected a manual payment. */
+    decidedBy: uuid('decided_by').references(() => staffUsers.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -505,6 +511,36 @@ export const payments = pgTable(
     // At most one pending and one successful payment per booking.
     uniqueIndex('payments_one_pending_uq').on(t.bookingId).where(sql`status = 'PENDING'`),
     uniqueIndex('payments_one_success_uq').on(t.bookingId).where(sql`status = 'SUCCESS'`),
+  ],
+);
+
+/**
+ * Which payment methods each channel offers (1.7). A method is offered only when enabled here AND the
+ * server has working credentials for it. Rows are created at boot for every known method × channel.
+ */
+export const paymentGatewayConfigs = pgTable(
+  'payment_gateway_configs',
+  {
+    id: id(),
+    gateway: varchar('gateway', { length: 20 }).notNull(),
+    channel: varchar('channel', { length: 3 }).notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(100),
+    label: varchar('label', { length: 60 }),
+    minAmount: money('min_amount'),
+    maxAmount: money('max_amount'),
+    minHoldMinutes: integer('min_hold_minutes'),
+    instructions: text('instructions'),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('payment_gateway_configs_uq').on(t.gateway, t.channel),
+    check('payment_gateway_configs_channel_chk', sql`${t.channel} in ('B2C','B2B')`),
+    check('payment_gateway_configs_amounts_chk', sql`(${t.minAmount} is null or ${t.minAmount} >= 0) and (${t.maxAmount} is null or ${t.minAmount} is null or ${t.maxAmount} >= ${t.minAmount})`),
+    check('payment_gateway_configs_hold_chk', sql`${t.minHoldMinutes} is null or ${t.minHoldMinutes} between 0 and 10080`),
   ],
 );
 

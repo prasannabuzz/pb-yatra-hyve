@@ -8,3 +8,4 @@ export * from './pricing';
 export * from './ledger';
 export * from './notifications';
 export * from './notification-templates';
+export * from './payments';

@@ -89,7 +89,17 @@ function routeInfo(o: string, d: string): [number, number] {
 
 interface DemoBooking extends BookingSummary {
   ticketAt?: number;
+  /** Bank transfer: when the pretend finance team confirms it. */
+  bankConfirmAt?: number;
 }
+
+const DEMO_BANK = 'Pay to: YatraHyve (demo account)\nBank: Example Bank Ltd, Kathmandu\nAccount no.: 0000-DEMO-0000\nThis is invented — don’t send money.';
+const DEMO_METHODS = [
+  { code: 'esewa', name: 'eSewa', kind: 'gateway' as const, environment: 'demo' },
+  { code: 'khalti', name: 'Khalti', kind: 'gateway' as const, environment: 'demo' },
+  { code: 'connectips', name: 'connectIPS', kind: 'gateway' as const, environment: 'demo' },
+  { code: 'bank_transfer', name: 'Bank transfer', kind: 'bank_transfer' as const, environment: 'demo' },
+];
 interface DemoState {
   offers: Record<string, PricedOffer>;
   bookings: Record<string, DemoBooking>;
@@ -241,6 +251,18 @@ function offersFor(p: SearchParams, origin: string, destination: string, date: s
 /* --------------------------------------------------------------- booking */
 
 function refreshTimeline(b: DemoBooking) {
+  if (b.status === 'PAYMENT_PENDING' && b.bankConfirmAt && Date.now() > b.bankConfirmAt) {
+    const p = b.payments.find((x) => x.status === 'PENDING' && x.bankTransfer);
+    if (p) {
+      p.status = 'SUCCESS';
+      p.verifiedAt = new Date().toISOString();
+      p.bankTransfer = null;
+    }
+    b.bankConfirmAt = undefined;
+    setStatus(b, 'PAYMENT_SUCCESS');
+    b.holdExpiresAt = null;
+    b.ticketAt = Date.now() + 7000;
+  }
   if (b.status === 'PAYMENT_SUCCESS' && b.ticketAt && Date.now() > b.ticketAt - 3000) setStatus(b, 'TICKET_ISSUANCE_PENDING');
   if (b.status === 'TICKET_ISSUANCE_PENDING' && b.ticketAt && Date.now() > b.ticketAt) {
     setStatus(b, 'TICKETED');
@@ -274,11 +296,7 @@ const routes: [string, RegExp, Handler][] = [
     /^\/meta$/,
     (): Meta => ({
       airlines: [{ code: 'buddha-air', airlineCode: 'U4', name: 'Buddha Air', configured: true, environment: 'demo', capabilities: CAPS }],
-      paymentMethods: [
-        { code: 'esewa', name: 'eSewa', environment: 'demo' },
-        { code: 'khalti', name: 'Khalti', environment: 'demo' },
-        { code: 'connectips', name: 'connectIPS', environment: 'demo' },
-      ],
+      paymentMethods: DEMO_METHODS,
       nonProduction: true,
     }),
   ],
@@ -379,13 +397,35 @@ const routes: [string, RegExp, Handler][] = [
       return { booking: b };
     },
   ],
+  ['GET', /^\/bookings\/(\w+)\/payment-methods$/, (st, m) => (getBooking(st, m[1]), { methods: DEMO_METHODS.map((x) => ({ ...x, available: true, reason: null })) })],
+  [
+    'POST',
+    /^\/bookings\/(\w+)\/payments\/([\w-]+)\/bank-deposit$/,
+    (st, m, body: { bankReference: string }) => {
+      const b = getBooking(st, m[1]);
+      const p = b.payments.find((x) => x.id === m[2] && x.status === 'PENDING' && x.bankTransfer);
+      if (!p?.bankTransfer) throw new ApiError(409, 'CONFLICT', 'This transfer is no longer open. Please choose a payment method again.');
+      p.bankTransfer.reportedReference = body.bankReference;
+      p.bankTransfer.reportedAt = new Date().toISOString();
+      b.bankConfirmAt = Date.now() + 20_000; // pretend finance matches it 20 s later
+      return { booking: b };
+    },
+  ],
   [
     'POST',
     /^\/bookings\/(\w+)\/payments$/,
     (st, m, body) => {
       const b = getBooking(st, m[1]);
       if (!['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status)) throw new ApiError(409, 'INVALID_STATE_TRANSITION', 'This booking cannot be paid now');
+      if (b.payments.some((x) => x.status === 'PENDING' && x.bankTransfer?.reportedReference)) throw new ApiError(409, 'CONFLICT', 'You’ve already told us about a bank transfer for this booking.');
+      b.payments.forEach((x) => x.status === 'PENDING' && (x.status = 'CANCELLED'));
       const id = `${b.reference}-PAY${b.payments.length + 1}`;
+      if (body.gateway === 'bank_transfer') {
+        const reference = `${b.reference}-${code(6)}`;
+        b.payments.unshift({ id, gateway: 'bank_transfer', status: 'PENDING', amount: b.totalAmount, reference, createdAt: new Date().toISOString(), verifiedAt: null, bankTransfer: { instructions: DEMO_BANK, reference, amount: b.totalAmount, reportedReference: null, reportedAt: null } });
+        setStatus(b, 'PAYMENT_PENDING');
+        return { paymentId: id, initiation: { kind: 'instructions', instructions: DEMO_BANK, reference, amount: b.totalAmount } };
+      }
       b.payments.unshift({ id, gateway: body.gateway, status: 'PENDING', amount: b.totalAmount, reference: `DEMO-${code(8)}`, createdAt: new Date().toISOString(), verifiedAt: null });
       setStatus(b, 'PAYMENT_PENDING');
       return { paymentId: id, initiation: { kind: 'redirect', url: `${CUSTOMER_PREVIEW_BASE}/pay/${b.reference}?gateway=${encodeURIComponent(body.gateway)}` } };

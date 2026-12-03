@@ -34,6 +34,17 @@ export async function loadBookingParts(bookingId: string) {
 
 export async function toSummary(ctx: AppContext, b: BookingRow): Promise<BookingSummary> {
   const parts = await loadBookingParts(b.id);
+  // Pending bank transfer: show the payer the instructions they were given (1.7).
+  const bank = parts.payments.find((p) => p.gateway === 'bank_transfer' && p.status === 'PENDING');
+  const bankInstructions = bank
+    ? ((
+        await db()
+          .select({ payload: schema.paymentEvents.payload })
+          .from(schema.paymentEvents)
+          .where(and(eq(schema.paymentEvents.paymentId, bank.id), eq(schema.paymentEvents.type, 'INITIATED')))
+          .limit(1)
+      )[0]?.payload as { instructions?: string } | undefined)?.instructions ?? null
+    : null;
   const status = b.status as BookingStatus;
   const [sent] = await db()
     .select({ id: schema.notifications.id })
@@ -92,6 +103,10 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       reference: p.merchantReference,
       createdAt: p.createdAt.toISOString(),
       verifiedAt: p.verifiedAt?.toISOString() ?? null,
+      bankTransfer:
+        bank && p.id === bank.id
+          ? { instructions: bankInstructions ?? '', reference: p.merchantReference, amount: p.amount, reportedReference: p.depositReportedAt ? p.gatewayReference : null, reportedAt: p.depositReportedAt?.toISOString() ?? null }
+          : null,
     })),
     fareBreakdown: b.fareBreakdown as FareBreakdown[],
     cancellation: parts.cancellations[0]

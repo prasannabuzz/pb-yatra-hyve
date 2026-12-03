@@ -137,6 +137,8 @@ export interface BookingSummary {
     reference: string;
     createdAt: string;
     verifiedAt: string | null;
+    /** Pending bank transfer: where to pay and what the customer reported (1.7). */
+    bankTransfer?: import('./payments').BankTransferDetails | null;
   }[];
   fareBreakdown: FareBreakdown[];
   cancellation: { status: string; reason: string | null; createdAt: string } | null;

@@ -9,6 +9,7 @@ import { syncRbac } from './modules/identity/rbac.service';
 import { syncSuppliers } from './modules/suppliers/supplier-manager';
 import { syncPricing } from './modules/pricing/pricing.service';
 import { syncNotificationTemplates } from './modules/notifications/notification.service';
+import { syncPaymentMethods } from './modules/payments/payment-methods.service';
 import { syncSchedules } from './modules/jobs/scheduler';
 import { ensureBootstrapStaff } from './modules/identity/staff.service';
 
@@ -24,6 +25,7 @@ async function main() {
   await syncSuppliers(handle.db);
   await syncPricing(env, handle.db);
   await syncNotificationTemplates(handle.db);
+  await syncPaymentMethods(handle.db);
   await ensureCmsSeed(handle.db, env);
   // The embedded dev DB is single-process, so create bootstrap staff here rather than from a second process.
   if (handle.kind === 'pglite') {

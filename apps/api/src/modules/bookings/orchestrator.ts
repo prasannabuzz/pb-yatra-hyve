@@ -109,6 +109,12 @@ export async function expireHolds(now = new Date()): Promise<number> {
       await db().transaction(async (tx) => {
         await transition(tx, c.id, status, 'EXPIRED', { type: 'system' }, life.product === 'ESIM' ? 'Payment window expired' : 'Hold expired');
         await tx.update(schema.reservations).set({ status: 'EXPIRED' }).where(and(eq(schema.reservations.bookingId, c.id), eq(schema.reservations.status, 'HELD')));
+        // An unconfirmed bank transfer can't be used any more. Finance can still confirm it if the money
+        // arrives (it is then refunded).
+        await tx
+          .update(schema.payments)
+          .set({ status: 'CANCELLED', failureReason: 'The seat hold ended before the transfer was confirmed', updatedAt: new Date() })
+          .where(and(eq(schema.payments.bookingId, c.id), eq(schema.payments.gateway, 'bank_transfer'), eq(schema.payments.status, 'PENDING')));
       });
       n++;
     } catch (e) {

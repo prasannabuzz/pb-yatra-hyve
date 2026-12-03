@@ -56,3 +56,12 @@ export class AppError extends Error {
 }
 
 export const isAppError = (e: unknown): e is AppError => e instanceof AppError;
+
+/** A Postgres unique-constraint violation, possibly wrapped by the driver or Drizzle. */
+export function isUniqueViolation(e: unknown): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (let x: any = e, i = 0; x && i < 4; x = x.cause, i++) {
+    if (x.code === '23505' || /duplicate key|unique constraint/i.test(String(x.message ?? ''))) return true;
+  }
+  return false;
+}

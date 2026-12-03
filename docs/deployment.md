@@ -13,7 +13,9 @@
 | Commission cap | Buddha Air contract | Upper limit for "Airline commission passed on" pricing rules | Operations → Pricing (legacy `FARE_COMMISSION_*_NPR` only seed the first rules) |
 | eSewa merchant product code + secret | eSewa | Payments | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY`, `ESEWA_ENV` |
 | Khalti live secret key | Khalti merchant dashboard | Payments | `KHALTI_SECRET_KEY`, `KHALTI_ENV` |
-| Fonepay / bank gateway specs | Provider | Not implemented yet — add an `IPaymentGateway` | — |
+| Fonepay merchant code + secret; sandbox certification | Fonepay | Payments (adapter built from the spec, not certified) | `FONEPAY_MERCHANT_CODE`, `FONEPAY_SECRET_KEY`, `FONEPAY_ENV` |
+| connectIPS merchant id, app id/name/password, signing key; register return URL `https://<api>/api/payments/callback/connectips` | NCHL / connectIPS | Payments (adapter built from the spec, not certified) | `CONNECTIPS_*` |
+| Company bank account details for customer transfers | YatraHyve finance | Bank transfer method | Operations → Payment methods (not env) |
 | SMTP credentials + verified sender domain (SPF/DKIM) | Email provider | All customer and agency emails (see [notifications.md](notifications.md)) | `SMTP_*` |
 | SMS / WhatsApp / push provider | Not chosen | Optional channels; templates exist, delivery is skipped until a provider is connected | — |
 | PAN number for invoicing (optional) | YatraHyve finance | `pan_no` on issue_ticket | `BUDDHA_AIR_PAN_NO` |
@@ -34,6 +36,11 @@ The open questions about the API itself are listed in `docs/buddha-air-api-analy
    * `api_transactions` show `issue-ticket` SUCCESS and payloads are masked;
    * invoice download works.
 5. Force failures (wrong credentials, past hold expiry) and confirm the UI and admin show them correctly.
+6. Payment methods ([payments.md](payments.md)): for each gateway you'll offer, switch it on in Operations →
+   Payment methods, pay one booking in its sandbox, and check the payment is `SUCCESS` with a gateway
+   reference. Fonepay and connectIPS must pass this before going live; they haven't been certified yet.
+7. After upgrading, add `payment.config.manage` and `payment.bank.verify` to existing finance roles
+   (Roles & permissions). New roles get them on first seed only.
 
 ## 3. Environments
 
@@ -41,7 +48,7 @@ The open questions about the API itself are listed in `docs/buddha-air-api-analy
 |---|---|---|---|
 | Database | Embedded PGlite (`.data/`) | PostgreSQL | PostgreSQL (managed, PITR backups) |
 | Buddha Air | `stub` or `sandbox` | `sandbox` | `production` |
-| Payments | `DEV_PAYMENT_GATEWAY_ENABLED=true` and/or eSewa UAT | eSewa UAT / Khalti sandbox | live |
+| Payments | `DEV_PAYMENT_GATEWAY_ENABLED=true` and/or eSewa UAT | eSewa UAT / Khalti sandbox / Fonepay dev / connectIPS UAT | live |
 | `COOKIE_SECURE` | false | true | true |
 
 `NODE_ENV=production` refuses to start if: JWT secrets are defaults, the dev gateway is enabled, `BUDDHA_AIR_ENV=stub`, `DATABASE_URL` is not Postgres, `COOKIE_SECURE` is false, or rate limiting is disabled.

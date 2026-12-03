@@ -98,14 +98,24 @@ const EnvSchema = z.object({
   AIRPORT_CACHE_MINUTES: z.coerce.number().int().positive().default(360),
 
   // ---------- Payments ----------
-  PAYMENT_GATEWAYS: csv.prefault('esewa,khalti'),
+  /** Online gateways this server may use. Bank transfer and agency wallet are always available (turned on per channel in Operations). */
+  PAYMENT_GATEWAYS: csv.prefault('esewa,khalti,fonepay,connectips'),
   ESEWA_ENV: z.enum(['uat', 'production']).default('uat'),
   ESEWA_PRODUCT_CODE: z.string().optional(),
   ESEWA_SECRET_KEY: z.string().optional(),
   KHALTI_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   KHALTI_SECRET_KEY: z.string().optional(),
+  FONEPAY_ENV: z.enum(['dev', 'live']).default('dev'),
   FONEPAY_MERCHANT_CODE: z.string().optional(),
   FONEPAY_SECRET_KEY: z.string().optional(),
+  CONNECTIPS_ENV: z.enum(['uat', 'live']).default('uat'),
+  CONNECTIPS_MERCHANT_ID: z.string().optional(),
+  CONNECTIPS_APP_ID: z.string().optional(),
+  CONNECTIPS_APP_NAME: z.string().optional(),
+  /** Basic-auth password for the transaction validation API. */
+  CONNECTIPS_APP_PASSWORD: z.string().optional(),
+  /** Merchant signing key (PEM, or base64 of the PEM), exported from the .pfx connectIPS issues. */
+  CONNECTIPS_PRIVATE_KEY: z.string().optional(),
   /** Local-only simulated gateway. Refused in production. */
   DEV_PAYMENT_GATEWAY_ENABLED: bool(false),
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Armchair, BarChart3, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -16,7 +16,7 @@ interface NavItem {
 }
 
 function useAlerts() {
-  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
+  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
   useEffect(() => {
     const load = () =>
       get('/dashboard')
@@ -78,10 +78,12 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       title: 'Finance',
       items: [
         { to: '/payments', label: 'Payments', Icon: CreditCard, badge: alerts?.pendingPayments, perm: ['payment.view'] },
+        { to: '/bank-transfers', label: 'Bank transfers', Icon: Building2, badge: alerts?.pendingBankTransfers, perm: ['payment.view', 'payment.bank.verify'] },
         { to: '/refunds', label: 'Refunds', Icon: Undo2, perm: ['payment.view'] },
         { to: '/ledger', label: 'Ledger', Icon: BookOpenCheck, perm: ['finance.ledger.view'] },
         { to: '/wallets', label: 'Agency wallets', Icon: Wallet, perm: ['finance.ledger.view'] },
         { to: '/topups', label: 'Top-ups', Icon: Landmark, badge: alerts?.pendingTopups, perm: ['finance.ledger.view', 'finance.topup.verify'] },
+        { to: '/payment-methods', label: 'Payment methods', Icon: SlidersHorizontal, perm: ['payment.view', 'payment.config.manage'] },
         { to: '/pricing', label: 'Pricing', Icon: Tags, perm: ['pricing.view', 'pricing.manage'] },
         { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
       ],
@@ -159,6 +161,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { n: alerts.failed, t: 'bookings failed or ticketing needs retry', to: '/tickets', tone: 'bg-rhodo-500' },
         { n: alerts.needsAttention, t: 'bookings need attention (cancellations, refunds)', to: '/bookings?status=CANCELLATION_REQUESTED', tone: 'bg-marigold-500' },
         { n: alerts.pendingPayments, t: 'payments awaiting gateway confirmation', to: '/payments?status=PENDING', tone: 'bg-sky-500' },
+        { n: alerts.pendingBankTransfers ?? 0, t: 'customer bank transfers to confirm', to: '/bank-transfers', tone: 'bg-marigold-500' },
         { n: alerts.pendingTopups ?? 0, t: 'agency top-ups to verify', to: '/topups', tone: 'bg-sky-500' },
         { n: alerts.apiFailures24h, t: 'supplier API errors in the last 24 h', to: '/suppliers', tone: 'bg-rhodo-500' },
       ].filter((x) => x.n > 0)
