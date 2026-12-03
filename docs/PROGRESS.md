@@ -25,8 +25,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.3 — Customer management | ✅ Done |
 | 3.4 — Supplier management | ✅ Done |
 | 3.5 — Finance: payments, refunds & reconciliation | ✅ Done |
-| 3.6 — Support desk: escalation & SLAs | ⏭ Next |
-| 3.7 — Audit trail & Operations acceptance | Pending |
+| 3.6 — Support desk: escalation & SLAs | ✅ Done |
+| 3.7 — Audit trail & Operations acceptance | ⏭ Next |
 | Steps 4–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -1764,3 +1764,104 @@ Checks:
 invoices.
 
 **Next:** 3.6 — Support desk: escalation & SLAs.
+
+## 3.6 — Support desk: escalation & SLAs (2026-12-03)
+
+Every support request now has first-response and resolution targets by priority, with timers that stop while
+we wait for the customer. Late requests escalate automatically to a team lead, and on to the operations manager
+if they stay open. Requests are linked to the cancellation or refund they are about, and staff can message a
+customer straight from a cancellation or a refund. An SLA report shows how we are doing, and resolved
+requests close after 7 quiet days. Details: [support.md](support.md).
+
+**Completed**
+- **SLA targets** per priority in `support_sla_policies` (Urgent 30 min / 4 h, High 2 h / 12 h, Normal 8 h /
+  2 days, Low 1 day / 4 days), editable by `support.supervise`, with order and range checks.
+- **Timers:**
+  - due times are written on each ticket at creation and re-timed on a priority change;
+  - the resolution clock runs only while `OPEN` (`paused_since`, `paused_seconds`);
+  - breach flags are set on the late reply or late resolution, or by the SLA check, and never cleared;
+  - one central `statusChange` applies the clock rules for every status change (customer, staff, sidebar,
+    auto-close);
+  - states shown: On track, Due soon (last 25%), Overdue, Paused, Met, Missed, n/a.
+- **Escalation levels** 0 Front line, 1 Team lead, 2 Operations manager:
+  - automatic, by the new `support.sla` scheduled task: level 1 on a missed target, level 2 when still open
+    50% past the resolution target;
+  - manual: raising needs `support.ticket.manage`, lowering needs `support.supervise`, both with a reason
+    and an internal note;
+  - append-only `support_escalations` history.
+- **Auto-close:** the same task closes `RESOLVED` requests quiet for `SUPPORT_AUTO_CLOSE_DAYS` (7; 0 = off),
+  with a system line in the thread.
+- **Links:** Cancellation and Refund requests (and Payment, for refunds) link to the booking's latest
+  cancellation and refund. The Cancellations queue and refund rows carry chips for those requests.
+- **Messaging the customer:** staff can open a request on a booking (Awaiting customer, assigned to them, no
+  first-response target), linked to a cancellation or refund. The customer gets the reply email and can see
+  and answer it with the same booking access as their own requests. This also covers telling a customer why
+  a refund was rejected (a 3.5 gap), by hand.
+- **SLA report:** first reply and resolution on-time rates and medians (resolution excludes time waiting for
+  the customer), escalated, reopened and auto-closed; by priority, category and assignee; and the live
+  overdue, due-soon, paused and per-level counts.
+- **Admin:**
+  - queue: Escalated and Overdue tabs, an SLA column, escalation tags, escalated requests first;
+  - ticket: SLA, Escalation and Linked panels;
+  - new page SLAs & reporting (`/support/sla`) with the target editor;
+  - Cancellations: a Support column with chips and *Message*;
+  - refund drawer: *Customer conversation* with chips and *Message the customer* (highlighted after a
+    rejection);
+  - an alert line for escalated requests.
+- Demo data (`/preview/admin`) covers all of it: an auto-escalated urgent request, a manually escalated refund
+  request with linked cancellation and refund, targets, and the report.
+
+**Database changes** (migration `0018_support_sla`)
+- `support_tickets` gains `first_response_due_at`, `resolution_due_at`, `paused_seconds`, `paused_since`,
+  `first_response_breached`, `resolution_breached`, `escalation_level` (0–2), `escalated_at`, `closed_at`,
+  `auto_closed`, `reopen_count`, `cancellation_id`, `refund_id` and `opened_by`, with indexes for the SLA
+  check, the report and the links.
+- New `support_sla_policies` (seeded with the defaults) and `support_escalations` (immutable by trigger).
+- Back-fill of existing tickets: due times from the policies, breach flags from stored reply and resolve
+  times, `paused_since` for anything not open, and `closed_at` for closed ones. Checked on a copy of the dev
+  database and on a database at 0017 with seeded open, waiting and closed tickets.
+
+**API changes**
+- `GET /api/admin/support/tickets` takes `escalated` and `overdue`; `counts` gains `escalated` and `overdue`;
+  rows gain `escalationLevel` and `sla`.
+- Ticket detail gains `closedAt`, `escalations`, `links` and `openedByStaff`.
+- New: `POST /api/admin/support/tickets` (open a request on a booking), `POST /tickets/:ref/escalate`,
+  `GET` and `PUT /support/sla`, `GET /support/sla-report`.
+- Cancellation queue rows and refund rows gain `supportTickets` chips. Dashboard `totals.escalatedSupportTickets`.
+- New permission `support.supervise` (Operations Manager by default, granted on upgrade).
+- New audit actions `support.ticket.open`, `support.ticket.escalate` and `support.sla.update`.
+- New env `SUPPORT_SLA_INTERVAL_SECONDS` (300) and `SUPPORT_AUTO_CLOSE_DAYS` (7).
+
+**Tests:** 307/307 pass (290 before, plus 10 in `support-sla.test.ts` and 7 in the unit `support-sla.test.ts`).
+- **Integration:**
+  - timers at creation, and re-timing on a priority change;
+  - the SLA check flags breaches and escalates to levels 1 and 2;
+  - manual escalation, including 403 without `support.ticket.manage` or, for lowering, `support.supervise`, and 409 at the same level;
+  - auto-close after the quiet period, and a reopen counting;
+  - target validation and the update audit;
+  - a refund-linked staff-opened request: the email, guest access and the refund chip;
+  - the cancellation link and the queue chip;
+  - the SLA report figures.
+- **Unit:** due times, timer states, first-response breach, pause and resume, late resolution judged at the
+  last stop, reopen and close.
+- The existing support tests pass unchanged.
+
+**Checks**
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- preview: queue tabs and SLA badges; escalating a request to Operations manager; ticket SLA, escalation and
+  linked panels; SLAs & reporting; *Message* from Cancellations (the new chip appears); *Message the
+  customer* from a refund; no horizontal overflow at 375 px.
+
+**Outstanding / notes**
+- **Calendar time only:** targets run 24/7, with no business hours or Nepali holidays.
+- **Older tickets:** their earlier waiting time isn't known, so it counts against resolution.
+- **When targets change:** new targets apply only to requests opened or re-prioritised afterwards.
+- **No emails:** staff get no email on an escalation, and customers get none on auto-close.
+- **The report is computed in memory:** fine at current volumes.
+- **Cancellation requests have no owner or SLA of their own.** They are tracked through the linked support
+  request.
+
+**External dependencies:** none.
+
+**Next:** 3.7 — Audit trail & Operations acceptance.

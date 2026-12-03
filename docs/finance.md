@@ -37,6 +37,9 @@ requested ──(finance manager approves, may lower the amount)──► approv
   Approvals.
 - **Customers** get the refund message (`REFUND_UPDATE`, approved stage) when it is approved, not when it is requested. The
   web refund tracker shows *Checking your refund* while it is requested.
+- **Messaging the customer (3.6):** the refund drawer lists the support requests about the refund and has
+  *Message the customer*, which opens a support request linked to it and emails the customer. It is
+  highlighted after a rejection. Needs `support.ticket.manage`. See [support.md](support.md).
 - **History:** every step is written to `refund_events` (append-only): REQUESTED, APPROVED, REJECTED, PAID,
   with the amount, note and actor. The migration back-filled events for refunds made before 3.5.
 

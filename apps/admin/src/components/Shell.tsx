@@ -16,7 +16,7 @@ interface NavItem {
 }
 
 function useAlerts() {
-  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; openCancellations?: number; refundsToApprove?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
+  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; escalatedSupportTickets?: number; openCancellations?: number; refundsToApprove?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
   useEffect(() => {
     const load = () =>
       get('/dashboard')
@@ -176,6 +176,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { n: alerts.pendingTopups ?? 0, t: 'agency top-ups to verify', to: '/topups', tone: 'bg-sky-500' },
         { n: alerts.apiFailures24h, t: 'supplier API errors in the last 24 h', to: '/suppliers', tone: 'bg-rhodo-500' },
         { n: alerts.openSupportTickets ?? 0, t: 'support requests waiting for a reply', to: '/support', tone: 'bg-marigold-500' },
+        { n: alerts.escalatedSupportTickets ?? 0, t: 'escalated support requests', to: '/support?view=escalated', tone: 'bg-rhodo-500' },
       ].filter((x) => x.n > 0)
     : [];
   const unread = notifications.reduce((s, x) => s + x.n, 0);

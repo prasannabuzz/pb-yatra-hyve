@@ -21,6 +21,8 @@ import {
 } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { ago, d, dt, get, npr, post } from '../api';
+import { useAdmin } from '../context';
+import { MessageCustomerDrawer, TicketChips } from './Support';
 import { Btn, DataTable, EmptyNote, ErrorNote, Loading, PageHeader, Pagination, Panel, SelectSm, Status, Table, Tabs, type Column } from '../ui';
 
 export const supplierWord = (p: ProductType | undefined) => (p === 'BUS' ? 'operator' : 'airline');
@@ -252,7 +254,7 @@ function Departs({ r }: { r: CancellationQueueRow }) {
   );
 }
 
-const cancellationColumns = (status: CancellationStatus): Column<CancellationQueueRow>[] => [
+const cancellationColumns = (status: CancellationStatus, onMessage?: (r: CancellationQueueRow) => void): Column<CancellationQueueRow>[] => [
   {
     key: 'ref',
     label: 'Booking',
@@ -290,6 +292,29 @@ const cancellationColumns = (status: CancellationStatus): Column<CancellationQue
     : { key: 'res', label: 'Resolved', sort: (r) => r.resolvedAt ?? '', render: (r) => <span title={dt(r.resolvedAt)}>{r.resolvedAt ? ago(r.resolvedAt) : '—'}<span className="block text-xs text-ink-faint">{r.resolvedByName}</span></span> },
   { key: 'reason', label: status === 'REQUESTED' ? 'Reason' : 'Outcome', className: 'hidden xl:table-cell', render: (r) => <span className="line-clamp-2 max-w-xs text-ink-soft">{(status === 'REQUESTED' ? r.reason : r.resolutionNote) ?? '—'}</span> },
   { key: 'amt', label: 'Amount', className: 'text-right', sort: (r) => r.booking.totalAmount, render: (r) => <span className="font-semibold tabular">{npr(r.booking.totalAmount)}</span> },
+  {
+    key: 'support',
+    label: 'Support',
+    render: (r) => (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <TicketChips tickets={r.supportTickets} />
+        {onMessage && (
+          <button
+            type="button"
+            aria-label={`Message the customer about ${r.booking.reference}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onMessage(r);
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+          >
+            <Mail className="h-3 w-3" /> Message
+          </button>
+        )}
+        {!onMessage && !r.supportTickets.length && <span className="text-ink-faint">—</span>}
+      </span>
+    ),
+  },
 ];
 
 function ProductTag({ p }: { p: ProductType }) {
@@ -309,6 +334,10 @@ export function CancellationsPage() {
   const page = Number(params.get('page') ?? 1);
   const [data, setData] = useState<QueueData | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [messaging, setMessaging] = useState<CancellationQueueRow | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const { can } = useAdmin();
 
   useEffect(() => {
     setData(null);
@@ -318,7 +347,7 @@ export function CancellationsPage() {
     get<QueueData>(`/cancellations?${s}`)
       .then(setData)
       .catch((e) => setErr(e.message));
-  }, [status, product, page]);
+  }, [status, product, page, reload]);
 
   const set = (k: string, v: string) => {
     const p = new URLSearchParams(params);
@@ -355,17 +384,35 @@ export function CancellationsPage() {
           <span className="text-xs text-ink-faint">Open a booking to approve or reject its request.</span>
         </div>
         <ErrorNote msg={err} />
+        {sent && (
+          <p className="border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800" role="status">
+            Support request <Link to={`/support/${sent}`} className="font-bold underline">{sent}</Link> opened and emailed to the customer.
+          </p>
+        )}
         {!data ? (
           err ? null : <Loading rows={6} />
         ) : data.cancellations.length === 0 ? (
           <EmptyNote>{status === 'REQUESTED' ? 'No open cancellation requests.' : 'Nothing here yet.'}</EmptyNote>
         ) : (
           <>
-            <DataTable rows={data.cancellations} rowKey={(r) => r.id} columns={cancellationColumns(status)} onRowClick={(r) => navigate(`/bookings/${r.booking.reference}`)} cardTitle={(r) => r.booking.reference} />
+            <DataTable rows={data.cancellations} rowKey={(r) => r.id} columns={cancellationColumns(status, can('support.ticket.manage') ? setMessaging : undefined)} onRowClick={(r) => navigate(`/bookings/${r.booking.reference}`)} cardTitle={(r) => r.booking.reference} />
             <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams((x) => ({ ...Object.fromEntries(x), page: String(p) }))} />
           </>
         )}
       </Panel>
+      <MessageCustomerDrawer
+        open={!!messaging}
+        bookingReference={messaging?.booking.reference ?? ''}
+        category="CANCELLATION"
+        subject={messaging ? `Your cancellation request for ${messaging.booking.reference}` : ''}
+        link={messaging ? { cancellationId: messaging.id } : undefined}
+        onClose={() => setMessaging(null)}
+        onSent={(ref) => {
+          setMessaging(null);
+          setSent(ref);
+          setReload((n) => n + 1);
+        }}
+      />
     </div>
   );
 }

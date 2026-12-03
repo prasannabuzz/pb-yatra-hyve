@@ -2,6 +2,7 @@
  * Booking operations (3.1): internal notes, the unified booking timeline and the cross-product
  * cancellation queue. Read by the Operations app's booking detail and Cancellations pages.
  */
+import { ticketChips } from '../support/sla.service';
 import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import {
   hoursUntilDeparture,
@@ -178,6 +179,7 @@ export async function cancellationQueue(opts: { status: CancellationStatus; prod
     ids.length ? db().select().from(schema.bookingBusTrips).where(inArray(schema.bookingBusTrips.bookingId, ids)) : [],
     staffNames(rows.map((r) => r.c.resolvedBy)),
   ]);
+  const chips = await ticketChips(ids);
   const counts = await db()
     .select({ status: C.status, n: sql<number>`count(*)::int` })
     .from(C)
@@ -198,6 +200,7 @@ export async function cancellationQueue(opts: { status: CancellationStatus; prod
       booking: { reference: b.reference, productType: b.productType as ProductType, status: b.status, pnr: b.pnr, contactName: b.contactName, totalAmount: b.totalAmount, provider: b.provider },
       travel,
       hoursToDeparture: travel?.departureTime ? Math.round(hoursUntilDeparture(travel.departureDate, travel.departureTime) * 10) / 10 : null,
+      supportTickets: chips.get(b.id) ?? [],
     };
   });
   return { total, page: opts.page, pageSize: opts.pageSize, counts: Object.fromEntries(counts.map((x) => [x.status, x.n])) as Partial<Record<CancellationStatus, number>>, cancellations };

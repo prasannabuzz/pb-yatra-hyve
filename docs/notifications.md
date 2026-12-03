@@ -135,6 +135,7 @@ instance: the one whose `UPDATE … SET next_run_at = … WHERE next_run_at <= n
 | `cms.publish-scheduled` | 30 s | Publishes scheduled CMS entries |
 | `ledger.check` | `LEDGER_CHECK_INTERVAL_MINUTES` | Ledger integrity check; reported as failed if the ledger doesn't balance |
 | `notifications.travel-reminders` | 1 h | Queues travel reminders |
+| `support.sla` | `SUPPORT_SLA_INTERVAL_SECONDS` (300) | Support SLA breaches, automatic escalation, auto-close of resolved requests ([support.md](support.md)) |
 | `maintenance.housekeeping` | 1 h | Wipes one-time codes, skips expired messages, prunes finished jobs |
 
 Each run stores its status, duration, result or error. Operations → Background jobs shows the tasks

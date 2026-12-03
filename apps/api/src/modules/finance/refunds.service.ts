@@ -1,6 +1,7 @@
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AdminRefundRow, BookingStatus, RefundCounts, RefundEventAction, RefundStatus } from '@yatrahyve/shared';
 import { db, schema, type Tx } from '../../db/client';
+import { ticketChips } from '../support/sla.service';
 import { AppError } from '../../core/errors';
 import { transition } from '../../core/state-machine';
 import { notifyRefund } from '../notifications/booking-events';
@@ -161,6 +162,7 @@ async function toRows(rows: Row[]): Promise<AdminRefundRow[]> {
     .select({ id: schema.approvalRequests.entityId })
     .from(schema.approvalRequests)
     .where(and(eq(schema.approvalRequests.action, 'refund.process'), eq(schema.approvalRequests.status, 'PENDING'), inArray(schema.approvalRequests.entityId, ids)));
+  const chips = await ticketChips(rows.map((x) => x.r.bookingId));
   return rows.map(({ r, ref, product, provider, customer, gateway, merchantReference, paid, paidAmount }) => ({
     id: r.id,
     bookingReference: ref,
@@ -185,6 +187,7 @@ async function toRows(rows: Row[]): Promise<AdminRefundRow[]> {
     events: events
       .filter((e) => e.refundId === r.id)
       .map((e) => ({ action: e.action as RefundEventAction, amount: e.amount, note: e.note, actorType: e.actorType as 'staff' | 'system' | 'customer', actorName: e.actorType === 'staff' ? name(e.actorId) : e.actorType === 'customer' ? 'Customer' : 'System', at: e.createdAt.toISOString() })),
+    supportTickets: chips.get(r.bookingId) ?? [],
   }));
 }
 

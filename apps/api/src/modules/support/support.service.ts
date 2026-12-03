@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   STATUS_LABELS,
   SUPPORT_CATEGORY_LABELS,
@@ -18,6 +18,8 @@ import { db, schema, type Tx } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { env } from '../../config/env';
 import { notify } from '../notifications/notification.service';
+import { dueTimes, escalationHistory, firstResponse, priorityDueTimes, setEscalation, slaPolicies, statusChange, timersOf } from './sla.service';
+import type { EscalationLevel, SupportLinks } from '@yatrahyve/shared';
 
 /**
  * Support tickets (2.4). A ticket is a thread between a customer and Operations. Status rules:
@@ -76,8 +78,26 @@ export interface CreateTicketInput {
   contact: { name: string; email: string; phone: string | null };
 }
 
+/** A cancellation or refund request on this booking that a new request is about (3.6). */
+async function linksFor(bookingId: string | null, category: SupportCategory) {
+  if (!bookingId) return { cancellationId: null, refundId: null };
+  let cancellationId: string | null = null;
+  let refundId: string | null = null;
+  if (category === 'CANCELLATION' || category === 'REFUND') {
+    const [c] = await db().select({ id: schema.cancellations.id }).from(schema.cancellations).where(eq(schema.cancellations.bookingId, bookingId)).orderBy(desc(schema.cancellations.createdAt)).limit(1);
+    cancellationId = c?.id ?? null;
+  }
+  if (category === 'REFUND' || category === 'CANCELLATION' || category === 'PAYMENT') {
+    const [r] = await db().select({ id: schema.refunds.id }).from(schema.refunds).where(eq(schema.refunds.bookingId, bookingId)).orderBy(desc(schema.refunds.createdAt)).limit(1);
+    refundId = r?.id ?? null;
+  }
+  return { cancellationId, refundId };
+}
+
 export async function createTicket(input: CreateTicketInput): Promise<TicketRow> {
   const priority = await initialPriority(input.booking?.id ?? null, input.category);
+  const targets = (await slaPolicies())[priority];
+  const links = await linksFor(input.booking?.id ?? null, input.category);
   return db().transaction(async (tx) => {
     const now = new Date();
     let ticket: TicketRow | undefined;
@@ -96,6 +116,9 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketRow>
           status: 'OPEN',
           priority,
           lastCustomerMessageAt: now,
+          ...dueTimes(now, targets),
+          ...links,
+          createdAt: now,
         })
         .onConflictDoNothing({ target: schema.supportTickets.reference })
         .returning();
@@ -119,7 +142,7 @@ export async function addCustomerMessage(ticket: TicketRow, body: string): Promi
   await db().transaction(async (tx) => {
     const now = new Date();
     await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'CUSTOMER', body });
-    await tx.update(schema.supportTickets).set({ status: 'OPEN', resolvedAt: null, lastCustomerMessageAt: now, updatedAt: now }).where(eq(schema.supportTickets.id, ticket.id));
+    await tx.update(schema.supportTickets).set({ ...statusChange(ticket, 'OPEN', now), lastCustomerMessageAt: now, updatedAt: now }).where(eq(schema.supportTickets.id, ticket.id));
   });
 }
 
@@ -129,7 +152,7 @@ export async function customerResolve(ticket: TicketRow): Promise<void> {
   const now = new Date();
   await db().transaction(async (tx) => {
     await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'SYSTEM', body: 'Marked as resolved by the customer.' });
-    await tx.update(schema.supportTickets).set({ status: 'RESOLVED', resolvedAt: now, updatedAt: now }).where(eq(schema.supportTickets.id, ticket.id));
+    await tx.update(schema.supportTickets).set(statusChange(ticket, 'RESOLVED', now)).where(eq(schema.supportTickets.id, ticket.id));
   });
 }
 
@@ -153,10 +176,9 @@ export async function addStaffMessage(ticket: TicketRow, staffId: string, input:
     await tx
       .update(schema.supportTickets)
       .set({
-        status,
+        ...statusChange(ticket, status, now),
+        ...firstResponse(ticket, now),
         lastStaffMessageAt: now,
-        firstResponseAt: ticket.firstResponseAt ?? now,
-        resolvedAt: status === 'RESOLVED' || status === 'CLOSED' ? now : null,
         // Whoever answers an unassigned ticket takes it.
         assignedTo: ticket.assignedTo ?? staffId,
         updatedAt: now,
@@ -185,12 +207,12 @@ export async function updateTicket(ticket: TicketRow, staffId: string, staffName
   const set: Partial<typeof schema.supportTickets.$inferInsert> = { updatedAt: new Date() };
   if (u.status && u.status !== ticket.status) {
     if (ticket.status === 'CLOSED') throw new AppError('CONFLICT', 'A closed ticket cannot be reopened. Ask the customer to open a new one.');
-    set.status = u.status;
-    set.resolvedAt = u.status === 'RESOLVED' || u.status === 'CLOSED' ? new Date() : null;
+    Object.assign(set, statusChange(ticket, u.status));
     changes.push(`status ${ticket.status} → ${u.status}`);
   }
   if (u.priority && u.priority !== ticket.priority) {
     set.priority = u.priority;
+    Object.assign(set, await priorityDueTimes(ticket, u.priority));
     changes.push(`priority ${ticket.priority} → ${u.priority}`);
   }
   if (u.assignedTo !== undefined && u.assignedTo !== ticket.assignedTo) {
@@ -206,6 +228,77 @@ export async function updateTicket(ticket: TicketRow, staffId: string, staffName
     await tx.update(schema.supportTickets).set(set).where(eq(schema.supportTickets.id, ticket.id));
     // Kept as an internal note so the thread shows who changed what.
     await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'STAFF', staffId, internal: true, body: `${staffName}: ${changes.join('; ')}` });
+  });
+}
+
+// ---------------------------------------------------------------- 3.6: staff-opened requests and escalation
+
+export interface StaffTicketInput {
+  booking: { id: string; reference: string; userId: string | null; contactName: string; contactEmail: string; contactPhone: string | null };
+  category: SupportCategory;
+  subject: string;
+  message: string;
+  cancellationId: string | null;
+  refundId: string | null;
+}
+
+/**
+ * Staff write to the customer first, e.g. about a cancellation or a rejected refund. The request starts
+ * waiting for the customer; it has no first-response target, and the opener is assigned.
+ */
+export async function createStaffTicket(input: StaffTicketInput, staffId: string): Promise<TicketRow> {
+  const priority = await initialPriority(input.booking.id, input.category);
+  const targets = (await slaPolicies())[priority];
+  return db().transaction(async (tx) => {
+    const now = new Date();
+    let ticket: TicketRow | undefined;
+    for (let i = 0; i < 5 && !ticket; i++) {
+      [ticket] = await tx
+        .insert(schema.supportTickets)
+        .values({
+          reference: newTicketReference(),
+          userId: input.booking.userId,
+          bookingId: input.booking.id,
+          contactName: input.booking.contactName,
+          contactEmail: input.booking.contactEmail.toLowerCase(),
+          contactPhone: input.booking.contactPhone,
+          category: input.category,
+          subject: input.subject,
+          status: 'PENDING_CUSTOMER',
+          priority,
+          assignedTo: staffId,
+          openedBy: staffId,
+          lastStaffMessageAt: now,
+          firstResponseAt: now,
+          pausedSince: now,
+          ...dueTimes(now, targets, true),
+          cancellationId: input.cancellationId,
+          refundId: input.refundId,
+          createdAt: now,
+        })
+        .onConflictDoNothing({ target: schema.supportTickets.reference })
+        .returning();
+    }
+    if (!ticket) throw new AppError('INTERNAL_ERROR', 'Could not allocate a support reference');
+    const [msg] = await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'STAFF', staffId, body: input.message }).returning();
+    await notify(tx, {
+      event: 'SUPPORT_TICKET_REPLY',
+      to: { email: ticket.contactEmail },
+      vars: { name: ticket.contactName, ticketReference: ticket.reference, subject: ticket.subject, message: input.message, ticketUrl: ticketUrl(ticket.reference) },
+      dedupeKey: `support:${ticket.id}:reply:${msg.id}`,
+      bookingId: ticket.bookingId,
+      userId: ticket.userId,
+    });
+    return ticket;
+  });
+}
+
+/** Raise or lower the escalation level. Lowering needs a supervisor (checked by the route). */
+export async function escalateTicket(ticket: TicketRow, level: EscalationLevel, reason: string, staff: { id: string; name: string }): Promise<void> {
+  if (ticket.status === 'CLOSED') throw new AppError('CONFLICT', 'A closed request cannot be escalated');
+  if (level === ticket.escalationLevel) throw new AppError('CONFLICT', 'The request is already at that level');
+  await db().transaction(async (tx) => {
+    await setEscalation(tx, ticket, level, reason, staff);
   });
 }
 
@@ -251,8 +344,10 @@ export async function customerTicketView(t: TicketRow): Promise<SupportTicketVie
 }
 
 /** Tickets a customer may see: their account's, plus those granted to this browser. */
-export async function listCustomerTickets(q: { userId: string | null; references: string[]; bookingId?: string | null }): Promise<SupportTicketListItem[]> {
+export async function listCustomerTickets(q: { userId: string | null; references: string[]; bookingId?: string | null; staffOpenedOnBooking?: boolean }): Promise<SupportTicketListItem[]> {
   const who: SQL[] = [];
+  // 3.6: requests staff opened about a booking the caller can open.
+  if (q.staffOpenedOnBooking && q.bookingId) who.push(and(eq(schema.supportTickets.bookingId, q.bookingId), isNotNull(schema.supportTickets.openedBy))!);
   if (q.userId) who.push(eq(schema.supportTickets.userId, q.userId));
   if (q.references.length) who.push(inArray(schema.supportTickets.reference, q.references));
   if (!who.length) return [];
@@ -281,6 +376,10 @@ export interface QueueFilter {
   priority?: SupportPriority;
   q?: string;
   bookingId?: string;
+  /** 3.6: only requests escalated above the front line. */
+  escalated?: boolean;
+  /** 3.6: only requests whose SLA is overdue now. */
+  overdue?: boolean;
   page: number;
   pageSize: number;
 }
@@ -295,6 +394,12 @@ export async function queue(f: QueueFilter, staffId: string): Promise<{ rows: Su
   if (f.category) conds.push(eq(t.category, f.category));
   if (f.priority) conds.push(eq(t.priority, f.priority));
   if (f.bookingId) conds.push(eq(t.bookingId, f.bookingId));
+  if (f.escalated) conds.push(sql`${t.escalationLevel} > 0`, inArray(t.status, ['OPEN', 'PENDING_CUSTOMER']));
+  if (f.overdue)
+    conds.push(
+      eq(t.status, 'OPEN'),
+      or(and(isNull(t.firstResponseAt), sql`${t.firstResponseDueAt} < now()`), sql`${t.resolutionDueAt} + make_interval(secs => ${t.pausedSeconds}) < now()`)!,
+    );
   if (f.q) {
     const like = `%${f.q.replace(/[%_]/g, '')}%`;
     conds.push(or(ilike(t.reference, like), ilike(t.subject, like), ilike(t.contactEmail, like), ilike(t.contactName, like), sql`${t.bookingId} in (select id from bookings where reference ilike ${like})`)!);
@@ -302,6 +407,7 @@ export async function queue(f: QueueFilter, staffId: string): Promise<{ rows: Su
   const where = and(...conds);
   // Most urgent first, then whoever has waited longest for us.
   const order = [
+    sql`case when ${t.status} in ('OPEN','PENDING_CUSTOMER') then ${t.escalationLevel} else 0 end desc`,
     sql`case ${t.priority} when 'URGENT' then 0 when 'HIGH' then 1 when 'NORMAL' then 2 else 3 end`,
     sql`case ${t.status} when 'OPEN' then 0 else 1 end`,
     asc(t.lastCustomerMessageAt),
@@ -316,6 +422,13 @@ export async function queue(f: QueueFilter, staffId: string): Promise<{ rows: Su
   const [unassigned] = await db().select({ n: count() }).from(t).where(and(isNull(t.assignedTo), eq(t.status, 'OPEN')));
   counts.mine = Number(mine.n);
   counts.unassigned = Number(unassigned.n);
+  const [esc] = await db().select({ n: count() }).from(t).where(and(sql`${t.escalationLevel} > 0`, inArray(t.status, ['OPEN', 'PENDING_CUSTOMER'])));
+  const [late] = await db()
+    .select({ n: count() })
+    .from(t)
+    .where(and(eq(t.status, 'OPEN'), or(and(isNull(t.firstResponseAt), sql`${t.firstResponseDueAt} < now()`), sql`${t.resolutionDueAt} + make_interval(secs => ${t.pausedSeconds}) < now()`)));
+  counts.escalated = Number(esc.n);
+  counts.overdue = Number(late.n);
   return { rows: await toRows(rows), total: Number(n), counts };
 }
 
@@ -323,6 +436,8 @@ async function toRows(rows: TicketRow[]): Promise<SupportTicketRow[]> {
   if (!rows.length) return [];
   const bookingIds = [...new Set(rows.map((r) => r.bookingId).filter((x): x is string => !!x))];
   const staffIds = [...new Set(rows.map((r) => r.assignedTo).filter((x): x is string => !!x))];
+  const policies = await slaPolicies();
+  const now = Date.now();
   const [bookings, staff, msgCounts] = await Promise.all([
     bookingIds.length ? db().select({ id: schema.bookings.id, reference: schema.bookings.reference, productType: schema.bookings.productType }).from(schema.bookings).where(inArray(schema.bookings.id, bookingIds)) : [],
     staffIds.length ? db().select({ id: schema.staffUsers.id, name: schema.staffUsers.fullName }).from(schema.staffUsers).where(inArray(schema.staffUsers.id, staffIds)) : [],
@@ -352,6 +467,8 @@ async function toRows(rows: TicketRow[]): Promise<SupportTicketRow[]> {
     lastStaffMessageAt: t.lastStaffMessageAt?.toISOString() ?? null,
     firstResponseAt: t.firstResponseAt?.toISOString() ?? null,
     messageCount: countBy.get(t.id) ?? 0,
+    escalationLevel: t.escalationLevel as EscalationLevel,
+    sla: timersOf(t, policies[t.priority as SupportPriority], now),
   }));
 }
 
@@ -376,11 +493,25 @@ export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDeta
       booking = { reference: b.reference, status: b.status, statusLabel: STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : null };
     }
   }
+  const links: SupportLinks = { cancellation: null, refund: null };
+  if (t.cancellationId) {
+    const [c] = await db().select().from(schema.cancellations).where(eq(schema.cancellations.id, t.cancellationId));
+    if (c) links.cancellation = { id: c.id, status: c.status, reason: c.reason, requestedAt: c.createdAt.toISOString() };
+  }
+  if (t.refundId) {
+    const [r] = await db().select().from(schema.refunds).where(eq(schema.refunds.id, t.refundId));
+    if (r) links.refund = { id: r.id, status: r.status, amount: r.amount, requestedAt: r.createdAt.toISOString() };
+  }
+  const [opener] = t.openedBy ? await db().select({ name: schema.staffUsers.fullName }).from(schema.staffUsers).where(eq(schema.staffUsers.id, t.openedBy)) : [];
   return {
     ...row,
     contactPhone: t.contactPhone,
     customerId: t.userId,
     resolvedAt: t.resolvedAt?.toISOString() ?? null,
+    closedAt: t.closedAt?.toISOString() ?? null,
+    escalations: await escalationHistory(t.id),
+    links,
+    openedByStaff: t.openedBy ? (opener?.name ?? 'Staff') : null,
     booking,
     messages: messages.map(({ m, staffName }) => ({
       id: m.id,

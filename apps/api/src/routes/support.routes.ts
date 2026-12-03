@@ -1,7 +1,9 @@
 import { Router, type Request } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX, SUPPORT_PRIORITIES, SUPPORT_STATUSES, SUPPORT_SUBJECT_MAX } from '@yatrahyve/shared';
+import { ESCALATION_LABELS, SUPPORT_CATEGORIES, SUPPORT_MESSAGE_MAX, SUPPORT_PRIORITIES, SUPPORT_STATUSES, SUPPORT_SUBJECT_MAX, type EscalationLevel } from '@yatrahyve/shared';
+import { period } from './finance.routes';
+import { slaPolicyViews, slaReport, updateSlaPolicies } from '../modules/support/sla.service';
 import { limiter } from '../core/rate-limit';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -13,7 +15,9 @@ import {
   addCustomerMessage,
   addStaffMessage,
   assignableStaff,
+  createStaffTicket,
   createTicket,
+  escalateTicket,
   customerResolve,
   customerTicketView,
   getTicketByRef,
@@ -47,8 +51,15 @@ async function authorizedTicket(req: Request, reference: string) {
   const t = await getTicketByRef(ref);
   const owns = !!req.customer && t.userId === req.customer.sub;
   const granted = readSupportAccess(req).includes(t.reference);
-  if (!owns && !granted) throw new AppError('NOT_FOUND', 'Support request not found');
-  return t;
+  if (owns || granted) return t;
+  // 3.6: a request staff opened about a booking was sent to the booking's contact, so whoever can open
+  // the booking can read it.
+  if (t.openedBy && t.bookingId) {
+    const [b] = await db().select({ reference: schema.bookings.reference }).from(schema.bookings).where(eq(schema.bookings.id, t.bookingId));
+    const ok = b ? await authorizedBooking(req, b.reference).then(() => true, () => false) : false;
+    if (ok) return t;
+  }
+  throw new AppError('NOT_FOUND', 'Support request not found');
 }
 
 /** Customer side: `/api/support/...`. */
@@ -89,7 +100,7 @@ export function supportRoutes(): Router {
     asyncHandler(async (req, res) => {
       const { booking } = parse(z.object({ booking: z.string().optional() }), req.query);
       const b = booking ? await authorizedBooking(req, booking) : null;
-      res.json({ tickets: await listCustomerTickets({ userId: req.customer?.sub ?? null, references: readSupportAccess(req), bookingId: b?.id ?? null }) });
+      res.json({ tickets: await listCustomerTickets({ userId: req.customer?.sub ?? null, references: readSupportAccess(req), bookingId: b?.id ?? null, staffOpenedOnBooking: !!b }) });
     }),
   );
 
@@ -143,6 +154,7 @@ const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSiz
 /** Operations side: mounted at `/api/admin/support`. */
 export function supportAdminRoutes(): Router {
   const r = Router();
+  const staffCreateLimiter = limiter(10 * 60_000, 30);
 
   r.get(
     '/tickets',
@@ -156,6 +168,8 @@ export function supportAdminRoutes(): Router {
           priority: z.enum(SUPPORT_PRIORITIES).optional(),
           q: z.string().trim().max(80).optional(),
           booking: z.string().trim().toUpperCase().optional(),
+          escalated: z.enum(['1', 'true']).optional(),
+          overdue: z.enum(['1', 'true']).optional(),
         }),
         req.query,
       );
@@ -165,7 +179,8 @@ export function supportAdminRoutes(): Router {
         if (!b) return res.json({ rows: [], total: 0, counts: {}, page: q.page, pageSize: q.pageSize });
         bookingId = b.id;
       }
-      const out = await queue({ ...q, q: q.q || undefined, bookingId, status: q.status ?? (bookingId ? undefined : 'ACTIVE') }, req.staff!.id);
+      const flagged = !!q.escalated || !!q.overdue;
+      const out = await queue({ ...q, q: q.q || undefined, bookingId, escalated: !!q.escalated, overdue: !!q.overdue, status: q.status ?? (bookingId || flagged ? undefined : 'ACTIVE') }, req.staff!.id);
       res.json({ ...out, page: q.page, pageSize: q.pageSize });
     }),
   );
@@ -196,6 +211,86 @@ export function supportAdminRoutes(): Router {
       await addStaffMessage(t, req.staff!.id, body);
       await audit(req, body.internal ? 'support.ticket.note' : 'support.ticket.reply', { type: 'support_ticket', id: t.id }, { status: body.internal ? null : (body.status ?? 'PENDING_CUSTOMER') });
       res.json({ ticket: await staffTicketDetail(await getTicketByRef(t.reference)) });
+    }),
+  );
+
+  /** 3.6: staff open a request to write to the customer, e.g. from a cancellation or refund. */
+  r.post(
+    '/tickets',
+    requirePermission('support.ticket.manage'),
+    staffCreateLimiter,
+    asyncHandler(async (req, res) => {
+      const b = parse(
+        z
+          .object({
+            bookingReference: z.string().trim().toUpperCase().min(4).max(12),
+            category: z.enum(SUPPORT_CATEGORIES),
+            subject: z.string().trim().min(3).max(SUPPORT_SUBJECT_MAX),
+            message,
+            cancellationId: z.string().uuid().optional(),
+            refundId: z.string().uuid().optional(),
+          })
+          .strict(),
+        req.body,
+      );
+      const [bk] = await db().select().from(schema.bookings).where(eq(schema.bookings.reference, b.bookingReference));
+      if (!bk) throw new AppError('NOT_FOUND', 'Booking not found');
+      if (b.cancellationId) {
+        const [c] = await db().select({ id: schema.cancellations.id }).from(schema.cancellations).where(and(eq(schema.cancellations.id, b.cancellationId), eq(schema.cancellations.bookingId, bk.id)));
+        if (!c) throw new AppError('VALIDATION_ERROR', 'That cancellation is not for this booking');
+      }
+      if (b.refundId) {
+        const [rf] = await db().select({ id: schema.refunds.id }).from(schema.refunds).where(and(eq(schema.refunds.id, b.refundId), eq(schema.refunds.bookingId, bk.id)));
+        if (!rf) throw new AppError('VALIDATION_ERROR', 'That refund is not for this booking');
+      }
+      const t = await createStaffTicket(
+        { booking: { id: bk.id, reference: bk.reference, userId: bk.userId, contactName: bk.contactName, contactEmail: bk.contactEmail, contactPhone: bk.contactPhone }, category: b.category, subject: b.subject, message: b.message, cancellationId: b.cancellationId ?? null, refundId: b.refundId ?? null },
+        req.staff!.id,
+      );
+      await audit(req, 'support.ticket.open', { type: 'support_ticket', id: t.id }, { booking: bk.reference, category: b.category, cancellationId: b.cancellationId ?? null, refundId: b.refundId ?? null });
+      res.status(201).json({ ticket: await staffTicketDetail(t) });
+    }),
+  );
+
+  /** 3.6: raise (support.ticket.manage) or lower (support.supervise) the escalation level. */
+  r.post(
+    '/tickets/:ref/escalate',
+    requirePermission('support.ticket.manage', 'support.supervise'),
+    asyncHandler(async (req, res) => {
+      const t = await getTicketByRef(parse(REF, req.params.ref));
+      const b = parse(z.object({ level: z.union([z.literal(0), z.literal(1), z.literal(2)]), reason: z.string().trim().min(5, 'Say why (at least 5 characters)').max(500) }).strict(), req.body);
+      const perms = req.staff!.permissions;
+      if (b.level > t.escalationLevel && !perms.has('support.ticket.manage')) throw new AppError('FORBIDDEN', 'You need support.ticket.manage to escalate');
+      if (b.level < t.escalationLevel && !perms.has('support.supervise')) throw new AppError('FORBIDDEN', 'Only a supervisor can lower an escalation');
+      await escalateTicket(t, b.level as EscalationLevel, b.reason, { id: req.staff!.id, name: req.staff!.fullName });
+      await audit(req, 'support.ticket.escalate', { type: 'support_ticket', id: t.id }, { from: t.escalationLevel, to: b.level, toLabel: ESCALATION_LABELS[b.level as EscalationLevel], reason: b.reason });
+      res.json({ ticket: await staffTicketDetail(await getTicketByRef(t.reference)) });
+    }),
+  );
+
+  r.get('/sla', requirePermission('support.ticket.view', 'support.supervise'), asyncHandler(async (_req, res) => res.json({ policies: await slaPolicyViews() })));
+
+  r.put(
+    '/sla',
+    requirePermission('support.supervise'),
+    asyncHandler(async (req, res) => {
+      const minutes = (lo: number, hi: number) => z.number().int().min(lo).max(hi);
+      const b = parse(
+        z.object({ policies: z.array(z.object({ priority: z.enum(SUPPORT_PRIORITIES), firstResponseMinutes: minutes(5, 20160), resolutionMinutes: minutes(15, 43200) }).strict()).min(1).max(4) }).strict(),
+        req.body,
+      );
+      const out = await updateSlaPolicies(b.policies, req.staff!.id);
+      await audit(req, 'support.sla.update', { type: 'support_sla', id: 'policies' }, out);
+      res.json({ policies: await slaPolicyViews() });
+    }),
+  );
+
+  r.get(
+    '/sla-report',
+    requirePermission('support.ticket.view', 'report.view'),
+    asyncHandler(async (req, res) => {
+      const { from, to } = period(req.query);
+      res.json({ report: await slaReport(from, to) });
     }),
   );
 

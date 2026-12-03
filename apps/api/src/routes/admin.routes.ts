@@ -175,6 +175,10 @@ export function adminRoutes(): Router {
       const [refundsToApprove] = await db().select({ count: sql<number>`count(*)::int` }).from(schema.refunds).where(eq(schema.refunds.status, 'REQUESTED'));
       // Support tickets waiting for us (2.4).
       const [openSupport] = await db().select({ count: sql<number>`count(*)::int` }).from(schema.supportTickets).where(eq(schema.supportTickets.status, 'OPEN'));
+      const [escalatedSupport] = await db()
+        .select({ count: sql<number>`count(*)::int` })
+        .from(schema.supportTickets)
+        .where(sql`${schema.supportTickets.escalationLevel} > 0 and ${schema.supportTickets.status} in ('OPEN','PENDING_CUSTOMER')`);
       // Bank transfers the payer has reported and finance hasn't confirmed yet (1.7).
       const [pendingBankTransfers] = await db()
         .select({ count: sql<number>`count(*)::int` })
@@ -210,6 +214,7 @@ export function adminRoutes(): Router {
           refundsToApprove: refundsToApprove.count,
           pendingBankTransfers: pendingBankTransfers.count,
           openSupportTickets: openSupport.count,
+          escalatedSupportTickets: escalatedSupport.count,
           openCancellations: sum('CANCELLATION_REQUESTED'),
           apiFailures24h: apiFailures.count,
           cancelled: sum('CANCELLATION_REQUESTED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED'),

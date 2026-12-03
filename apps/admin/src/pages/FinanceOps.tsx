@@ -20,6 +20,7 @@ import {
 } from '@yatrahyve/shared';
 import { d, download, dt, get, npr, post } from '../api';
 import { useAdmin } from '../context';
+import { MessageCustomerDrawer, TicketChips } from './Support';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, StatCard, Tabs, Tag, cx } from '../ui';
 
 const input = 'h-10 w-full rounded-lg border border-line-strong px-3 text-sm';
@@ -159,6 +160,7 @@ export function RefundsPage() {
       <RefundDrawer
         refund={open}
         me={admin.id}
+        canMessage={can('support.ticket.manage')}
         canApprove={can('refund.approve')}
         canPay={can('refund.process')}
         onClose={() => setOpen(null)}
@@ -172,7 +174,8 @@ export function RefundsPage() {
   );
 }
 
-function RefundDrawer({ refund: r, me, canApprove, canPay, onClose, onDone }: { refund: AdminRefundRow | null; me: string; canApprove: boolean; canPay: boolean; onClose: () => void; onDone: (msg: string, r: AdminRefundRow | null) => void }) {
+function RefundDrawer({ refund: r, me, canApprove, canPay, canMessage, onClose, onDone }: { refund: AdminRefundRow | null; me: string; canApprove: boolean; canPay: boolean; canMessage: boolean; onClose: () => void; onDone: (msg: string, r: AdminRefundRow | null) => void }) {
+  const [messaging, setMessaging] = useState(false);
   const [amount, setAmount] = useState('');
   const [text, setText] = useState('');
   const [gwRef, setGwRef] = useState('');
@@ -236,6 +239,20 @@ function RefundDrawer({ refund: r, me, canApprove, canPay, onClose, onDone }: { 
           ]}
         />
         {r.decisionNote && <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-ink-soft">“{r.decisionNote}”</p>}
+
+        {(r.supportTickets.length > 0 || canMessage) && (
+          <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
+            <div className="min-w-0 text-sm">
+              <p className="font-bold text-ink">Customer conversation</p>
+              {r.supportTickets.length ? <TicketChips tickets={r.supportTickets} /> : <p className="text-xs text-ink-soft">No support request about this refund yet.</p>}
+            </div>
+            {canMessage && (
+              <Btn variant={r.status === 'REJECTED' ? 'primary' : 'secondary'} size="sm" onClick={() => setMessaging(true)}>
+                Message the customer
+              </Btn>
+            )}
+          </section>
+        )}
 
         {r.status === 'REQUESTED' && canApprove && (
           <section className="space-y-3 rounded-xl border border-line p-4">
@@ -304,6 +321,18 @@ function RefundDrawer({ refund: r, me, canApprove, canPay, onClose, onDone }: { 
           </ol>
         </section>
       </div>
+      <MessageCustomerDrawer
+        open={messaging}
+        bookingReference={r.bookingReference}
+        category="REFUND"
+        subject={r.status === 'REJECTED' ? `About your refund for ${r.bookingReference}` : `Your refund for ${r.bookingReference}`}
+        link={{ refundId: r.id }}
+        onClose={() => setMessaging(false)}
+        onSent={(ref) => {
+          setMessaging(false);
+          onDone(`Support request ${ref} opened and emailed to the customer.`, { ...r, supportTickets: [...r.supportTickets, { reference: ref, status: 'PENDING_CUSTOMER', escalationLevel: 0 }] });
+        }}
+      />
     </Drawer>
   );
 }

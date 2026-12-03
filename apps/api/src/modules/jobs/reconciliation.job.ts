@@ -9,6 +9,7 @@ import { reconcileTicketing } from '../tickets/ticketing.service';
 import { runLedgerCheck } from '../ledger/ledger.service';
 import { promoteScheduled } from '../cms/cms-entries.service';
 import { queueTravelReminders } from '../notifications/booking-events';
+import { runSlaSweep } from '../support/sla.service';
 import { attachJobRunner, pruneJobs, runDueJobs } from './jobs.service';
 import { registerSchedule, syncSchedules, tickScheduler } from './scheduler';
 
@@ -79,6 +80,13 @@ registerSchedule({
     if (!c.ok) throw new Error(`Ledger check failed: ${(c.mismatches as unknown[]).length} mismatches, ${c.unbalancedJournals} unbalanced journals`);
     return { ok: c.ok, posted: c.posted, accounts: c.accountsChecked };
   },
+});
+registerSchedule({
+  name: 'support.sla',
+  label: 'Support SLAs',
+  description: 'Flags support requests past their SLA, escalates them, and closes requests resolved more than SUPPORT_AUTO_CLOSE_DAYS ago.',
+  intervalSeconds: (ctx) => ctx.env.SUPPORT_SLA_INTERVAL_SECONDS,
+  run: () => runSlaSweep(),
 });
 registerSchedule({
   name: 'notifications.travel-reminders',

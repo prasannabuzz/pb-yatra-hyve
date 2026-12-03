@@ -593,6 +593,7 @@ function cancellationRows(q: URLSearchParams) {
       booking: { reference: b.reference, productType: b.bus ? 'BUS' : 'FLIGHT', status: b.status, pnr: b.pnr, contactName: b.customer.name, totalAmount: b.totalAmount, provider: b.bus ? 'mock-bus' : 'buddha-air' },
       travel: t,
       hoursToDeparture: t.departureTime ? Math.round(hoursUntilDeparture(t.departureDate, t.departureTime) * 10) / 10 : null,
+      supportTickets: support.chips(b.reference, 'cancellation'),
     };
   });
   return { total: p.total, page: p.page, pageSize: p.pageSize, counts, cancellations };
@@ -709,6 +710,8 @@ const support = supportDemo({
       travelDate: b.segments[0]?.departureDate ?? null,
       route: b.bus ? `${b.bus.originName} → ${b.bus.destinationName}` : `${b.route[0]} → ${b.route[1]}`,
       customer: b.customer,
+      cancellation: b.cancellation,
+      refund: b.refund,
     })),
 });
 // A few notes so the booking timeline has something to show (3.1).
@@ -734,7 +737,7 @@ function refundRow(b: Rec) {
   const events: any[] = [{ action: 'REQUESTED' as const, amount: r.amount, note: r.reason, actorType: 'system' as const, actorName: null, at: r.createdAt }];
   if (r.status !== 'REQUESTED') events.push({ action: (r.status === 'REJECTED' ? 'REJECTED' : 'APPROVED') as any, amount: r.amount, note: r.decisionNote ?? null, actorType: 'staff' as any, actorName: 'Rajan Shrestha' as any, at: r.approvedAt ?? r.createdAt });
   if (r.status === 'PROCESSED') events.push({ action: 'PAID' as any, amount: r.amount, note: r.gatewayReference, actorType: 'staff' as any, actorName: 'Anita Gurung' as any, at: r.approvedAt ?? r.createdAt });
-  return { id: r.id, bookingReference: b.reference, productType: b.bus ? 'BUS' : 'FLIGHT', provider: b.bus ? 'bus' : 'buddha-air', customer: b.customer.name, status: r.status, amount: r.amount, requestedAmount: null, maxAmount: b.totalAmount, reason: r.reason, gateway: pay?.gateway ?? null, merchantReference: pay?.merchantReference ?? null, gatewayReference: r.gatewayReference, requestedBy: { type: 'system' as const, id: null, name: null }, approvedByName: r.status === 'REQUESTED' ? null : 'Rajan Shrestha', approvedAt: r.status === 'REQUESTED' ? null : (r.approvedAt ?? r.createdAt), decisionNote: r.decisionNote ?? null, processedAt: r.status === 'PROCESSED' ? r.createdAt : null, createdAt: r.createdAt, payoutPendingApproval: false, events };
+  return { id: r.id, bookingReference: b.reference, productType: b.bus ? 'BUS' : 'FLIGHT', provider: b.bus ? 'bus' : 'buddha-air', customer: b.customer.name, status: r.status, amount: r.amount, requestedAmount: null, maxAmount: b.totalAmount, reason: r.reason, gateway: pay?.gateway ?? null, merchantReference: pay?.merchantReference ?? null, gatewayReference: r.gatewayReference, requestedBy: { type: 'system' as const, id: null, name: null }, approvedByName: r.status === 'REQUESTED' ? null : 'Rajan Shrestha', approvedAt: r.status === 'REQUESTED' ? null : (r.approvedAt ?? r.createdAt), decisionNote: r.decisionNote ?? null, processedAt: r.status === 'PROCESSED' ? r.createdAt : null, createdAt: r.createdAt, payoutPendingApproval: false, events, supportTickets: support.chips(b.reference, 'refund') };
 }
 
 const demoApprovals = [
@@ -787,6 +790,7 @@ function dashboard() {
       pendingTopups: demoPendingTopups(),
       pendingBankTransfers: demoPendingBankTransfers(),
       openSupportTickets: support.openCount(),
+      escalatedSupportTickets: support.escalatedCount(),
       openCancellations: bookings.filter((b) => b.cancellation?.status === 'REQUESTED').length,
       refundsToApprove: bookings.filter((b) => b.refund?.status === 'REQUESTED').length,
       apiFailures24h: logs.filter((l) => l.outcome !== 'SUCCESS' && Date.parse(l.createdAt) > NOW - DAY).length,

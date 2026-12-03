@@ -22,7 +22,7 @@ import { ReportsPage } from './pages/Reports';
 import { JobsPage, NotificationsPage } from './pages/Notifications';
 import { SystemPage } from './pages/Other';
 import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './pages/FinanceOps';
-import { SupportQueuePage, SupportTicketPage } from './pages/Support';
+import { SupportQueuePage, SupportSlaPage, SupportTicketPage } from './pages/Support';
 import { CancellationsPage } from './pages/BookingOps';
 
 function Login({ onDone }: { onDone: (a: Admin) => void }) {
@@ -118,6 +118,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/invoices" element={<InvoicesPage />} />
           <Route path="/cancellations" element={<CancellationsPage />} />
           <Route path="/support" element={<SupportQueuePage />} />
+          <Route path="/support/sla" element={<SupportSlaPage />} />
           <Route path="/support/:ref" element={<SupportTicketPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<CustomerDetailPage />} />

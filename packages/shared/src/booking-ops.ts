@@ -1,3 +1,4 @@
+import type { SupportTicketChip } from './support';
 /**
  * Operations views of a booking (3.1): the unified timeline, internal notes and the cancellation queue.
  * Shared by the API and the Operations app.
@@ -78,6 +79,8 @@ export interface CancellationQueueRow {
   travel: TravelLine | null;
   /** Hours from now until departure (negative once travelled); null when unknown. */
   hoursToDeparture: number | null;
+  /** 3.6: support requests about this booking. */
+  supportTickets: SupportTicketChip[];
 }
 
 const near = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) < 5000;

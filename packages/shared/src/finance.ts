@@ -1,3 +1,4 @@
+import type { SupportTicketChip } from './support';
 /**
  * Finance (3.5): one refund workflow, payment monitoring and reconciliation, gateway settlements, supplier
  * payables, agency receivables, and invoices / credit notes. Money is NPR with two decimals; the helpers
@@ -56,6 +57,8 @@ export interface AdminRefundRow {
   /** A payout is waiting for a second person in Approvals. */
   payoutPendingApproval: boolean;
   events: RefundEventView[];
+  /** 3.6: support requests about this booking. */
+  supportTickets: SupportTicketChip[];
 }
 
 export interface RefundCounts {

@@ -1401,11 +1401,39 @@ export const supportTickets = pgTable(
     /** First public staff reply: for response-time reporting. */
     firstResponseAt: timestamp('first_response_at', { withTimezone: true }),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    // ---- 3.6: SLA clocks, escalation, links
+    /** First public staff reply is due by. Null for requests staff opened themselves. */
+    firstResponseDueAt: timestamp('first_response_due_at', { withTimezone: true }),
+    /** Resolution due by if the clock had never paused; the effective due time adds paused_seconds. */
+    resolutionDueAt: timestamp('resolution_due_at', { withTimezone: true }),
+    /** Seconds spent waiting for the customer or resolved-then-reopened, which don't count. */
+    pausedSeconds: integer('paused_seconds').notNull().default(0),
+    /** Set while PENDING_CUSTOMER or RESOLVED: the resolution clock is stopped. */
+    pausedSince: timestamp('paused_since', { withTimezone: true }),
+    firstResponseBreached: boolean('first_response_breached').notNull().default(false),
+    resolutionBreached: boolean('resolution_breached').notNull().default(false),
+    escalationLevel: integer('escalation_level').notNull().default(0),
+    escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    /** Closed by the auto-close job rather than a person. */
+    autoClosed: boolean('auto_closed').notNull().default(false),
+    /** How many times the customer reopened it after it was resolved. */
+    reopenCount: integer('reopen_count').notNull().default(0),
+    cancellationId: uuid('cancellation_id').references(() => cancellations.id),
+    refundId: uuid('refund_id').references(() => refunds.id),
+    /** Staff member who opened the request on the customer's behalf. */
+    openedBy: uuid('opened_by').references(() => staffUsers.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('support_tickets_status_idx').on(t.status, t.lastCustomerMessageAt),
+    index('support_tickets_sla_idx').on(t.status, t.firstResponseDueAt),
+    index('support_tickets_created_idx').on(t.createdAt),
+    index('support_tickets_cancellation_idx').on(t.cancellationId),
+    index('support_tickets_refund_idx').on(t.refundId),
+    check('support_tickets_escalation_chk', sql`${t.escalationLevel} between 0 and 2`),
+    check('support_tickets_paused_chk', sql`${t.pausedSeconds} >= 0`),
     index('support_tickets_user_idx').on(t.userId),
     index('support_tickets_booking_idx').on(t.bookingId),
     index('support_tickets_assignee_idx').on(t.assignedTo),
@@ -1433,6 +1461,44 @@ export const supportTicketMessages = pgTable(
     index('support_ticket_messages_ticket_idx').on(t.ticketId, t.createdAt),
     check('support_ticket_messages_author_chk', sql`${t.authorType} in ('CUSTOMER','STAFF','SYSTEM')`),
     check('support_ticket_messages_internal_chk', sql`not ${t.internal} or ${t.authorType} = 'STAFF'`),
+  ],
+);
+
+/** SLA targets per priority (3.6). Seeded with DEFAULT_SLA_TARGETS; edited by a supervisor. */
+export const supportSlaPolicies = pgTable(
+  'support_sla_policies',
+  {
+    priority: varchar('priority', { length: 8 }).primaryKey(),
+    firstResponseMinutes: integer('first_response_minutes').notNull(),
+    resolutionMinutes: integer('resolution_minutes').notNull(),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('support_sla_priority_chk', sql`${t.priority} in ('LOW','NORMAL','HIGH','URGENT')`),
+    check('support_sla_minutes_chk', sql`${t.firstResponseMinutes} between 5 and 20160 and ${t.resolutionMinutes} between 15 and 43200 and ${t.resolutionMinutes} >= ${t.firstResponseMinutes}`),
+  ],
+);
+
+/** Every change of escalation level (3.6). Append-only. */
+export const supportEscalations = pgTable(
+  'support_escalations',
+  {
+    id: id(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => supportTickets.id),
+    fromLevel: integer('from_level').notNull(),
+    toLevel: integer('to_level').notNull(),
+    reason: text('reason').notNull(),
+    /** Null when the SLA job escalated it. */
+    staffId: uuid('staff_id').references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('support_escalations_ticket_idx').on(t.ticketId, t.createdAt),
+    index('support_escalations_created_idx').on(t.createdAt),
+    check('support_escalations_levels_chk', sql`${t.fromLevel} between 0 and 2 and ${t.toLevel} between 0 and 2 and ${t.fromLevel} <> ${t.toLevel}`),
   ],
 );
 

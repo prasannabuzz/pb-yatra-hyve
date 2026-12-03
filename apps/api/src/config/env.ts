@@ -94,6 +94,12 @@ const EnvSchema = z.object({
   /** How often the ledger is verified (and missed booking journals posted). */
   LEDGER_CHECK_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
 
+  // ---------- Support desk (3.6) ----------
+  /** A RESOLVED request with no customer reply for this many days is closed. 0 turns auto-close off. */
+  SUPPORT_AUTO_CLOSE_DAYS: z.coerce.number().int().min(0).max(90).default(7),
+  /** How often SLA breaches, escalation and auto-close are checked. */
+  SUPPORT_SLA_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(300),
+
   // ---------- Finance (3.5) ----------
   /** Seller on invoices. Without COMPANY_PAN, invoices are plain invoices with no VAT. */
   COMPANY_LEGAL_NAME: z.string().default('YatraHyve'),
