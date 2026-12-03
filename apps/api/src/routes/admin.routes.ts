@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { BOOKING_STATUSES, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, type BookingStatus } from '@yatrahyve/shared';
+import { BOOKING_STATUSES, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -25,10 +25,36 @@ import { queueRefund } from '../modules/bookings/orchestrator';
 import { verifyPayment } from '../modules/payments/payment.service';
 import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.service';
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
-import { bookingRows, bookingsDaily, emailFromCustomerId, getCustomer, listCustomers, paymentStatusCondition, report, ticketStatusCondition } from '../modules/admin/admin-queries';
+import { bookingRows, bookingsDaily, emailFromCustomerId, getCustomer, listCustomers, paymentStatusCondition, ticketStatusCondition } from '../modules/admin/admin-queries';
+import { addDays, dashboardPerformance, nptToday, salesReport, type ReportQuery } from '../modules/reports/reports.service';
 import { notifyRefund } from '../modules/notifications/booking-events';
 import { addNote, bookingTimeline, cancellationQueue, listNotes } from '../modules/admin/booking-ops.service';
 import { setSeatStatus } from '../modules/buses/bus.service';
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), 'Not a date');
+
+/** Report window: `from`/`to` (Nepal days, inclusive) or `days` back from today; at most REPORT_MAX_DAYS. */
+function reportQuery(query: unknown): ReportQuery {
+  const q = parse(
+    z
+      .object({
+        from: isoDay.optional(),
+        to: isoDay.optional(),
+        days: z.coerce.number().int().min(1).max(REPORT_MAX_DAYS).optional(),
+        granularity: z.enum(REPORT_GRANULARITIES).optional(),
+        product: z.enum(PRODUCT_TYPES).optional(),
+        channel: z.enum(CHANNELS).optional(),
+      })
+      .refine((x) => !(x.days && (x.from || x.to)), 'Use either days or from/to'),
+    query,
+  );
+  const to = q.to ?? nptToday();
+  const from = q.from ?? addDays(to, -((q.days ?? 30) - 1));
+  const span = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  if (span < 1) throw new AppError('VALIDATION_ERROR', '"from" must be on or before "to"');
+  if (span > REPORT_MAX_DAYS) throw new AppError('VALIDATION_ERROR', `A report covers at most ${REPORT_MAX_DAYS} days`);
+  return { from, to, granularity: q.granularity ?? (span > 120 ? 'month' : span > 45 ? 'week' : 'day'), product: q.product ?? null, channel: q.channel ?? null };
+}
 
 const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
 
@@ -193,6 +219,8 @@ export function adminRoutes(): Router {
           daily,
         },
         bookingsDaily: await bookingsDaily(30),
+        // 3.2: sales performance (GBV, revenue, commissions, products, suppliers). Financial, so report.view only.
+        performance: req.staff!.permissions.has('report.view') ? await dashboardPerformance() : null,
       });
     }),
   );
@@ -554,8 +582,23 @@ export function adminRoutes(): Router {
     '/reports',
     requirePermission('report.view'),
     asyncHandler(async (req, res) => {
-      const { days } = parse(z.object({ days: z.coerce.number().int().min(7).max(90).default(30) }), req.query);
-      res.json(await report(days));
+      res.json(await salesReport(reportQuery(req.query)));
+    }),
+  );
+
+  /** One report table as CSV. Exports leave the system, so each one is audited. */
+  r.get(
+    '/reports/export',
+    requirePermission('report.view'),
+    asyncHandler(async (req, res) => {
+      const { view } = parse(z.object({ view: z.enum(REPORT_EXPORTS) }), { view: req.query.view });
+      const q = reportQuery(req.query);
+      const csv = reportCsv(await salesReport(q), view);
+      await audit(req, 'admin.report.export', { type: 'report', id: view }, { from: q.from, to: q.to, granularity: q.granularity, product: q.product ?? null, channel: q.channel ?? null });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="yatrahyve-${view}-${q.from}-to-${q.to}.csv"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(csv);
     }),
   );
 

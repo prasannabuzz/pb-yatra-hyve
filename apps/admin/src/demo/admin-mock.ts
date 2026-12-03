@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 import { notificationDemoRoutes } from './notifications-mock';
@@ -358,6 +358,7 @@ bookings.forEach((b, i) => {
 // Make sure the cancellation queue shows both products.
 bookings.find((b) => b.status === 'CANCELLATION_REQUESTED' && !b.bus && !b.agency && bookings.filter((x) => x.status === 'CANCELLATION_REQUESTED' && x.bus).length === 0 && (toBus(b), true));
 const byRef = new Map(bookings.map((b) => [b.reference, b]));
+const byId = new Map(bookings.map((b) => [b.id, b]));
 
 /* --------------------------------------------------------------- views */
 
@@ -490,7 +491,7 @@ function detail(b: Rec) {
   }));
   const out = {
     booking: summary(b),
-    internal: { id: b.id, provider: b.bus ? 'mock-bus' : 'buddha-air', providerTransactionId: b.bus ? `MB-${b.id.slice(0, 8).toUpperCase()}` : `BA-TXN-${b.id.slice(0, 8).toUpperCase()}`, netFareTotal: b.netFareTotal, markupTotal: 0, serviceFeeTotal: b.serviceFeeTotal, discountTotal: 0, agencyCommissionTotal: 0, ticketingAttempts: b.status === 'TICKETING_FAILED' ? 2 : b.tickets.length ? 1 : 0, reconcileAttempts: b.status === 'TICKETING_FAILED' ? 1 : 0, lastError: b.lastError, updatedAt: history.at(-1)!.createdAt },
+    internal: { id: b.id, provider: b.bus ? 'mock-bus' : 'buddha-air', providerTransactionId: b.bus ? `MB-${b.id.slice(0, 8).toUpperCase()}` : `BA-TXN-${b.id.slice(0, 8).toUpperCase()}`, netFareTotal: b.netFareTotal, markupTotal: 0, serviceFeeTotal: b.serviceFeeTotal, discountTotal: 0, agencyCommissionTotal: agencyCommissionOf(b), ticketingAttempts: b.status === 'TICKETING_FAILED' ? 2 : b.tickets.length ? 1 : 0, reconcileAttempts: b.status === 'TICKETING_FAILED' ? 1 : 0, lastError: b.lastError, updatedAt: history.at(-1)!.createdAt },
     history,
     payments: b.payments.map((p) => ({ ...p, events: [{ id: `${p.id}-E1`, type: 'initiated', payload: { gateway: p.gateway }, createdAt: p.createdAt }, ...(p.verifiedAt ? [{ id: `${p.id}-E2`, type: 'verified', payload: { amount: p.verifiedAmount }, createdAt: p.verifiedAt }] : []), ...(p.status === 'FAILED' ? [{ id: `${p.id}-E3`, type: 'failed', payload: { reason: p.failureReason }, createdAt: p.createdAt }] : [])] })),
     reservations: b.pnr ? [{ id: `${b.id}-R`, status: ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(b.status) ? 'HELD' : b.status === 'EXPIRED' || b.status === 'CANCELLED' ? 'RELEASED' : 'CONFIRMED', pnr: b.pnr, providerReference: `${b.bus ? 'MB' : 'BA'}-${b.pnr}`, holdExpiresAt: b.holdExpiresAt ?? new Date(t0 + 20 * 60_000).toISOString(), expirySource: b.bus ? 'operator' : 'airline', createdAt: new Date(t0 + 90_000).toISOString() }] : [],
@@ -761,6 +762,7 @@ function dashboard() {
       daily,
     },
     bookingsDaily,
+    performance: demoPerformance(),
   };
 }
 
@@ -785,53 +787,126 @@ function customersView() {
   }));
 }
 
-function reports(days: number) {
-  const since = NOW - days * DAY;
-  const bs = bookings.filter((b) => Date.parse(b.createdAt) >= since);
-  const prev = bookings.filter((b) => Date.parse(b.createdAt) >= since - days * DAY && Date.parse(b.createdAt) < since);
-  const paidOf = (b: Rec) => b.payments.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED').reduce((s, p) => s + p.amount, 0);
-  const daily = Array.from({ length: days }, (_, i) => {
-    const day = nptDay(NOW - (days - 1 - i) * DAY);
-    const d = bs.filter((b) => nptDay(Date.parse(b.createdAt)) === day);
-    return { day, bookings: d.length, revenue: r2(d.reduce((s, b) => s + paidOf(b), 0)), cancellations: d.filter((b) => b.cancellation || b.status === 'CANCELLED').length };
-  });
-  const routes = new Map<string, { route: string; bookings: number; revenue: number; pax: number; ticketed: number }>();
-  for (const b of bs) {
-    const k = `${b.segments[0].origin}–${b.segments[0].destination}`;
-    const r = routes.get(k) ?? { route: k, bookings: 0, revenue: 0, pax: 0, ticketed: 0 };
-    r.bookings++;
-    r.revenue += paidOf(b);
-    r.pax += b.adults + b.children;
-    if (b.tickets.length) r.ticketed++;
-    routes.set(k, r);
-  }
-  const allPays = bs.flatMap((b) => b.payments);
-  const payments = GATEWAYS.map(([g]) => {
-    const ps = allPays.filter((p) => p.gateway === g);
-    const ok = ps.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED');
-    return { gateway: g, attempts: ps.length, success: ok.length, amount: r2(ok.reduce((s, p) => s + p.amount, 0)), failed: ps.filter((p) => p.status === 'FAILED').length };
-  });
-  const canc = bs.filter((b) => b.cancellation);
-  const issueTries = bs.filter((b) => b.payments.some((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED'));
+/* ------------------------------------------------------------- reports (3.2) */
+
+/** The demo's agency commission: the "Agency standard commission" rule, 1% capped at NPR 120. */
+const agencyCommissionOf = (b: Rec) => (b.agency ? Math.min(120, r2(b.totalAmount * 0.01)) : 0);
+
+/** Each demo booking as a report fact, so the preview aggregates with the API's own helpers. */
+function factOf(b: Rec): SalesFact {
+  const seg = b.segments[0];
+  const ok = b.payments.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED');
   return {
-    days,
-    totals: { bookings: bs.length, prevBookings: prev.length, revenue: r2(bs.reduce((s, b) => s + paidOf(b), 0)), prevRevenue: r2(prev.reduce((s, b) => s + paidOf(b), 0)), pax: bs.reduce((s, b) => s + b.adults + b.children, 0), avgFare: bs.length ? r2(bs.reduce((s, b) => s + b.totalAmount, 0) / bs.length) : 0 },
-    daily,
-    routes: [...routes.values()].map((r) => ({ ...r, revenue: r2(r.revenue), avgFare: r.bookings ? r2(r.revenue / Math.max(1, r.ticketed)) : 0 })).sort((a, b) => b.revenue - a.revenue),
-    payments,
-    cancellations: { requested: canc.filter((b) => b.cancellation!.status === 'REQUESTED').length, approved: canc.filter((b) => b.cancellation!.status === 'APPROVED').length, rejected: 0, refunds: bs.filter((b) => b.refund).length, refundAmount: r2(bs.filter((b) => b.refund).reduce((s, b) => s + b.refund!.amount, 0)), reasons: Object.entries(canc.reduce<Record<string, number>>((m, b) => ((m[b.cancellation!.reason ?? 'Other'] = (m[b.cancellation!.reason ?? 'Other'] ?? 0) + 1), m), {})).map(([reason, count]) => ({ reason, count })) },
-    airlines: [
-      {
-        airline: 'Buddha Air',
-        code: 'U4',
-        bookings: bs.length,
-        revenue: r2(bs.reduce((s, b) => s + paidOf(b), 0)),
-        ticketingSuccessRate: issueTries.length ? issueTries.filter((b) => b.tickets.length).length / issueTries.length : 1,
-        holdSuccessRate: bs.length ? bs.filter((b) => b.pnr).length / bs.length : 1,
-        avgIssueSeconds: 38,
-        apiSuccessRate: logs.filter((l) => l.outcome === 'SUCCESS').length / logs.length,
-      },
-    ],
+    id: b.id,
+    day: nptDay(Date.parse(b.createdAt)),
+    productType: b.bus ? 'BUS' : 'FLIGHT',
+    channel: b.agency ? 'B2B' : 'B2C',
+    agencyId: b.agency?.code ?? null,
+    provider: b.bus ? 'mock-bus' : 'buddha-air',
+    status: b.status,
+    pax: b.adults + b.children,
+    total: b.totalAmount,
+    net: b.netFareTotal,
+    markup: 0,
+    fee: b.serviceFeeTotal,
+    discount: 0,
+    agencyCommission: agencyCommissionOf(b),
+    supplierCommission: b.bus ? 0 : r2(b.fare.reduce((s, f) => s + f.commission * f.count, 0)),
+    sold: b.tickets.length > 0,
+    held: !!b.pnr,
+    paid: ok.length > 0,
+    collected: r2(ok.reduce((s, p) => s + (p.verifiedAmount ?? p.amount), 0)),
+    route: `${seg.origin}–${seg.destination}`,
+    routeName: b.bus ? `${b.bus.originName} → ${b.bus.destinationName}` : null,
+    cancellation: b.cancellation?.status ?? null,
+    cancellationReason: b.cancellation?.reason ?? null,
+    refunds: b.refund ? 1 : 0,
+    refundAmount: b.refund?.amount ?? 0,
+    refundsPaid: b.refund?.status === 'PROCESSED' ? b.refund.amount : 0,
+    issueSeconds: b.ticketedAt && ok[0]?.verifiedAt ? Math.max(0, (Date.parse(b.ticketedAt) - Date.parse(ok[0].verifiedAt)) / 1000) : null,
+  };
+}
+
+const addDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const spanOf = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
+const DEMO_SUPPLIERS = [
+  { code: 'buddha-air', name: 'Buddha Air', productType: 'FLIGHT' },
+  { code: 'mock-bus', name: 'Test bus operator (mock)', productType: 'BUS' },
+];
+
+function demoFacts(from: string, to: string, product: ProductType | null, channel: Channel | null) {
+  return bookings.map(factOf).filter((f) => f.day >= from && f.day <= to && (!product || f.productType === product) && (!channel || f.channel === channel));
+}
+
+function demoSupplierRows(list: SalesFact[], from: string, to: string) {
+  const ls = logs.filter((l) => nptDay(Date.parse(l.createdAt)) >= from && nptDay(Date.parse(l.createdAt)) <= to);
+  const ok = ls.filter((l) => l.outcome === 'SUCCESS');
+  const calls = ls.length ? [{ provider: 'buddha-air', total: ls.length, ok: ok.length, avgMs: ok.reduce((s, l) => s + l.durationMs, 0) / Math.max(1, ok.length) }] : [];
+  return supplierRowsOf(list, DEMO_SUPPLIERS, calls);
+}
+
+/** Same query rules as the API: from/to or days, at most 366 days, granularity by span when not given. */
+function demoReportQuery(q: URLSearchParams) {
+  const today = nptDay(NOW);
+  const bad = (msg: string) => new ApiError(400, 'VALIDATION_ERROR', msg);
+  const days = q.get('days');
+  if (days && (q.get('from') || q.get('to'))) throw bad('Use either days or from/to');
+  const to = q.get('to') ?? today;
+  const from = q.get('from') ?? addDay(to, -(Number(days ?? 30) - 1));
+  if (from > to) throw bad('from must be on or before to');
+  const span = spanOf(from, to);
+  if (span > REPORT_MAX_DAYS) throw bad(`A report covers at most ${REPORT_MAX_DAYS} days`);
+  const g = q.get('granularity') as ReportGranularity | null;
+  return { from, to, span, granularity: g ?? (span <= 45 ? 'day' : span <= 120 ? 'week' : 'month'), product: (q.get('product') as ProductType | null) || null, channel: (q.get('channel') as Channel | null) || null };
+}
+
+function demoSalesReport(q: URLSearchParams): SalesReport {
+  const r = demoReportQuery(q);
+  const cur = demoFacts(r.from, r.to, r.product, r.channel);
+  const prev = demoFacts(addDay(r.from, -r.span), addDay(r.from, -1), r.product, r.channel);
+  const totals = summariseFacts(cur);
+  const previous = summariseFacts(prev);
+  const flightBookings = cur.filter((f) => f.productType === 'FLIGHT').length;
+  const pays = cur.flatMap((f) => byId.get(f.id)!.payments);
+  return {
+    period: { from: r.from, to: r.to, days: r.span, granularity: r.granularity },
+    filters: { product: r.product, channel: r.channel },
+    totals: { ...totals, ...salesRates(totals) },
+    previous: { ...previous, ...salesRates(previous) },
+    series: seriesOf(cur, r.from, r.to, r.granularity),
+    products: groupFacts(cur, (f) => f.productType, (k) => PRODUCT_LABELS[k as ProductType] ?? k),
+    channels: groupFacts(cur, (f) => f.channel, (k) => CHANNEL_LABELS[k as Channel] ?? k),
+    routes: groupFacts(cur, (f) => `${f.productType}:${f.route}`, (_k, f) => f.routeName ?? f.route!).map((x) => ({ ...x, productType: x.key.split(':')[0] as ProductType })),
+    suppliers: demoSupplierRows(cur, r.from, r.to),
+    agencies: groupFacts(cur, (f) => f.agencyId, () => DEMO_AGENCY.name).map((x) => ({ ...x, agencyCode: x.key })),
+    // The demo invents a search log of about seven searches per flight booking.
+    funnel: funnelOf(cur, { FLIGHT: Math.round(flightBookings * 7.4) }, r.product),
+    payments: GATEWAYS.map(([g]) => {
+      const ps = pays.filter((p) => p.gateway === g);
+      const ok = ps.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED');
+      return { gateway: g, attempts: ps.length, success: ok.length, failed: ps.filter((p) => p.status === 'FAILED').length, amount: r2(ok.reduce((s, p) => s + (p.verifiedAmount ?? p.amount), 0)) };
+    })
+      .filter((p) => p.attempts)
+      .sort((a, b) => b.amount - a.amount),
+    cancellationReasons: cancellationReasonsOf(cur),
+  };
+}
+
+function demoPerformance(): DashboardPerformance {
+  const today = nptDay(NOW);
+  const win = (n: number) => {
+    const m = summariseFacts(demoFacts(addDay(today, -(n - 1)), today, null, null));
+    return { ...m, ...salesRates(m) };
+  };
+  const month = demoFacts(addDay(today, -29), today, null, null);
+  return {
+    day: win(1),
+    week: win(7),
+    month: win(30),
+    monthly: seriesOf(month, addDay(today, -29), today, 'day').map((x) => ({ bucket: x.bucket, gbv: x.gbv, netRevenue: x.netRevenue, sold: x.sold })),
+    products: groupFacts(month, (f) => f.productType, (k) => PRODUCT_LABELS[k as ProductType] ?? k),
+    suppliers: demoSupplierRows(month, addDay(today, -29), today),
+    pendingRefunds: { count: bookings.filter((b) => b.refund?.status === 'PENDING').length, amount: r2(bookings.filter((b) => b.refund?.status === 'PENDING').reduce((s, b) => s + b.refund!.amount, 0)) },
   };
 }
 
@@ -1100,7 +1175,17 @@ const routes: [string, RegExp, H][] = [
       return { customer: c, bookings: bs.map(row), activity };
     },
   ],
-  ['GET', /^\/reports$/, (_m, q) => reports(Math.min(90, Math.max(7, Number(q.get('days') ?? 30))))],
+  ['GET', /^\/reports$/, (_m, q) => demoSalesReport(q)],
+  [
+    'GET',
+    /^\/reports\/export$/,
+    (_m, q) => {
+      const view = q.get('view') as ReportExport;
+      if (!REPORT_EXPORTS.includes(view)) throw new ApiError(400, 'VALIDATION_ERROR', `view must be one of ${REPORT_EXPORTS.join(', ')}`);
+      const r = demoSalesReport(q);
+      return { csv: reportCsv(r, view), filename: `yatrahyve-${view}-${r.period.from}-to-${r.period.to}.csv` };
+    },
+  ],
   ...financeDemoRoutes,
   ...notificationDemoRoutes,
   ...paymentDemoRoutes,

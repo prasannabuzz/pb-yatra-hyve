@@ -42,7 +42,7 @@ Every screen in the preview is now backed by the live API (`apps/api/src/modules
 |---|---|
 | `GET /api/admin/customers?q=&segment=registered\|guest\|frequent` | Everyone who has booked (grouped by contact email, case-insensitive) plus registered accounts with no bookings. Returns totals, spend, top route, and `stats`. |
 | `GET /api/admin/customers/:id` | Profile, bookings and activity. The id is the URL-safe base64 of the contact email, because guests have no account id. |
-| `GET /api/admin/reports?days=7..90` | Totals vs the previous period, daily series, routes, payment providers, cancellations and refunds, airline performance. Super admin, operations and finance only (support gets 403, and the menu item is hidden). Rates that can't be worked out yet come back as `null` and show as "—". |
+| `GET /api/admin/reports` | Replaced in 3.2 by date-range sales reporting (`from`/`to` or `days`, granularity, product and channel filters, CSV export). See [reporting.md](reporting.md). Super admin, operations and finance only (support gets 403, and the menu item is hidden). Rates that can't be worked out come back as `null` and show as "—". |
 | `GET /api/admin/bookings` | Rows now include `paymentStatus`, `ticketStatus`, `holdExpiresAt`, `ticketNumbers`, `contactEmail`, `customerId`, `gateway`, `airline`. New filters: `paymentStatus`, `ticketStatus`, `departFrom`, `sort=departure`, comma-separated `status`. Search also matches ticket numbers. |
 | `GET /api/admin/payments` | New `gateway` and `q` filters. Rows include `customer` and the linked `refund`. |
 | `GET /api/admin/dashboard` | Adds `bookingsDaily` (30 days, Nepal time) and `totals.cancelled`. |

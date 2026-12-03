@@ -120,17 +120,17 @@ describe('GET /api/admin/customers', () => {
 });
 
 describe('GET /api/admin/reports and dashboard', () => {
-  it('reports totals, routes, payments and airline performance', async () => {
+  it('reports totals, routes, payments and supplier performance', async () => {
     const r = await admin.get('/api/admin/reports?days=7');
     expect(r.status).toBe(200);
-    expect(r.body.days).toBe(7);
-    expect(r.body.daily).toHaveLength(7);
-    expect(r.body.totals.bookings).toBe(3);
-    expect(r.body.totals.pax).toBe(3);
-    expect(r.body.routes[0]).toMatchObject({ route: 'KTM–PKR', bookings: 3, ticketed: 1 });
+    expect(r.body.period).toMatchObject({ days: 7, granularity: 'day' });
+    expect(r.body.series).toHaveLength(7);
+    expect(r.body.totals).toMatchObject({ bookings: 3, paid: 1, sold: 1, passengers: 1 });
+    expect(r.body.routes[0]).toMatchObject({ key: 'FLIGHT:KTM–PKR', label: 'KTM–PKR', bookings: 3, sold: 1 });
     expect(r.body.payments).toEqual([expect.objectContaining({ gateway: 'dev', attempts: 1, success: 1 })]);
-    expect(r.body.airlines[0]).toMatchObject({ code: 'U4', bookings: 3, ticketingSuccessRate: 1 });
-    expect(r.body.totals.revenue).toBe(r.body.payments[0].amount);
+    expect(r.body.suppliers.find((x: { provider: string }) => x.provider === 'buddha-air')).toMatchObject({ bookings: 3, paid: 1, sold: 1, ticketingSuccessRate: 1 });
+    expect(r.body.totals.collected).toBe(r.body.payments[0].amount);
+    expect(r.body.totals.gbv).toBe(r.body.payments[0].amount);
     expect((await admin.get('/api/admin/reports?days=400')).status).toBe(400);
   });
 

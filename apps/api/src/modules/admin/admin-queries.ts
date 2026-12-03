@@ -2,7 +2,7 @@
  * Read-only queries behind the admin console's list, customer and report screens.
  * Response shapes match what apps/admin expects (and what its demo mock returns).
  */
-import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { asc, desc, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { db, schema } from '../../db/client';
 
 const DAY = 86_400_000;
@@ -286,7 +286,8 @@ export async function bookingsDaily(days = 30) {
   const from = new Date(`${nptDay(Date.now() - (days - 1) * DAY)}T00:00:00+05:45`);
   const day = sql<string>`to_char(${B.createdAt} at time zone 'Asia/Kathmandu', 'YYYY-MM-DD')`;
   const rows = await db()
-    .select({ day, count: sql<number>`count(*)::int`, ticketed: sql<number>`sum(case when ${hasTicket()} then 1 else 0 end)::int` })
+    // Outer column written literally: an interpolated one renders unqualified in a select-list subquery.
+    .select({ day, count: sql<number>`count(*)::int`, ticketed: sql<number>`sum(case when exists (select 1 from tickets t where t.booking_id = bookings.id) then 1 else 0 end)::int` })
     .from(B)
     .where(gte(B.createdAt, from))
     .groupBy(sql`1`);
@@ -295,130 +296,4 @@ export async function bookingsDaily(days = 30) {
     const d = nptDay(Date.now() - (days - 1 - i) * DAY);
     return { day: d, count: Number(by.get(d)?.count ?? 0), ticketed: Number(by.get(d)?.ticketed ?? 0) };
   });
-}
-
-/* ------------------------------------------------------------ reports */
-
-export async function report(days: number) {
-  const now = Date.now();
-  const since = new Date(`${nptDay(now - (days - 1) * DAY)}T00:00:00+05:45`);
-  const prevSince = new Date(since.getTime() - days * DAY);
-
-  const bs = await db()
-    .select({ id: B.id, createdAt: B.createdAt, status: B.status, adults: B.adults, children: B.children, totalAmount: B.totalAmount, pnr: B.pnr, airlineCode: B.airlineCode })
-    .from(B)
-    .where(gte(B.createdAt, prevSince));
-  const cur = bs.filter((b) => b.createdAt >= since);
-  const prev = bs.filter((b) => b.createdAt < since);
-  const ids = cur.map((b) => b.id);
-  const prevIds = prev.map((b) => b.id);
-  const inIds = (col: Parameters<typeof inArray>[0], list: string[]) => (list.length ? inArray(col, list) : sql`false`);
-
-  const [pays, prevPays, segs, tks, cancels, refunds, history, airlines, api] = await Promise.all([
-    db().select({ bookingId: schema.payments.bookingId, status: schema.payments.status, gateway: schema.payments.gateway, amount: sql<number>`coalesce(${schema.payments.verifiedAmount}, ${schema.payments.amount})::float` }).from(schema.payments).where(inIds(schema.payments.bookingId, ids)),
-    db().select({ bookingId: schema.payments.bookingId, status: schema.payments.status, amount: sql<number>`coalesce(${schema.payments.verifiedAmount}, ${schema.payments.amount})::float` }).from(schema.payments).where(inIds(schema.payments.bookingId, prevIds)),
-    db().select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination }).from(schema.bookingSegments).where(and(inIds(schema.bookingSegments.bookingId, ids), eq(schema.bookingSegments.direction, 'OUTBOUND'))),
-    db().selectDistinct({ bookingId: schema.tickets.bookingId }).from(schema.tickets).where(inIds(schema.tickets.bookingId, ids)),
-    db().select({ bookingId: schema.cancellations.bookingId, status: schema.cancellations.status, reason: schema.cancellations.reason }).from(schema.cancellations).where(inIds(schema.cancellations.bookingId, ids)),
-    db().select({ bookingId: schema.refunds.bookingId, amount: schema.refunds.amount }).from(schema.refunds).where(inIds(schema.refunds.bookingId, ids)),
-    db()
-      .select({ bookingId: schema.bookingStatusHistory.bookingId, toStatus: schema.bookingStatusHistory.toStatus, createdAt: schema.bookingStatusHistory.createdAt })
-      .from(schema.bookingStatusHistory)
-      .where(and(inIds(schema.bookingStatusHistory.bookingId, ids), inArray(schema.bookingStatusHistory.toStatus, ['TICKET_ISSUANCE_PENDING', 'TICKETED']))),
-    db().select().from(schema.airlines),
-    db()
-      .select({ provider: schema.apiTransactions.provider, total: sql<number>`count(*)::int`, ok: sql<number>`(count(*) filter (where ${schema.apiTransactions.outcome} = 'SUCCESS'))::int` })
-      .from(schema.apiTransactions)
-      .where(and(gte(schema.apiTransactions.createdAt, since), lt(schema.apiTransactions.createdAt, new Date(now + DAY))))
-      .groupBy(schema.apiTransactions.provider),
-  ]);
-
-  const paidByBooking = new Map<string, number>();
-  for (const p of pays) if (PAID.includes(p.status)) paidByBooking.set(p.bookingId, (paidByBooking.get(p.bookingId) ?? 0) + Number(p.amount));
-  const prevRevenue = prevPays.filter((p) => PAID.includes(p.status)).reduce((s, p) => s + Number(p.amount), 0);
-  const ticketed = new Set(tks.map((t) => t.bookingId));
-  const cancelled = new Set(cancels.map((c) => c.bookingId));
-  const routeOf = new Map(segs.map((s) => [s.bookingId, `${s.origin}–${s.destination}`]));
-  const paidOf = (id: string) => paidByBooking.get(id) ?? 0;
-  const revenue = cur.reduce((s, b) => s + paidOf(b.id), 0);
-
-  const daily = Array.from({ length: days }, (_, i) => {
-    const day = nptDay(now - (days - 1 - i) * DAY);
-    const d = cur.filter((b) => nptDay(b.createdAt) === day);
-    return { day, bookings: d.length, revenue: r2(d.reduce((s, b) => s + paidOf(b.id), 0)), cancellations: d.filter((b) => cancelled.has(b.id) || b.status === 'CANCELLED').length };
-  });
-
-  const routes = new Map<string, { route: string; bookings: number; revenue: number; pax: number; ticketed: number }>();
-  for (const b of cur) {
-    const k = routeOf.get(b.id) ?? '—';
-    const r = routes.get(k) ?? { route: k, bookings: 0, revenue: 0, pax: 0, ticketed: 0 };
-    r.bookings++;
-    r.revenue += paidOf(b.id);
-    r.pax += (b.adults ?? 0) + (b.children ?? 0);
-    if (ticketed.has(b.id)) r.ticketed++;
-    routes.set(k, r);
-  }
-
-  const gateways = [...new Set(pays.map((p) => p.gateway))].sort();
-  const payments = gateways.map((g) => {
-    const ps = pays.filter((p) => p.gateway === g);
-    const ok = ps.filter((p) => PAID.includes(p.status));
-    return { gateway: g, attempts: ps.length, success: ok.length, amount: r2(ok.reduce((s, p) => s + Number(p.amount), 0)), failed: ps.filter((p) => p.status === 'FAILED').length };
-  });
-
-  const reasons = new Map<string, number>();
-  for (const c of cancels) reasons.set(c.reason?.trim() || 'Other', (reasons.get(c.reason?.trim() || 'Other') ?? 0) + 1);
-
-  // Seconds from "ticket issuance pending" to "ticketed", per booking.
-  const issueSecs: number[] = [];
-  const byBooking = new Map<string, { start?: Date; end?: Date }>();
-  for (const h of history) {
-    const e = byBooking.get(h.bookingId) ?? {};
-    if (h.toStatus === 'TICKET_ISSUANCE_PENDING' && (!e.start || h.createdAt < e.start)) e.start = h.createdAt;
-    if (h.toStatus === 'TICKETED' && (!e.end || h.createdAt > e.end)) e.end = h.createdAt;
-    byBooking.set(h.bookingId, e);
-  }
-  for (const [id, e] of byBooking) if (e.start && e.end && cur.some((b) => b.id === id)) issueSecs.push((e.end.getTime() - e.start.getTime()) / 1000);
-
-  const airlineRows = [...new Set(cur.map((b) => b.airlineCode))].map((code) => {
-    const a = airlines.find((x) => x.code === code);
-    const list = cur.filter((b) => b.airlineCode === code);
-    const tried = list.filter((b) => paidOf(b.id) > 0);
-    const calls = api.find((x) => x.provider === a?.providerCode);
-    const secs = issueSecs.length ? Math.round(issueSecs.reduce((s, x) => s + x, 0) / issueSecs.length) : null;
-    return {
-      airline: a?.name ?? code,
-      code,
-      bookings: list.length,
-      revenue: r2(list.reduce((s, b) => s + paidOf(b.id), 0)),
-      ticketingSuccessRate: tried.length ? tried.filter((b) => ticketed.has(b.id)).length / tried.length : null,
-      holdSuccessRate: list.length ? list.filter((b) => b.pnr).length / list.length : null,
-      avgIssueSeconds: secs,
-      apiSuccessRate: calls && Number(calls.total) ? Number(calls.ok) / Number(calls.total) : null,
-    };
-  });
-
-  return {
-    days,
-    totals: {
-      bookings: cur.length,
-      prevBookings: prev.length,
-      revenue: r2(revenue),
-      prevRevenue: r2(prevRevenue),
-      pax: cur.reduce((s, b) => s + (b.adults ?? 0) + (b.children ?? 0), 0),
-      avgFare: cur.length ? r2(cur.reduce((s, b) => s + b.totalAmount, 0) / cur.length) : 0,
-    },
-    daily,
-    routes: [...routes.values()].map((r) => ({ ...r, revenue: r2(r.revenue), avgFare: r.ticketed ? r2(r.revenue / r.ticketed) : 0 })).sort((a, b) => b.revenue - a.revenue || b.bookings - a.bookings),
-    payments,
-    cancellations: {
-      requested: cancels.filter((c) => c.status === 'REQUESTED').length,
-      approved: cancels.filter((c) => c.status === 'APPROVED').length,
-      rejected: cancels.filter((c) => c.status === 'REJECTED').length,
-      refunds: refunds.length,
-      refundAmount: r2(refunds.reduce((s, r) => s + r.amount, 0)),
-      reasons: [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
-    },
-    airlines: airlineRows,
-  };
 }

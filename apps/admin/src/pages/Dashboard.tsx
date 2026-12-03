@@ -1,10 +1,10 @@
-import type { Channel, ProductType, TravelLine } from '@yatrahyve/shared';
+import { PRODUCT_LABELS, type Channel, type DashboardPerformance, type ProductType, type TravelLine } from '@yatrahyve/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Armchair, BadgeCheck, Ban, CalendarClock, CheckCircle2, CircleDollarSign, Plane, PlaneTakeoff, RefreshCw, Ticket, XCircle } from 'lucide-react';
 import { addDaysISO, todayNPT } from '../lib/dates';
 import { ago, d, get, npr, nprCompact } from '../api';
-import { AreaChart, BarChart, Donut, STATUS_COLORS, Sparkline } from '../components/charts';
+import { AreaChart, BarChart, Donut, HBarList, SERIES, STATUS_COLORS, Sparkline } from '../components/charts';
 import { Btn, DataTable, ErrorNote, Loading, PageHeader, Panel, StatCard, Status, Tabs } from '../ui';
 import { useAdmin } from '../context';
 
@@ -21,6 +21,8 @@ export interface Dash {
   };
   /** Demo extension; live falls back to verified payments per day. */
   bookingsDaily?: { day: string; count: number; ticketed: number }[];
+  /** 3.2: sales, commissions and supplier performance; null without report.view. */
+  performance?: DashboardPerformance | null;
 }
 
 export interface BookingRow {
@@ -155,6 +157,8 @@ export function DashboardPage() {
         <StatCard label="Revenue · 30 days" value={nprCompact(dash.revenue.last30Days.gross)} icon={<CircleDollarSign className="h-4 w-4" />} tone="brand" delta={pct(revLast7, revPrev7)} hint="7-day trend" to="/reports" />
       </div>
 
+      {dash.performance && <Performance p={dash.performance} />}
+
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <Panel title="Booking trends" subtitle={dash.bookingsDaily ? 'Bookings created per day · last 30 days' : 'Verified payments per day · last 14 days'}>
           <AreaChart data={trend.map((x) => ({ label: short(x.day), value: x.count }))} ariaLabel="Bookings per day" format={(v) => Math.round(v).toString()} />
@@ -269,5 +273,69 @@ export function DashboardPage() {
       </div>
       {demo && <p className="text-center text-xs text-ink-faint">All figures on this screen are generated demo data.</p>}
     </div>
+  );
+}
+
+const pctf = (n: number | null) => (n == null ? '—' : `${(n * 100).toFixed(1)}%`);
+
+/** Sales performance for staff with report.view: today, 7 and 30 days, by product and supplier. */
+function Performance({ p }: { p: DashboardPerformance }) {
+  const [win, setWin] = useState<'day' | 'week' | 'month'>('week');
+  const m = p[win];
+  const days = { day: 1, week: 7, month: 30 }[win];
+  const link = { day: `/reports?range=custom&from=${todayNPT()}&to=${todayNPT()}`, week: '/reports?range=7d', month: '/reports' }[win];
+  return (
+    <section className="space-y-3" aria-labelledby="perf-h">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="perf-h" className="text-base font-bold">
+          Sales performance
+        </h2>
+        <Tabs
+          value={win}
+          onChange={(v) => setWin(v as typeof win)}
+          tabs={[
+            { value: 'day', label: 'Today' },
+            { value: 'week', label: '7 days' },
+            { value: 'month', label: '30 days' },
+          ]}
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+        <StatCard label="Gross booking value" value={nprCompact(m.gbv)} icon={<CircleDollarSign className="h-4 w-4" />} tone="brand" hint={`${m.sold} sold · ${days === 1 ? 'today' : `${days} days`}`} to={link} />
+        <StatCard label="Net revenue" value={nprCompact(m.netRevenue)} tone="success" hint={`margin ${pctf(m.margin)}`} to={link} />
+        <StatCard label="Commissions" value={nprCompact(m.supplierCommission + m.agencyCommission)} tone="info" hint={`supplier ${nprCompact(m.supplierCommission)} · agency ${nprCompact(m.agencyCommission)}`} />
+        <StatCard label="Conversion" value={pctf(m.conversion)} tone="neutral" hint={`${m.sold} of ${m.bookings} bookings`} />
+        <StatCard label="Cancellation requests" value={m.cancellations} icon={<Ban className="h-4 w-4" />} tone="warning" hint={`${pctf(m.cancellationRate)} of sold`} to="/cancellations" />
+        <StatCard label="Refunds pending" value={p.pendingRefunds.count} tone="danger" hint={`${nprCompact(p.pendingRefunds.amount)} awaiting Finance`} to="/refunds" />
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr_1fr]">
+        <Panel title="Gross booking value" subtitle="Sold bookings per day · last 30 days">
+          <BarChart data={p.monthly.map((x) => ({ label: short(x.bucket), value: x.gbv }))} ariaLabel="Gross booking value per day" format={(v) => nprCompact(v).replace('NPR ', '')} height={180} />
+        </Panel>
+        <Panel title="Revenue by product" subtitle="Last 30 days">
+          {p.products.length ? (
+            <HBarList rows={p.products.map((x) => ({ key: x.key, label: PRODUCT_LABELS[x.key as ProductType] ?? x.label, value: Math.round(x.gbv), sub: `net ${nprCompact(x.netRevenue)}` }))} format={(v) => nprCompact(v)} />
+          ) : (
+            <p className="text-sm text-ink-faint">No sales yet.</p>
+          )}
+        </Panel>
+        <Panel title="Supplier performance" subtitle="Last 30 days" actions={<Link to="/reports?tab=suppliers" className="text-xs font-bold text-brand-700">All</Link>}>
+          {p.suppliers.length ? (
+            <ul className="space-y-2 text-sm">
+              {p.suppliers.slice(0, 5).map((x, i) => (
+                <li key={x.provider} className="flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: SERIES[i % SERIES.length] }} />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{x.name}</span>
+                  <span className="text-xs text-ink-faint" title="Paid bookings ticketed">{pctf(x.ticketingSuccessRate)} issued</span>
+                  <span className="w-20 text-right font-semibold tabular">{nprCompact(x.gbv)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-faint">No supplier activity yet.</p>
+          )}
+        </Panel>
+      </div>
+    </section>
   );
 }

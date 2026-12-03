@@ -13,3 +13,4 @@ export * from './customer';
 export * from './bus';
 export * from './support';
 export * from './booking-ops';
+export * from './reports';

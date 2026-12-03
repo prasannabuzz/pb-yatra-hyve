@@ -26,6 +26,30 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
   return json as T;
 }
 
+/** Download a file the API serves (CSV exports). The design preview builds the same file in the browser. */
+export async function download(url: string, fallbackName: string) {
+  let blob: Blob;
+  let name = fallbackName;
+  if (isDemo()) {
+    const r = await api<{ csv: string; filename: string }>('GET', url);
+    blob = new Blob([r.csv], { type: 'text/csv' });
+    name = r.filename;
+  } else {
+    const res = await fetch(`/api/admin${url}`, { credentials: 'include', headers: { 'X-Requested-With': 'yatrahyve' } });
+    if (!res.ok) {
+      const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+      throw new ApiError(res.status, json?.error?.code ?? 'ERROR', json?.error?.message ?? 'Download failed');
+    }
+    blob = await res.blob();
+    name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? name;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 export const get = <T = any>(u: string) => api<T>('GET', u);
 export const post = <T = any>(u: string, b: unknown = {}) => api<T>('POST', u, b);
 export const put = <T = any>(u: string, b: unknown) => api<T>('PUT', u, b);

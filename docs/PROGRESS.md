@@ -21,8 +21,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 2.5 — Consumer acceptance & polish | ✅ Done (2026-12-03) |
 | **Step 3 — Operations** | In progress |
 | 3.1 — Unified booking operations | ✅ Done (2026-12-03) |
-| 3.2 — Dashboard & reporting | ⏭ Next |
-| 3.3 — Customer management | Pending |
+| 3.2 — Dashboard & reporting | ✅ Done |
+| 3.3 — Customer management | ⏭ Next |
 | 3.4 — Supplier management | Pending |
 | 3.5 — Finance: payments, refunds & reconciliation | Pending |
 | 3.6 — Support desk: escalation & SLAs | Pending |
@@ -1336,3 +1336,70 @@ Checks:
 **External dependencies:** none new.
 
 **Next:** 3.2 — Dashboard & reporting.
+
+## 3.2 — Dashboard & reporting (2026-12-03)
+
+Sales reporting across products and channels, and a financial block on the dashboard. Definitions and API:
+[reporting.md](reporting.md).
+
+**Completed**
+- **Reports & analytics page** (`/reports`):
+  - date range presets (7, 30, 90 days, this month, last month, 12 months) and a custom from/to;
+  - grouping by day, week or month (automatic by span), and product and channel filters, all kept in the URL;
+  - KPI cards: GBV, net revenue and margin, commissions (supplier and agency), sold and conversion,
+    cancellation rate, refunds; deltas against the previous period of the same length;
+  - tabs: Overview (GBV and net revenue charts, where the money goes, the series table), Products & channels,
+    Routes, Suppliers, Agencies, Cancellations & refunds (rates by product, reasons), Conversion (searches →
+    bookings → paid → sold), Payments (methods, success rates);
+  - a CSV button on every table and "Export this tab".
+- **Dashboard** (with `report.view`): Sales performance for today, 7 and 30 days (GBV, net revenue,
+  commissions, conversion, cancellation requests, pending refunds), 30-day GBV per day, revenue by product and
+  the top suppliers. Staff without `report.view` keep the operational dashboard only.
+- **One fact query:** a row per booking loaded in a single query; every table is a grouping of those rows, so
+  totals agree across tables. The aggregation helpers live in `@yatrahyve/shared`, and the design preview
+  uses the same ones.
+- **Admin demo:** reports, CSV export and the dashboard block are built from the demo bookings (flights,
+  buses, agency bookings with the 1% agency commission, refunds); the demo invents a flight search log of about
+  seven searches per booking.
+
+**Database changes:** none (reads existing tables).
+
+**API changes**
+- `GET /api/admin/reports` now takes `from`/`to` (or `days` 1–366), `granularity`, `product` and `channel`,
+  and returns a `SalesReport` (replaces the 7–90-day report).
+- New `GET /api/admin/reports/export?view=…` (CSV attachment, audited `admin.report.export`).
+- `GET /api/admin/dashboard` gains `performance` (`null` without `report.view`).
+- Shared `reports.ts`: `SalesReport`, `SalesMetrics`, `SalesRates`, `SalesFact`, `DashboardPerformance`,
+  `REPORT_EXPORTS`, bucket helpers, the aggregation helpers, `toCsv` and `reportCsv`.
+- Fixed: the dashboard's `bookingsDaily` ticketed count used an outer column Drizzle rendered unqualified
+  inside a subquery; it now names `bookings.id` literally.
+
+**Tests:** 256/256 pass (245 before, plus 8 in `reports.test.ts` and 3 in `unit/report-helpers.test.ts`; the
+old reports test in `admin-console-endpoints.test.ts` was rewritten for the new shape):
+- totals checked against sums from the database: bookings, paid, sold, passengers, GBV, supplier cost, net
+  revenue, supplier and agency commission, collected, cancellations and refunds;
+- product, channel, route, supplier and agency breakdowns;
+- product and channel filters; the previous period; day, week and month buckets;
+- validation: from after to, over 366 days, days with from/to, a malformed date, an unknown granularity;
+- CSV export: header and rows, the filename, every view, the audit row;
+- RBAC: Customer Support gets 403 on reports and export and `performance: null` on the dashboard;
+- dashboard performance figures;
+- helpers: CSV quoting and formula escaping, ISO week and month buckets, money counted only on sold bookings,
+  rates and grouping order.
+
+Checks:
+- typecheck clean (api, web, admin, cms); all four build; `npm audit --omit=dev`: 0 vulnerabilities;
+- preview: reports tabs, a supplier CSV download, and the dashboard block; no horizontal overflow at 375 px.
+
+**Outstanding / notes**
+- Booked basis only; "by travel date" and "by payment date" views aren't built.
+- Bus and eSIM searches aren't logged, so their funnels start at bookings.
+- Agency tables fill once the B2B booking API exists (Step 5).
+- The aggregation runs in the API process over one query; fine at current volumes. A daily summary table is
+  the next step if volumes grow a lot (see reporting.md).
+- Screenshots in the preview were partly blocked by the app window not drawing; the pages were checked by
+  their rendered text and layout measurements instead.
+
+**External dependencies:** none new.
+
+**Next:** 3.3 — Customer management.
