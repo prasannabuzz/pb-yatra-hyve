@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Lock, Plane, Printer, XCircle } from 'lucide-react';
+import { Bus, ArrowLeft, CheckCircle2, Lock, Plane, Printer, XCircle } from 'lucide-react';
 import type { BookingSummary } from '@yatrahyve/shared';
 import { DemoTag, Logo, StatusPill } from '@yatrahyve/ui';
 import { Alert, Button, Card, Spinner } from '../components/ui';
@@ -72,6 +72,7 @@ export function TicketPrintPage() {
   if (err) return <div className="mx-auto max-w-xl px-4 py-16"><Alert tone="error">{err}</Alert></div>;
   if (!b) return <div className="flex justify-center py-24"><Spinner /></div>;
   const issued = b.status === 'TICKETED' || b.status === 'CANCELLATION_REQUESTED';
+  const bus = b.bus;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -87,14 +88,14 @@ export function TicketPrintPage() {
         <header className="flex items-center justify-between border-b border-line p-6">
           <Logo />
           <div className="text-right">
-            <p className="text-xs font-bold uppercase tracking-wider text-ink-faint">Electronic ticket</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-ink-faint">{bus ? 'Bus e-ticket' : 'Electronic ticket'}</p>
             {isDemo() && <DemoTag className="mt-1">Specimen — not valid for travel</DemoTag>}
           </div>
         </header>
         <div className="grid grid-cols-2 gap-4 border-b border-line p-6 sm:grid-cols-4">
           {[
             ['YatraHyve reference', b.reference],
-            ['Airline PNR', b.pnr ?? '—'],
+            [bus ? 'Operator PNR' : 'Airline PNR', b.pnr ?? '—'],
             ['Issued', issued ? 'Yes' : 'Not yet'],
             ['Total paid', npr(b.payments.find((p) => p.status === 'SUCCESS')?.amount ?? 0)],
           ].map(([k, v]) => (
@@ -104,6 +105,30 @@ export function TicketPrintPage() {
             </div>
           ))}
         </div>
+        {bus && (
+          <div className="border-b border-dashed border-line p-6">
+            <div className="flex items-center gap-6">
+              <div>
+                <p className="text-2xl font-extrabold text-ink">{bus.originName}</p>
+                <p className="font-bold tabular text-ink-soft">{bus.departureTime}</p>
+              </div>
+              <div className="flex flex-1 flex-col items-center text-xs text-ink-faint">
+                {bus.operatorName} · {bus.busType}
+                <span className="relative my-1 h-px w-full bg-line-strong">
+                  <Bus className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 bg-white text-brand-600" />
+                </span>
+                {fmtDate(bus.departureDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              </div>
+              <div className="text-right">
+                <p className="text-2xl font-extrabold text-ink">{bus.destinationName}</p>
+                <p className="font-bold tabular text-ink-soft">{bus.arrivalTime}</p>
+              </div>
+            </div>
+            <p className="mt-4 text-sm text-ink-soft">
+              Board: <b className="text-ink">{bus.boardingPoint.time}</b> {bus.boardingPoint.name} · Drop: <b className="text-ink">{bus.droppingPoint.time}</b> {bus.droppingPoint.name}
+            </p>
+          </div>
+        )}
         {b.segments.map((s) => (
           <div key={s.id} className="flex items-center gap-6 border-b border-dashed border-line p-6">
             <div>
@@ -127,7 +152,7 @@ export function TicketPrintPage() {
           <thead className="bg-cloud text-[11px] uppercase tracking-wider text-ink-faint">
             <tr>
               <th className="px-6 py-2">Passenger</th>
-              <th className="px-6 py-2">Type</th>
+              <th className="px-6 py-2">{bus ? 'Seat' : 'Type'}</th>
               <th className="px-6 py-2">Ticket number</th>
             </tr>
           </thead>
@@ -137,14 +162,14 @@ export function TicketPrintPage() {
                 <td className="px-6 py-3 font-semibold uppercase">
                   {p.title} {p.firstName} {p.lastName}
                 </td>
-                <td className="px-6 py-3">{p.paxType === 'ADULT' ? 'Adult' : 'Child'}</td>
+                <td className="px-6 py-3">{bus ? (bus.seats.find((x) => x.passengerId === p.id)?.seatNumber ?? '—') : p.paxType === 'ADULT' ? 'Adult' : 'Child'}</td>
                 <td className="px-6 py-3 font-mono">{p.tickets.map((t) => t.ticketNumber).join(', ') || '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-6 text-xs text-ink-faint">
-          <span>Report at the airport at least 1 hour before departure with a valid photo ID.</span>
+          <span>{bus ? 'Be at your boarding point 15 minutes before departure with a photo ID.' : 'Report at the airport at least 1 hour before departure with a valid photo ID.'}</span>
           <StatusPill status={b.status} label={b.statusLabel} />
         </footer>
       </article>

@@ -100,6 +100,8 @@ export interface BusSeat {
 
 export interface BusSeatLayout {
   tripId: string;
+  /** The trip itself, so the seat page works from a direct link. */
+  trip: BusTrip;
   testInventory: boolean;
   currency: string;
   decks: { deck: BusDeck; rows: number; cols: number }[];
@@ -136,4 +138,20 @@ export function cancellationChargePercent(policy: readonly BusCancellationRule[]
   const rule = [...policy].sort((a, b) => b.hoursBeforeDeparture - a.hoursBeforeDeparture).find((r) => hoursBefore >= r.hoursBeforeDeparture);
   if (!rule || rule.chargePercent >= 100) return null;
   return rule.chargePercent;
+}
+
+/**
+ * What cancelling a booking now would do (any product), from `GET /bookings/:ref/cancellation`.
+ * - FREE: not paid yet; the hold is released, nothing to refund.
+ * - INSTANT: the supplier cancels online now; `refundAmount` is queued for refund.
+ * - REQUEST: our team cancels with the supplier; the refund follows its rules.
+ * - NONE: can't be cancelled now (`reason` says why).
+ */
+export interface CancellationQuote {
+  mode: 'FREE' | 'INSTANT' | 'REQUEST' | 'NONE';
+  reason: string | null;
+  chargePercent: number | null;
+  operatorCharge: number;
+  serviceFee: number;
+  refundAmount: number;
 }

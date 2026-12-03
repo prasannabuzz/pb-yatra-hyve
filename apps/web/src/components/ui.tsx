@@ -241,14 +241,16 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
 
 export const BOOKING_STEPS = ['Flight', 'Passengers', 'Review', 'Payment', 'Ticket'] as const;
 
-export function Stepper({ current, className }: { current: 0 | 1 | 2 | 3 | 4; className?: string }) {
+export const BUS_BOOKING_STEPS = ['Bus', 'Seats', 'Passengers', 'Payment', 'Ticket'] as const;
+
+export function Stepper({ current, className, steps = BOOKING_STEPS as readonly string[] }: { current: 0 | 1 | 2 | 3 | 4; className?: string; steps?: readonly string[] }) {
   return (
     <nav aria-label="Booking progress" className={className}>
       <p className="mb-2 text-xs font-semibold text-ink-faint sm:hidden">
-        Step {current + 1} of {BOOKING_STEPS.length} · <span className="text-ink">{BOOKING_STEPS[current]}</span>
+        Step {current + 1} of {steps.length} · <span className="text-ink">{steps[current]}</span>
       </p>
       <ol className="flex items-center gap-1.5 sm:gap-2">
-        {BOOKING_STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <li key={s} className="flex flex-1 items-center gap-1.5 sm:flex-none sm:gap-2" aria-current={i === current ? 'step' : undefined}>
             <span
               className={cx(
@@ -260,7 +262,7 @@ export function Stepper({ current, className }: { current: 0 | 1 | 2 | 3 | 4; cl
             </span>
             <span className={cx('hidden text-sm font-semibold lg:inline', i === current ? 'text-ink' : i < current ? 'text-brand-700' : 'text-ink-faint')}>{s}</span>
             <span className={cx('h-1.5 flex-1 rounded-full sm:hidden', i <= current ? 'bg-brand-600' : 'bg-line')} aria-hidden />
-            {i < BOOKING_STEPS.length - 1 && <span className={cx('hidden h-px w-5 sm:block lg:w-8', i < current ? 'bg-brand-500' : 'bg-line-strong')} aria-hidden />}
+            {i < steps.length - 1 && <span className={cx('hidden h-px w-5 sm:block lg:w-8', i < current ? 'bg-brand-500' : 'bg-line-strong')} aria-hidden />}
           </li>
         ))}
       </ol>

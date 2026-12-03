@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Armchair, Building2, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
-import { paymentMethodName, type BookingSummary, type PaymentMethodOption } from '@yatrahyve/shared';
+import { Armchair, Building2, Bus, MapPin, Navigation, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
+import { paymentMethodName, type BookingSummary, type CancellationQuote, type PaymentMethodOption } from '@yatrahyve/shared';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
-import { Alert, Button, ButtonLink, Card, Field, Input, Spinner, Stepper } from '../components/ui';
+import { Alert, BUS_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, Spinner, Stepper } from '../components/ui';
+import { busQueryString } from '../lib/bus-store';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
 import { fmtDate, npr } from '../lib/format';
@@ -43,13 +44,16 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const paid = b.payments.find((p) => p.status === 'SUCCESS');
   const bankPending = b.payments.some((p) => p.status === 'PENDING' && p.bankTransfer);
   const tickets = b.passengers.flatMap((p) => p.tickets).filter((t) => t.ticketNumber);
-  const reservation: StepState = b.pnr && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', 'FAILED'].includes(s) ? 'done' : s === 'FAILED' ? 'failed' : 'active';
+  const bus = b.productType === 'BUS';
+  const supplier = bus ? 'operator' : 'airline';
+  // A bus hold has no PNR: the operator gives one only when the ticket is confirmed.
+  const reservation: StepState = (b.pnr || bus) && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', 'FAILED'].includes(s) ? 'done' : s === 'FAILED' ? 'failed' : 'active';
   const payment: StepState = paid ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) ? 'active' : 'pending';
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
   const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = [
-    { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>Seat held · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? 'Seat could not be held' : 'Waiting for the airline' },
+    { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>{bus ? 'Seats confirmed' : 'Seat held'} · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? (bus ? 'Seats could not be held' : 'Seat could not be held') : reservation === 'done' ? `Seats ${b.bus?.seats.map((x) => x.seatNumber).join(', ')} held` : `Waiting for the ${supplier}` },
     { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After reservation' },
-    { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? 'Airline is issuing…' : 'After payment' },
+    { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? (bus ? 'Operator is confirming…' : 'Airline is issuing…') : tickets.length && ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Ticket cancelled' : 'After payment' },
   ];
   return (
     <ol className="grid gap-3 sm:grid-cols-3" aria-label="Booking confirmations">
@@ -249,6 +253,21 @@ export function BookingPage() {
     }
   };
 
+  // What cancelling would do now (refund estimate, online vs by request), fetched when the panel opens.
+  const [quote, setQuote] = useState<CancellationQuote | null>(null);
+  useEffect(() => {
+    if (!cancelOpen) return;
+    let live = true;
+    setQuote(null);
+    api
+      .cancellationQuote(ref)
+      .then((r) => live && setQuote(r.quote))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [cancelOpen, ref, b?.status]);
+
   if (loadError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
@@ -275,6 +294,11 @@ export function BookingPage() {
   const issuing = ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(b.status);
   const stepIndex = ticketed || issuing ? 4 : 3;
   const paxCount = b.passengers.length;
+  const bus = b.productType === 'BUS' ? b.bus : undefined;
+  const supplier = bus ? 'operator' : 'airline';
+  const supplierName = bus ? bus.operatorName : b.segments[0]?.airlineName;
+  const searchAgain = bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : '/';
+  const seatWord = bus && bus.seats.length > 1 ? 'seats' : 'seat';
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -286,7 +310,7 @@ export function BookingPage() {
             <StatusPill status={b.status} label={b.statusLabel} />
           </div>
         </div>
-        <Stepper current={stepIndex as 3 | 4} className="w-full sm:w-auto" />
+        <Stepper current={stepIndex as 3 | 4} steps={bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -297,7 +321,7 @@ export function BookingPage() {
 
           {actionError && <Alert tone="error">{actionError}</Alert>}
           {reserveError && b.status === 'FAILED' && (
-            <Alert tone="error" title="We couldn’t hold your seat" action={<Link to="/" className="font-semibold underline">Search again</Link>}>
+            <Alert tone="error" title={`We couldn’t hold your ${seatWord}`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
               {reserveError}
             </Alert>
           )}
@@ -345,7 +369,7 @@ export function BookingPage() {
                 </div>
                 {countdown && (
                   <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold tabular', countdown.urgent ? 'bg-rhodo-50 text-rhodo-700' : 'bg-marigold-50 text-marigold-700')} aria-live="polite">
-                    <Clock className="h-4 w-4" aria-hidden /> Seat held for {countdown.label}
+                    <Clock className="h-4 w-4" aria-hidden /> {bus ? 'Seats' : 'Seat'} held for {countdown.label}
                   </span>
                 )}
               </div>
@@ -418,13 +442,13 @@ export function BookingPage() {
           )}
 
           {countdown?.expired && ['RESERVED', 'PAYMENT_FAILED'].includes(b.status) && (
-            <Alert tone="error" title="Your seat hold has expired" action={<Link to="/" className="font-semibold underline">Search again</Link>}>
-              The airline released the seat. No payment was taken.
+            <Alert tone="error" title={`Your ${seatWord} hold has expired`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
+              The {supplier} released the {seatWord}. No payment was taken.
             </Alert>
           )}
           {b.status === 'EXPIRED' && (
-            <Alert tone="error" title="Your seat hold has expired" action={<Link to="/" className="font-semibold underline">Search again</Link>}>
-              {b.payments.some((p) => p.status === 'SUCCESS') ? 'A payment was received after expiry — our team will refund it.' : 'The airline released the seat. No payment was taken.'}
+            <Alert tone="error" title={`Your ${seatWord} hold has expired`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
+              {b.payments.some((p) => p.status === 'SUCCESS') ? 'A payment was received after expiry — our team will refund it.' : `The ${supplier} released the ${seatWord}. No payment was taken.`}
             </Alert>
           )}
 
@@ -436,13 +460,13 @@ export function BookingPage() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Payment confirmed</p>
                 <p className="text-lg font-bold text-ink">Issuing your e-ticket…</p>
-                <p className="mt-0.5 text-sm text-ink-soft">We’re waiting for {b.segments[0]?.airlineName} to confirm. This usually takes under a minute. You can safely close this page and find it later under Manage booking.</p>
+                <p className="mt-0.5 text-sm text-ink-soft">We’re waiting for {supplierName} to confirm. This usually takes under a minute. You can safely close this page and find it later under Manage booking.</p>
               </div>
             </Card>
           )}
           {b.status === 'TICKETING_FAILED' && (
             <Alert tone="error" title="Your payment is safe — ticketing needs attention">
-              The airline didn’t confirm your ticket automatically. Our operations team has been alerted and will either issue it or refund you in full. Reference: {b.reference}.
+              The {supplier} didn’t confirm your ticket automatically. Our operations team has been alerted and will either issue it or refund you in full. Reference: {b.reference}.
             </Alert>
           )}
 
@@ -454,13 +478,13 @@ export function BookingPage() {
                   <CheckCircle2 className="h-10 w-10 text-emerald-300" aria-hidden />
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">Ticket issued</p>
-                    <p className="text-xl font-extrabold">You’re booked! Have a great flight.</p>
+                    <p className="text-xl font-extrabold">You’re booked! Have a great {bus ? 'trip' : 'flight'}.</p>
                     <p className="text-sm text-brand-200">{b.ticketEmailSent ? `E-ticket emailed to ${b.contact.email}` : 'Download your e-ticket and keep it with you when you travel.'}</p>
                   </div>
                 </div>
                 {b.pnr && (
                   <div className="rounded-2xl bg-white/10 px-5 py-3 text-right ring-1 ring-white/15">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-brand-200">Airline PNR</p>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-brand-200">{bus ? 'Operator PNR' : 'Airline PNR'}</p>
                     <p className="font-mono text-3xl font-extrabold tracking-[0.2em]">{b.pnr}</p>
                     <CopyPnr pnr={b.pnr} />
                   </div>
@@ -499,8 +523,9 @@ export function BookingPage() {
           {/* -------- itinerary & passengers -------- */}
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
-              <Plane className="h-5 w-5 text-brand-600" /> Itinerary
+              {bus ? <Bus className="h-5 w-5 text-brand-600" /> : <Plane className="h-5 w-5 text-brand-600" />} Itinerary
             </h2>
+            {bus && <BusItinerary bus={bus} />}
             <div className="space-y-3">
               {b.segments.map((s) => (
                 <div key={s.id} className="flex flex-wrap items-center gap-4 rounded-2xl bg-cloud p-4 ring-1 ring-line">
@@ -523,7 +548,8 @@ export function BookingPage() {
               {b.passengers.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <span className="flex items-center gap-2 font-semibold text-ink">
-                    <UserRound className="h-4 w-4 text-ink-faint" /> {p.title} {p.firstName} {p.lastName} <span className="font-normal text-ink-faint">· {p.paxType === 'ADULT' ? 'Adult' : 'Child'}</span>
+                    <UserRound className="h-4 w-4 text-ink-faint" /> {p.title} {p.firstName} {p.lastName}{' '}
+                    <span className="font-normal text-ink-faint">· {bus ? busPaxNote(bus, p.id, p.gender) : p.paxType === 'ADULT' ? 'Adult' : 'Child'}</span>
                   </span>
                   <span className={cx('font-mono text-xs', p.tickets.length ? 'text-emerald-700' : 'text-ink-faint')}>{p.tickets.length ? p.tickets.map((t) => t.ticketNumber ?? 'Issued').join(', ') : 'Not ticketed yet'}</span>
                 </li>
@@ -533,7 +559,7 @@ export function BookingPage() {
 
           {b.cancellation && (
             <Alert tone={b.cancellation.status === 'REJECTED' ? 'error' : 'info'} title={`Cancellation ${b.cancellation.status.toLowerCase()}`}>
-              {b.cancellation.status === 'REQUESTED' ? 'Our team is processing your request with the airline. Refunds follow airline fare rules.' : b.cancellation.reason}
+              {b.cancellation.status === 'REQUESTED' ? `Our team is processing your request with the ${supplier}. Refunds follow ${supplier} rules.` : b.cancellation.reason}
             </Alert>
           )}
           {b.refund && (
@@ -547,20 +573,18 @@ export function BookingPage() {
             <div className="no-print">
               {!cancelOpen ? (
                 <button onClick={() => setCancelOpen(true)} className="text-sm font-semibold text-ink-soft underline hover:text-rhodo-600">
-                  {b.status === 'TICKETED' ? 'Request cancellation' : 'Cancel this booking'}
+                  {b.status === 'TICKETED' ? (bus ? 'Cancel this ticket' : 'Request cancellation') : 'Cancel this booking'}
                 </button>
               ) : (
                 <Card className="p-5">
-                  <p className="font-bold text-ink">{b.status === 'TICKETED' ? 'Request cancellation' : 'Cancel booking?'}</p>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    {b.status === 'TICKETED' ? `${b.segments[0]?.airlineName} doesn’t support instant online cancellation. We’ll process your request with the airline; refund depends on fare rules.` : 'Nothing has been charged. Your seat hold will be released.'}
-                  </p>
+                  <p className="font-bold text-ink">{b.status !== 'TICKETED' ? 'Cancel booking?' : quote?.mode === 'INSTANT' ? 'Cancel this ticket?' : 'Request cancellation'}</p>
+                  <CancelQuoteText b={b} quote={quote} supplierName={supplierName} />
                   <label htmlFor="reason" className="mt-3 block text-sm font-medium text-ink-soft">
                     Reason (optional)
                   </label>
                   <textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} className="mt-1 w-full rounded-xl border border-line-strong p-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" rows={2} />
                   <div className="mt-3 flex gap-2">
-                    <Button variant="danger" loading={busy === 'cancel'} onClick={() => act('cancel', async () => { setB((await api.cancel(b.reference, reason)).booking); setCancelOpen(false); })}>
+                    <Button variant="danger" loading={busy === 'cancel'} disabled={b.status === 'TICKETED' && (!quote || quote.mode === 'NONE')} onClick={() => act('cancel', async () => { setB((await api.cancel(b.reference, reason)).booking); setCancelOpen(false); })}>
                       Confirm
                     </Button>
                     <Button variant="ghost" onClick={() => setCancelOpen(false)}>
@@ -576,9 +600,9 @@ export function BookingPage() {
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">
-              Fare breakdown <span className="text-sm font-normal text-ink-faint">· {paxCount} traveller{paxCount > 1 ? 's' : ''}</span>
+              Fare breakdown <span className="text-sm font-normal text-ink-faint">· {paxCount} {bus ? 'seat' : 'traveller'}{paxCount > 1 ? 's' : ''}</span>
             </h2>
-            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} />
+            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} />
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">Payment details</h2>
@@ -615,6 +639,99 @@ export function BookingPage() {
           </Card>
         </aside>
       </div>
+    </div>
+  );
+}
+
+function busPaxNote(bus: NonNullable<BookingSummary['bus']>, passengerId: string, gender: string) {
+  const seat = bus.seats.find((x) => x.passengerId === passengerId);
+  return [seat ? `Seat ${seat.seatNumber}${seat.deck === 'UPPER' ? ' (upper)' : ''}` : null, seat?.age != null ? `${seat.age} yrs` : null, gender === 'FEMALE' ? 'F' : 'M'].filter(Boolean).join(' · ');
+}
+
+function BusItinerary({ bus }: { bus: NonNullable<BookingSummary['bus']> }) {
+  return (
+    <div className="rounded-2xl bg-cloud p-4 ring-1 ring-line">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-700 ring-1 ring-line">
+          <Bus className="h-5 w-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-extrabold text-ink">
+            {bus.originName} <span className="tabular">{bus.departureTime}</span> <span className="text-ink-faint">→</span> {bus.destinationName} <span className="tabular">{bus.arrivalTime}</span>
+            {bus.arrivalDate !== bus.departureDate && <sup className="ml-0.5 text-xs text-marigold-700">+1</sup>}
+          </p>
+          <p className="text-sm text-ink-soft">
+            {fmtDate(bus.departureDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {bus.operatorName} · {bus.busType}
+          </p>
+        </div>
+        {bus.testInventory && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">Test ticket · not valid for travel</span>}
+      </div>
+      <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-faint">
+            <Navigation className="h-3.5 w-3.5" aria-hidden /> Boarding
+          </dt>
+          <dd className="mt-0.5 text-ink">
+            <b className="tabular">{bus.boardingPoint.time}</b> {bus.boardingPoint.name}
+            {bus.boardingPoint.landmark && <span className="block text-xs text-ink-faint">{bus.boardingPoint.landmark}</span>}
+          </dd>
+        </div>
+        <div>
+          <dt className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-faint">
+            <MapPin className="h-3.5 w-3.5" aria-hidden /> Dropping
+          </dt>
+          <dd className="mt-0.5 text-ink">
+            <b className="tabular">{bus.droppingPoint.time}</b> {bus.droppingPoint.name}
+            {bus.droppingPoint.landmark && <span className="block text-xs text-ink-faint">{bus.droppingPoint.landmark}</span>}
+          </dd>
+        </div>
+        <div>
+          <dt className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-faint">
+            <Armchair className="h-3.5 w-3.5" aria-hidden /> Seats
+          </dt>
+          <dd className="mt-0.5 font-semibold text-ink">{bus.seats.map((x) => `${x.seatNumber}${x.deck === 'UPPER' ? ' (U)' : ''}`).join(', ')}</dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-xs text-ink-faint">Be at the boarding point 15 minutes early with a photo ID for each passenger.</p>
+    </div>
+  );
+}
+
+function CancelQuoteText({ b, quote, supplierName }: { b: BookingSummary; quote: CancellationQuote | null; supplierName: string | undefined }) {
+  if (b.status !== 'TICKETED') return <p className="mt-1 text-sm text-ink-soft">Nothing has been charged. Your hold will be released.</p>;
+  if (!quote) return <p className="mt-1 text-sm text-ink-faint">Checking the cancellation charges…</p>;
+  if (quote.mode === 'NONE') return <p className="mt-1 text-sm font-medium text-rhodo-600">{quote.reason ?? 'This booking can no longer be cancelled online.'}</p>;
+  if (quote.mode === 'REQUEST') {
+    return (
+      <p className="mt-1 text-sm text-ink-soft">
+        {supplierName ?? 'The supplier'} doesn’t support instant online cancellation. We’ll process your request with them; the refund follows their rules.
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 text-sm text-ink-soft">
+      <p>{supplierName} cancels online right away. Your refund:</p>
+      <dl className="mt-2 max-w-sm space-y-1 rounded-xl bg-cloud p-3 ring-1 ring-line">
+        <div className="flex justify-between">
+          <dt>Paid</dt>
+          <dd className="tabular">{npr(b.totalAmount)}</dd>
+        </div>
+        <div className="flex justify-between">
+          <dt>Operator charge{quote.chargePercent != null ? ` (${quote.chargePercent}%)` : ''}</dt>
+          <dd className="tabular">−{npr(quote.operatorCharge)}</dd>
+        </div>
+        {quote.serviceFee > 0 && (
+          <div className="flex justify-between">
+            <dt>YatraHyve service fee (not refunded)</dt>
+            <dd className="tabular">−{npr(quote.serviceFee)}</dd>
+          </div>
+        )}
+        <div className="flex justify-between border-t border-line pt-1 font-bold text-ink">
+          <dt>Refund</dt>
+          <dd className="tabular">{npr(quote.refundAmount)}</dd>
+        </div>
+      </dl>
+      <p className="mt-2 text-xs text-ink-faint">Refunds go back to your original payment method, usually within 7 working days. This can’t be undone.</p>
     </div>
   );
 }

@@ -16,7 +16,8 @@ import {
 } from '../modules/auth/auth';
 import { requestPasswordReset, resetPassword, RESET_CODE_TTL_MIN, verifyResetCode } from '../modules/auth/password-reset';
 import { listAirports } from '../modules/airports/airports.service';
-import { cancelBooking, createBooking, reserveBooking } from '../modules/bookings/booking.service';
+import { createBooking, reserveBooking } from '../modules/bookings/booking.service';
+import { cancelAnyBooking, quoteCancellation } from '../modules/bookings/cancellation';
 import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
 import { logger } from '../core/logger';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
@@ -25,6 +26,7 @@ import { handleCallback, initiatePayment, reportBankDeposit, verifyLatestForBook
 import { liveMethods, methodsForBooking } from '../modules/payments/payment-methods.service';
 import { searchFlights } from '../modules/search/search.service';
 import { renderETicket } from '../modules/tickets/eticket-pdf';
+import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
 import { notify } from '../modules/notifications/notification.service';
 
@@ -280,9 +282,18 @@ export function publicRoutes(): Router {
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
       const { reason } = parse(z.object({ reason: z.string().trim().max(500).nullish() }), req.body ?? {});
-      await cancelBooking(req.ctx, b.reference, reason ?? null, { type: 'customer', id: req.customer?.sub ?? null });
+      await cancelAnyBooking(req.ctx, b, reason ?? null, { type: 'customer', id: req.customer?.sub ?? null });
       await audit(req, 'booking.cancel', { type: 'booking', id: b.id });
       res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+    }),
+  );
+
+  /** What cancelling now would do: free release, instant cancellation with a refund figure, a request, or not possible. */
+  r.get(
+    '/bookings/:ref/cancellation',
+    asyncHandler(async (req, res) => {
+      const b = await authorizedBooking(req, String(req.params.ref));
+      res.json({ quote: await quoteCancellation(req.ctx, b) });
     }),
   );
 
@@ -291,9 +302,10 @@ export function publicRoutes(): Router {
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
       if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') {
-        throw new AppError('CONFLICT', 'The e-ticket is available once the airline has issued your ticket.');
+        throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed your seats.' : 'The e-ticket is available once the airline has issued your ticket.');
       }
-      const pdf = await renderETicket(await toSummary(req.ctx, b));
+      const summary = await toSummary(req.ctx, b);
+      const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
       res.setHeader('Cache-Control', 'private, no-store');
@@ -308,6 +320,7 @@ export function publicRoutes(): Router {
       if (!b.pnr || (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED')) {
         throw new AppError('CONFLICT', 'The airline invoice is available after ticket issuance.');
       }
+      if (b.productType !== 'FLIGHT') throw new AppError('CAPABILITY_NOT_SUPPORTED', 'This operator does not provide invoices');
       const provider = req.ctx.airlines.get(b.provider);
       if (!provider.capabilities.invoiceDownload) throw new AppError('CAPABILITY_NOT_SUPPORTED', 'This airline does not provide invoices');
       const doc = await provider.downloadInvoice(b.pnr, b.id);

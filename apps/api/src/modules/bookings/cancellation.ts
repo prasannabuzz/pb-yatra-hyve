@@ -1,0 +1,29 @@
+import type { BookingStatus, CancellationQuote } from '@yatrahyve/shared';
+import type { AppContext } from '../../context';
+import { cancelBusBooking, quoteBusCancellation } from '../buses/bus.service';
+import { cancelBooking } from './booking.service';
+import type { BookingRow } from './booking-view';
+import type { Actor } from '../../core/state-machine';
+
+const UNPAID: BookingStatus[] = ['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED'];
+const empty = { chargePercent: null, operatorCharge: 0, serviceFee: 0, refundAmount: 0 };
+
+/** What cancelling this booking now would do, for any product (shown before the customer confirms). */
+export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise<CancellationQuote> {
+  const status = b.status as BookingStatus;
+  if (UNPAID.includes(status)) return { mode: 'FREE', reason: null, ...empty };
+  if (status !== 'TICKETED') return { mode: 'NONE', reason: 'This booking can’t be cancelled online in its current state. Please contact support.', ...empty };
+  if (b.productType === 'BUS') {
+    const q = await quoteBusCancellation(ctx, b);
+    if (q.cancellable) return { mode: 'INSTANT', reason: null, chargePercent: q.chargePercent, operatorCharge: q.operatorCharge, serviceFee: q.serviceFee, refundAmount: q.refundAmount };
+    if (q.reason === 'This operator cancels through our support team.') return { mode: 'REQUEST', reason: q.reason, ...empty };
+    return { mode: 'NONE', reason: q.reason, ...empty };
+  }
+  // Flights: no airline cancellation API; Operations handles the request under the fare rules.
+  return { mode: 'REQUEST', reason: null, ...empty };
+}
+
+/** Customer cancellation, dispatched to the product. */
+export function cancelAnyBooking(ctx: AppContext, b: BookingRow, reason: string | null, actor: Actor) {
+  return b.productType === 'BUS' ? cancelBusBooking(ctx, b.reference, reason, actor) : cancelBooking(ctx, b.reference, reason, actor);
+}

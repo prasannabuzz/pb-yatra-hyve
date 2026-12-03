@@ -94,9 +94,45 @@ released and the customer is asked to choose again (`FARE_CHANGED`). Prices are 
 | `GET /api/bus/trips/:tripId/seats` | Seat layout with customer prices. 410 if the trip is unknown or the search expired |
 | `GET /api/meta` | Now also lists `buses` (code, name, configured, testInventory, capabilities) |
 
-Booking, payment and cancellation endpoints come with 2.3. The service functions behind them
-(`createBusBooking`, `cancelBusBooking`, `quoteBusCancellation`, `confirmBusBooking`) are built and tested.
-Booking summaries carry a `bus` block (trip, points, seats).
+Booking summaries carry a `bus` block (trip, points, seats). The seat layout also returns the `trip`, so the
+seat page works from a direct link.
+
+## API (2.3): booking, payment, ticket, cancellation
+
+| Method & path | |
+|---|---|
+| `POST /api/bus/bookings` | Holds the seats and creates the booking (201 `{booking}`, status `RESERVED`). Needs an `Idempotency-Key` header. Body: `tripId`, `boardingPointId`, `droppingPointId`, `passengers[]` (`seatNumber`, `title`, `firstName`, `lastName`, `gender`, `age` 1–120, `nationality`), `contact`, `saveTravellers`. 409 `SEAT_UNAVAILABLE` (with `details.seat`) when a seat was just taken; 409 `OFFER_EXPIRED` when the trip is gone. Grants this browser access to the booking, like the flight booking does |
+| `GET /api/bookings/:ref/cancellation` | What cancelling now would do, any product: `{quote: {mode, reason, chargePercent, operatorCharge, serviceFee, refundAmount}}`. `FREE` before payment; `INSTANT` when the operator cancels online (the refund is shown); `REQUEST` when our team cancels (flights); `NONE` when it's too late or the status doesn't allow it |
+| `POST /api/bookings/:ref/cancel` | Now product-aware. A confirmed bus ticket is cancelled with the operator at once; the booking goes to `REFUND_PENDING` with the refund queued for Finance |
+| `GET /api/bookings/:ref/eticket.pdf` | Bus bookings get the bus e-ticket: trip, boarding and dropping points, seat per passenger, fare, cancellation bands. Test inventory prints **TEST TICKET — NOT VALID FOR TRAVEL** in the header and as a watermark |
+| `GET /api/bookings/:ref/invoice` | 422 `CAPABILITY_NOT_SUPPORTED` for buses (operators send no invoice) |
+
+Payment uses the same endpoints as flights (`payment-methods`, `payments`, `payments/verify`): after a verified
+payment the shared issuance confirms the seats with the operator. The ticket email attaches the bus e-ticket.
+A booking that failed its hold stays under its idempotency key, so the web app sends a new key after any error.
+
+## Web (2.3)
+
+- **Home:** a Flights / Buses switch above the search, shown only while a bus supplier is open (`meta.buses`).
+- **`/bus?from&to&date`:** results with the test inventory note, date steps, sort (departure, price, duration)
+  and filters (time of day, AC, sleeper/seater, operator). With no query it shows the bus search form.
+- **`/bus/trip/:tripId`:** the seat map per deck (sleepers are two rows tall), with available, taken, selected
+  and women-only states. Seats are buttons with `aria-pressed` and a full label (number, deck, kind, price,
+  women only, availability). It also has the boarding and dropping point lists and a running total. At most 6
+  seats per booking. The choice is kept in session storage, and seats taken since are dropped.
+- **`/bus/checkout`:** one passenger per seat (title, names, gender, age). Women-only seats are fixed to
+  Female. Saved-traveller chips and save-for-next-time when signed in. Contact, the cancellation policy and the
+  confirmation box. On `SEAT_UNAVAILABLE` it goes back to the seat map and names the seat.
+- **Booking page:** the shared page, with bus wording:
+  - steps Bus · Seats · Passengers · Payment · Ticket;
+  - "Seats held" before any PNR;
+  - an itinerary card with points and seats;
+  - Operator PNR;
+  - the fare table per seat;
+  - cancel shows the refund from the quote before you confirm.
+- **History:** bus bookings appear on Manage booking and in the account (upcoming uses the bus departure date).
+- **Design preview:** `/preview/customer` has an invented bus timetable (`demo/bus-mock.ts`) and a seeded bus
+  ticket, `YHDEMO03`.
 
 ## The mock operator (`mock-bus`)
 

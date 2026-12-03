@@ -7,14 +7,15 @@
  * sessionStorage and is never sent anywhere.
  */
 import type { Airport, BookingSummary, CustomerProfile, FareBreakdown, PricedOffer, ProviderCapabilities, SavedTraveller, SearchResponse } from '@yatrahyve/shared';
-import { STATUS_LABELS, type BookingStatus } from '@yatrahyve/shared';
+import { STATUS_LABELS, type BookingStatus, type BusBookingDetails } from '@yatrahyve/shared';
+import { BUS_POLICY, demoBusBreakdown, demoBusCities, demoBusLayout, demoBusQuote, demoBusSearch } from './bus-mock';
 import { ApiError, type Meta, type SearchParams } from '../lib/api';
 import { DESTINATIONS } from '../lib/destinations';
 import { CUSTOMER_PREVIEW_BASE } from '../lib/mode';
 
 export const DEMO_OTP = '246810';
 
-const KEY = 'yatrahyve.demo.customer.v1';
+const KEY = 'yatrahyve.demo.customer.v2';
 const LATENCY = 450;
 
 const CAPS: ProviderCapabilities = {
@@ -28,6 +29,9 @@ const CAPS: ProviderCapabilities = {
   flightStatus: true,
   transactionLookup: true,
 };
+
+/** Bus bookings: the test operator cancels online; there are no airline invoices or flight status. */
+const BUS_CAPS: ProviderCapabilities = { ...CAPS, roundTrip: false, cancellation: true, refund: true, invoiceDownload: false, flightStatus: false };
 
 const AIRPORTS: Airport[] = Object.values(DESTINATIONS).map((d) => ({ code: d.code, name: d.city, city: d.city, country: 'Nepal' }));
 
@@ -157,7 +161,42 @@ function seedBookings(): Record<string, DemoBooking> {
       ticketEmailSent: ticketed,
     };
   };
+  const busDate = addDays(today, 4);
+  const bus: BusBookingDetails = {
+    operatorName: 'Demo Tourist Coach',
+    busType: 'Tourist sofa seater 2+1',
+    origin: 'KTM',
+    originName: 'Kathmandu',
+    destination: 'PKR',
+    destinationName: 'Pokhara',
+    departureDate: busDate,
+    departureTime: '07:15',
+    arrivalDate: busDate,
+    arrivalTime: '14:15',
+    boardingPoint: { id: 'KTM-2', name: 'Kalanki Chowk', time: '07:35', landmark: null },
+    droppingPoint: { id: 'PKR-3', name: 'Lakeside', time: '14:15', landmark: null },
+    cancellationPolicy: BUS_POLICY,
+    testInventory: true,
+    seats: [
+      { seatNumber: '7', deck: 'LOWER', passengerId: 'YHDEMO03-P0', age: 33, status: 'CONFIRMED', ticketNumber: 'TBDEMO7' },
+      { seatNumber: '8', deck: 'LOWER', passengerId: 'YHDEMO03-P1', age: 35, status: 'CONFIRMED', ticketNumber: 'TBDEMO8' },
+    ],
+  };
+  const busFb = demoBusBreakdown([1850, 1850]);
+  const busTotal = busFb.reduce((n, f) => n + f.totalPerPax * f.count, 0);
+  const busBooking: DemoBooking = {
+    ...mk('YHDEMO03', 'TICKETED', 'KTM', 'PKR', busDate, '07:15', [['Ms', 'Aasha', 'Gurung'], ['Mr', 'Bikram', 'Gurung']], 'TBK4Q8', true),
+    productType: 'BUS',
+    segments: [],
+    fareBreakdown: busFb,
+    totalAmount: busTotal,
+    capabilities: BUS_CAPS,
+    bus,
+  };
+  busBooking.passengers.forEach((p, i) => (p.tickets = [{ segmentId: 'bus', ticketNumber: bus.seats[i].ticketNumber, status: 'ISSUED' }]));
+  busBooking.payments[0].amount = busTotal;
   return {
+    YHDEMO03: busBooking,
     YHDEMO01: mk('YHDEMO01', 'TICKETED', 'KTM', 'PKR', addDays(today, 6), '07:15', [['Ms', 'Aasha', 'Gurung'], ['Mr', 'Bikash', 'Gurung']], 'K7Q2XP', true),
     YHDEMO02: mk('YHDEMO02', 'RESERVED', 'KTM', 'BWA', addDays(today, 12), '11:40', [['Mr', 'Suman', 'Shrestha']], 'M3HT9A', false),
   };
@@ -170,7 +209,7 @@ function load(): DemoState {
   } catch {
     /* ignore */
   }
-  const s: DemoState = { offers: {}, bookings: seedBookings(), recent: ['YHDEMO01', 'YHDEMO02'], user: null };
+  const s: DemoState = { offers: {}, bookings: seedBookings(), recent: ['YHDEMO01', 'YHDEMO03', 'YHDEMO02'], user: null };
   save(s);
   return s;
 }
@@ -277,7 +316,11 @@ function refreshTimeline(b: DemoBooking) {
   if (b.status === 'TICKET_ISSUANCE_PENDING' && b.ticketAt && Date.now() > b.ticketAt) {
     setStatus(b, 'TICKETED');
     b.ticketEmailSent = true;
-    b.passengers.forEach((p, i) => {
+    if (b.bus) {
+      b.pnr = `TB${code(4)}`;
+      b.bus.seats.forEach((x) => ((x.status = 'CONFIRMED'), (x.ticketNumber = `TB${code(6)}`)));
+      b.passengers.forEach((p) => (p.tickets = b.bus!.seats.filter((x) => x.passengerId === p.id).map((x) => ({ segmentId: 'bus', ticketNumber: x.ticketNumber, status: 'ISSUED' }))));
+    } else b.passengers.forEach((p, i) => {
       p.tickets = b.segments.map((s, j) => ({ segmentId: s.id, ticketNumber: `1092${String(Math.floor(Math.random() * 1e9) + i * 7 + j).padStart(9, '0')}`, status: 'ISSUED' }));
     });
   }
@@ -304,6 +347,21 @@ const METHOD_NAMES: Record<string, string> = { esewa: 'eSewa', khalti: 'Khalti',
 const fail = (status: number, message: string, code = status === 404 ? 'NOT_FOUND' : 'VALIDATION_ERROR'): never => {
   throw new ApiError(status, code, message);
 };
+/** Seats on live demo bookings of this trip (the preview's own bookings, on top of the invented "sold" ones). */
+function busTaken(st: DemoState, tripId: string): Set<string> {
+  const [, o, d, ...rest] = tripId.split('-');
+  const date = rest.slice(0, 3).join('-');
+  const out = new Set<string>();
+  for (const b of Object.values(st.bookings)) {
+    if (!b.bus || b.bus.origin !== o || b.bus.destination !== d || b.bus.departureDate !== date) continue;
+    if (!b.bus.seats.length || !['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'TICKETED'].includes(b.status)) continue;
+    // Same departure time = same service.
+    if (b.bus.departureTime !== demoBusLayout(tripId, new Set())?.trip.departureTime) continue;
+    for (const x of b.bus.seats) out.add(x.seatNumber);
+  }
+  return out;
+}
+
 function signedIn(st: DemoState) {
   if (!st.user) throw new ApiError(401, 'UNAUTHORIZED', 'Please sign in');
   return st.user;
@@ -315,11 +373,91 @@ const routes: [string, RegExp, Handler][] = [
     /^\/meta$/,
     (): Meta => ({
       airlines: [{ code: 'buddha-air', airlineCode: 'U4', name: 'Buddha Air', configured: true, environment: 'demo', capabilities: CAPS }],
+      buses: [{ code: 'mock-bus', name: 'Test bus operator (mock)', configured: true, testInventory: true, capabilities: { holds: true, cancellation: true, partialCancellation: true, transactionLookup: true } }],
       paymentMethods: DEMO_METHODS,
       nonProduction: true,
     }),
   ],
   ['GET', /^\/airports$/, () => ({ airports: AIRPORTS })],
+  ['GET', /^\/bus\/cities$/, () => ({ cities: demoBusCities() })],
+  [
+    'GET',
+    /^\/bus\/search$/,
+    (st, _m, q: { origin: string; destination: string; date: string }) => {
+      if (!q?.origin || !q.destination || q.origin === q.destination) fail(400, 'Choose two different cities');
+      return { trips: demoBusSearch(q.origin, q.destination, q.date, (id) => busTaken(st, id), nepalToday()), warnings: [], providerErrors: [] };
+    },
+  ],
+  ['GET', /^\/bus\/trips\/([\w-]+)\/seats$/, (st, m) => demoBusLayout(m[1], busTaken(st, m[1])) ?? fail(410, 'This bus is no longer on sale. Please search again.', 'OFFER_EXPIRED')],
+  [
+    'POST',
+    /^\/bus\/bookings$/,
+    (st, _m, body) => {
+      const layout = demoBusLayout(body.tripId, busTaken(st, body.tripId));
+      if (!layout) fail(409, 'This bus is no longer on sale. Please search again.', 'OFFER_EXPIRED');
+      const t = layout!.trip;
+      const picked = body.passengers.map((p: any) => layout!.seats.find((x) => x.number === p.seatNumber));
+      const gone = body.passengers.find((p: any, i: number) => picked[i]?.status !== 'AVAILABLE');
+      if (gone) throw new ApiError(409, 'SEAT_UNAVAILABLE', `Seat ${gone.seatNumber} has just been taken.`, { seat: gone.seatNumber });
+      const reference = `YH${code(6)}`;
+      const fb = demoBusBreakdown(picked.map((x: any) => x.fare));
+      const bus: BusBookingDetails = {
+        operatorName: t.operatorName,
+        busType: t.busType,
+        origin: t.origin,
+        originName: t.originName,
+        destination: t.destination,
+        destinationName: t.destinationName,
+        departureDate: t.departureDate,
+        departureTime: t.departureTime,
+        arrivalDate: t.arrivalDate,
+        arrivalTime: t.arrivalTime,
+        boardingPoint: t.boardingPoints.find((p) => p.id === body.boardingPointId) ?? t.boardingPoints[0],
+        droppingPoint: t.droppingPoints.find((p) => p.id === body.droppingPointId) ?? t.droppingPoints[0],
+        cancellationPolicy: t.cancellationPolicy,
+        testInventory: true,
+        seats: body.passengers.map((p: any, i: number) => ({ seatNumber: p.seatNumber, deck: picked[i].deck, passengerId: `${reference}-P${i}`, age: p.age, status: 'HELD', ticketNumber: null })),
+      };
+      const b: DemoBooking = {
+        reference,
+        productType: 'BUS',
+        channel: 'B2C',
+        agency: null,
+        status: 'RESERVED',
+        statusLabel: STATUS_LABELS.RESERVED,
+        tripType: 'ONE_WAY',
+        pnr: null,
+        totalAmount: fb.reduce((n, f) => n + f.totalPerPax * f.count, 0),
+        currency: 'NPR',
+        holdExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        createdAt: new Date().toISOString(),
+        segments: [],
+        passengers: body.passengers.map((p: any, i: number) => ({ id: `${reference}-P${i}`, paxType: 'ADULT', title: p.title, firstName: p.firstName, lastName: p.lastName, gender: p.gender, nationality: p.nationality ?? 'NP', tickets: [] })),
+        contact: body.contact,
+        payments: [],
+        fareBreakdown: fb,
+        cancellation: null,
+        refund: null,
+        capabilities: BUS_CAPS,
+        ticketEmailSent: false,
+        bus,
+      };
+      st.bookings[reference] = b;
+      st.recent = [reference, ...st.recent.filter((r) => r !== reference)].slice(0, 10);
+      return { booking: b };
+    },
+  ],
+  [
+    'GET',
+    /^\/bookings\/(\w+)\/cancellation$/,
+    (st, m) => {
+      const b = getBooking(st, m[1]);
+      if (['RESERVED', 'PAYMENT_FAILED', 'PASSENGER_DETAILS_SUBMITTED'].includes(b.status)) return { quote: { mode: 'FREE', reason: null, chargePercent: null, operatorCharge: 0, serviceFee: 0, refundAmount: 0 } };
+      if (b.status !== 'TICKETED') return { quote: { mode: 'NONE', reason: 'This booking can’t be cancelled online now.', chargePercent: null, operatorCharge: 0, serviceFee: 0, refundAmount: 0 } };
+      if (b.bus) return { quote: demoBusQuote(b.bus, b.totalAmount, b.bus.seats.length) };
+      return { quote: { mode: 'REQUEST', reason: null, chargePercent: null, operatorCharge: 0, serviceFee: 0, refundAmount: 0 } };
+    },
+  ],
   [
     'POST',
     /^\/flights\/search$/,
@@ -399,7 +537,7 @@ const routes: [string, RegExp, Handler][] = [
     (st, _m, body) => {
       const q = String(body.reference ?? '').trim().toUpperCase();
       const b = Object.values(st.bookings).find((x) => (x.reference === q || x.pnr === q) && x.contact.email.toLowerCase() === String(body.email ?? '').trim().toLowerCase());
-      if (!b) throw new ApiError(404, 'NOT_FOUND', 'No booking matches that reference and email. Demo hint: try YHDEMO01 or PNR K7Q2XP with demo@yatrahyve.test');
+      if (!b) throw new ApiError(404, 'NOT_FOUND', 'No booking matches that reference and email. Demo hint: try YHDEMO01 (flight) or YHDEMO03 (bus) with demo@yatrahyve.test');
       st.recent = [b.reference, ...st.recent.filter((r) => r !== b.reference)];
       return { booking: getBooking(st, b.reference) };
     },
@@ -476,12 +614,20 @@ const routes: [string, RegExp, Handler][] = [
     /^\/bookings\/(\w+)\/cancel$/,
     (st, m, body) => {
       const b = getBooking(st, m[1]);
-      if (b.status === 'TICKETED') {
+      if (b.status === 'TICKETED' && b.bus) {
+        const q = demoBusQuote(b.bus, b.totalAmount, b.bus.seats.length);
+        if (q.mode === 'NONE') fail(409, q.reason ?? 'This ticket can no longer be cancelled', 'CONFLICT');
+        setStatus(b, q.refundAmount > 0 ? 'REFUND_PENDING' : 'CANCELLED');
+        b.bus.seats.forEach((x) => (x.status = 'CANCELLED'));
+        b.cancellation = { status: 'APPROVED', reason: `Cancelled with the operator: charge ${q.operatorCharge}, refund ${q.refundAmount}`, createdAt: new Date().toISOString() };
+        if (q.refundAmount > 0) b.refund = { status: 'PENDING', amount: q.refundAmount, createdAt: new Date().toISOString() };
+      } else if (b.status === 'TICKETED') {
         setStatus(b, 'CANCELLATION_REQUESTED');
         b.cancellation = { status: 'REQUESTED', reason: body.reason || null, createdAt: new Date().toISOString() };
       } else {
         setStatus(b, 'CANCELLED');
         b.holdExpiresAt = null;
+        b.bus?.seats.forEach((x) => (x.status = 'RELEASED'));
       }
       return { booking: b };
     },
@@ -592,13 +738,13 @@ const routes: [string, RegExp, Handler][] = [
 
 export async function handleDemoRequest<T>(method: string, url: string, body?: unknown): Promise<T> {
   await sleep(url.startsWith('/flights/search') ? LATENCY * 2 : LATENCY / 3);
-  const path = url.split('?')[0];
+  const [path, query] = url.split('?');
   const st = load();
   for (const [m, re, h] of routes) {
     const match = method === m ? path.match(re) : null;
     if (match) {
       try {
-        const out = h(st, match, body);
+        const out = h(st, match, body ?? (query ? Object.fromEntries(new URLSearchParams(query)) : undefined));
         return clone(out) as T;
       } finally {
         save(st);

@@ -1,4 +1,4 @@
-import type { Airport, BookingSummary, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse } from '@yatrahyve/shared';
+import type { Airport, BookingSummary, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -39,8 +39,19 @@ async function request<T>(method: string, url: string, body?: unknown, headers: 
 
 export interface Meta {
   airlines: { code: string; airlineCode: string; name: string; configured: boolean; environment: string; capabilities: ProviderCapabilities }[];
+  /** Bus suppliers (2.2+). `testInventory` = mock operator: trips aren't real. */
+  buses?: { code: string; name: string; configured: boolean; testInventory: boolean; capabilities: BusCapabilities }[];
   paymentMethods: { code: string; name: string; environment: string }[];
   nonProduction: boolean;
+}
+
+export interface BusBookingRequest {
+  tripId: string;
+  boardingPointId: string;
+  droppingPointId: string;
+  passengers: { seatNumber: string; title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; age: number; nationality: string }[];
+  contact: { name: string; email: string; phone: string };
+  saveTravellers?: boolean;
 }
 
 export interface SearchParams {
@@ -76,6 +87,12 @@ export const api = {
     request<{ booking: BookingSummary; reservationError: { code: string; message: string; details?: any } | null }>('POST', '/bookings', body, {
       'Idempotency-Key': idempotencyKey,
     }),
+  busCities: () => request<{ cities: BusCity[] }>('GET', '/bus/cities'),
+  busSearch: (p: { origin: string; destination: string; date: string }) =>
+    request<BusSearchResponse>('GET', `/bus/search?${new URLSearchParams({ origin: p.origin, destination: p.destination, date: p.date })}`),
+  busSeats: (tripId: string) => request<BusSeatLayout>('GET', `/bus/trips/${encodeURIComponent(tripId)}/seats`),
+  createBusBooking: (body: BusBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/bus/bookings', body, { 'Idempotency-Key': idempotencyKey }),
+  cancellationQuote: (ref: string) => request<{ quote: CancellationQuote }>('GET', `/bookings/${ref}/cancellation`),
   booking: (ref: string) => request<{ booking: BookingSummary }>('GET', `/bookings/${ref}`),
   reserve: (ref: string) => request<{ booking: BookingSummary }>('POST', `/bookings/${ref}/reserve`, {}),
   pay: (ref: string, gateway: string) => request<{ paymentId: string; initiation: PaymentInitiation }>('POST', `/bookings/${ref}/payments`, { gateway }),

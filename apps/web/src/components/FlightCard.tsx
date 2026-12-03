@@ -15,13 +15,14 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
   return { base, taxes: Math.round((total - base) * 100) / 100 };
 }
 
-export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; total: number }) {
+export function FareTable({ breakdown, total, product = 'FLIGHT' }: { breakdown: FareBreakdown[]; total: number; product?: string }) {
+  const bus = product === 'BUS';
   // Markup is shown with our service fee: to the traveller both are simply YatraHyve's fee.
   // Bookings made before pricing rules (1.4) have no markup/discount fields, hence `?? 0`.
   const rows: [string, (b: FareBreakdown) => number, 'minus' | 'plus'][] = [
-    ['Base fare', (b) => b.fareCharge, 'plus'],
+    [bus ? 'Seat fare' : 'Base fare', (b) => b.fareCharge, 'plus'],
     ['Fuel surcharge', (b) => b.surcharge, 'plus'],
-    ['Airline discount', (b) => b.commission, 'minus'],
+    [bus ? 'Operator discount' : 'Airline discount', (b) => b.commission, 'minus'],
     ['VAT (13%)', (b) => b.vat, 'plus'],
     ['GST', (b) => b.gst, 'plus'],
     ['Passenger service charge', (b) => b.psc, 'plus'],
@@ -30,13 +31,13 @@ export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; to
   ];
   return (
     <div className="space-y-4 text-sm">
-      {breakdown.map((b) => (
-        <div key={b.paxType}>
+      {breakdown.map((b, i) => (
+        <div key={bus ? i : b.paxType}>
           <p className="mb-1.5 flex items-center justify-between font-bold text-ink">
             <span>
-              {b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
+              {bus ? 'Seat' : b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
             </span>
-            <span className="text-xs font-semibold text-ink-faint">per traveller</span>
+            <span className="text-xs font-semibold text-ink-faint">{bus ? 'per seat' : 'per traveller'}</span>
           </p>
           <dl className="space-y-1 text-ink-soft">
             {rows

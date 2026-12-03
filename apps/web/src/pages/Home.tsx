@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Bus, Plane, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
 import type { HomeSection, HomeSectionKey, PublicEntry, PublicHomepage } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
 import { SearchForm } from '../components/SearchForm';
+import { BusSearchForm, useBusAvailability } from '../components/BusSearchForm';
 import { SectionTitle } from '../components/ui';
 import { CmsImg, CmsLink, CmsPicture, FeatureIcon, PromoCard } from '../components/CmsBlocks';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
@@ -41,6 +42,8 @@ const DEFAULT_HERO = { heading: 'Fly across Nepal,', highlight: 'fares you can t
 function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: string, d: string) => void; loading: boolean }) {
   // No live hero (or CMS unreachable) → the built-in headline. While loading, keep the space without flashing old copy.
   const hero = hp?.hero?.data ?? DEFAULT_HERO;
+  const { available: busOpen } = useBusAvailability();
+  const [mode, setMode] = useHomeProduct();
   const desktop = hp?.hero?.data.desktopImage ?? hp?.hero?.data.backgroundImage ?? null;
   const mobile = hp?.hero?.data.mobileImage ?? null;
   const shortcuts = hp?.hero ? hp.hero.data.showPopularRoutes !== false : true;
@@ -78,11 +81,12 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
             </CmsLink>
           )}
         </div>
-        {/* Flight search is part of the booking app, not CMS content. */}
+        {/* Search is part of the booking app, not CMS content. Buses appear only while a bus supplier is open. */}
         <div className="relative z-10 mt-8 sm:mt-10">
-          <SearchForm />
+          {busOpen && <ProductTabs value={mode} onChange={setMode} />}
+          {mode === 'bus' && busOpen ? <BusSearchForm /> : <SearchForm />}
         </div>
-        {shortcuts && !!hp?.routes.length && (
+        {shortcuts && mode === 'flight' && !!hp?.routes.length && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">Popular</span>
             {hp.routes.slice(0, 5).map((r) => (
@@ -475,4 +479,49 @@ export function HomePage() {
       {hp?.layout.sections.map(render)}
     </>
   );
+}
+
+type Product = 'flight' | 'bus';
+const PRODUCT_KEY = 'yatrahyve.home-product';
+
+function ProductTabs({ value, onChange }: { value: Product; onChange: (v: Product) => void }) {
+  const tabs: { v: Product; label: string; Icon: typeof Plane }[] = [
+    { v: 'flight', label: 'Flights', Icon: Plane },
+    { v: 'bus', label: 'Buses', Icon: Bus },
+  ];
+  return (
+    <div role="radiogroup" aria-label="What are you booking?" className="mb-3 inline-flex rounded-full bg-white/10 p-1 ring-1 ring-white/20 backdrop-blur">
+      {tabs.map(({ v, label, Icon }) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          onClick={() => onChange(v)}
+          className={cx('inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold transition-colors', value === v ? 'bg-white text-brand-800 shadow-sm' : 'text-white hover:bg-white/10')}
+        >
+          <Icon className="h-4 w-4" aria-hidden /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function useHomeProduct(): [Product, (p: Product) => void] {
+  const [mode, setMode] = useState<Product>(() => {
+    try {
+      return sessionStorage.getItem(PRODUCT_KEY) === 'bus' ? 'bus' : 'flight';
+    } catch {
+      return 'flight';
+    }
+  });
+  const set = (p: Product) => {
+    setMode(p);
+    try {
+      sessionStorage.setItem(PRODUCT_KEY, p);
+    } catch {
+      /* private mode */
+    }
+  };
+  return [mode, set];
 }

@@ -93,9 +93,14 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       lastName: p.lastName,
       gender: p.gender,
       nationality: p.nationality,
-      tickets: parts.tickets
-        .filter((t) => t.passengerId === p.id)
-        .map((t) => ({ segmentId: t.segmentId, ticketNumber: t.ticketNumber, status: t.status })),
+      tickets: bus
+        ? // Bus: the confirmed seat is the ticket (no flight segment); segmentId is "bus".
+          bus.seats
+            .filter((x) => x.passengerId === p.id && x.status === 'CONFIRMED')
+            .map((x) => ({ segmentId: 'bus', ticketNumber: x.ticketNumber, status: 'ISSUED' }))
+        : parts.tickets
+            .filter((t) => t.passengerId === p.id)
+            .map((t) => ({ segmentId: t.segmentId, ticketNumber: t.ticketNumber, status: t.status })),
     })),
     contact: { name: b.contactName, email: b.contactEmail, phone: b.contactPhone },
     payments: parts.payments.map((p) => ({

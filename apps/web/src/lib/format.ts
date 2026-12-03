@@ -12,6 +12,9 @@ export function fmtDuration(min: number | null) {
 }
 
 /** Today's date in Nepal (UTC+5:45). */
+/** Departure date of a booking's first leg, any product. */
+export const bookingDepartureDate = (b: { segments: { departureDate: string }[]; bus?: { departureDate: string } | null }) => b.bus?.departureDate ?? b.segments[0]?.departureDate ?? '';
+
 export const nepalToday = () => new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10);
 
 export const addDays = (d: string, n: number) => {

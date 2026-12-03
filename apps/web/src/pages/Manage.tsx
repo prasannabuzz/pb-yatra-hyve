@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
+import { Bus, ChevronRight, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
 import type { BookingSummary } from '@yatrahyve/shared';
 import { StatusPill } from '@yatrahyve/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Skeleton } from '../components/ui';
@@ -11,25 +11,38 @@ import { isDemo } from '../lib/mode';
 
 export function BookingRow({ b }: { b: BookingSummary }) {
   const s = b.segments[0];
+  const bus = b.bus;
+  const date = bus?.departureDate ?? s?.departureDate;
   return (
     <Link to={`/booking/${b.reference}`} className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-4 transition-all hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
       <span className="hidden h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800 sm:flex">
-        {s ? (
+        {date ? (
           <>
-            <span className="text-[10px] font-bold uppercase">{fmtDate(s.departureDate, { month: 'short' })}</span>
-            <span className="text-lg font-extrabold leading-none">{fmtDate(s.departureDate, { day: 'numeric' })}</span>
+            <span className="text-[10px] font-bold uppercase">{fmtDate(date, { month: 'short' })}</span>
+            <span className="text-lg font-extrabold leading-none">{fmtDate(date, { day: 'numeric' })}</span>
           </>
+        ) : b.productType === 'BUS' ? (
+          <Bus className="h-5 w-5" />
         ) : (
           <Plane className="h-5 w-5" />
         )}
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-extrabold text-ink">
-          {s ? `${s.origin} → ${s.destination}` : b.reference}
+          {bus ? (
+            <>
+              <Bus className="mr-1.5 inline h-4 w-4 align-[-2px] text-brand-600" aria-label="Bus" />
+              {bus.originName} → {bus.destinationName}
+            </>
+          ) : s ? (
+            `${s.origin} → ${s.destination}`
+          ) : (
+            b.reference
+          )}
           {b.segments.length > 1 && <span className="ml-1 text-xs font-semibold text-ink-faint">· return</span>}
         </p>
         <p className="truncate text-sm text-ink-soft">
-          {s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
+          {bus ? `${bus.operatorName} · ${bus.departureTime} · ` : s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
           {b.reference}
           {b.pnr ? ` · PNR ${b.pnr}` : ''} · {npr(b.totalAmount)}
         </p>
@@ -81,7 +94,7 @@ export function ManagePage() {
         <div className="mx-auto max-w-5xl px-4 pb-24 pt-12 text-center sm:px-6">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-marigold-300">Manage booking</p>
           <h1 className="mt-2 text-3xl font-extrabold text-white sm:text-4xl">Find your trip</h1>
-          <p className="mx-auto mt-2 max-w-lg text-brand-200">View flight and passenger details, check booking and payment status, download your e-ticket or request a cancellation.</p>
+          <p className="mx-auto mt-2 max-w-lg text-brand-200">View trip and passenger details, check booking and payment status, download your e-ticket or cancel.</p>
         </div>
       </section>
       <div className="mx-auto -mt-16 max-w-3xl px-4 sm:px-6">

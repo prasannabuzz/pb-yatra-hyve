@@ -6,7 +6,7 @@ import { StatusPill, cx } from '@yatrahyve/ui';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
-import { fmtDate, nepalToday, npr } from '../lib/format';
+import { fmtDate, nepalToday, npr, bookingDepartureDate } from '../lib/format';
 import { BookingRow } from './Manage';
 
 type Tab = 'trips' | 'travellers' | 'payments' | 'profile';
@@ -92,7 +92,7 @@ function VerifyPanel({ what, target, onVerified, autoSent = false }: { what: 'em
 function Trips({ bookings, error }: { bookings: BookingSummary[] | null; error: string | null }) {
   const [view, setView] = useState<'upcoming' | 'all'>('upcoming');
   const today = nepalToday();
-  const upcoming = bookings?.filter((b) => (b.segments[0]?.departureDate ?? '') >= today && !['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'].includes(b.status)) ?? null;
+  const upcoming = bookings?.filter((b) => bookingDepartureDate(b) >= today && !['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'].includes(b.status)) ?? null;
   const shown = view === 'upcoming' ? upcoming : bookings;
   return (
     <div className="space-y-3">
@@ -525,7 +525,7 @@ export function AccountPage() {
     );
   if (!user) return <Navigate to="/login" replace />;
   const today = nepalToday();
-  const upcoming = bookings?.filter((b) => (b.segments[0]?.departureDate ?? '') >= today && !['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'].includes(b.status));
+  const upcoming = bookings?.filter((b) => bookingDepartureDate(b) >= today && !['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'].includes(b.status));
   const initials = user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('');
 
   return (

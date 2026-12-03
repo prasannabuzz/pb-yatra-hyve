@@ -181,6 +181,7 @@ export async function getSeatLayout(ctx: AppContext, tripId: string): Promise<Bu
   const priced = priceSeats(layout.seats.map((s) => s.fare), row.pricing as PricingBasis, row.supplier, trip).perSeat;
   return {
     tripId: row.id,
+    trip: { ...toBusTrip(row, isTest(supplier), row.pricing as PricingBasis), seatsAvailable: layout.seats.filter((x) => x.available && !ours.has(x.number)).length },
     testInventory: isTest(supplier),
     currency: trip.currency,
     decks: layout.decks,

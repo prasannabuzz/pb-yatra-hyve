@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpDown, CalendarDays, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Users, X } from 'lucide-react';
+import { ArrowUpDown, Bus, CalendarDays, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Users, X } from 'lucide-react';
 import type { Airport } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { useApp } from '../lib/app-context';
@@ -19,7 +19,7 @@ const NATIONALITIES = [
 
 /* ------------------------------------------------------------ field shell */
 
-function Cell({ label, icon, children, className, active, error }: { label: string; icon: ReactNode; children: ReactNode; className?: string; active?: boolean; error?: boolean }) {
+export function Cell({ label, icon, children, className, active, error }: { label: string; icon: ReactNode; children: ReactNode; className?: string; active?: boolean; error?: boolean }) {
   return (
     <div className={cx('relative rounded-2xl bg-white px-4 py-3 ring-1 ring-inset transition-shadow', error ? 'ring-rhodo-500' : active ? 'ring-2 ring-brand-500' : 'ring-line-strong hover:ring-brand-300', className)}>
       <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">
@@ -33,7 +33,10 @@ function Cell({ label, icon, children, className, active, error }: { label: stri
 
 /* --------------------------------------------------------- airport picker */
 
-function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean }) {
+/** Airport combobox; `kind="city"` reuses it for bus cities (no airport names, bus wording). */
+export function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid, kind = 'airport' }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean; kind?: 'airport' | 'city' }) {
+  const city = kind === 'city';
+  const sub = (a: Airport) => (city ? (a.city ?? 'Bus city') : (destinationOf(a.code)?.airport ?? a.city ?? 'Nepal'));
   const id = useId();
   const selected = airports.find((a) => a.code === value);
   const [query, setQuery] = useState('');
@@ -48,7 +51,7 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
       .filter((a) => a.code !== exclude)
       .filter((a) => {
         if (!q) return true;
-        const info = destinationOf(a.code);
+        const info = city ? null : destinationOf(a.code);
         return a.code.toLowerCase().startsWith(q) || a.name.toLowerCase().includes(q) || (a.city ?? '').toLowerCase().includes(q) || (info?.airport ?? '').toLowerCase().includes(q);
       })
       .slice(0, 8);
@@ -83,7 +86,7 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
             aria-autocomplete="list"
             aria-invalid={invalid || undefined}
             autoComplete="off"
-            placeholder={airports.length ? 'City or airport' : 'Loading…'}
+            placeholder={airports.length ? (city ? 'City' : 'City or airport') : 'Loading…'}
             className="w-full min-w-0 bg-transparent text-lg font-extrabold text-ink placeholder:text-base placeholder:font-medium placeholder:text-ink-faint focus:outline-none"
             value={open ? query : (selected?.name ?? query)}
             onFocus={() => {
@@ -112,12 +115,12 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
           />
           {selected && !open && <span className="shrink-0 rounded-md bg-mist px-1.5 py-0.5 text-xs font-bold text-ink-soft">{selected.code}</span>}
         </div>
-        <p className="truncate text-xs text-ink-faint">{selected ? (destinationOf(selected.code)?.airport ?? `${selected.code} airport`) : 'Type to search'}</p>
+        <p className="truncate text-xs text-ink-faint">{selected ? (city ? sub(selected) : (destinationOf(selected.code)?.airport ?? `${selected.code} airport`)) : 'Type to search'}</p>
       </Cell>
       {open && (
         <ul id={`${id}-list`} role="listbox" className="absolute left-0 top-full z-30 mt-2 max-h-80 w-full min-w-[18rem] animate-slide-up overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
-          {!query && <li className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Domestic airports</li>}
-          {options.length === 0 && <li className="px-3 py-4 text-sm text-ink-faint">No matching airports</li>}
+          {!query && <li className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">{city ? 'Bus cities' : 'Domestic airports'}</li>}
+          {options.length === 0 && <li className="px-3 py-4 text-sm text-ink-faint">{city ? 'No matching cities' : 'No matching airports'}</li>}
           {options.map((a, i) => (
             <li
               key={a.code}
@@ -131,11 +134,11 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
               className={cx('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5', i === active && 'bg-brand-50')}
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-mist text-ink-faint">
-                <Plane className="h-4 w-4" />
+                {city ? <Bus className="h-4 w-4" /> : <Plane className="h-4 w-4" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-bold text-ink">{a.name}</span>
-                <span className="block truncate text-xs text-ink-faint">{destinationOf(a.code)?.airport ?? a.city ?? 'Nepal'}</span>
+                <span className="block truncate text-xs text-ink-faint">{sub(a)}</span>
               </span>
               <span className="rounded-md bg-white px-2 py-0.5 text-xs font-bold text-brand-700 ring-1 ring-line">{a.code}</span>
             </li>

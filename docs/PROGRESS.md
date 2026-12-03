@@ -16,8 +16,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | **Step 2 — Consumer MVP** | In progress |
 | 2.1 — Customer accounts | ✅ Done (2026-12-03) |
 | 2.2 — Bus supplier framework & mock operator | ✅ Done (2026-12-03) |
-| 2.3 — Bus booking flow (consumer) | ⏭ Next |
-| 2.4 — Support tickets, cancellation & refund tracking | Pending |
+| 2.3 — Bus booking flow (consumer) | ✅ Done (2026-12-03) |
+| 2.4 — Support tickets, cancellation & refund tracking | ⏭ Next |
 | 2.5 — Consumer acceptance & polish | Pending |
 | Steps 3–7 | Pending |
 
@@ -871,3 +871,102 @@ credentials note.
 **External dependencies:** a bus operator or aggregator API, with credentials and documentation.
 
 **Next:** 2.3 Bus booking flow (consumer).
+
+---
+
+## 2.3 — Bus booking flow (consumer) (2026-12-03)
+
+Design: [buses.md](buses.md#api-23-booking-payment-ticket-cancellation).
+
+**Completed**
+- **Search:**
+  - a Flights / Buses switch on the home page, shown only while a bus supplier is open;
+  - a bus search form (city pickers reuse the airport picker, plus the date picker).
+- **Results** (`/bus`):
+  - operator, departure and arrival, duration, bus type, amenities, seats left, fare from;
+  - sort and filters (time of day, AC, sleeper/seater, operator);
+  - previous/next day;
+  - the **Test inventory** note while results come from the mock operator.
+- **Seat map** (`/bus/trip/:tripId`):
+  - lower and upper decks, sleeper berths;
+  - available, taken, selected and women-only states, with accessible seat buttons and labels;
+  - at most 6 seats;
+  - boarding and dropping points, and the running total.
+- **Passengers** (`/bus/checkout`):
+  - one passenger per seat, with women-only seats fixed to Female;
+  - saved travellers, and optional saving;
+  - contact, cancellation policy and the confirmation box;
+  - if a seat was taken meanwhile, you go back to the map with that seat named;
+  - the idempotency key is replaced after any error.
+- **Booking API:** `POST /api/bus/bookings` holds the seats with the operator. It grants the browser access to
+  the booking, saves travellers on request, and is audited (`bus.booking.create`).
+- **Payment:** the existing flow, unchanged. After a verified payment the shared issuance confirms the seats
+  with the operator.
+- **Bus e-ticket:** a PDF with the trip, points, seat per passenger, fare and cancellation bands. A test-inventory
+  ticket is marked **not valid for travel**. It is also attached to the ticket email.
+- **Booking page:** the shared page, now product-aware:
+  - bus steps;
+  - "Seats held" before any PNR;
+  - a bus itinerary card;
+  - Operator PNR;
+  - a per-seat fare table;
+  - wording for the operator;
+  - "Search again" goes back to the bus search;
+  - a cancelled ticket shows as cancelled.
+- **Cancellation:**
+  - `GET /api/bookings/:ref/cancellation` quotes what cancelling would do, for any product;
+  - the page shows the operator charge, the service fee kept and the refund before you confirm;
+  - `/cancel` cancels a bus ticket with the operator at once and queues the refund.
+- **History:** bus bookings show on Manage booking and in the account, where upcoming trips use the bus
+  departure date. The design preview has bus data and a seeded bus ticket.
+
+**Database changes:** none (2.2's tables cover it).
+
+**API changes**
+- New: `POST /api/bus/bookings` and `GET /api/bookings/:ref/cancellation` (`CancellationQuote` in shared).
+- `BusSeatLayout.trip`.
+- Product-aware behaviour:
+  - `/cancel` (bus tickets go straight to the operator);
+  - `eticket.pdf` (bus e-ticket);
+  - `invoice` (422 for non-flight bookings);
+  - the ticket email attachment.
+- Bus passengers' `tickets` come from the confirmed seats.
+
+**Tests:** 229/229 pass (224 existing, 5 new in `bus-booking-flow.test.ts`). Everything goes over HTTP, the way
+the web app calls it:
+- validation: idempotency key, age, title, more than 6 seats, a women-only seat for a man;
+- booking → dev gateway payment → operator confirmation → bus e-ticket PDF and email. Also covered: same key
+  gives the same booking, access stays with the booking browser, the seats show as taken, the e-ticket is
+  refused before ticketing and the invoice is refused;
+- the cancellation quote (FREE → INSTANT with the 10% band → NONE), then the online cancel: refund queued and the
+  seat back on sale;
+- cancelling before payment releases the seat; a clash answers `SEAT_UNAVAILABLE`;
+- a signed-in customer saves the passengers and sees the trip in their bookings.
+
+Typecheck is clean (api, web, admin), and the web app builds. `npm audit --omit=dev`: 0 vulnerabilities.
+
+Checked in the design preview, end to end:
+- home switch;
+- results and filters;
+- seat map, including a women-only seat;
+- checkout;
+- booking held;
+- demo payment;
+- ticket issued with the operator PNR;
+- refund quote (3,700 − 360 − 100 = 3,240) and cancel;
+- the printable ticket;
+- the Manage list.
+
+No console errors.
+
+**Outstanding / notes**
+- **Still test inventory only:** no real bus operator is connected (see 2.2). The UI says so on results, seats,
+  checkout, booking and ticket.
+- **Partial cancellation:** the service cancels whole bookings. Cancelling single seats is not built.
+- **A Buses item in the site menu** is CMS content: Marketing can add it. 2.5 puts the bus widget on the CMS
+  homepage and runs the acceptance, mobile and accessibility passes.
+- Operations' booking views don't show bus seats yet (Step 3).
+
+**External dependencies:** a bus operator or aggregator API, with credentials and documentation.
+
+**Next:** 2.4 Support tickets, cancellation & refund tracking.

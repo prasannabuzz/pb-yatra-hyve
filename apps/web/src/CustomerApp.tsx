@@ -11,6 +11,8 @@ import { AccountPage } from './pages/Account';
 import { ArticlePage, CmsPageRoute, CmsPreviewEntry, InspirationPage } from './pages/Content';
 import { SiteProvider } from './lib/cms';
 import { ResultsPage } from './pages/Results';
+import { BusResultsPage } from './pages/Bus';
+import { BusCheckoutPage, BusSeatsPage } from './pages/BusTrip';
 import { DemoGatewayPage, TicketPrintPage } from './preview/DemoPages';
 import { isDemo } from './lib/mode';
 
@@ -33,6 +35,9 @@ export function CustomerApp() {
           <Route path="/" element={<HomePage />} />
           <Route path="/flights" element={<ResultsPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/bus" element={<BusResultsPage />} />
+          <Route path="/bus/trip/:tripId" element={<BusSeatsPage />} />
+          <Route path="/bus/checkout" element={<BusCheckoutPage />} />
           <Route path="/booking/:ref" element={<BookingPage />} />
           <Route path="/ticket/:ref" element={<TicketPrintPage />} />
           <Route path="/manage" element={<ManagePage />} />
