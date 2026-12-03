@@ -14,6 +14,8 @@ import { staffAccessRoutes } from './staff-access.routes';
 import { supplierRoutes } from './suppliers.routes';
 import { pricingRoutes } from './pricing.routes';
 import { quotesFor } from '../modules/pricing/pricing.service';
+import { syncBookingLedgerSafe } from '../modules/ledger/ledger.service';
+import { financeRoutes } from './finance.routes';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { queueRefund } from '../modules/bookings/orchestrator';
@@ -42,7 +44,8 @@ registerApprovalHandler<RefundProcessPayload>('refund.process', async (p, { req,
     if (b.status === 'REFUND_PENDING') {
       await transition(tx, b.id, 'REFUND_PENDING', 'REFUNDED', { type: 'admin', id: approvedBy }, `Refund processed (${p.gatewayReference})`);
     }
-  });
+    return done.bookingId;
+  }).then(syncBookingLedgerSafe);
   await audit(req, 'admin.refund.process', { type: 'refund', id: p.refundId }, { gatewayReference: p.gatewayReference, requestedBy, approvedBy });
   return { refundId: p.refundId };
 });
@@ -82,6 +85,7 @@ export function adminRoutes(): Router {
   r.use(staffAccessRoutes());
   r.use('/suppliers', supplierRoutes());
   r.use('/pricing', pricingRoutes());
+  r.use('/finance', financeRoutes());
 
   // ---------------- dashboard
   r.get(
@@ -122,6 +126,10 @@ export function adminRoutes(): Router {
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.payments)
         .where(eq(schema.payments.status, 'PENDING'));
+      const [pendingTopups] = await db()
+        .select({ count: sql<number>`count(*)::int` })
+        .from(schema.topupRequests)
+        .where(eq(schema.topupRequests.status, 'PENDING'));
       const [apiFailures] = await db()
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.apiTransactions)
@@ -148,6 +156,7 @@ export function adminRoutes(): Router {
           failed: sum('FAILED', 'TICKETING_FAILED'),
           needsAttention: sum('TICKETING_FAILED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING'),
           pendingPayments: pendingPayments.count,
+          pendingTopups: pendingTopups.count,
           apiFailures24h: apiFailures.count,
           cancelled: sum('CANCELLATION_REQUESTED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED'),
         },
@@ -318,6 +327,7 @@ export function adminRoutes(): Router {
       await db().transaction(async (tx) => {
         await queueRefund(tx, { bookingId: b.id, payment: paid, amount: refundAmount, reason, actor: { type: 'admin', id: req.staff!.id }, from: ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'] });
       });
+      await syncBookingLedgerSafe(b.id);
       await audit(req, 'admin.refund.start', { type: 'booking', id: b.id }, { amount: refundAmount });
       res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
@@ -353,6 +363,7 @@ export function adminRoutes(): Router {
           await queueRefund(tx, { bookingId: b.id, payment: paid, amount: body.refundAmount, reason: 'Customer cancellation', actor, from: 'CANCELLED', transitionReason: 'Refund due after cancellation' });
         }
       });
+      await syncBookingLedgerSafe(b.id);
       await audit(req, 'admin.cancellation.resolve', { type: 'booking', id: b.id }, { approve: body.approve });
       res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),

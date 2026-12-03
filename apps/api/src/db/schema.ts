@@ -901,3 +901,146 @@ export const priceQuoteLines = pgTable(
   },
   (t) => [index('price_quote_lines_quote_idx').on(t.quoteId)],
 );
+
+// ---------------------------------------------------------------- ledger & wallets (1.5)
+
+/**
+ * Chart of accounts. `cached_balance` (signed: + debit, − credit) is maintained ONLY by a trigger on
+ * ledger_entries; a direct UPDATE of it is rejected by the database.
+ */
+export const ledgerAccounts = pgTable(
+  'ledger_accounts',
+  {
+    id: id(),
+    /** e.g. PLATFORM_REVENUE, AGENCY_WALLET:<agency id>, SUPPLIER_PAYABLE:buddha-air, GATEWAY_CLEARING:esewa */
+    code: varchar('code', { length: 80 }).notNull().unique(),
+    type: varchar('type', { length: 24 }).notNull(),
+    name: varchar('name', { length: 160 }).notNull(),
+    /** DEBIT (assets, expenses) | CREDIT (liabilities, revenue) — only for display. */
+    normalSide: varchar('normal_side', { length: 6 }).notNull(),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    currency: varchar('currency', { length: 3 }).notNull().default('NPR'),
+    cachedBalance: money('cached_balance').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('ledger_accounts_agency_wallet_uq').on(t.agencyId).where(sql`type = 'AGENCY_WALLET'`),
+    check('ledger_accounts_normal_chk', sql`${t.normalSide} in ('DEBIT','CREDIT')`),
+  ],
+);
+
+/** One business event. Append-only; its entries must sum to zero (deferred trigger). */
+export const ledgerJournals = pgTable(
+  'ledger_journals',
+  {
+    id: id(),
+    /** Human reference shown on statements, e.g. JN7K2M9QXA. */
+    reference: varchar('reference', { length: 16 }).notNull().unique(),
+    /** The same business event can never be posted twice, e.g. "payment:<id>:captured". */
+    idempotencyKey: varchar('idempotency_key', { length: 120 }).notNull().unique(),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    description: varchar('description', { length: 300 }).notNull(),
+    bookingId: uuid('booking_id').references(() => bookings.id),
+    paymentId: uuid('payment_id').references(() => payments.id),
+    refundId: uuid('refund_id').references(() => refunds.id),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    topupId: uuid('topup_id'),
+    /** staff | agency | system */
+    actorType: varchar('actor_type', { length: 12 }).notNull(),
+    actorId: uuid('actor_id'),
+    /** Second person, for maker-checker actions. */
+    approvedBy: uuid('approved_by').references(() => staffUsers.id),
+    metadata: jsonb('metadata'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('ledger_journals_created_idx').on(t.createdAt),
+    index('ledger_journals_booking_idx').on(t.bookingId),
+    index('ledger_journals_agency_idx').on(t.agencyId, t.createdAt),
+  ],
+);
+
+export const ledgerEntries = pgTable(
+  'ledger_entries',
+  {
+    id: id(),
+    journalId: uuid('journal_id')
+      .notNull()
+      .references(() => ledgerJournals.id),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    /** + debit, − credit. */
+    amount: money('amount').notNull(),
+    memo: varchar('memo', { length: 200 }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('ledger_entries_account_idx').on(t.accountId, t.createdAt),
+    index('ledger_entries_journal_idx').on(t.journalId),
+    check('ledger_entries_nonzero_chk', sql`${t.amount} <> 0`),
+  ],
+);
+
+/** Credit limit history; the latest row per agency is current. Append-only. */
+export const creditLimits = pgTable(
+  'credit_limits',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    amount: money('amount').notNull(),
+    reason: varchar('reason', { length: 300 }).notNull(),
+    requestedBy: uuid('requested_by').references(() => staffUsers.id),
+    approvedBy: uuid('approved_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('credit_limits_agency_idx').on(t.agencyId, t.createdAt), check('credit_limits_amount_chk', sql`${t.amount} >= 0`)],
+);
+
+/** Agency wallet top-ups (bank transfer, cheque, cash): requested, then verified by finance. */
+export const topupRequests = pgTable(
+  'topup_requests',
+  {
+    id: id(),
+    reference: varchar('reference', { length: 16 }).notNull().unique(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    amount: money('amount').notNull(),
+    method: varchar('method', { length: 16 }).notNull(),
+    /** Bank / cheque / receipt number. The same deposit can only be credited once. */
+    bankReference: varchar('bank_reference', { length: 80 }).notNull(),
+    depositedAt: timestamp('deposited_at', { withTimezone: true }),
+    note: text('note'),
+    status: varchar('status', { length: 10 }).notNull().default('PENDING'),
+    requestedByAgencyUser: uuid('requested_by_agency_user').references(() => agencyUsers.id),
+    requestedByStaff: uuid('requested_by_staff').references(() => staffUsers.id),
+    decidedBy: uuid('decided_by').references(() => staffUsers.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decisionNote: text('decision_note'),
+    journalId: uuid('journal_id').references(() => ledgerJournals.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('topup_requests_status_idx').on(t.status, t.createdAt),
+    index('topup_requests_agency_idx').on(t.agencyId, t.createdAt),
+    uniqueIndex('topup_requests_deposit_uq').on(t.method, t.bankReference).where(sql`status in ('PENDING','APPROVED')`),
+    check('topup_requests_amount_chk', sql`${t.amount} > 0`),
+    check('topup_requests_status_chk', sql`${t.status} in ('PENDING','APPROVED','REJECTED','CANCELLED')`),
+    check('topup_requests_requester_chk', sql`${t.requestedByAgencyUser} is not null or ${t.requestedByStaff} is not null`),
+  ],
+);
+
+/** Results of the ledger reconciliation job. */
+export const ledgerChecks = pgTable('ledger_checks', {
+  id: id(),
+  ok: boolean('ok').notNull(),
+  accountsChecked: integer('accounts_checked').notNull(),
+  mismatches: jsonb('mismatches').notNull().default([]),
+  unbalancedJournals: integer('unbalanced_journals').notNull().default(0),
+  posted: integer('posted').notNull().default(0),
+  ranAt: timestamp('ran_at', { withTimezone: true }).notNull().defaultNow(),
+});

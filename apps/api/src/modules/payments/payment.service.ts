@@ -10,6 +10,7 @@ import type { PaymentInitiation } from '../../integrations/payments/types';
 import { getBookingById, getBookingByRef } from '../bookings/booking-view';
 import { issueTickets } from '../tickets/ticketing.service';
 import { queueRefund } from '../bookings/orchestrator';
+import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 
 type PaymentRow = typeof schema.payments.$inferSelect;
 
@@ -220,6 +221,8 @@ export async function verifyPayment(ctx: AppContext, paymentId: string, actor: A
       }
       return 'recorded' as const;
     });
+    // Ledger: payment captured (and any refund just queued). Never blocks the booking.
+    await syncBookingLedgerSafe(payment.bookingId);
     if (outcome === 'paid') {
       // Fire-and-forget; reconciliation worker retries if this process dies.
       void issueTickets(ctx, payment.bookingId, { type: 'system' }).catch((e) => logger.error({ err: e, bookingId: payment.bookingId }, 'Issuance after payment failed'));
@@ -288,6 +291,7 @@ export async function reconcilePayments(ctx: AppContext, olderThanMs = 2 * 60_00
           await db().insert(schema.refunds).values({ bookingId: p.bookingId, paymentId: p.id, status: 'PENDING', amount: r.amount ?? p.amount, reason: 'Paid superseded payment attempt' });
         });
         await verifyPayment(ctx, p.id, { type: 'system' });
+        await syncBookingLedgerSafe(p.bookingId);
       }
     } catch (e) {
       logger.warn({ err: e, paymentId: p.id }, 'Superseded payment check failed');

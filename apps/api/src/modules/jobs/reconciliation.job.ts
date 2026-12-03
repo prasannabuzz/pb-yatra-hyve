@@ -4,6 +4,7 @@ import { expireHolds } from '../bookings/booking.service';
 import { reconcilePayments } from '../payments/payment.service';
 import { purgeExpiredOffers } from '../search/search.service';
 import { reconcileTicketing } from '../tickets/ticketing.service';
+import { runLedgerCheck } from '../ledger/ledger.service';
 import { promoteScheduled } from '../cms/cms-entries.service';
 
 let running = false;
@@ -44,7 +45,13 @@ export function startJobs(ctx: AppContext): () => void {
     ctx.suppliers.healthCheckAll().catch((e) => logger.error({ err: e }, 'Supplier health check failed'));
   }, ctx.env.SUPPLIER_HEALTH_INTERVAL_SECONDS * 1000);
   health.unref();
+  // Ledger: post any booking journals a crash left out, then verify balances.
+  const ledger = setInterval(() => {
+    runLedgerCheck().catch((e) => logger.error({ err: e }, 'Ledger check failed'));
+  }, ctx.env.LEDGER_CHECK_INTERVAL_MINUTES * 60_000);
+  ledger.unref();
   return () => {
+    clearInterval(ledger);
     clearInterval(t);
     clearInterval(cms);
     clearInterval(supRefresh);

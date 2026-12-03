@@ -9,6 +9,7 @@
  */
 import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
 import { ApiError } from '../api';
+import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 
 /* ------------------------------------------------------------- utilities */
 
@@ -522,6 +523,7 @@ function dashboard() {
       failed: sum(['FAILED', 'TICKETING_FAILED']),
       needsAttention: sum(['TICKETING_FAILED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING']),
       pendingPayments: bookings.flatMap((b) => b.payments).filter((p) => p.status === 'PENDING').length,
+      pendingTopups: demoPendingTopups(),
       apiFailures24h: logs.filter((l) => l.outcome !== 'SUCCESS' && Date.parse(l.createdAt) > NOW - DAY).length,
       cancelled: sum(['CANCELLED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING', 'REFUNDED']),
     },
@@ -833,6 +835,7 @@ const routes: [string, RegExp, H][] = [
     },
   ],
   ['GET', /^\/reports$/, (_m, q) => reports(Math.min(90, Math.max(7, Number(q.get('days') ?? 30))))],
+  ...financeDemoRoutes,
 ];
 
 export async function handleAdminDemo<T>(method: string, url: string, body?: unknown): Promise<T> {

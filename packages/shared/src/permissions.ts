@@ -76,6 +76,7 @@ export const PERMISSIONS = [
   { code: 'finance.ledger.view', audience: 'STAFF', group: 'Finance', label: 'View ledgers, wallets and statements' },
   { code: 'finance.wallet.adjust', audience: 'STAFF', group: 'Finance', label: 'Manual wallet adjustment', sensitive: true },
   { code: 'finance.credit.manage', audience: 'STAFF', group: 'Finance', label: 'Change agency credit limits', sensitive: true },
+  { code: 'finance.topup.verify', audience: 'STAFF', group: 'Finance', label: 'Record and verify agency wallet top-ups', sensitive: true },
   { code: 'pricing.view', audience: 'STAFF', group: 'Finance', label: 'View pricing rules and booking price quotes' },
   { code: 'pricing.manage', audience: 'STAFF', group: 'Finance', label: 'Draft, publish and retire pricing, markup and commission rules', sensitive: true },
 
@@ -161,12 +162,12 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'FINANCE_MANAGER', name: 'Finance Manager', audience: 'STAFF', system: true,
     description: 'Owns refunds, settlements, wallets and credit; approves sensitive financial actions.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
   },
   {
     code: 'FINANCE_EXECUTIVE', name: 'Finance Executive', audience: 'STAFF', system: true,
     description: 'Prepares refunds and adjustments for a Finance Manager to approve.',
-    permissions: [...OPS_READ, 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'pricing.view', 'report.view'],
+    permissions: [...OPS_READ, 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.topup.verify', 'pricing.view', 'report.view'],
   },
   {
     code: 'CUSTOMER_SUPPORT', name: 'Customer Support', audience: 'STAFF', system: true,

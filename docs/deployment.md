@@ -80,6 +80,8 @@ These Docker files were written but **not built in this environment** (no Docker
 
 * The API is stateless (JWT cookies, DB-backed offer cache), so it can run several replicas behind a load balancer.
 * The reconciliation worker runs in every replica; its transitions are compare-and-set, so concurrent runs are safe. To reduce duplicate gateway/airline lookups, set `JOBS_ENABLED=false` on all but one replica.
+* The ledger check (`LEDGER_CHECK_INTERVAL_MINUTES`, default 60, minimum 5) runs with the jobs. It is idempotent, so running it on several replicas is safe. Alert on the log line `LEDGER CHECK FAILED`; see [ledger.md](ledger.md#reconciliation).
+* Agency top-ups are verified against your bank statement. Give the finance team read access to the deposit account before onboarding agencies.
 * Rate limits are per-process (in-memory). With several replicas, put a shared limiter at the edge or swap `express-rate-limit`'s store for Redis.
 
 ## 7. Monitoring

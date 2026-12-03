@@ -6,6 +6,7 @@ import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { IssueResult } from '../../integrations/airlines/types';
 import { getBookingById, loadBookingParts } from '../bookings/booking-view';
+import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import { sendTicketEmail } from '../notifications/notification.service';
 
 /**
@@ -124,6 +125,8 @@ async function recordIssued(ctx: AppContext, bookingId: string, result: IssueRes
     await tx.update(schema.reservations).set({ status: 'CONSUMED' }).where(and(eq(schema.reservations.bookingId, bookingId), eq(schema.reservations.status, 'HELD')));
     await transition(tx, bookingId, from, 'TICKETED', actor, `Ticket issued, PNR ${result.pnr}`, { pnr: result.pnr, lastError: null });
   });
+  // Ledger: customer funds → supplier payable + revenue. Never blocks issuance.
+  await syncBookingLedgerSafe(bookingId);
   try {
     await sendTicketEmail(ctx, bookingId);
   } catch (e) {

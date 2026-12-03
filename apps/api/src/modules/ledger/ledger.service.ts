@@ -1,0 +1,573 @@
+import { randomBytes } from 'node:crypto';
+import { and, asc, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { LEDGER_ACCOUNT_INFO, type JournalKind, type LedgerAccountType } from '@yatrahyve/shared';
+import type { Db, Tx } from '../../db/client';
+import { db, schema } from '../../db/client';
+import { AppError } from '../../core/errors';
+import { logger } from '../../core/logger';
+
+/**
+ * Double-entry ledger. The database guarantees the important parts (migration 0008):
+ *  - journals, entries and credit-limit history are append-only;
+ *  - every journal's entries sum to zero (deferred constraint trigger, checked at commit);
+ *  - an account's cached balance only moves through its entries — a direct UPDATE is rejected.
+ * This module decides WHAT to post; amounts are signed (+ debit, − credit) and rounded to paisa.
+ */
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const newRef = (prefix: string, n = 8) => prefix + Array.from(randomBytes(n), (b) => ALPHABET[b % ALPHABET.length]).join('');
+const paisa = (n: number) => Math.round(n * 100);
+const npr = (p: number) => p / 100;
+
+// ---------------------------------------------------------------- accounts
+
+export interface AccountSpec {
+  code: string;
+  type: LedgerAccountType;
+  name: string;
+  agencyId?: string | null;
+}
+
+export const ACCOUNTS = {
+  customerFunds: (): AccountSpec => ({ code: 'CUSTOMER_FUNDS', type: 'CUSTOMER_FUNDS', name: 'Customer funds held' }),
+  refundsPayable: (): AccountSpec => ({ code: 'REFUNDS_PAYABLE', type: 'REFUNDS_PAYABLE', name: 'Refunds payable' }),
+  platformRevenue: (): AccountSpec => ({ code: 'PLATFORM_REVENUE', type: 'PLATFORM_REVENUE', name: 'YatraHyve revenue' }),
+  cancellationSuspense: (): AccountSpec => ({ code: 'CANCELLATION_SUSPENSE', type: 'CANCELLATION_SUSPENSE', name: 'Cancellation suspense (settle with supplier)' }),
+  manualAdjustments: (): AccountSpec => ({ code: 'MANUAL_ADJUSTMENTS', type: 'MANUAL_ADJUSTMENTS', name: 'Manual wallet adjustments' }),
+  bank: (): AccountSpec => ({ code: 'BANK', type: 'BANK', name: 'Bank (agency deposits)' }),
+  supplierPayable: (supplier: string): AccountSpec => ({ code: `SUPPLIER_PAYABLE:${supplier}`, type: 'SUPPLIER_PAYABLE', name: `Supplier payable — ${supplier}` }),
+  gatewayClearing: (gateway: string): AccountSpec => ({ code: `GATEWAY_CLEARING:${gateway}`, type: 'GATEWAY_CLEARING', name: `Gateway clearing — ${gateway}` }),
+  agencyWallet: (agencyId: string, label: string): AccountSpec => ({ code: `AGENCY_WALLET:${agencyId}`, type: 'AGENCY_WALLET', name: `Wallet — ${label}`, agencyId }),
+};
+
+/** Find or create an account. Creating never touches an existing row (no balance write). */
+export async function ensureAccount(tx: Tx | Db, spec: AccountSpec): Promise<string> {
+  const [found] = await tx.select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.code, spec.code));
+  if (found) return found.id;
+  await tx
+    .insert(schema.ledgerAccounts)
+    .values({ code: spec.code, type: spec.type, name: spec.name, normalSide: LEDGER_ACCOUNT_INFO[spec.type].normal, agencyId: spec.agencyId ?? null })
+    .onConflictDoNothing();
+  const [row] = await tx.select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.code, spec.code));
+  return row.id;
+}
+
+// ---------------------------------------------------------------- journals
+
+export interface JournalLine {
+  account: AccountSpec;
+  /** NPR, signed: + debit, − credit. Zero lines are dropped. */
+  amount: number;
+  memo?: string;
+}
+
+export interface JournalInput {
+  idempotencyKey: string;
+  kind: JournalKind;
+  description: string;
+  lines: JournalLine[];
+  actor: { type: 'staff' | 'agency' | 'system' | 'customer'; id?: string | null };
+  approvedBy?: string | null;
+  bookingId?: string | null;
+  paymentId?: string | null;
+  refundId?: string | null;
+  agencyId?: string | null;
+  topupId?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export type PostedJournal = typeof schema.ledgerJournals.$inferSelect;
+
+/**
+ * Post a balanced journal. Idempotent: posting the same `idempotencyKey` again returns the existing
+ * journal with `created: false` and changes nothing.
+ */
+export async function postJournal(tx: Tx, input: JournalInput): Promise<{ journal: PostedJournal; created: boolean }> {
+  const [existing] = await tx.select().from(schema.ledgerJournals).where(eq(schema.ledgerJournals.idempotencyKey, input.idempotencyKey));
+  if (existing) return { journal: existing, created: false };
+
+  const lines = input.lines.map((l) => ({ ...l, p: paisa(l.amount) })).filter((l) => l.p !== 0);
+  if (lines.length < 2) throw new AppError('VALIDATION_ERROR', 'A journal needs at least two non-zero lines');
+  const sum = lines.reduce((s, l) => s + l.p, 0);
+  if (sum !== 0) throw new Error(`Unbalanced journal ${input.idempotencyKey}: off by ${npr(sum)}`);
+
+  const [journal] = await tx
+    .insert(schema.ledgerJournals)
+    .values({
+      reference: newRef('JN'),
+      idempotencyKey: input.idempotencyKey,
+      kind: input.kind,
+      description: input.description.slice(0, 300),
+      bookingId: input.bookingId ?? null,
+      paymentId: input.paymentId ?? null,
+      refundId: input.refundId ?? null,
+      agencyId: input.agencyId ?? null,
+      topupId: input.topupId ?? null,
+      actorType: input.actor.type,
+      actorId: input.actor.id ?? null,
+      approvedBy: input.approvedBy ?? null,
+      metadata: input.metadata ?? null,
+    })
+    .onConflictDoNothing({ target: schema.ledgerJournals.idempotencyKey })
+    .returning();
+  if (!journal) {
+    // Lost a race with another poster of the same event.
+    const [again] = await tx.select().from(schema.ledgerJournals).where(eq(schema.ledgerJournals.idempotencyKey, input.idempotencyKey));
+    return { journal: again, created: false };
+  }
+  for (const l of lines) {
+    const accountId = await ensureAccount(tx, l.account);
+    await tx.insert(schema.ledgerEntries).values({ journalId: journal.id, accountId, amount: npr(l.p), memo: l.memo?.slice(0, 200) ?? null });
+  }
+  return { journal, created: true };
+}
+
+// ---------------------------------------------------------------- wallets
+
+async function agencyLabel(tx: Tx | Db, agencyId: string) {
+  const [a] = await tx
+    .select({ id: schema.agencies.id, code: schema.agencies.code, name: sql<string>`coalesce(${schema.agencies.tradeName}, ${schema.agencies.legalName})`, status: schema.agencies.status })
+    .from(schema.agencies)
+    .where(eq(schema.agencies.id, agencyId));
+  if (!a) throw new AppError('NOT_FOUND', 'Agency not found');
+  return a;
+}
+
+export async function walletSpec(tx: Tx | Db, agencyId: string): Promise<AccountSpec> {
+  const a = await agencyLabel(tx, agencyId);
+  return ACCOUNTS.agencyWallet(agencyId, `${a.code} ${a.name}`);
+}
+
+export async function creditLimitOf(agencyId: string, d: Tx | Db = db()): Promise<number> {
+  const [row] = await d
+    .select({ amount: schema.creditLimits.amount })
+    .from(schema.creditLimits)
+    .where(eq(schema.creditLimits.agencyId, agencyId))
+    .orderBy(desc(schema.creditLimits.createdAt), desc(schema.creditLimits.id))
+    .limit(1);
+  return row?.amount ?? 0;
+}
+
+/** Wallet balance in the agency's terms (+ = money held for them). */
+export async function walletBalance(agencyId: string, d: Tx | Db = db()): Promise<number> {
+  const [acc] = await d.select({ b: schema.ledgerAccounts.cachedBalance }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.code, `AGENCY_WALLET:${agencyId}`));
+  return acc ? -acc.b : 0;
+}
+
+/**
+ * Take money from an agency wallet for a booking (used by the wallet payment method, 1.7 / Step 5).
+ * The wallet row is locked, so two bookings can't both spend the same balance.
+ */
+export async function debitWalletForBooking(
+  tx: Tx,
+  input: { agencyId: string; bookingId: string; amount: number; description: string; actor: JournalInput['actor'] },
+) {
+  if (input.amount <= 0) throw new AppError('VALIDATION_ERROR', 'Amount must be positive');
+  const idempotencyKey = `booking:${input.bookingId}:wallet-debit`;
+  const [done] = await tx.select().from(schema.ledgerJournals).where(eq(schema.ledgerJournals.idempotencyKey, idempotencyKey));
+  if (done) return { journal: done, created: false };
+  const wallet = await walletSpec(tx, input.agencyId);
+  const accountId = await ensureAccount(tx, wallet);
+  const [locked] = await tx.select({ b: schema.ledgerAccounts.cachedBalance }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.id, accountId)).for('update');
+  const available = paisa(-locked.b) + paisa(await creditLimitOf(input.agencyId, tx));
+  if (paisa(input.amount) > available) {
+    throw new AppError('CONFLICT', `Not enough wallet balance: NPR ${npr(available).toLocaleString('en-IN')} available`, { available: npr(available) });
+  }
+  return postJournal(tx, {
+    idempotencyKey,
+    kind: 'WALLET_BOOKING_DEBIT',
+    description: input.description,
+    agencyId: input.agencyId,
+    bookingId: input.bookingId,
+    actor: input.actor,
+    lines: [
+      { account: wallet, amount: input.amount, memo: 'Paid from wallet' },
+      { account: ACCOUNTS.customerFunds(), amount: -input.amount },
+    ],
+  });
+}
+
+/** Pay a refund back into an agency wallet instead of a gateway. */
+export async function creditWalletForRefund(tx: Tx, input: { agencyId: string; refundId: string; bookingId: string; amount: number; actor: JournalInput['actor'] }) {
+  const wallet = await walletSpec(tx, input.agencyId);
+  return postJournal(tx, {
+    idempotencyKey: `refund:${input.refundId}:paid`,
+    kind: 'WALLET_REFUND_CREDIT',
+    description: 'Refund credited to wallet',
+    agencyId: input.agencyId,
+    bookingId: input.bookingId,
+    refundId: input.refundId,
+    actor: input.actor,
+    lines: [
+      { account: ACCOUNTS.refundsPayable(), amount: input.amount },
+      { account: wallet, amount: -input.amount, memo: 'Refund' },
+    ],
+  });
+}
+
+export interface AdjustmentPayload {
+  /** Generated when requested; makes the adjustment post exactly once. */
+  requestId: string;
+  agencyId: string;
+  /** CREDIT adds money to the wallet, DEBIT takes it away. */
+  direction: 'CREDIT' | 'DEBIT';
+  amount: number;
+  reason: string;
+}
+
+export async function postAdjustment(p: AdjustmentPayload, who: { requestedBy: string; approvedBy: string }) {
+  return db().transaction(async (tx) => {
+    const wallet = await walletSpec(tx, p.agencyId);
+    const signed = p.direction === 'CREDIT' ? -p.amount : p.amount; // credit to the wallet = negative entry
+    return postJournal(tx, {
+      idempotencyKey: `adjustment:${p.requestId}`,
+      kind: 'WALLET_ADJUSTMENT',
+      description: `Manual ${p.direction === 'CREDIT' ? 'credit' : 'debit'}: ${p.reason}`,
+      agencyId: p.agencyId,
+      actor: { type: 'staff', id: who.requestedBy },
+      approvedBy: who.approvedBy === who.requestedBy ? null : who.approvedBy,
+      metadata: { reason: p.reason, direction: p.direction },
+      lines: [
+        { account: wallet, amount: signed, memo: p.reason },
+        { account: ACCOUNTS.manualAdjustments(), amount: -signed },
+      ],
+    });
+  });
+}
+
+export interface CreditLimitPayload {
+  agencyId: string;
+  amount: number;
+  reason: string;
+}
+
+export async function setCreditLimit(p: CreditLimitPayload, who: { requestedBy: string; approvedBy: string }) {
+  await agencyLabel(db(), p.agencyId);
+  const [row] = await db()
+    .insert(schema.creditLimits)
+    .values({ agencyId: p.agencyId, amount: p.amount, reason: p.reason, requestedBy: who.requestedBy, approvedBy: who.approvedBy === who.requestedBy ? null : who.approvedBy })
+    .returning();
+  return row;
+}
+
+// ---------------------------------------------------------------- top-ups
+
+export async function requestTopup(input: {
+  agencyId: string;
+  amount: number;
+  method: string;
+  bankReference: string;
+  depositedAt: Date | null;
+  note: string | null;
+  by: { agencyUserId?: string; staffId?: string };
+}) {
+  const a = await agencyLabel(db(), input.agencyId);
+  if (a.status !== 'APPROVED') throw new AppError('CONFLICT', 'Only approved agencies can top up');
+  try {
+    const [t] = await db()
+      .insert(schema.topupRequests)
+      .values({
+        reference: newRef('TU'),
+        agencyId: input.agencyId,
+        amount: input.amount,
+        method: input.method,
+        bankReference: input.bankReference,
+        depositedAt: input.depositedAt,
+        note: input.note,
+        requestedByAgencyUser: input.by.agencyUserId ?? null,
+        requestedByStaff: input.by.staffId ?? null,
+      })
+      .returning();
+    return t;
+  } catch (e) {
+    if (String((e as { cause?: { message?: string } }).cause?.message ?? (e as Error).message).match(/topup_requests_deposit_uq|duplicate key/)) {
+      throw new AppError('CONFLICT', 'This deposit reference has already been submitted');
+    }
+    throw e;
+  }
+}
+
+/** Finance verifies the deposit against the bank statement, then the wallet is credited. */
+export async function decideTopup(topupId: string, approve: boolean, staffId: string, note: string | null) {
+  return db().transaction(async (tx) => {
+    const [t] = await tx.select().from(schema.topupRequests).where(eq(schema.topupRequests.id, topupId)).for('update');
+    if (!t) throw new AppError('NOT_FOUND', 'Top-up not found');
+    if (t.status !== 'PENDING') throw new AppError('CONFLICT', `This top-up is already ${t.status.toLowerCase()}`);
+    if (t.requestedByStaff === staffId) throw new AppError('FORBIDDEN', 'You recorded this top-up, so someone else must verify it');
+    if (!approve && !note) throw new AppError('VALIDATION_ERROR', 'Give a reason for rejecting');
+    let journalId: string | null = null;
+    if (approve) {
+      const wallet = await walletSpec(tx, t.agencyId);
+      const { journal } = await postJournal(tx, {
+        idempotencyKey: `topup:${t.id}`,
+        kind: 'WALLET_TOPUP',
+        description: `Top-up ${t.reference} (${t.method.toLowerCase().replace('_', ' ')} ${t.bankReference})`,
+        agencyId: t.agencyId,
+        topupId: t.id,
+        actor: t.requestedByStaff ? { type: 'staff', id: t.requestedByStaff } : { type: 'agency', id: t.requestedByAgencyUser },
+        approvedBy: staffId,
+        lines: [
+          { account: ACCOUNTS.bank(), amount: t.amount, memo: t.bankReference },
+          { account: wallet, amount: -t.amount, memo: `Top-up ${t.reference}` },
+        ],
+      });
+      journalId = journal.id;
+    }
+    const [done] = await tx
+      .update(schema.topupRequests)
+      .set({ status: approve ? 'APPROVED' : 'REJECTED', decidedBy: staffId, decidedAt: new Date(), decisionNote: note, journalId, updatedAt: new Date() })
+      .where(and(eq(schema.topupRequests.id, topupId), eq(schema.topupRequests.status, 'PENDING')))
+      .returning();
+    return done;
+  });
+}
+
+export async function cancelTopup(topupId: string, agencyId: string) {
+  const [t] = await db()
+    .update(schema.topupRequests)
+    .set({ status: 'CANCELLED', updatedAt: new Date() })
+    .where(and(eq(schema.topupRequests.id, topupId), eq(schema.topupRequests.agencyId, agencyId), eq(schema.topupRequests.status, 'PENDING')))
+    .returning();
+  if (!t) throw new AppError('CONFLICT', 'Only a pending top-up can be withdrawn');
+  return t;
+}
+
+// ---------------------------------------------------------------- statements
+
+export async function walletStatement(agencyId: string, from: Date, to: Date) {
+  const a = await agencyLabel(db(), agencyId);
+  const [acc] = await db().select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.code, `AGENCY_WALLET:${agencyId}`));
+  const empty = { agency: { id: a.id, code: a.code, name: a.name }, from: from.toISOString(), to: to.toISOString(), openingBalance: 0, closingBalance: 0, totalIn: 0, totalOut: 0, lines: [] };
+  if (!acc) return empty;
+  const [{ before }] = await db()
+    .select({ before: sql<number>`coalesce(sum(${schema.ledgerEntries.amount}), 0)::float` })
+    .from(schema.ledgerEntries)
+    .where(and(eq(schema.ledgerEntries.accountId, acc.id), lt(schema.ledgerEntries.createdAt, from)));
+  const rows = await db()
+    .select({ e: schema.ledgerEntries, j: schema.ledgerJournals, ref: schema.bookings.reference })
+    .from(schema.ledgerEntries)
+    .innerJoin(schema.ledgerJournals, eq(schema.ledgerJournals.id, schema.ledgerEntries.journalId))
+    .leftJoin(schema.bookings, eq(schema.bookings.id, schema.ledgerJournals.bookingId))
+    .where(and(eq(schema.ledgerEntries.accountId, acc.id), gte(schema.ledgerEntries.createdAt, from), lt(schema.ledgerEntries.createdAt, to)))
+    .orderBy(asc(schema.ledgerEntries.createdAt), asc(schema.ledgerJournals.reference));
+  let running = paisa(-before);
+  let tin = 0;
+  let tout = 0;
+  const lines = rows.map(({ e, j, ref }) => {
+    const amt = -paisa(e.amount);
+    running += amt;
+    if (amt > 0) tin += amt;
+    else tout -= amt;
+    return { date: e.createdAt.toISOString(), journalReference: j.reference, kind: j.kind as JournalKind, description: j.description, bookingReference: ref, amount: npr(amt), balance: npr(running) };
+  });
+  return { ...empty, openingBalance: npr(paisa(-before)), closingBalance: npr(running), totalIn: npr(tin), totalOut: npr(tout), lines };
+}
+
+const csvCell = (v: unknown) => {
+  const s = v == null ? '' : String(v);
+  // Neutralise spreadsheet formulas and quote everything.
+  const safe = /^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
+/** Nepal time (UTC+05:45) as "YYYY-MM-DD HH:mm", or just the date. */
+export const nepalTime = (iso: string | Date, dateOnly = false) => {
+  const t = new Date(new Date(iso).getTime() + 345 * 60_000).toISOString();
+  return dateOnly ? t.slice(0, 10) : `${t.slice(0, 10)} ${t.slice(11, 16)}`;
+};
+/** The statement period as inclusive Nepal dates. */
+export const statementDates = (s: { from: string; to: string }) => ({ from: nepalTime(s.from, true), to: nepalTime(new Date(new Date(s.to).getTime() - 1), true) });
+
+export function statementCsv(s: Awaited<ReturnType<typeof walletStatement>>): string {
+  const p = statementDates(s);
+  const head = ['Date (Nepal time)', 'Reference', 'Type', 'Description', 'Booking', 'In (NPR)', 'Out (NPR)', 'Balance (NPR)'];
+  const out = [
+    [`Wallet statement — ${s.agency.code} ${s.agency.name}`],
+    [`Period`, p.from, p.to],
+    [`Opening balance`, s.openingBalance.toFixed(2)],
+    [],
+    head,
+    ...s.lines.map((l) => [nepalTime(l.date), l.journalReference, l.kind, l.description, l.bookingReference ?? '', l.amount > 0 ? l.amount.toFixed(2) : '', l.amount < 0 ? (-l.amount).toFixed(2) : '', l.balance.toFixed(2)]),
+    [],
+    [`Closing balance`, s.closingBalance.toFixed(2)],
+  ];
+  return out.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+// ---------------------------------------------------------------- booking postings
+
+/**
+ * Post every ledger journal a booking's history implies and that is missing. Idempotent and safe to run
+ * any number of times; it is called right after each money event commits, and by the reconciliation job
+ * to repair anything a crash left behind.
+ *
+ *   payment captured   Dr gateway clearing           Cr customer funds
+ *   ticket issued      Dr customer funds (total)     Cr supplier payable (net) · Cr revenue · Cr agency wallet (commission, B2B)
+ *   refund approved    Dr customer funds, or cancellation suspense when the ticket was already issued · Cr refunds payable
+ *   refund paid out    Dr refunds payable            Cr gateway clearing
+ */
+export async function syncBookingLedger(bookingId: string): Promise<number> {
+  const [b] = await db().select().from(schema.bookings).where(eq(schema.bookings.id, bookingId));
+  if (!b) return 0;
+  let posted = 0;
+  const post = async (input: JournalInput) => {
+    const r = await db().transaction((tx) => postJournal(tx, input));
+    if (r.created) posted++;
+  };
+  const system = { type: 'system' as const };
+
+  const pays = await db()
+    .select()
+    .from(schema.payments)
+    .where(and(eq(schema.payments.bookingId, b.id), inArray(schema.payments.status, ['SUCCESS', 'REFUNDED'])));
+  for (const p of pays) {
+    if (p.verifiedAmount == null || p.verifiedAmount <= 0) continue;
+    await post({
+      idempotencyKey: `payment:${p.id}:captured`,
+      kind: 'PAYMENT_CAPTURED',
+      description: `Payment ${p.merchantReference} via ${p.gateway} for ${b.reference}`,
+      bookingId: b.id,
+      paymentId: p.id,
+      agencyId: b.agencyId,
+      actor: system,
+      lines: [
+        { account: ACCOUNTS.gatewayClearing(p.gateway), amount: p.verifiedAmount },
+        { account: ACCOUNTS.customerFunds(), amount: -p.verifiedAmount, memo: b.reference },
+      ],
+    });
+  }
+
+  const [ticketed] = await db()
+    .select({ at: schema.bookingStatusHistory.createdAt })
+    .from(schema.bookingStatusHistory)
+    .where(and(eq(schema.bookingStatusHistory.bookingId, b.id), eq(schema.bookingStatusHistory.toStatus, 'TICKETED')))
+    .limit(1);
+  if (ticketed) {
+    const totalP = paisa(b.totalAmount);
+    const netP = paisa(b.netFareTotal);
+    const commissionP = b.channel === 'B2B' && b.agencyId ? paisa(b.agencyCommissionTotal) : 0;
+    const revenueP = totalP - netP - commissionP;
+    const lines: JournalLine[] = [
+      { account: ACCOUNTS.customerFunds(), amount: npr(totalP), memo: b.reference },
+      { account: ACCOUNTS.supplierPayable(b.provider), amount: -npr(netP), memo: `${b.reference} net fare` },
+      { account: ACCOUNTS.platformRevenue(), amount: -npr(revenueP), memo: b.reference },
+    ];
+    if (commissionP > 0) lines.push({ account: await walletSpec(db(), b.agencyId!), amount: -npr(commissionP), memo: `Commission ${b.reference}` });
+    await post({
+      idempotencyKey: `booking:${b.id}:ticketed`,
+      kind: 'BOOKING_TICKETED',
+      description: `Ticket issued for ${b.reference}`,
+      bookingId: b.id,
+      agencyId: b.agencyId,
+      actor: system,
+      metadata: { netFare: npr(netP), revenue: npr(revenueP), agencyCommission: npr(commissionP) },
+      lines,
+    });
+  }
+
+  // The payment the ticket consumed. Refunds of OTHER payments (duplicates) come straight from customer funds.
+  const consumed = ticketed ? pays.find((p) => p.status === 'SUCCESS')?.id : undefined;
+  const refunds = await db().select().from(schema.refunds).where(eq(schema.refunds.bookingId, b.id)).orderBy(asc(schema.refunds.createdAt));
+  for (const r of refunds) {
+    if (r.status === 'REJECTED') continue;
+    const fromTicket = !!consumed && r.paymentId === consumed;
+    await post({
+      idempotencyKey: `refund:${r.id}:queued`,
+      kind: 'REFUND_QUEUED',
+      description: `Refund for ${b.reference}${r.reason ? `: ${r.reason}` : ''}`,
+      bookingId: b.id,
+      refundId: r.id,
+      paymentId: r.paymentId,
+      agencyId: b.agencyId,
+      actor: system,
+      lines: [
+        { account: fromTicket ? ACCOUNTS.cancellationSuspense() : ACCOUNTS.customerFunds(), amount: r.amount, memo: b.reference },
+        { account: ACCOUNTS.refundsPayable(), amount: -r.amount, memo: b.reference },
+      ],
+    });
+    if (r.status === 'PROCESSED') {
+      const gw = pays.find((p) => p.id === r.paymentId)?.gateway ?? 'unknown';
+      await post({
+        idempotencyKey: `refund:${r.id}:paid`,
+        kind: 'REFUND_PAID',
+        description: `Refund paid out for ${b.reference}${r.gatewayReference ? ` (${r.gatewayReference})` : ''}`,
+        bookingId: b.id,
+        refundId: r.id,
+        paymentId: r.paymentId,
+        agencyId: b.agencyId,
+        actor: r.processedBy ? { type: 'staff', id: r.processedBy } : system,
+        lines: [
+          { account: ACCOUNTS.refundsPayable(), amount: r.amount, memo: b.reference },
+          { account: ACCOUNTS.gatewayClearing(gw), amount: -r.amount, memo: r.gatewayReference ?? undefined },
+        ],
+      });
+    }
+  }
+  return posted;
+}
+
+/** Never throws: a ledger problem must not break a booking. The reconciliation job repairs gaps. */
+export async function syncBookingLedgerSafe(bookingId: string): Promise<void> {
+  try {
+    await syncBookingLedger(bookingId);
+  } catch (e) {
+    logger.error({ err: e, bookingId }, 'Ledger posting failed; the reconciliation job will retry');
+  }
+}
+
+// ---------------------------------------------------------------- reconciliation
+
+/** Bookings whose money events have no journal yet. */
+async function bookingsMissingJournals(): Promise<string[]> {
+  const rows = await db().execute<{ id: string }>(sql`
+    select distinct booking_id as id from (
+      select p.booking_id from payments p
+        where p.status in ('SUCCESS','REFUNDED') and p.verified_amount > 0
+          and not exists (select 1 from ledger_journals j where j.idempotency_key = 'payment:' || p.id || ':captured')
+      union
+      select h.booking_id from booking_status_history h
+        where h.to_status = 'TICKETED'
+          and not exists (select 1 from ledger_journals j where j.idempotency_key = 'booking:' || h.booking_id || ':ticketed')
+      union
+      select r.booking_id from refunds r
+        where r.status <> 'REJECTED'
+          and (not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':queued')
+               or (r.status = 'PROCESSED' and not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':paid')))
+    ) x`);
+  return ((rows as unknown as { rows?: { id: string }[] }).rows ?? (rows as unknown as { id: string }[])).map((r) => r.id);
+}
+
+/**
+ * Verify the ledger: post missing booking journals, then compare every account's cached balance with
+ * the sum of its entries and look for unbalanced journals. The result is stored and shown in Operations.
+ */
+export async function runLedgerCheck() {
+  let posted = 0;
+  for (const id of await bookingsMissingJournals()) {
+    try {
+      posted += await syncBookingLedger(id);
+    } catch (e) {
+      logger.error({ err: e, bookingId: id }, 'Ledger backfill failed for booking');
+    }
+  }
+  const accounts = await db()
+    .select({
+      code: schema.ledgerAccounts.code,
+      cached: schema.ledgerAccounts.cachedBalance,
+      computed: sql<number>`coalesce((select sum(e.amount) from ledger_entries e where e.account_id = ledger_accounts.id), 0)::float`,
+    })
+    .from(schema.ledgerAccounts);
+  const mismatches = accounts.filter((a) => paisa(a.cached) !== paisa(a.computed)).map((a) => ({ code: a.code, cached: a.cached, computed: a.computed }));
+  const [{ n }] = await db()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(sql`(select journal_id from ledger_entries group by journal_id having sum(amount) <> 0) u`);
+  const ok = mismatches.length === 0 && n === 0;
+  if (!ok) logger.error({ mismatches, unbalancedJournals: n }, 'LEDGER CHECK FAILED');
+  const [row] = await db()
+    .insert(schema.ledgerChecks)
+    .values({ ok, accountsChecked: accounts.length, mismatches, unbalancedJournals: n, posted })
+    .returning();
+  // Keep 90 days of results.
+  await db().delete(schema.ledgerChecks).where(lt(schema.ledgerChecks.ranAt, new Date(Date.now() - 90 * 86400_000)));
+  return row;
+}

@@ -85,6 +85,8 @@ const EnvSchema = z.object({
   /** The previous key during rotation: still decrypts, never encrypts. */
   SUPPLIER_CREDENTIALS_KEY_PREVIOUS: z.string().optional(),
   SUPPLIER_HEALTH_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(300),
+  /** How often the ledger is verified (and missed booking journals posted). */
+  LEDGER_CHECK_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
 
   // ---------- Pricing ----------
   /** DEPRECATED (1.4): only seeds the first pricing rules when none exist. Commission passed to passenger, per pax, NPR. */

@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import { z } from 'zod';
+import { JOURNAL_KINDS, TOPUP_METHODS, TOPUP_STATUSES } from '@yatrahyve/shared';
+import { asyncHandler, audit, parse } from '../core/http';
+import { AppError } from '../core/errors';
+import { requirePermission } from '../modules/identity/staff-auth';
+import { registerApprovalHandler, requestOrExecute } from '../modules/identity/approvals.service';
+import {
+  decideTopup,
+  postAdjustment,
+  requestTopup,
+  runLedgerCheck,
+  setCreditLimit,
+  statementCsv,
+  statementDates,
+  walletStatement,
+  type AdjustmentPayload,
+  type CreditLimitPayload,
+} from '../modules/ledger/ledger.service';
+import { accountViews, creditLimitHistory, journalViews, latestChecks, listJournals, topupViews, walletSummaries, walletSummary } from '../modules/ledger/ledger-views';
+
+const uuid = z.string().uuid();
+const amount = z.number().positive().max(100_000_000).multipleOf(0.01);
+const reason = z.string().trim().min(5).max(300);
+const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
+
+/** Statement period from ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive, Nepal time). Defaults to the last 30 days. */
+export function period(q: unknown) {
+  const p = parse(z.object({ from: z.iso.date().optional(), to: z.iso.date().optional() }), q);
+  const to = p.to ? new Date(`${p.to}T00:00:00+05:45`) : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00+05:45');
+  const toExclusive = new Date(to.getTime() + 86400_000);
+  const from = p.from ? new Date(`${p.from}T00:00:00+05:45`) : new Date(toExclusive.getTime() - 30 * 86400_000);
+  if (from >= toExclusive) throw new AppError('VALIDATION_ERROR', '"from" must be before "to"');
+  return { from, to: toExclusive };
+}
+
+registerApprovalHandler<AdjustmentPayload>('finance.wallet.adjust', async (p, ctx) => {
+  const { journal } = await postAdjustment(p, ctx);
+  await audit(ctx.req, 'finance.wallet.adjust', { type: 'agency', id: p.agencyId }, { journal: journal.reference, direction: p.direction, amount: p.amount, requestedBy: ctx.requestedBy, approvedBy: ctx.approvedBy });
+  return { journalReference: journal.reference };
+});
+
+registerApprovalHandler<CreditLimitPayload>('finance.credit.manage', async (p, ctx) => {
+  const row = await setCreditLimit(p, ctx);
+  await audit(ctx.req, 'finance.credit.set', { type: 'agency', id: p.agencyId }, { amount: p.amount, requestedBy: ctx.requestedBy, approvedBy: ctx.approvedBy });
+  return { creditLimitId: row.id, amount: row.amount };
+});
+
+/** Operations → Finance (mounted under /api/admin/finance). */
+export function financeRoutes(): Router {
+  const r = Router();
+  const view = requirePermission('finance.ledger.view');
+
+  r.get('/accounts', view, asyncHandler(async (_req, res) => res.json({ accounts: await accountViews(), checks: await latestChecks(1) })));
+
+  r.get(
+    '/journals',
+    view,
+    asyncHandler(async (req, res) => {
+      const q = parse(page.extend({ kind: z.enum(JOURNAL_KINDS).optional(), agencyId: uuid.optional(), booking: z.string().trim().max(12).optional() }), req.query);
+      res.json(await listJournals({ kind: q.kind, agencyId: q.agencyId, bookingRef: q.booking, page: q.page, pageSize: q.pageSize }));
+    }),
+  );
+
+  r.get(
+    '/journals/:id',
+    view,
+    asyncHandler(async (req, res) => {
+      const [j] = await journalViews([parse(uuid, req.params.id)]);
+      if (!j) throw new AppError('NOT_FOUND', 'Journal not found');
+      res.json({ journal: j });
+    }),
+  );
+
+  r.get('/wallets', view, asyncHandler(async (_req, res) => res.json({ wallets: await walletSummaries() })));
+
+  r.get(
+    '/wallets/:agencyId',
+    view,
+    asyncHandler(async (req, res) => {
+      const agencyId = parse(uuid, req.params.agencyId);
+      const [wallet, limits, topups] = await Promise.all([walletSummary(agencyId), creditLimitHistory(agencyId), topupViews({ agencyId, limit: 20 })]);
+      res.json({ wallet, creditLimits: limits, topups });
+    }),
+  );
+
+  r.get(
+    '/wallets/:agencyId/statement',
+    view,
+    asyncHandler(async (req, res) => {
+      const agencyId = parse(uuid, req.params.agencyId);
+      const { from, to } = period(req.query);
+      const s = await walletStatement(agencyId, from, to);
+      await audit(req, 'finance.statement.view', { type: 'agency', id: agencyId }, { from, to, format: req.query.format === 'csv' ? 'csv' : 'json' });
+      if (req.query.format === 'csv') {
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="statement-${s.agency.code}-${statementDates(s).from}-to-${statementDates(s).to}.csv"`);
+        return res.send(statementCsv(s));
+      }
+      res.json({ statement: s });
+    }),
+  );
+
+  /** Manual credit/debit. Maker-checker via the finance.wallet.adjust policy. */
+  r.post(
+    '/wallets/:agencyId/adjustments',
+    requirePermission('finance.wallet.adjust'),
+    asyncHandler(async (req, res) => {
+      const agencyId = parse(uuid, req.params.agencyId);
+      const b = parse(z.object({ direction: z.enum(['CREDIT', 'DEBIT']), amount, reason }).strict(), req.body);
+      const w = await walletSummary(agencyId);
+      const out = await requestOrExecute(req, 'finance.wallet.adjust', {
+        payload: { requestId: randomUUID(), agencyId, ...b } satisfies AdjustmentPayload,
+        amount: b.amount,
+        entity: { type: 'agency_wallet', id: agencyId },
+        summary: `${b.direction === 'CREDIT' ? 'Credit' : 'Debit'} NPR ${b.amount.toLocaleString('en-IN')} ${b.direction === 'CREDIT' ? 'to' : 'from'} ${w.agencyCode} ${w.agencyName} wallet: ${b.reason}`,
+        note: b.reason,
+      });
+      if (out.status === 'PENDING_APPROVAL') return res.status(202).json({ status: out.status, approval: out.approval });
+      res.json({ status: out.status, result: out.result, wallet: await walletSummary(agencyId) });
+    }),
+  );
+
+  /** Change the credit limit. Maker-checker via the finance.credit.manage policy. */
+  r.post(
+    '/wallets/:agencyId/credit-limit',
+    requirePermission('finance.credit.manage'),
+    asyncHandler(async (req, res) => {
+      const agencyId = parse(uuid, req.params.agencyId);
+      const b = parse(z.object({ amount: z.number().min(0).max(100_000_000).multipleOf(0.01), reason }).strict(), req.body);
+      const w = await walletSummary(agencyId);
+      const out = await requestOrExecute(req, 'finance.credit.manage', {
+        payload: { agencyId, ...b } satisfies CreditLimitPayload,
+        amount: b.amount,
+        entity: { type: 'agency_credit', id: agencyId },
+        summary: `Set ${w.agencyCode} ${w.agencyName} credit limit from NPR ${w.creditLimit.toLocaleString('en-IN')} to NPR ${b.amount.toLocaleString('en-IN')}: ${b.reason}`,
+        note: b.reason,
+      });
+      if (out.status === 'PENDING_APPROVAL') return res.status(202).json({ status: out.status, approval: out.approval });
+      res.json({ status: out.status, wallet: await walletSummary(agencyId) });
+    }),
+  );
+
+  r.get(
+    '/topups',
+    requirePermission('finance.ledger.view', 'finance.topup.verify'),
+    asyncHandler(async (req, res) => {
+      const q = parse(z.object({ status: z.enum(TOPUP_STATUSES).optional() }), req.query);
+      res.json({ topups: await topupViews({ status: q.status }) });
+    }),
+  );
+
+  /** Record a deposit on the agency's behalf. A different person must verify it. */
+  r.post(
+    '/topups',
+    requirePermission('finance.topup.verify'),
+    asyncHandler(async (req, res) => {
+      const b = parse(
+        z
+          .object({
+            agencyId: uuid,
+            amount,
+            method: z.enum(TOPUP_METHODS),
+            bankReference: z.string().trim().min(3).max(80),
+            depositedAt: z.iso.date().optional(),
+            note: z.string().trim().max(500).optional(),
+          })
+          .strict(),
+        req.body,
+      );
+      const t = await requestTopup({ ...b, depositedAt: b.depositedAt ? new Date(`${b.depositedAt}T00:00:00+05:45`) : null, note: b.note ?? null, by: { staffId: req.staff!.id } });
+      await audit(req, 'finance.topup.record', { type: 'topup', id: t.id }, { amount: t.amount, agencyId: t.agencyId });
+      res.status(201).json({ topup: (await topupViews({ agencyId: t.agencyId, limit: 50 })).find((x) => x.id === t.id) });
+    }),
+  );
+
+  for (const op of ['approve', 'reject'] as const) {
+    r.post(
+      `/topups/:id/${op}`,
+      requirePermission('finance.topup.verify'),
+      asyncHandler(async (req, res) => {
+        const id = parse(uuid, req.params.id);
+        const b = parse(z.object({ note: z.string().trim().max(500).optional() }), req.body ?? {});
+        const t = await decideTopup(id, op === 'approve', req.staff!.id, b.note ?? null);
+        await audit(req, `finance.topup.${op}`, { type: 'topup', id }, { amount: t.amount, agencyId: t.agencyId });
+        res.json({ topup: (await topupViews({ agencyId: t.agencyId, limit: 50 })).find((x) => x.id === id), wallet: await walletSummary(t.agencyId) });
+      }),
+    );
+  }
+
+  r.get('/checks', view, asyncHandler(async (_req, res) => res.json({ checks: await latestChecks(20) })));
+  r.post(
+    '/checks',
+    view,
+    asyncHandler(async (req, res) => {
+      const check = await runLedgerCheck();
+      await audit(req, 'finance.ledger.check', undefined, { ok: check.ok, posted: check.posted });
+      res.json({ check: (await latestChecks(1))[0] });
+    }),
+  );
+
+  return r;
+}

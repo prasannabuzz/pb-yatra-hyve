@@ -1,13 +1,14 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
-import type { BookingSummary, PriceQuoteView } from '@yatrahyve/shared';
+import type { BookingSummary, JournalView, PriceQuoteView } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
 import { paymentOf, ticketOf } from './Bookings';
 import { printTicket } from './Queues';
 import { QuoteBreakdown } from './Pricing';
+import { JournalDrawer, JournalList } from './Finance';
 
 interface Detail {
   booking: BookingSummary;
@@ -130,6 +131,7 @@ export function BookingDetailPage() {
       </Panel>
 
       {d.priceQuotes && d.priceQuotes.length > 0 && <PriceQuotesPanel quotes={d.priceQuotes} />}
+      {can('finance.ledger.view') && <LedgerPanel reference={b.reference} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
@@ -328,6 +330,24 @@ function PriceQuotesPanel({ quotes }: { quotes: PriceQuoteView[] }) {
       <div className="max-w-xl">
         <QuoteBreakdown lines={q.lines} totals={q} />
       </div>
+    </Panel>
+  );
+}
+
+/** Journals this booking produced (payments, ticket, refunds). Finance only. */
+function LedgerPanel({ reference }: { reference: string }) {
+  const [journals, setJournals] = useState<JournalView[] | null>(null);
+  const [open, setOpen] = useState<JournalView | null>(null);
+  useEffect(() => {
+    get<{ journals: JournalView[] }>(`/finance/journals?booking=${reference}&pageSize=50`)
+      .then((r) => setJournals(r.journals))
+      .catch(() => setJournals([]));
+  }, [reference]);
+  if (!journals?.length) return null;
+  return (
+    <Panel title="Ledger" subtitle="Journals posted for this booking" flush>
+      <JournalList journals={journals} onOpen={setOpen} />
+      <JournalDrawer journal={open} onClose={() => setOpen(null)} />
     </Panel>
   );
 }

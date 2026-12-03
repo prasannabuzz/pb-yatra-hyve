@@ -34,6 +34,7 @@ apps/
         search/              search orchestration, offer cache (TTL)
         fares/               airline Net Fare calculator (VAT/GST, PSC)
         pricing/             pricing rules engine, quotes, rule lifecycle (see pricing.md)
+        ledger/              double-entry ledger, agency wallets, top-ups, statements, integrity check (see ledger.md)
         bookings/            booking service, state machine transitions, revalidation
         payments/            payment service, callbacks, verification
         tickets/             issuance, e-ticket PDF, invoice proxy

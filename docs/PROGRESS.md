@@ -10,8 +10,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.2 — Booking core generalisation | ✅ Done (2026-12-03) |
 | 1.3 — Supplier framework | ✅ Done (2026-12-03) |
 | 1.4 — Pricing engine | ✅ Done (2026-12-03) |
-| 1.5 — Ledger & wallet | ⏭ Next |
-| 1.6 — Notifications & jobs | Pending |
+| 1.5 — Ledger & wallet | ✅ Done (2026-12-03) |
+| 1.6 — Notifications & jobs | ⏭ Next |
 | 1.7 — Payments | Pending |
 | Steps 2–7 | Pending |
 
@@ -255,6 +255,8 @@ against a throwaway database with the stub:
 **External dependencies:** a production `SUPPLIER_CREDENTIALS_KEY` in your secret manager.
 **Next:** 1.4 Pricing engine.
 
+---
+
 ## 1.4 — Pricing engine (2026-12-03)
 
 Design: [pricing.md](pricing.md).
@@ -355,7 +357,100 @@ from the env values (150 fee, 125 commission):
   - The agency's own markup (Step 5).
   - A B2B search price: there's no agency search endpoint yet.
 - **Ledger.** Quotes record agency commission and platform revenue, but nothing posts them to a ledger yet.
-  That is 1.5.
+  That is 1.5 (done: see above).
 
 **External dependencies:** none new. Confirm the Buddha Air commission cap before creating commission rules.
 **Next:** 1.5 Ledger & wallet.
+
+---
+
+## 1.5 — Ledger & wallet (2026-12-03)
+
+Design: [ledger.md](ledger.md).
+
+**Completed**
+- **Double-entry ledger.** Every money movement is a journal with a unique reference (`JN…`) and an
+  idempotency key, whose signed entries sum to zero. Accounts cover agency wallets, customer funds, refunds
+  payable, supplier payable, YatraHyve revenue, gateway clearing, bank, cancellation suspense and manual
+  adjustments.
+- **Booking money is posted automatically.**
+  - A verified payment, a ticket, an approved refund and a paid refund each post a journal.
+  - Ticketing splits the customer price into supplier net fare, our revenue and, for B2B, agency commission.
+  - Postings are derived from the booking's facts after each commit and are idempotent. A ledger error never
+    breaks a booking.
+- **Database guarantees** (triggers, so they hold outside the service too):
+  - Journals, entries and credit limits are append-only.
+  - Balances change only through entries; a direct balance UPDATE is rejected.
+  - A journal that doesn't balance can't commit.
+- **Agency wallets**: balance, credit limit, available, outstanding. Spending locks the wallet row.
+- **Top-ups**: the agency (Business portal API) or finance records a deposit; finance verifies it against the
+  bank statement, which credits the wallet. A staff-recorded deposit needs a second person. One claim per
+  deposit reference.
+- **Manual adjustments and credit limits** go through maker-checker (`finance.wallet.adjust`,
+  `finance.credit.manage`, both on by default). Journals record requester and approver.
+- **Statements**: opening and running balance for any period in Nepal time, JSON or CSV
+  (formula-injection safe), for Operations and the agency. Viewing is audited.
+- **Hourly integrity check** (`LEDGER_CHECK_INTERVAL_MINUTES`): posts missing booking journals, compares
+  every cached balance with its entries, finds unbalanced journals, stores the result.
+- **Operations UI** (new): Ledger (check, balances, journals), Agency wallets, wallet detail (statement +
+  CSV, top-ups, credit history, journals; Record deposit, Adjust, Credit limit), Top-ups queue with a nav
+  badge, and a Ledger panel on booking detail. All four screens have demo data in the design preview.
+
+**Database changes:** `0008_ledger` adds `ledger_accounts`, `ledger_journals`, `ledger_entries`,
+`credit_limits`, `topup_requests` and `ledger_checks`, with their triggers. It's additive.
+
+Verified on a copy of the real dev database:
+- It applies, and all 7 triggers are present.
+- The first check backfilled 6 journals for the 3 existing ticketed bookings (payment + ticket each) and
+  reported the ledger balanced. A second run posted nothing.
+- Supplier payable equals gateway clearing (NPR 29,685): those bookings had no fees or markup.
+
+**API changes**
+- New `/api/admin/finance` endpoints and Business portal wallet endpoints (`/api/b2b/wallet…`); see
+  [ledger.md](ledger.md#api).
+- `GET /api/admin/dashboard` adds `totals.pendingTopups`.
+- New permission `finance.topup.verify` (sensitive), default for Finance Manager and Finance Executive.
+
+**Tests:** 154/154 pass (143 existing + 11 new ledger integration tests):
+- DB guarantees: no direct balance edit, no edits or deletes of entries/journals, unbalanced journal rejected.
+- Idempotent posting; unbalanced input refused.
+- Top-up: agency request, duplicate reference refused, verify credits the wallet, double verify refused.
+- Staff-recorded top-up needs another person; rejection needs a reason; agency can withdraw.
+- Agency scope and permissions.
+- Adjustment and credit limit through maker-checker; spending on credit; insufficient funds; repeat debit
+  posts once.
+- Statement: opening, running and closing balances, period validation, CSV.
+- Booking postings: payment, ticket (supplier payable = net), refund queued and paid.
+- The check backfills a booking with no journals and reports the ledger balanced (trial balance = 0).
+
+The tests found three bugs before they could ship, all fixed:
+- The balance trigger referenced a column that doesn't exist on one of its two tables, so **every** posting
+  failed (and the safe wrapper hid it).
+- Two raw-SQL subqueries compared against the wrong table's `id`, so wallet summaries and the check read zero.
+- A repeated wallet debit failed the funds check instead of returning the existing journal.
+
+Typecheck is clean and the build succeeds. Checked in the browser against a throwaway database:
+- Verified a deposit recorded by another finance user; the wallet showed NPR 50,000.
+- Requested a NPR 350 debit: Approvals showed it, the balance stayed unchanged.
+- "Run check now" reported the ledger balanced.
+- The CSV statement downloads with Nepal-time dates (this check led to that fix).
+
+**Outstanding / notes**
+- **Wallet payments.** Paying for a booking from the wallet, and refunds to the wallet, are in the service but
+  not wired: the wallet payment method comes in 1.7, the portal booking and wallet screens in Step 5.
+- **Settlement.** Supplier payable, gateway clearing and cancellation suspense accumulate. Settling them
+  against bank statements and recovering ticketed refunds from the supplier is not built yet.
+- **Existing roles.** Roles already in a database don't get `finance.topup.verify` automatically. Add it in
+  Roles & permissions. Super Admin always has it.
+- **npm audit** now lists 4 moderate advisories, all in dev-only build tools (esbuild inside `drizzle-kit`
+  and `tsup`; dev-server issues, nothing shipped). They were published after 1.4; no dependency changed here.
+  The offered `--force` fix downgrades drizzle-kit and would break migrations, so wait for upstream releases.
+- **Postings follow the commit**, not inside it. A crash in between leaves a gap that the next check fills
+  (at most an hour).
+
+**External dependencies:**
+- Finance needs read access to the bank account agencies deposit into.
+- Confirm with your legal adviser that prepaid agency deposits stay outside NRB payment-service licensing
+  (they are B2B and not spendable elsewhere).
+
+**Next:** 1.6 Notifications & jobs.
