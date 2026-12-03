@@ -76,7 +76,8 @@ export const PERMISSIONS = [
   { code: 'finance.ledger.view', audience: 'STAFF', group: 'Finance', label: 'View ledgers, wallets and statements' },
   { code: 'finance.wallet.adjust', audience: 'STAFF', group: 'Finance', label: 'Manual wallet adjustment', sensitive: true },
   { code: 'finance.credit.manage', audience: 'STAFF', group: 'Finance', label: 'Change agency credit limits', sensitive: true },
-  { code: 'pricing.manage', audience: 'STAFF', group: 'Finance', label: 'Manage pricing, markup and commission rules' },
+  { code: 'pricing.view', audience: 'STAFF', group: 'Finance', label: 'View pricing rules and booking price quotes' },
+  { code: 'pricing.manage', audience: 'STAFF', group: 'Finance', label: 'Draft, publish and retire pricing, markup and commission rules', sensitive: true },
 
   { code: 'report.view', audience: 'STAFF', group: 'Reports', label: 'View and export reports' },
 
@@ -150,7 +151,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'approval.decide'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,
@@ -160,12 +161,12 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'FINANCE_MANAGER', name: 'Finance Manager', audience: 'STAFF', system: true,
     description: 'Owns refunds, settlements, wallets and credit; approves sensitive financial actions.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage', 'report.view', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
   },
   {
     code: 'FINANCE_EXECUTIVE', name: 'Finance Executive', audience: 'STAFF', system: true,
     description: 'Prepares refunds and adjustments for a Finance Manager to approve.',
-    permissions: [...OPS_READ, 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'report.view'],
+    permissions: [...OPS_READ, 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'pricing.view', 'report.view'],
   },
   {
     code: 'CUSTOMER_SUPPORT', name: 'Customer Support', audience: 'STAFF', system: true,
@@ -236,6 +237,7 @@ export const APPROVAL_ACTIONS = {
   'refund.process': { label: 'Mark refund as paid out', permission: 'refund.process', defaultEnabled: true },
   'finance.wallet.adjust': { label: 'Manual wallet adjustment', permission: 'finance.wallet.adjust', defaultEnabled: true },
   'finance.credit.manage': { label: 'Change agency credit limit', permission: 'finance.credit.manage', defaultEnabled: true },
+  'pricing.rule.publish': { label: 'Publish or retire a pricing rule', permission: 'pricing.manage', defaultEnabled: true },
 } as const satisfies Record<string, { label: string; permission: Permission; defaultEnabled: boolean }>;
 export type ApprovalAction = keyof typeof APPROVAL_ACTIONS;
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED'] as const;

@@ -87,10 +87,10 @@ const EnvSchema = z.object({
   SUPPLIER_HEALTH_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(300),
 
   // ---------- Pricing ----------
-  /** Commission passed to passenger as discount, per pax, NPR. Must be within your Buddha Air cap. */
+  /** DEPRECATED (1.4): only seeds the first pricing rules when none exist. Commission passed to passenger, per pax, NPR. */
   FARE_COMMISSION_ADULT_NPR: z.coerce.number().min(0).default(0),
   FARE_COMMISSION_CHILD_NPR: z.coerce.number().min(0).default(0),
-  /** YatraHyve convenience fee per pax on top of Net Fare. */
+  /** DEPRECATED (1.4): only seeds the first SERVICE_FEE rule when no rules exist. */
   PLATFORM_SERVICE_FEE_NPR: z.coerce.number().min(0).default(0),
   SEARCH_OFFER_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   AIRPORT_CACHE_MINUTES: z.coerce.number().int().positive().default(360),

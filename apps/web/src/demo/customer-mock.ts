@@ -178,7 +178,7 @@ function breakdownFor(baseAdult: number, nationality: string, adults: number, ch
     const psc = 200;
     const netFare = round2(fareCharge + surcharge - commission + vat + psc);
     const serviceFee = 150;
-    return { paxType, count, fareCharge, surcharge, commission, vat, gst: 0, psc, netFare, serviceFee, totalPerPax: round2(netFare + serviceFee) };
+    return { paxType, count, fareCharge, surcharge, commission, vat, gst: 0, psc, netFare, markup: 0, serviceFee, discount: 0, totalPerPax: round2(netFare + serviceFee) };
   };
   return [mk('ADULT', adults), ...(children ? [mk('CHILD', children)] : [])];
 }

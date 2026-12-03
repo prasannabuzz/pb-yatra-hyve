@@ -9,8 +9,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.1 — Identity & RBAC | ✅ Done (2026-12-03) |
 | 1.2 — Booking core generalisation | ✅ Done (2026-12-03) |
 | 1.3 — Supplier framework | ✅ Done (2026-12-03) |
-| 1.4 — Pricing engine | ⏭ Next |
-| 1.5 — Ledger & wallet | Pending |
+| 1.4 — Pricing engine | ✅ Done (2026-12-03) |
+| 1.5 — Ledger & wallet | ⏭ Next |
 | 1.6 — Notifications & jobs | Pending |
 | 1.7 — Payments | Pending |
 | Steps 2–7 | Pending |
@@ -255,3 +255,107 @@ against a throwaway database with the stub:
 **External dependencies:** a production `SUPPLIER_CREDENTIALS_KEY` in your secret manager.
 **Next:** 1.4 Pricing engine.
 
+## 1.4 — Pricing engine (2026-12-03)
+
+Design: [pricing.md](pricing.md).
+
+**Completed**
+- **Pricing rules** replace the hard-coded commission and fee.
+  - Kinds: airline commission passed on, markup, service fee, discount, agency commission.
+  - Each is fixed (NPR per passenger) or a percentage, with optional min/max caps.
+  - Scope: product, supplier, channel, agency, passenger type, route and sale window, plus a priority.
+  - One rule of each kind applies per passenger: priority, then the most specific, then the newest.
+- **Deterministic engine** (`modules/pricing/engine.ts`), pure and in paisa. The airline Net Fare maths is
+  unchanged. Safeguards:
+  - A discount can't take the price below the supplier cost.
+  - Agency commission comes out of our margin and never changes the customer price.
+- **Maker-checker.**
+  - Publishing and retiring a rule need a second person (`pricing.rule.publish`, on by default).
+  - Approval applies only to the version that was requested, and a pending draft is locked.
+  - Live rules are never edited in place: duplicate, publish, retire.
+- **Immutable quotes.**
+  - Each booking gets a `price_quotes` snapshot (lines + full rule definitions).
+  - A trigger blocks UPDATE/DELETE, and a CHECK enforces the balance.
+- **Price consistency.**
+  - A consumer pays exactly the price shown at search, even if rules change before they book.
+  - Revalidation re-prices with the booking's own rules, so only a real airline change raises
+    `FARE_CHANGED`.
+- **Env constants migrated.** If the rules table is empty at boot, `FARE_COMMISSION_*_NPR` and
+  `PLATFORM_SERVICE_FEE_NPR` become live rules, so prices are identical after upgrading. After that the env
+  values are ignored, with a warning.
+- **Operations → Pricing** (new):
+  - Live, Drafts and Retired tabs.
+  - Rule drawer.
+  - Publish and retire, through approval.
+  - Duplicate.
+  - A **Price check** panel (live rules, or "as if this draft were live").
+- **Elsewhere in Operations:**
+  - Booking detail has a **Price quote** panel and a YatraHyve revenue stat (pricing access only).
+  - The dashboard shows "YatraHyve revenue (30d)".
+- **Customer side:** the website, checkout and e-ticket show markup with our service fee, and our discount
+  separately from the airline discount.
+
+**Database changes:** `0007_pricing` adds:
+- `pricing_rules`, with CHECKs for kinds, percentages, caps, windows and the agency/B2B scope.
+- `price_quotes` and `price_quote_lines`, with the append-only trigger.
+- `bookings.markup_total`, `discount_total` and `agency_commission_total` (default 0).
+
+It's additive. Verified on a copy of the real dev database: it applies, the 3 existing bookings get zeros,
+both triggers are present and the approval policy is created. Your `.env` has no legacy pricing values, so
+no rules were created and prices are unchanged.
+
+**API changes**
+- New `/api/admin/pricing` endpoints; see [pricing.md](pricing.md#api-apiadminpricing).
+- `GET /api/admin/bookings/:ref` adds `priceQuotes` and `internal.markupTotal`, `discountTotal` and
+  `agencyCommissionTotal`.
+- `GET /api/admin/dashboard` adds `revenue.platformRevenue30d`.
+- `/api/admin/system` no longer echoes the env commission and fee.
+- `FareBreakdown` (search, booking) gains `markup` and `discount`. The total per passenger is net + markup
+  + service fee − discount.
+- New permission `pricing.view`. `pricing.manage` is now marked sensitive. New approval action
+  `pricing.rule.publish`.
+
+**Tests:** 143/143 pass. That's 127 existing, with the old `priceOffer` test replaced by engine tests, plus:
+- **9 engine unit tests:**
+  - With no rules, the price is the net fare.
+  - The old service-fee behaviour.
+  - Commission through the VAT base.
+  - Percent caps and rounding.
+  - The discount floor.
+  - Rule choice order.
+  - Scope.
+  - Agency commission.
+  - Totals balance across segments.
+- **8 integration tests:**
+  - Empty start.
+  - Validation.
+  - Permissions.
+  - Maker-checker: locked draft, no self-approval, goes live only after approval.
+  - A booking keeps its search price after a rule change, and its quote is stored and immutable.
+  - Revalidation uses the booking's rules.
+  - Duplicate and delete.
+  - Env seeding: once, with the same prices.
+
+Typecheck is clean and the build succeeds. Checked in the browser against a throwaway database seeded
+from the env values (150 fee, 125 commission):
+- The two seeded rules show as live.
+- A price check gives the correct net fare: 7,138.75.
+- A 2% route markup draft, capped at 100, previews at +100.
+- Publish goes to Approvals ("Requested by you").
+- A real booking shows its Price quote panel with NPR 300 revenue.
+
+**Outstanding / notes**
+- **Tax on our fees.** VAT on YatraHyve's markup and service fee is not calculated. Confirm the treatment
+  with your accountant before charging fees in production.
+- **Existing roles.** Roles already in a database don't get `pricing.view` automatically (grants are data
+  once seeded). Add it in Roles & permissions where needed. Super Admin always has it.
+- **Not yet covered:**
+  - Per-booking (not per-passenger) amounts.
+  - Coupons / promo codes (Step 4, with CMS promotions).
+  - The agency's own markup (Step 5).
+  - A B2B search price: there's no agency search endpoint yet.
+- **Ledger.** Quotes record agency commission and platform revenue, but nothing posts them to a ledger yet.
+  That is 1.5.
+
+**External dependencies:** none new. Confirm the Buddha Air commission cap before creating commission rules.
+**Next:** 1.5 Ledger & wallet.

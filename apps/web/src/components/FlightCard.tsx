@@ -16,14 +16,17 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
 }
 
 export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; total: number }) {
-  const rows: [string, keyof FareBreakdown][] = [
-    ['Base fare', 'fareCharge'],
-    ['Fuel surcharge', 'surcharge'],
-    ['Discount', 'commission'],
-    ['VAT (13%)', 'vat'],
-    ['GST', 'gst'],
-    ['Passenger service charge', 'psc'],
-    ['YatraHyve service fee', 'serviceFee'],
+  // Markup is shown with our service fee: to the traveller both are simply YatraHyve's fee.
+  // Bookings made before pricing rules (1.4) have no markup/discount fields, hence `?? 0`.
+  const rows: [string, (b: FareBreakdown) => number, 'minus' | 'plus'][] = [
+    ['Base fare', (b) => b.fareCharge, 'plus'],
+    ['Fuel surcharge', (b) => b.surcharge, 'plus'],
+    ['Airline discount', (b) => b.commission, 'minus'],
+    ['VAT (13%)', (b) => b.vat, 'plus'],
+    ['GST', (b) => b.gst, 'plus'],
+    ['Passenger service charge', (b) => b.psc, 'plus'],
+    ['YatraHyve service fee', (b) => Math.round(((b.markup ?? 0) + b.serviceFee) * 100) / 100, 'plus'],
+    ['YatraHyve discount', (b) => b.discount ?? 0, 'minus'],
   ];
   return (
     <div className="space-y-4 text-sm">
@@ -37,11 +40,11 @@ export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; to
           </p>
           <dl className="space-y-1 text-ink-soft">
             {rows
-              .filter(([, k]) => Number(b[k]) !== 0)
-              .map(([label, k]) => (
-                <div key={k} className="flex justify-between gap-4">
+              .filter(([, get]) => Number(get(b)) !== 0)
+              .map(([label, get, sign]) => (
+                <div key={label} className="flex justify-between gap-4">
                   <dt>{label}</dt>
-                  <dd className={cx('tabular', k === 'commission' && 'text-emerald-700')}>{k === 'commission' ? `−${npr(Number(b[k]))}` : npr(Number(b[k]))}</dd>
+                  <dd className={cx('tabular', sign === 'minus' && 'text-emerald-700')}>{sign === 'minus' ? `−${npr(get(b))}` : npr(get(b))}</dd>
                 </div>
               ))}
             <div className="flex justify-between gap-4 border-t border-dashed border-line pt-1 font-semibold text-ink">

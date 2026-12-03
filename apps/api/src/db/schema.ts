@@ -355,6 +355,11 @@ export const bookings = pgTable(
     currency: varchar('currency', { length: 3 }).notNull().default('NPR'),
     netFareTotal: money('net_fare_total').notNull(), // owed to airline
     serviceFeeTotal: money('service_fee_total').notNull(),
+    /** Pricing-rule components (1.4); total = net + markup + service fee − discount. */
+    markupTotal: money('markup_total').notNull().default(0),
+    discountTotal: money('discount_total').notNull().default(0),
+    /** Earned by the agency on B2B bookings; not part of what the customer pays. */
+    agencyCommissionTotal: money('agency_commission_total').notNull().default(0),
     totalAmount: money('total_amount').notNull(), // charged to customer
     fareBreakdown: jsonb('fare_breakdown').notNull(),
     pnr: varchar('pnr', { length: 20 }),
@@ -788,4 +793,111 @@ export const supplierHealth = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('supplier_health_supplier_idx').on(t.supplierId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------- pricing (1.4)
+
+/**
+ * Markup, fee, discount and commission rules. Drafts are edited freely; publishing and retiring go
+ * through maker-checker (`pricing.rule.publish`). An ACTIVE rule is never edited in place — it is
+ * retired and replaced, so every quote's rule snapshot stays meaningful.
+ */
+export const pricingRules = pgTable(
+  'pricing_rules',
+  {
+    id: id(),
+    name: varchar('name', { length: 120 }).notNull(),
+    description: text('description'),
+    /** SUPPLIER_COMMISSION | MARKUP | SERVICE_FEE | DISCOUNT | AGENCY_COMMISSION */
+    kind: varchar('kind', { length: 24 }).notNull(),
+    /** FIXED (NPR per passenger) | PERCENT */
+    calc: varchar('calc', { length: 8 }).notNull(),
+    value: numeric('value', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+    minAmount: money('min_amount'),
+    maxAmount: money('max_amount'),
+    productType: varchar('product_type', { length: 16 }).notNull(),
+    supplierCode: varchar('supplier_code', { length: 40 }),
+    channel: varchar('channel', { length: 8 }),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    paxType: varchar('pax_type', { length: 8 }),
+    origin: varchar('origin', { length: 3 }),
+    destination: varchar('destination', { length: 3 }),
+    validFrom: timestamp('valid_from', { withTimezone: true }),
+    validTo: timestamp('valid_to', { withTimezone: true }),
+    priority: integer('priority').notNull().default(0),
+    /** DRAFT | ACTIVE | RETIRED */
+    status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+    /** Bumped on every draft edit; an approval is only honoured for the version it was requested on. */
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    publishedBy: uuid('published_by').references(() => staffUsers.id),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('pricing_rules_active_idx').on(t.productType, t.status),
+    check('pricing_rules_kind_chk', sql`${t.kind} in ('SUPPLIER_COMMISSION','MARKUP','SERVICE_FEE','DISCOUNT','AGENCY_COMMISSION')`),
+    check('pricing_rules_calc_chk', sql`${t.calc} in ('FIXED','PERCENT')`),
+    check('pricing_rules_status_chk', sql`${t.status} in ('DRAFT','ACTIVE','RETIRED')`),
+    check('pricing_rules_value_chk', sql`${t.value} >= 0 and (${t.calc} = 'FIXED' or ${t.value} <= 100)`),
+    check('pricing_rules_caps_chk', sql`(${t.minAmount} is null or ${t.minAmount} >= 0) and (${t.maxAmount} is null or ${t.maxAmount} >= coalesce(${t.minAmount}, 0))`),
+    check('pricing_rules_window_chk', sql`${t.validFrom} is null or ${t.validTo} is null or ${t.validTo} > ${t.validFrom}`),
+    check('pricing_rules_agency_chk', sql`${t.agencyId} is null or ${t.channel} = 'B2B'`),
+    check('pricing_rules_agency_commission_chk', sql`${t.kind} <> 'AGENCY_COMMISSION' or ${t.channel} = 'B2B'`),
+  ],
+);
+
+/**
+ * Immutable price snapshot for a booking: written when the booking is created and again whenever
+ * revalidation re-prices it. The latest one is current. UPDATE/DELETE are blocked by a trigger.
+ */
+export const priceQuotes = pgTable(
+  'price_quotes',
+  {
+    id: id(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id),
+    /** BOOKING | REVALIDATION */
+    reason: varchar('reason', { length: 16 }).notNull(),
+    channel: varchar('channel', { length: 8 }).notNull(),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    currency: varchar('currency', { length: 3 }).notNull(),
+    supplierCost: money('supplier_cost').notNull(),
+    markup: money('markup').notNull(),
+    serviceFee: money('service_fee').notNull(),
+    discount: money('discount').notNull(),
+    sellingPrice: money('selling_price').notNull(),
+    agencyCommission: money('agency_commission').notNull(),
+    platformRevenue: money('platform_revenue').notNull(),
+    /** Full definitions of the rules that were considered, so revalidation re-prices with the same rules. */
+    rules: jsonb('rules').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('price_quotes_booking_idx').on(t.bookingId, t.createdAt),
+    check('price_quotes_balance_chk', sql`${t.sellingPrice} = ${t.supplierCost} + ${t.markup} + ${t.serviceFee} - ${t.discount}`),
+  ],
+);
+
+export const priceQuoteLines = pgTable(
+  'price_quote_lines',
+  {
+    id: id(),
+    quoteId: uuid('quote_id')
+      .notNull()
+      .references(() => priceQuotes.id),
+    paxType: varchar('pax_type', { length: 8 }).notNull(),
+    paxCount: integer('pax_count').notNull(),
+    /** SUPPLIER_COST | SUPPLIER_COMMISSION | MARKUP | SERVICE_FEE | DISCOUNT | AGENCY_COMMISSION */
+    component: varchar('component', { length: 24 }).notNull(),
+    ruleId: uuid('rule_id').references(() => pricingRules.id),
+    label: varchar('label', { length: 160 }).notNull(),
+    amountPerPax: money('amount_per_pax').notNull(),
+    amountTotal: money('amount_total').notNull(),
+  },
+  (t) => [index('price_quote_lines_quote_idx').on(t.quoteId)],
 );

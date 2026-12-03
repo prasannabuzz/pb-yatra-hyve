@@ -12,6 +12,8 @@ import { clearStaffSession, requirePermission, requireStaff, staffLogin, toPrinc
 import { registerApprovalHandler, requestOrExecute } from '../modules/identity/approvals.service';
 import { staffAccessRoutes } from './staff-access.routes';
 import { supplierRoutes } from './suppliers.routes';
+import { pricingRoutes } from './pricing.routes';
+import { quotesFor } from '../modules/pricing/pricing.service';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { queueRefund } from '../modules/bookings/orchestrator';
@@ -79,6 +81,7 @@ export function adminRoutes(): Router {
   // Staff accounts, roles & permissions, approval policies and the approvals queue.
   r.use(staffAccessRoutes());
   r.use('/suppliers', supplierRoutes());
+  r.use('/pricing', pricingRoutes());
 
   // ---------------- dashboard
   r.get(
@@ -111,6 +114,7 @@ export function adminRoutes(): Router {
         .select({
           net: sql<number>`coalesce(sum(${schema.bookings.netFareTotal}),0)::float`,
           fees: sql<number>`coalesce(sum(${schema.bookings.serviceFeeTotal}),0)::float`,
+          revenue: sql<number>`coalesce(sum(${schema.bookings.markupTotal} + ${schema.bookings.serviceFeeTotal} - ${schema.bookings.discountTotal} - ${schema.bookings.agencyCommissionTotal}),0)::float`,
         })
         .from(schema.bookings)
         .where(and(eq(schema.bookings.status, 'TICKETED'), gte(schema.bookings.createdAt, d30)));
@@ -153,6 +157,8 @@ export function adminRoutes(): Router {
           last30Days: await revenue(d30),
           ticketedNetFare30d: netOwed.net,
           serviceFees30d: netOwed.fees,
+          /** Markup + service fees − discounts − agency commission on ticketed bookings. */
+          platformRevenue30d: netOwed.revenue,
           daily,
         },
         bookingsDaily: await bookingsDaily(30),
@@ -250,7 +256,10 @@ export function adminRoutes(): Router {
           provider: b.provider,
           providerTransactionId: b.providerTransactionId,
           netFareTotal: b.netFareTotal,
+          markupTotal: b.markupTotal,
           serviceFeeTotal: b.serviceFeeTotal,
+          discountTotal: b.discountTotal,
+          agencyCommissionTotal: b.agencyCommissionTotal,
           ticketingAttempts: b.ticketingAttempts,
           reconcileAttempts: b.reconcileAttempts,
           lastError: b.lastError,
@@ -263,6 +272,8 @@ export function adminRoutes(): Router {
         notifications,
         cancellations,
         refunds,
+        // Price quotes show margin, so they need pricing access; null means "not allowed", [] means "none".
+        priceQuotes: req.staff!.permissions.has('pricing.view') || req.staff!.permissions.has('pricing.manage') ? await quotesFor(b.id) : null,
       });
     }),
   );
@@ -545,9 +556,7 @@ export function adminRoutes(): Router {
       email: { configured: ctx.mailer.isConfigured() },
       jobs: { enabled: ctx.env.JOBS_ENABLED, intervalSeconds: ctx.env.JOBS_INTERVAL_SECONDS },
       pricing: {
-        commissionAdult: ctx.env.FARE_COMMISSION_ADULT_NPR,
-        commissionChild: ctx.env.FARE_COMMISSION_CHILD_NPR,
-        serviceFeePerPax: ctx.env.PLATFORM_SERVICE_FEE_NPR,
+        // Markup, fees, discounts and commissions are pricing rules (Operations → Pricing) since 1.4.
         gstSectors: ctx.env.BUDDHA_AIR_GST_SECTORS,
       },
     });

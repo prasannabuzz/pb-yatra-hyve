@@ -10,7 +10,7 @@
 | Supplier credentials key (generate: `openssl rand -hex 32`, keep in your secret manager) | You | Encrypting supplier credentials stored from Operations | `SUPPLIER_CREDENTIALS_KEY` (+ `_PREVIOUS` while rotating) |
 | Sample responses for all 7 endpoints | Buddha Air sandbox | Confirm `buddha-air.mapper.ts` aliases | — |
 | Agency balance top-up | Buddha Air | Ticket issuance bills this balance | — |
-| Commission cap | Buddha Air contract | Discount passed to customers | `FARE_COMMISSION_*_NPR` |
+| Commission cap | Buddha Air contract | Upper limit for "Airline commission passed on" pricing rules | Operations → Pricing (legacy `FARE_COMMISSION_*_NPR` only seed the first rules) |
 | eSewa merchant product code + secret | eSewa | Payments | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY`, `ESEWA_ENV` |
 | Khalti live secret key | Khalti merchant dashboard | Payments | `KHALTI_SECRET_KEY`, `KHALTI_ENV` |
 | Fonepay / bank gateway specs | Provider | Not implemented yet — add an `IPaymentGateway` | — |

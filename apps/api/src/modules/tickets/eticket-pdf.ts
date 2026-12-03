@@ -7,6 +7,8 @@ const MUTED = '#5B6676';
 
 const fmtDate = (d: string) =>
   new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+/** Markup is shown with our service fee (as on the website); pre-1.4 fares have no markup field. */
+const fee = (f: { serviceFee: number; markup?: number }) => Math.round(((f.markup ?? 0) + f.serviceFee) * 100) / 100;
 const npr = (n: number) => `NPR ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Printable e-ticket generated ONLY from airline-confirmed booking data (status TICKETED). */
@@ -74,7 +76,7 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
       doc.text(`${f.paxType} × ${f.count}`, 48, y).text(npr(f.totalPerPax * f.count), 347, y, { width: 200, align: 'right' });
       y += 14;
       doc.fill(MUTED).fontSize(8).text(
-        `Fare ${npr(f.fareCharge)} · Surcharge ${npr(f.surcharge)}${f.commission ? ` · Discount −${npr(f.commission)}` : ''} · VAT ${npr(f.vat)}${f.gst ? ` · GST ${npr(f.gst)}` : ''} · PSC ${npr(f.psc)}${f.serviceFee ? ` · Service fee ${npr(f.serviceFee)}` : ''} (per passenger)`,
+        `Fare ${npr(f.fareCharge)} · Surcharge ${npr(f.surcharge)}${f.commission ? ` · Discount −${npr(f.commission)}` : ''} · VAT ${npr(f.vat)}${f.gst ? ` · GST ${npr(f.gst)}` : ''} · PSC ${npr(f.psc)}${fee(f) ? ` · Service fee ${npr(fee(f))}` : ''}${f.discount ? ` · YatraHyve discount −${npr(f.discount)}` : ''} (per passenger)`,
         48,
         y,
         { width: 499 },

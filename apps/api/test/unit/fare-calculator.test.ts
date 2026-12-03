@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateNetFare, priceOffer, taxRegimeFor } from '../../src/modules/fares/fare-calculator';
+import { calculateNetFare, taxRegimeFor } from '../../src/modules/fares/fare-calculator';
 
 describe('Net Fare (Buddha Air docs §8)', () => {
   it('matches worked Example A — no commission → 7280', () => {
@@ -43,25 +43,5 @@ describe('Net Fare (Buddha Air docs §8)', () => {
     expect(taxRegimeFor('VNS', 'KTM', null, ['VNS-KTM'])).toBe('GST');
     expect(taxRegimeFor('KTM', 'PKR', null, ['VNS-KTM'])).toBe('VAT');
     expect(taxRegimeFor('KTM', 'PKR', 'GST', [])).toBe('GST');
-  });
-
-  it('prices multiple passengers and adds the service fee', () => {
-    const p = priceOffer(
-      {
-        origin: 'KTM',
-        destination: 'PKR',
-        fareType: null,
-        fares: [
-          { paxType: 'ADULT', fareCharge: 4000, surcharge: 2000, psc: 500, taxRegime: null },
-          { paxType: 'CHILD', fareCharge: 2000, surcharge: 2000, psc: 500, taxRegime: null },
-        ],
-      },
-      { adults: 2, children: 1 },
-      { gstSectors: [], commissionAdult: 0, commissionChild: 0, serviceFeePerPax: 100 },
-    );
-    // child: 4000 + 520 VAT + 500 = 5020
-    expect(p.netTotal).toBe(7280 * 2 + 5020);
-    expect(p.serviceFeeTotal).toBe(300);
-    expect(p.total).toBe(7280 * 2 + 5020 + 300);
   });
 });

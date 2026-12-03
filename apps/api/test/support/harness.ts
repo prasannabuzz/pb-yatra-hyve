@@ -8,6 +8,7 @@ import { resetAirportCache } from '../../src/modules/airports/airports.service';
 import { startBuddhaAirStub } from './buddha-air-stub';
 import { syncRbac } from '../../src/modules/identity/rbac.service';
 import { syncSuppliers } from '../../src/modules/suppliers/supplier-manager';
+import { syncPricing } from '../../src/modules/pricing/pricing.service';
 import { resetGuards } from '../../src/core/supplier-guard';
 
 export async function createHarness(envOverrides: Record<string, string> = {}) {
@@ -38,6 +39,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   setDb(handle);
   await syncRbac(handle.db);
   await syncSuppliers(handle.db);
+  await syncPricing(env, handle.db);
   resetGuards();
   resetAirportCache();
   const mailer = new MemoryMailer();

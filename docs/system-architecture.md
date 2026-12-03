@@ -32,7 +32,8 @@ apps/
         auth/                customer + admin auth, RBAC
         airports/            sector sync & autocomplete
         search/              search orchestration, offer cache (TTL)
-        fares/               Net Fare calculator, pricing
+        fares/               airline Net Fare calculator (VAT/GST, PSC)
+        pricing/             pricing rules engine, quotes, rule lifecycle (see pricing.md)
         bookings/            booking service, state machine transitions, revalidation
         payments/            payment service, callbacks, verification
         tickets/             issuance, e-ticket PDF, invoice proxy

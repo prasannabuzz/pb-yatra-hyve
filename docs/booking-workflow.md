@@ -67,6 +67,7 @@ Product detail tables for bus and eSIM arrive with those products (Step 2 bus, S
 detail stays in `booking_segments`, `booking_passengers`, `reservations` and `tickets`.
 
 Notes:
+* Revalidation re-prices with the pricing rules stored in the booking's price quote, so only a supplier change can cause `FARE_CHANGED` (see [pricing.md](pricing.md)).
 * `FARE_CHANGED` is not a status — revalidation returns the new price and the booking stays `PASSENGER_DETAILS_SUBMITTED` until the customer accepts (`POST /api/bookings/:ref/accept-fare`).
 * `PAYMENT_FAILED → PAYMENT_PENDING` is allowed only while the hold is valid.
 * A payment confirmed after the hold expired still proceeds to issuance (the airline is the authority); if issuance fails the booking becomes `TICKETING_FAILED` and is queued for refund.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -79,7 +79,8 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       items: [
         { to: '/payments', label: 'Payments', Icon: CreditCard, badge: alerts?.pendingPayments, perm: ['payment.view'] },
         { to: '/refunds', label: 'Refunds', Icon: Undo2, perm: ['payment.view'] },
-        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'finance.wallet.adjust', 'finance.credit.manage'] },
+        { to: '/pricing', label: 'Pricing', Icon: Tags, perm: ['pricing.view', 'pricing.manage'] },
+        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
       ],
     },
     { title: 'Customers', items: [{ to: '/customers', label: 'Customers', Icon: Users, perm: ['customer.view'] }] },

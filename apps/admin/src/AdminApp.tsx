@@ -15,6 +15,7 @@ import { ReservationsPage, TicketsPage } from './pages/Queues';
 import { PaymentsPage } from './pages/Payments';
 import { CustomerDetailPage, CustomersPage } from './pages/Customers';
 import { SuppliersPage } from './pages/Suppliers';
+import { PricingPage } from './pages/Pricing';
 import { ReportsPage } from './pages/Reports';
 import { RefundsPage, SystemPage } from './pages/Other';
 
@@ -109,6 +110,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<CustomerDetailPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
+          <Route path="/pricing" element={<PricingPage />} />
           <Route path="/airlines" element={<Navigate to="/suppliers" replace />} />
           <Route path="/api-logs" element={<Navigate to="/suppliers?tab=logs" replace />} />
           <Route path="/reports" element={<ReportsPage />} />

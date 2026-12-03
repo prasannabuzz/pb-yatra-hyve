@@ -16,6 +16,7 @@ export interface Dash {
     last30Days: { gross: number; count: number };
     ticketedNetFare30d: number;
     serviceFees30d: number;
+    platformRevenue30d: number;
     daily: { day: string; amount: number; count: number }[];
   };
   /** Demo extension; live falls back to verified payments per day. */
@@ -161,7 +162,7 @@ export function DashboardPage() {
               ['Today', npr(dash.revenue.today.gross)],
               ['30 days', npr(dash.revenue.last30Days.gross)],
               ['Net fare owed to airline (30d)', npr(dash.revenue.ticketedNetFare30d)],
-              ['YatraHyve service fees (30d)', npr(dash.revenue.serviceFees30d)],
+              ['YatraHyve revenue (30d)', npr(dash.revenue.platformRevenue30d)],
             ].map(([k, v]) => (
               <div key={k} className="rounded-lg bg-cloud p-3 ring-1 ring-line">
                 <dt className="text-[11px] font-semibold text-ink-faint">{k}</dt>

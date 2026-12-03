@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { PRODUCT_LIFECYCLES, type BookingStatus, type FareBreakdown } from '@yatrahyve/shared';
+import { PRODUCT_LIFECYCLES, type BookingStatus } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
@@ -7,8 +7,9 @@ import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import { findByIdempotencyKey, insertBookingHeader, type BookingOwner } from './orchestrator';
 import type { FlightOffer, SearchQuery } from '../../integrations/airlines/types';
-import { priceOffer, sumMoney } from '../fares/fare-calculator';
-import { getStoredOffer, pricingPolicy, type StoredOffer } from '../search/search.service';
+import { getStoredOffer, priceWith, type StoredOffer } from '../search/search.service';
+import { combinePriced, type PricedResult } from '../pricing/engine';
+import { currentQuoteBasis, loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
 import { getBookingById, getBookingByRef, type BookingRow } from './booking-view';
 import { validatePassengers, type PassengerIn } from './passenger-validation';
 
@@ -25,26 +26,33 @@ export interface CreateBookingInput {
   owner?: BookingOwner;
 }
 
-function combinePricing(offers: FlightOffer[], q: SearchQuery, ctx: AppContext) {
-  const priced = offers.map((o) => priceOffer(o, { adults: q.adults, children: q.children }, pricingPolicy(ctx)));
-  // Merge per-pax breakdown across segments.
-  const merged = new Map<string, FareBreakdown>();
-  for (const p of priced) {
-    for (const b of p.breakdown) {
-      const m = merged.get(b.paxType);
-      if (!m) merged.set(b.paxType, { ...b });
-      else {
-        for (const k of ['fareCharge', 'surcharge', 'commission', 'vat', 'gst', 'psc', 'netFare', 'serviceFee', 'totalPerPax'] as const) {
-          m[k] = sumMoney(m[k], b[k]);
-        }
-      }
-    }
-  }
+function combinePricing(offers: FlightOffer[], q: SearchQuery, ctx: AppContext, basis: PricingBasis): PricedResult {
+  return combinePriced(offers.map((o) => priceWith(ctx, o, q, basis)));
+}
+
+/** Booking-header money columns for a price. */
+const moneyColumns = (p: PricedResult) => ({
+  netFareTotal: p.totals.supplierCost,
+  markupTotal: p.totals.markup,
+  serviceFeeTotal: p.totals.serviceFee,
+  discountTotal: p.totals.discount,
+  agencyCommissionTotal: p.totals.agencyCommission,
+  totalAmount: p.totals.sellingPrice,
+  fareBreakdown: p.breakdown,
+});
+
+/**
+ * The rules a new booking is priced with. A consumer booking keeps the rules its search was priced
+ * with, so the customer pays what they were shown; anything else uses the rules live right now.
+ */
+async function basisForBooking(stored: StoredOffer, owner: BookingOwner, supplierCode: string): Promise<PricingBasis> {
+  const agencyId = owner.channel === 'B2B' ? owner.agencyId : null;
+  if (stored.pricing && stored.pricing.channel === owner.channel && stored.pricing.agencyId === agencyId) return stored.pricing;
   return {
-    breakdown: [...merged.values()],
-    netTotal: sumMoney(...priced.map((p) => p.netTotal)),
-    serviceFeeTotal: sumMoney(...priced.map((p) => p.serviceFeeTotal)),
-    total: sumMoney(...priced.map((p) => p.total)),
+    channel: owner.channel,
+    agencyId,
+    pricedAt: new Date().toISOString(),
+    rules: await loadRulesFor({ productType: 'FLIGHT', channel: owner.channel, agencyId, supplierCode }),
   };
 }
 
@@ -100,7 +108,8 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
     throw new AppError('CONFLICT', `You already have an active booking ${activeDup[0].ref} on this flight.`, { reference: activeDup[0].ref });
   }
 
-  const pricing = combinePricing(offers, q, ctx);
+  const basis = await basisForBooking(outbound, owner, provider.code);
+  const pricing = combinePricing(offers, q, ctx, basis);
   await ensureAirline(provider.airlineCode, provider.airlineName, provider.code);
 
   return db().transaction(async (tx) => {
@@ -120,13 +129,11 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
         contactEmail: input.contact.email,
         contactPhone: input.contact.phone,
         currency: outbound.offer.currency,
-        netFareTotal: pricing.netTotal,
-        serviceFeeTotal: pricing.serviceFeeTotal,
-        totalAmount: pricing.total,
-        fareBreakdown: pricing.breakdown,
+        ...moneyColumns(pricing),
       },
       actor,
     );
+    await recordQuote(tx, { bookingId: b.id, reason: 'BOOKING', currency: outbound.offer.currency, priced: pricing, basis });
     for (const o of offers) {
       await tx.insert(schema.bookingSegments).values({
         bookingId: b.id,
@@ -209,7 +216,12 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
     matched.push(m);
   }
   matched.sort((a, b) => (a.direction === b.direction ? 0 : a.direction === 'OUTBOUND' ? -1 : 1));
-  const pricing = combinePricing(matched, q, ctx);
+  // Re-price the new supplier fares with the rules the booking was quoted with: a pricing-rule change
+  // made after the customer booked never shows up as a "fare change".
+  const basis =
+    (await currentQuoteBasis(bookingId)) ??
+    ({ channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null, pricedAt: new Date().toISOString(), rules: await loadRulesFor({ productType: 'FLIGHT', channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null, supplierCode: provider.code }) } satisfies PricingBasis);
+  const pricing = combinePricing(matched, q, ctx, basis);
 
   // Refresh offer IDs (and snapshots) — new search returns new flight_search_ids.
   await db().transaction(async (tx) => {
@@ -222,16 +234,15 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
     }
   });
 
-  if (pricing.total !== booking.totalAmount) {
-    await transition(db(), bookingId, 'RESERVATION_PENDING', 'PASSENGER_DETAILS_SUBMITTED', { type: 'system' }, `Fare changed ${booking.totalAmount} → ${pricing.total}`, {
-      netFareTotal: pricing.netTotal,
-      serviceFeeTotal: pricing.serviceFeeTotal,
-      totalAmount: pricing.total,
-      fareBreakdown: pricing.breakdown,
+  const newTotal = pricing.totals.sellingPrice;
+  if (newTotal !== booking.totalAmount) {
+    await db().transaction(async (tx) => {
+      await transition(tx, bookingId, 'RESERVATION_PENDING', 'PASSENGER_DETAILS_SUBMITTED', { type: 'system' }, `Fare changed ${booking.totalAmount} → ${newTotal}`, moneyColumns(pricing));
+      await recordQuote(tx, { bookingId, reason: 'REVALIDATION', currency: booking.currency, priced: pricing, basis });
     });
     throw new AppError('FARE_CHANGED', 'The airline has changed the fare for this flight.', {
       previousTotal: booking.totalAmount,
-      newTotal: pricing.total,
+      newTotal,
       reference: booking.reference,
     });
   }

@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { APPROVAL_ACTIONS, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 
 /* ------------------------------------------------------------- utilities */
@@ -121,7 +121,7 @@ function fareFor(base: number, adults: number, children: number): FareBreakdown[
     const vat = r2((fareCharge + surcharge - commission) * 0.13);
     const psc = 200;
     const netFare = r2(fareCharge + surcharge - commission + vat + psc);
-    return { paxType, count, fareCharge, surcharge, commission, vat, gst: 0, psc, netFare, serviceFee: 150, totalPerPax: r2(netFare + 150) };
+    return { paxType, count, fareCharge, surcharge, commission, vat, gst: 0, psc, netFare, markup: 0, serviceFee: 150, discount: 0, totalPerPax: r2(netFare + 150) };
   };
   return [mk('ADULT', adults), ...(children ? [mk('CHILD', children)] : [])];
 }
@@ -364,7 +364,7 @@ function detail(b: Rec) {
   }));
   return {
     booking: summary(b),
-    internal: { id: b.id, provider: 'buddha-air', providerTransactionId: `BA-TXN-${b.id.slice(0, 8).toUpperCase()}`, netFareTotal: b.netFareTotal, serviceFeeTotal: b.serviceFeeTotal, ticketingAttempts: b.status === 'TICKETING_FAILED' ? 2 : b.tickets.length ? 1 : 0, reconcileAttempts: b.status === 'TICKETING_FAILED' ? 1 : 0, lastError: b.lastError, updatedAt: history.at(-1)!.createdAt },
+    internal: { id: b.id, provider: 'buddha-air', providerTransactionId: `BA-TXN-${b.id.slice(0, 8).toUpperCase()}`, netFareTotal: b.netFareTotal, markupTotal: 0, serviceFeeTotal: b.serviceFeeTotal, discountTotal: 0, agencyCommissionTotal: 0, ticketingAttempts: b.status === 'TICKETING_FAILED' ? 2 : b.tickets.length ? 1 : 0, reconcileAttempts: b.status === 'TICKETING_FAILED' ? 1 : 0, lastError: b.lastError, updatedAt: history.at(-1)!.createdAt },
     history,
     payments: b.payments.map((p) => ({ ...p, events: [{ id: `${p.id}-E1`, type: 'initiated', payload: { gateway: p.gateway }, createdAt: p.createdAt }, ...(p.verifiedAt ? [{ id: `${p.id}-E2`, type: 'verified', payload: { amount: p.verifiedAmount }, createdAt: p.verifiedAt }] : []), ...(p.status === 'FAILED' ? [{ id: `${p.id}-E3`, type: 'failed', payload: { reason: p.failureReason }, createdAt: p.createdAt }] : [])] })),
     reservations: b.pnr ? [{ id: `${b.id}-R`, status: ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(b.status) ? 'HELD' : b.status === 'EXPIRED' || b.status === 'CANCELLED' ? 'RELEASED' : 'CONFIRMED', pnr: b.pnr, providerReference: `BA-${b.pnr}`, holdExpiresAt: b.holdExpiresAt ?? new Date(t0 + 20 * 60_000).toISOString(), expirySource: 'airline', createdAt: new Date(t0 + 90_000).toISOString() }] : [],
@@ -372,7 +372,55 @@ function detail(b: Rec) {
     notifications: b.tickets.length ? [{ id: `${b.id}-N`, template: 'eticket', status: 'SENT', recipient: b.customer.email, createdAt: b.ticketedAt!, error: null }] : [],
     cancellations: b.cancellation ? [b.cancellation] : [],
     refunds: b.refund ? [{ ...b.refund }] : [],
+    priceQuotes: [demoQuote(b)],
   };
+}
+
+function demoQuote(b: { id: string; createdAt: string; netFareTotal: number; serviceFeeTotal: number; totalAmount: number; fare: FareBreakdown[] }) {
+  const lines: PriceQuoteLine[] = b.fare.flatMap((f) => [
+    { paxType: f.paxType, paxCount: f.count, component: 'SUPPLIER_COST' as const, ruleId: null, label: `${f.paxType === 'ADULT' ? 'Adult' : 'Child'} net fare (supplier)`, amountPerPax: f.netFare, amountTotal: r2(f.netFare * f.count) },
+    { paxType: f.paxType, paxCount: f.count, component: 'SUPPLIER_COMMISSION' as const, ruleId: 'demo-r2', label: 'Buddha Air commission passed on (NPR 125)', amountPerPax: f.commission, amountTotal: r2(f.commission * f.count) },
+    { paxType: f.paxType, paxCount: f.count, component: 'SERVICE_FEE' as const, ruleId: 'demo-r1', label: 'Consumer service fee (NPR 150)', amountPerPax: f.serviceFee, amountTotal: r2(f.serviceFee * f.count) },
+  ]);
+  return { id: `${b.id}-Q`, reason: 'BOOKING' as const, channel: 'B2C' as const, currency: 'NPR', createdAt: b.createdAt, supplierCost: b.netFareTotal, markup: 0, serviceFee: b.serviceFeeTotal, discount: 0, sellingPrice: b.totalAmount, agencyCommission: 0, platformRevenue: b.serviceFeeTotal, lines };
+}
+
+/* ---------------------------------------------------------- pricing rules */
+
+const ruleBase = { description: null, minAmount: null, maxAmount: null, productType: 'FLIGHT' as const, supplierCode: null, channel: null, agencyId: null, agency: null, paxType: null, origin: null, destination: null, validFrom: null, validTo: null, priority: 0, version: 1, createdByName: 'Sita Karki', publishedByName: 'Bikash Shrestha', retiredAt: null, pendingApproval: null };
+const demoRules: PricingRuleView[] = [
+  { ...ruleBase, id: 'demo-r1', name: 'Consumer service fee', kind: 'SERVICE_FEE', calc: 'FIXED', value: 150, channel: 'B2C', status: 'ACTIVE', publishedAt: '2026-10-02T09:12:00.000Z', updatedAt: '2026-10-02T09:12:00.000Z' },
+  { ...ruleBase, id: 'demo-r2', name: 'Buddha Air commission passed on (adult)', description: 'Within the contracted NPR 150 cap.', kind: 'SUPPLIER_COMMISSION', calc: 'FIXED', value: 125, supplierCode: 'buddha-air', paxType: 'ADULT', status: 'ACTIVE', publishedAt: '2026-10-02T09:12:00.000Z', updatedAt: '2026-10-02T09:12:00.000Z' },
+  { ...ruleBase, id: 'demo-r3', name: 'Buddha Air commission passed on (child)', kind: 'SUPPLIER_COMMISSION', calc: 'FIXED', value: 85, supplierCode: 'buddha-air', paxType: 'CHILD', status: 'ACTIVE', publishedAt: '2026-10-02T09:12:00.000Z', updatedAt: '2026-10-02T09:12:00.000Z' },
+  { ...ruleBase, id: 'demo-r4', name: 'Agency standard commission', kind: 'AGENCY_COMMISSION', calc: 'PERCENT', value: 1, maxAmount: 120, channel: 'B2B', status: 'ACTIVE', publishedAt: '2026-11-05T06:40:00.000Z', updatedAt: '2026-11-05T06:40:00.000Z' },
+  { ...ruleBase, id: 'demo-r5', name: 'Mountain flight markup', description: 'Everest sightseeing demand peak.', kind: 'MARKUP', calc: 'PERCENT', value: 3, maxAmount: 400, origin: 'KTM', destination: 'KTM', validFrom: '2026-12-15T00:00:00.000Z', validTo: '2027-01-15T00:00:00.000Z', priority: 10, status: 'DRAFT', publishedAt: null, publishedByName: null, updatedAt: '2026-12-01T11:05:00.000Z', pendingApproval: { id: 'demo-ap', op: 'publish', requestedByName: 'Sita Karki' } },
+  { ...ruleBase, id: 'demo-r6', name: 'Dashain festival discount', kind: 'DISCOUNT', calc: 'FIXED', value: 200, channel: 'B2C', validFrom: '2026-09-25T00:00:00.000Z', validTo: '2026-10-15T00:00:00.000Z', status: 'RETIRED', publishedAt: '2026-09-20T08:00:00.000Z', retiredAt: '2026-10-15T00:00:00.000Z', updatedAt: '2026-10-15T00:00:00.000Z' },
+];
+
+/** Rough preview for the design preview only (the real engine runs in the API). */
+function demoPreview(body: { channel?: string; adults?: number; children?: number; fareCharge: number; surcharge?: number; psc?: number }) {
+  const live = demoRules.filter((r) => r.status === 'ACTIVE' && (!r.channel || r.channel === body.channel));
+  const lines: PriceQuoteLine[] = [];
+  const t = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0, platformRevenue: 0 };
+  for (const [paxType, count, fare] of [['ADULT', body.adults ?? 1, body.fareCharge], ['CHILD', body.children ?? 0, r2(body.fareCharge * 0.67)]] as const) {
+    if (!count) continue;
+    const comm = live.find((r) => r.kind === 'SUPPLIER_COMMISSION' && r.paxType === paxType)?.value ?? 0;
+    const net = r2(fare + (body.surcharge ?? 0) - comm + (fare + (body.surcharge ?? 0) - comm) * 0.13 + (body.psc ?? 0));
+    const fee = live.find((r) => r.kind === 'SERVICE_FEE')?.value ?? 0;
+    const ag = body.channel === 'B2B' ? Math.min(r2(net * 0.01), 120, fee) : 0;
+    const add = (component: PriceQuoteLine['component'], amt: number, label: string) => amt && lines.push({ paxType, paxCount: count, component, ruleId: null, label, amountPerPax: amt, amountTotal: r2(amt * count) });
+    add('SUPPLIER_COST', net, `${paxType === 'ADULT' ? 'Adult' : 'Child'} net fare (supplier)`);
+    add('SUPPLIER_COMMISSION', comm, PRICING_RULE_KIND_LABELS.SUPPLIER_COMMISSION);
+    add('SERVICE_FEE', fee, 'Consumer service fee (NPR 150)');
+    add('AGENCY_COMMISSION', ag, 'Agency standard commission (1%)');
+    t.supplierCost += net * count;
+    t.serviceFee += fee * count;
+    t.agencyCommission += ag * count;
+    t.sellingPrice += (net + fee) * count;
+  }
+  t.platformRevenue = t.serviceFee - t.agencyCommission;
+  for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] = r2(t[k]);
+  return { preview: { lines, totals: t } };
 }
 
 /* ---------------------------------------------------------- API logs */
@@ -483,6 +531,7 @@ function dashboard() {
       last30Days: rev(d30),
       ticketedNetFare30d: r2(ticketed30.reduce((s, b) => s + b.netFareTotal, 0)),
       serviceFees30d: r2(ticketed30.reduce((s, b) => s + b.serviceFeeTotal, 0)),
+      platformRevenue30d: r2(ticketed30.reduce((s, b) => s + b.serviceFeeTotal, 0)),
       daily,
     },
     bookingsDaily,
@@ -717,9 +766,16 @@ const routes: [string, RegExp, H][] = [
       ],
       email: { configured: true },
       jobs: { enabled: true, intervalSeconds: 60 },
-      pricing: { commissionAdult: 125, commissionChild: 85, serviceFeePerPax: 150, gstSectors: '' },
+      pricing: { gstSectors: '' },
     }),
   ],
+  ['GET', /^\/pricing\/rules$/, () => ({ rules: demoRules })],
+  ['GET', /^\/pricing\/rules\/([\w-]+)$/, (m) => ({ rule: demoRules.find((r) => r.id === m[1]) })],
+  ['POST', /^\/pricing\/rules$/, () => { throw new ApiError(400, 'DEMO', 'Demo: pricing rules are not saved in the preview.'); }],
+  ['PUT', /^\/pricing\/rules\/[\w-]+$/, () => { throw new ApiError(400, 'DEMO', 'Demo: pricing rules are not saved in the preview.'); }],
+  ['DELETE', /^\/pricing\/rules\/[\w-]+$/, () => (toast('Demo: nothing was deleted.'), { ok: true })],
+  ['POST', /^\/pricing\/rules\/[\w-]+\/(publish|retire|duplicate)$/, (m) => { throw new ApiError(400, 'DEMO', `Demo: “${m[1]}” is not available in the preview.`); }],
+  ['POST', /^\/pricing\/preview$/, (_m, _q, body) => demoPreview(body as never)],
   ['GET', /^\/suppliers$/, () => ({ suppliers: [demoSupplier()], credentialStorage: true })],
   ['GET', /^\/suppliers\/[\w-]+\/health$/, () => ({ history: [] })],
   ['PATCH', /^\/suppliers\/[\w-]+$/, () => (toast('Demo: supplier settings are not saved in the preview.'), { supplier: demoSupplier() })],

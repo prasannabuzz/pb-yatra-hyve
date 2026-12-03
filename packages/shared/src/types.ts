@@ -32,9 +32,11 @@ export interface FareBreakdown {
   vat: number;
   gst: number;
   psc: number;
-  netFare: number; // owed to airline per pax
+  netFare: number; // owed to airline per pax (supplier cost)
+  markup: number; // YatraHyve markup per pax (pricing rules)
   serviceFee: number; // YatraHyve fee per pax
-  totalPerPax: number; // charged to customer per pax
+  discount: number; // YatraHyve discount per pax
+  totalPerPax: number; // charged to customer per pax = netFare + markup + serviceFee − discount
 }
 
 export interface PricedOffer {

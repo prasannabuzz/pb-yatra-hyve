@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Baby, Lock, Mail, Pencil, Phone, Plane, ShieldCheck, User, UserRound } from 'lucide-react';
-import type { PassengerInput, PricedOffer } from '@yatrahyve/shared';
+import { FARE_MONEY_KEYS, type PassengerInput, type PricedOffer } from '@yatrahyve/shared';
 import { AirlineMonogram, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Stepper } from '../components/ui';
@@ -83,7 +83,7 @@ export function CheckoutPage() {
       for (const b of o.breakdown) {
         const m = map.get(b.paxType);
         if (!m) map.set(b.paxType, { ...b });
-        else for (const k of ['fareCharge', 'surcharge', 'commission', 'vat', 'gst', 'psc', 'netFare', 'serviceFee', 'totalPerPax'] as const) m[k] = Math.round((m[k] + b[k]) * 100) / 100;
+        else for (const k of FARE_MONEY_KEYS) m[k] = Math.round(((m[k] ?? 0) + (b[k] ?? 0)) * 100) / 100;
       }
     }
     return [...map.values()];

@@ -5,25 +5,28 @@ import { db, schema } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import type { FlightOffer, IAirlineProvider, SearchQuery } from '../../integrations/airlines/types';
-import { priceOffer, type PricingPolicy } from '../fares/fare-calculator';
+import { priceFlightOffer, type PricedResult } from '../pricing/engine';
+import { loadRulesFor, type PricingBasis } from '../pricing/pricing.service';
 
 export interface StoredOffer {
   priced: PricedOffer;
   offer: FlightOffer;
   query: SearchQuery;
+  /** Rules the shown price came from, so booking charges exactly that (absent on offers stored before 1.4). */
+  pricing?: PricingBasis;
 }
 
-export function pricingPolicy(ctx: AppContext): PricingPolicy {
-  return {
+/** Price one flight offer (or several, summed by the caller) with a fixed set of rules. */
+export function priceWith(ctx: AppContext, offer: FlightOffer, q: SearchQuery, basis: PricingBasis): PricedResult {
+  return priceFlightOffer(offer, { adults: q.adults, children: q.children }, {
     gstSectors: ctx.env.BUDDHA_AIR_GST_SECTORS,
-    commissionAdult: ctx.env.FARE_COMMISSION_ADULT_NPR,
-    commissionChild: ctx.env.FARE_COMMISSION_CHILD_NPR,
-    serviceFeePerPax: ctx.env.PLATFORM_SERVICE_FEE_NPR,
-  };
+    rules: basis.rules,
+    context: { productType: 'FLIGHT', channel: basis.channel, agencyId: basis.agencyId, supplierCode: offer.provider, origin: offer.origin, destination: offer.destination, at: new Date(basis.pricedAt) },
+  });
 }
 
-export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, offerId: string, expiresAt: Date): PricedOffer {
-  const price = priceOffer(offer, { adults: q.adults, children: q.children }, pricingPolicy(ctx));
+export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, offerId: string, expiresAt: Date, basis: PricingBasis): PricedOffer {
+  const price = priceWith(ctx, offer, q, basis);
   const conditions = [...offer.conditions];
   if (offer.refundable === false) conditions.push('Non-refundable fare.');
   if (offer.baggage) conditions.push(`Free baggage: ${offer.baggage}`);
@@ -48,7 +51,7 @@ export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, of
     currency: offer.currency,
     direction: offer.direction,
     breakdown: price.breakdown,
-    totalAmount: price.total,
+    totalAmount: price.totals.sellingPrice,
     conditions,
     expiresAt: expiresAt.toISOString(),
   };
@@ -87,9 +90,12 @@ export async function searchFlights(ctx: AppContext, q: SearchQuery & { infants?
   const outbound: PricedOffer[] = [];
   const inbound: PricedOffer[] = [];
 
+  // Public search is the consumer (B2C) price. The B2B portal (Step 5) will pass its own channel/agency.
+  const pricedAt = new Date().toISOString();
   await Promise.all(
     eligible.map(async (p) => {
       try {
+        const basis: PricingBasis = { channel: 'B2C', agencyId: null, pricedAt, rules: await loadRulesFor({ productType: 'FLIGHT', channel: 'B2C', agencyId: null, supplierCode: p.code }) };
         const res = await p.search(q);
         warnings.push(...res.warnings);
         for (const offer of res.offers) {
@@ -106,13 +112,13 @@ export async function searchFlights(ctx: AppContext, q: SearchQuery & { infants?
             .returning({ id: schema.searchOffers.id });
           let priced: PricedOffer;
           try {
-            priced = toPriced(ctx, offer, q, row.id, expiresAt);
+            priced = toPriced(ctx, offer, q, row.id, expiresAt, basis);
           } catch (e) {
             logger.warn({ err: e, flight: offer.flightNumber }, 'Offer could not be priced; dropped');
             await db().delete(schema.searchOffers).where(eq(schema.searchOffers.id, row.id));
             continue;
           }
-          const stored: StoredOffer = { priced, offer, query: q };
+          const stored: StoredOffer = { priced, offer, query: q, pricing: basis };
           await db().update(schema.searchOffers).set({ offer: stored }).where(eq(schema.searchOffers.id, row.id));
           (offer.direction === 'OUTBOUND' ? outbound : inbound).push(priced);
         }

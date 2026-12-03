@@ -112,6 +112,10 @@ const STATUS_TONE: Record<string, Tone> = {
   CLOSED: 'success',
   OPEN: 'danger',
   HALF_OPEN: 'warning',
+  // pricing rules
+  ACTIVE: 'success',
+  DRAFT: 'info',
+  RETIRED: 'neutral',
 };
 
 export const statusTone = (s: string): Tone => STATUS_TONE[s] ?? 'brand';

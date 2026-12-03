@@ -1,0 +1,214 @@
+import {
+  FARE_MONEY_KEYS,
+  PRICING_RULE_KIND_LABELS,
+  type Channel,
+  type FareBreakdown,
+  type PricingPaxType as PaxType,
+  type PriceComponent,
+  type PriceQuoteLine,
+  type PriceQuoteTotals,
+  type PricingRuleDefinition,
+  type PricingRuleKind,
+  type ProductType,
+} from '@yatrahyve/shared';
+import type { ProviderFare } from '../../integrations/airlines/types';
+import { calculateNetFare, taxRegimeFor } from '../fares/fare-calculator';
+
+/**
+ * Pricing engine (pure, deterministic). Given the supplier's fares, a set of rules and the context of
+ * the sale, it produces the customer price, the per-component lines and the totals.
+ *
+ * Per passenger type:
+ *   1. SUPPLIER_COMMISSION — airline commission passed on to the passenger. It lowers the taxable fare,
+ *      so it goes into the airline's Net Fare formula (Buddha Air §8), giving the supplier cost.
+ *   2. MARKUP, SERVICE_FEE — added to the supplier cost.
+ *   3. DISCOUNT — taken off, never below the supplier cost (capped at markup + service fee).
+ *   4. AGENCY_COMMISSION — B2B only; paid to the agency out of our margin, never more than the margin.
+ *      It does not change what the customer pays.
+ *
+ * Rule choice, per kind and passenger type: among rules that match, the highest priority wins, then the
+ * most specific (more scope fields set), then the most recently published, then the lowest id.
+ * All arithmetic is in integer paisa.
+ */
+
+export interface RuleSnapshot extends PricingRuleDefinition {
+  id: string;
+  publishedAt: string | null;
+}
+
+export interface PricingContext {
+  productType: ProductType;
+  channel: Channel;
+  agencyId: string | null;
+  supplierCode: string;
+  origin: string | null;
+  destination: string | null;
+  /** When the price is quoted; checked against each rule's sale window. */
+  at: Date;
+}
+
+export interface PricedResult {
+  breakdown: FareBreakdown[];
+  lines: PriceQuoteLine[];
+  totals: PriceQuoteTotals;
+  /** Rules that contributed a line. */
+  ruleIds: string[];
+}
+
+const toPaisa = (npr: number) => Math.round(npr * 100);
+const toNpr = (paisa: number) => Math.round(paisa) / 100;
+
+const SCOPE_FIELDS = ['supplierCode', 'channel', 'agencyId', 'paxType', 'origin', 'destination'] as const;
+
+export function ruleMatches(rule: RuleSnapshot, ctx: PricingContext, paxType: PaxType): boolean {
+  if (rule.productType !== ctx.productType) return false;
+  if (rule.supplierCode && rule.supplierCode !== ctx.supplierCode) return false;
+  if (rule.channel && rule.channel !== ctx.channel) return false;
+  if (rule.agencyId && rule.agencyId !== ctx.agencyId) return false;
+  if (rule.paxType && rule.paxType !== paxType) return false;
+  if (rule.origin && rule.origin !== ctx.origin) return false;
+  if (rule.destination && rule.destination !== ctx.destination) return false;
+  if (rule.kind === 'AGENCY_COMMISSION' && ctx.channel !== 'B2B') return false;
+  const t = ctx.at.getTime();
+  if (rule.validFrom && t < new Date(rule.validFrom).getTime()) return false;
+  if (rule.validTo && t >= new Date(rule.validTo).getTime()) return false;
+  return true;
+}
+
+const specificity = (r: RuleSnapshot) => SCOPE_FIELDS.reduce((n, f) => n + (r[f] ? 1 : 0), 0);
+
+/** The winning rule of a kind for one passenger type, or null. */
+export function selectRule(rules: readonly RuleSnapshot[], kind: PricingRuleKind, ctx: PricingContext, paxType: PaxType): RuleSnapshot | null {
+  const candidates = rules.filter((r) => r.kind === kind && ruleMatches(r, ctx, paxType));
+  candidates.sort(
+    (a, b) =>
+      b.priority - a.priority ||
+      specificity(b) - specificity(a) ||
+      (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') ||
+      a.id.localeCompare(b.id),
+  );
+  return candidates[0] ?? null;
+}
+
+/** Amount of a rule in paisa, given the base it is a percentage of. */
+export function ruleAmount(rule: RuleSnapshot | null, basePaisa: number): number {
+  if (!rule) return 0;
+  let v = rule.calc === 'FIXED' ? toPaisa(rule.value) : Math.round((basePaisa * rule.value) / 100);
+  if (rule.minAmount != null) v = Math.max(v, toPaisa(rule.minAmount));
+  if (rule.maxAmount != null) v = Math.min(v, toPaisa(rule.maxAmount));
+  return Math.max(0, v);
+}
+
+const describe = (rule: RuleSnapshot) => `${rule.name} (${rule.calc === 'PERCENT' ? `${rule.value}%` : `NPR ${rule.value}`})`;
+
+export function priceFlightOffer(
+  offer: { origin: string; destination: string; fareType: string | null; fares: ProviderFare[] },
+  pax: { adults: number; children: number },
+  opts: { gstSectors: string[]; rules: readonly RuleSnapshot[]; context: PricingContext },
+): PricedResult {
+  const isAvt = (offer.fareType ?? '').toUpperCase().includes('AVT');
+  const ctx = { ...opts.context, origin: offer.origin, destination: offer.destination };
+  const breakdown: FareBreakdown[] = [];
+  const lines: PriceQuoteLine[] = [];
+  const used = new Set<string>();
+  const t = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0 };
+
+  for (const [paxType, count] of [
+    ['ADULT', pax.adults],
+    ['CHILD', pax.children],
+  ] as const) {
+    if (count === 0) continue;
+    const fare = offer.fares.find((f) => f.paxType === paxType);
+    if (!fare) throw new Error(`No ${paxType} fare on offer`);
+    const pick = (k: PricingRuleKind) => selectRule(opts.rules, k, ctx, paxType);
+    const line = (component: PriceComponent, perPax: number, rule: RuleSnapshot | null, label?: string) => {
+      if (perPax === 0 && component !== 'SUPPLIER_COST') return;
+      if (rule) used.add(rule.id);
+      lines.push({
+        paxType,
+        paxCount: count,
+        component,
+        ruleId: rule?.id ?? null,
+        label: label ?? (rule ? describe(rule) : PRICING_RULE_KIND_LABELS[component as PricingRuleKind]),
+        amountPerPax: toNpr(perPax),
+        amountTotal: toNpr(perPax * count),
+      });
+    };
+
+    const commissionRule = pick('SUPPLIER_COMMISSION');
+    const grossPaisa = toPaisa(fare.fareCharge) + toPaisa(fare.surcharge);
+    const net = calculateNetFare({
+      fareCharge: fare.fareCharge,
+      surcharge: fare.surcharge,
+      psc: fare.psc,
+      commission: toNpr(ruleAmount(commissionRule, grossPaisa)),
+      taxRegime: taxRegimeFor(offer.origin, offer.destination, fare.taxRegime, opts.gstSectors),
+      isAvtFare: isAvt,
+    });
+    const netP = toPaisa(net.netFare);
+    const markupRule = pick('MARKUP');
+    const feeRule = pick('SERVICE_FEE');
+    const discountRule = pick('DISCOUNT');
+    const agencyRule = pick('AGENCY_COMMISSION');
+    const markup = ruleAmount(markupRule, netP);
+    const fee = ruleAmount(feeRule, netP);
+    const discount = Math.min(ruleAmount(discountRule, netP + markup + fee), markup + fee);
+    const agencyCommission = ctx.channel === 'B2B' ? Math.min(ruleAmount(agencyRule, netP), markup + fee - discount) : 0;
+    const perPax = netP + markup + fee - discount;
+
+    line('SUPPLIER_COST', netP, null, `${paxType === 'ADULT' ? 'Adult' : 'Child'} net fare (supplier)`);
+    line('SUPPLIER_COMMISSION', toPaisa(net.commission), commissionRule);
+    line('MARKUP', markup, markupRule);
+    line('SERVICE_FEE', fee, feeRule);
+    line('DISCOUNT', discount, discountRule);
+    line('AGENCY_COMMISSION', agencyCommission, agencyRule);
+
+    breakdown.push({ paxType, count, ...net, markup: toNpr(markup), serviceFee: toNpr(fee), discount: toNpr(discount), totalPerPax: toNpr(perPax) });
+    t.supplierCost += netP * count;
+    t.markup += markup * count;
+    t.serviceFee += fee * count;
+    t.discount += discount * count;
+    t.agencyCommission += agencyCommission * count;
+    t.sellingPrice += perPax * count;
+  }
+  return { breakdown, lines, totals: finishTotals(t), ruleIds: [...used] };
+}
+
+function finishTotals(p: Omit<PriceQuoteTotals, 'platformRevenue'>): PriceQuoteTotals {
+  return {
+    supplierCost: toNpr(p.supplierCost),
+    markup: toNpr(p.markup),
+    serviceFee: toNpr(p.serviceFee),
+    discount: toNpr(p.discount),
+    sellingPrice: toNpr(p.sellingPrice),
+    agencyCommission: toNpr(p.agencyCommission),
+    platformRevenue: toNpr(p.markup + p.serviceFee - p.discount - p.agencyCommission),
+  };
+}
+
+/** Combine several priced segments (e.g. outbound + return) into one booking price. */
+export function combinePriced(parts: PricedResult[]): PricedResult {
+  const breakdown = new Map<string, FareBreakdown>();
+  const lines = new Map<string, PriceQuoteLine>();
+  const sum = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0 };
+  const used = new Set<string>();
+  for (const p of parts) {
+    for (const b of p.breakdown) {
+      const m = breakdown.get(b.paxType);
+      if (!m) breakdown.set(b.paxType, { ...b });
+      else for (const k of FARE_MONEY_KEYS) m[k] = toNpr(toPaisa(m[k]) + toPaisa(b[k]));
+    }
+    for (const l of p.lines) {
+      const key = `${l.paxType}|${l.component}|${l.ruleId ?? ''}`;
+      const m = lines.get(key);
+      if (!m) lines.set(key, { ...l });
+      else {
+        m.amountPerPax = toNpr(toPaisa(m.amountPerPax) + toPaisa(l.amountPerPax));
+        m.amountTotal = toNpr(toPaisa(m.amountTotal) + toPaisa(l.amountTotal));
+      }
+    }
+    for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += toPaisa(p.totals[k]);
+    p.ruleIds.forEach((id) => used.add(id));
+  }
+  return { breakdown: [...breakdown.values()], lines: [...lines.values()], totals: finishTotals(sum), ruleIds: [...used] };
+}

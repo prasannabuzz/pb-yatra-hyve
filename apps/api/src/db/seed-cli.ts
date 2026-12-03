@@ -3,6 +3,7 @@ import { createDb, schema } from './client';
 import { ensureCmsSeed } from '../modules/cms/cms-seed';
 import { syncRbac } from '../modules/identity/rbac.service';
 import { syncSuppliers } from '../modules/suppliers/supplier-manager';
+import { syncPricing } from '../modules/pricing/pricing.service';
 import { ensureBootstrapStaff } from '../modules/identity/staff.service';
 
 /**
@@ -16,6 +17,7 @@ await h.db.insert(schema.airlines).values({ code: 'U4', name: 'Buddha Air', prov
 
 await syncRbac(h.db);
 await syncSuppliers(h.db);
+await syncPricing(env, h.db);
 await ensureCmsSeed(h.db, env);
 const created = await ensureBootstrapStaff(h.db, env);
 console.log(created.length ? `Created staff: ${created.join(', ')}` : 'Bootstrap staff already exist (or ADMIN_BOOTSTRAP_* / CMS_BOOTSTRAP_* not set).');

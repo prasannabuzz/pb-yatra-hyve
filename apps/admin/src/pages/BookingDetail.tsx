@@ -1,16 +1,17 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
-import type { BookingSummary } from '@yatrahyve/shared';
+import type { BookingSummary, PriceQuoteView } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
 import { paymentOf, ticketOf } from './Bookings';
 import { printTicket } from './Queues';
+import { QuoteBreakdown } from './Pricing';
 
 interface Detail {
   booking: BookingSummary;
-  internal: { id: string; provider: string; providerTransactionId: string; netFareTotal: number; serviceFeeTotal: number; ticketingAttempts: number; reconcileAttempts: number; lastError: string | null; updatedAt: string };
+  internal: { id: string; provider: string; providerTransactionId: string; netFareTotal: number; markupTotal: number; serviceFeeTotal: number; discountTotal: number; agencyCommissionTotal: number; ticketingAttempts: number; reconcileAttempts: number; lastError: string | null; updatedAt: string };
   history: { id: string; fromStatus: string | null; toStatus: string; actorType: string; actorId: string | null; reason: string | null; createdAt: string }[];
   payments: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null; events: { id: string; type: string; payload: unknown; createdAt: string }[] }[];
   reservations: { id: string; status: string; pnr: string | null; providerReference: string | null; holdExpiresAt: string | null; expirySource: string | null; createdAt: string }[];
@@ -18,6 +19,8 @@ interface Detail {
   notifications: { id: string; template: string; status: string; recipient: string; createdAt: string; error: string | null }[];
   cancellations: { id: string; status: string; reason: string | null; resolutionNote: string | null; createdAt: string }[];
   refunds: { id: string; status: string; amount: number; reason: string | null; gatewayReference: string | null; createdAt: string }[];
+  /** null when the viewer has no pricing access. */
+  priceQuotes: PriceQuoteView[] | null;
 }
 
 export function BookingDetailPage() {
@@ -79,7 +82,12 @@ export function BookingDetailPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard label="Customer total" value={npr(b.totalAmount)} />
         <StatCard label="Net fare (airline)" value={npr(d.internal.netFareTotal)} tone="info" />
-        <StatCard label="Service fee" value={npr(d.internal.serviceFeeTotal)} tone="success" />
+        <StatCard
+          label="YatraHyve revenue"
+          value={npr(d.internal.markupTotal + d.internal.serviceFeeTotal - d.internal.discountTotal - d.internal.agencyCommissionTotal)}
+          hint={d.internal.agencyCommissionTotal ? `after ${npr(d.internal.agencyCommissionTotal)} agency commission` : 'Markup + fees − discounts'}
+          tone="success"
+        />
         <StatCard label="Payment" value={<Status s={paymentOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={paid ? `${paid.gateway} · ${dt(paid.verifiedAt)}` : 'No verified payment'} />
         <StatCard label="Ticket" value={<Status s={ticketOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={`${d.internal.ticketingAttempts} issue attempt(s)`} />
       </div>
@@ -121,6 +129,8 @@ export function BookingDetailPage() {
         {d.internal.lastError && <p className="mt-3 text-sm text-red-700">Last error: {d.internal.lastError}</p>}
       </Panel>
 
+      {d.priceQuotes && d.priceQuotes.length > 0 && <PriceQuotesPanel quotes={d.priceQuotes} />}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
@@ -132,8 +142,20 @@ export function BookingDetailPage() {
             <dd className="tabular">{npr(b.totalAmount)}</dd>
             <dt className="text-ink-soft">Net fare (airline)</dt>
             <dd className="tabular">{npr(d.internal.netFareTotal)}</dd>
+            {d.internal.markupTotal > 0 && (
+              <>
+                <dt className="text-ink-soft">Markup</dt>
+                <dd className="tabular">{npr(d.internal.markupTotal)}</dd>
+              </>
+            )}
             <dt className="text-ink-soft">Service fee</dt>
             <dd className="tabular">{npr(d.internal.serviceFeeTotal)}</dd>
+            {d.internal.discountTotal > 0 && (
+              <>
+                <dt className="text-ink-soft">Discount</dt>
+                <dd className="tabular">−{npr(d.internal.discountTotal)}</dd>
+              </>
+            )}
             <dt className="text-ink-soft">Hold expires</dt>
             <dd>{dt(b.holdExpiresAt)}</dd>
             <dt className="text-ink-soft">Issue attempts / lookups</dt>
@@ -281,5 +303,31 @@ export function BookingDetailPage() {
         </Table>
       </Panel>
     </div>
+  );
+}
+
+function PriceQuotesPanel({ quotes }: { quotes: PriceQuoteView[] }) {
+  const [i, setI] = useState(0);
+  const q = quotes[i];
+  return (
+    <Panel
+      title="Price quote"
+      subtitle={`${q.reason === 'BOOKING' ? 'Priced when booked' : 'Re-priced at revalidation'} · ${dt(q.createdAt)} · ${q.channel}`}
+      actions={
+        quotes.length > 1 && (
+          <select value={i} onChange={(e) => setI(Number(e.target.value))} className="h-8 rounded-lg border border-line px-2 text-sm" aria-label="Quote">
+            {quotes.map((x, k) => (
+              <option key={x.id} value={k}>
+                {k === 0 ? 'Current' : 'Earlier'} · {x.reason === 'BOOKING' ? 'booking' : 'revalidation'} · {dt(x.createdAt)}
+              </option>
+            ))}
+          </select>
+        )
+      }
+    >
+      <div className="max-w-xl">
+        <QuoteBreakdown lines={q.lines} totals={q} />
+      </div>
+    </Panel>
   );
 }

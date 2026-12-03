@@ -108,7 +108,7 @@ VAT  = 13% × (FareCharge + Surcharge − Commission)   unless GST sector
 GST  =  5% × (FareCharge + Surcharge − Commission)   only GST sectors (e.g. VNS–KTM, CCU–KTM); 0 on AVT fares
 Net  = FareCharge + Surcharge − Commission + VAT + GST + PSC
 ```
-VAT and GST are mutually exclusive. Implemented in `apps/api/src/modules/fares/fare-calculator.ts` using integer paisa arithmetic and verified against the PDF's worked examples (7280 and 7054) in unit tests. Commission (`FARE_COMMISSION_*`) and an optional YatraHyve service fee (`PLATFORM_SERVICE_FEE_NPR`) are configurable; GST sectors are configurable (`BUDDHA_AIR_GST_SECTORS`).
+VAT and GST are mutually exclusive. Implemented in `apps/api/src/modules/fares/fare-calculator.ts` using integer paisa arithmetic and verified against the PDF's worked examples (7280 and 7054) in unit tests. The commission amount, markup, service fee and discounts come from pricing rules ([pricing.md](pricing.md)). GST sectors are configurable (`BUDDHA_AIR_GST_SECTORS`).
 
 ## 7. Capability matrix
 
