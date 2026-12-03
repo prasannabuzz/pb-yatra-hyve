@@ -8,9 +8,11 @@ import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
 import { fmtDate, nepalToday, npr, bookingDepartureDate } from '../lib/format';
 import { BookingRow } from './Manage';
+import { TicketRow } from './Support';
+import type { SupportTicketListItem } from '@yatrahyve/shared';
 
-type Tab = 'trips' | 'travellers' | 'payments' | 'profile';
-const TABS: Tab[] = ['trips', 'travellers', 'payments', 'profile'];
+type Tab = 'trips' | 'travellers' | 'payments' | 'support' | 'profile';
+const TABS: Tab[] = ['trips', 'travellers', 'payments', 'support', 'profile'];
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 const NATIONALITIES: [string, string][] = [
   ['NP', 'Nepal'],
@@ -582,6 +584,7 @@ export function AccountPage() {
             { value: 'trips', label: 'Trips' },
             { value: 'travellers', label: 'Travellers' },
             { value: 'payments', label: 'Payments & refunds' },
+            { value: 'support', label: 'Support' },
             { value: 'profile', label: 'Profile & security' },
           ]}
         />
@@ -591,8 +594,35 @@ export function AccountPage() {
         {tab === 'trips' && <Trips bookings={bookings} error={error} />}
         {tab === 'travellers' && <Travellers />}
         {tab === 'payments' && <Payments />}
+        {tab === 'support' && <SupportTab />}
         {tab === 'profile' && <Profile />}
       </div>
     </div>
+  );
+}
+
+/** Support requests on this account (2.4). */
+function SupportTab() {
+  const [tickets, setTickets] = useState<SupportTicketListItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .supportTickets()
+      .then((r) => setTickets(r.tickets))
+      .catch((e) => setError(e.message));
+  }, []);
+  return (
+    <section className="space-y-3" aria-label="Support requests">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink-soft">Questions you’ve sent us, and our replies.</p>
+        <Link to="/support/new" className="text-sm font-bold text-brand-700 underline underline-offset-4">
+          New request
+        </Link>
+      </div>
+      {error && <Alert tone="error">{error}</Alert>}
+      {!tickets && !error && <Skeleton className="h-20 rounded-2xl" />}
+      {tickets?.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-ink-faint ring-1 ring-line">No support requests yet.</p>}
+      {tickets?.map((t) => <TicketRow key={t.reference} t={t} />)}
+    </section>
   );
 }

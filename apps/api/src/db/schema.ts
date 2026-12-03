@@ -1344,3 +1344,62 @@ export const jobSchedules = pgTable('job_schedules', {
   updatedBy: uuid('updated_by').references(() => staffUsers.id),
   updatedAt: updatedAt(),
 });
+
+// ---------------------------------------------------------------- support (2.4)
+
+/** A customer's question to Operations, usually about one booking. */
+export const supportTickets = pgTable(
+  'support_tickets',
+  {
+    id: id(),
+    /** SPxxxxxx, quoted in emails. */
+    reference: varchar('reference', { length: 12 }).notNull().unique(),
+    userId: uuid('user_id').references(() => users.id),
+    bookingId: uuid('booking_id').references(() => bookings.id),
+    contactName: varchar('contact_name', { length: 120 }).notNull(),
+    contactEmail: varchar('contact_email', { length: 254 }).notNull(),
+    contactPhone: varchar('contact_phone', { length: 20 }),
+    category: varchar('category', { length: 20 }).notNull(),
+    subject: varchar('subject', { length: 140 }).notNull(),
+    status: varchar('status', { length: 20 }).notNull().default('OPEN'),
+    priority: varchar('priority', { length: 8 }).notNull().default('NORMAL'),
+    assignedTo: uuid('assigned_to').references(() => staffUsers.id),
+    lastCustomerMessageAt: timestamp('last_customer_message_at', { withTimezone: true }),
+    lastStaffMessageAt: timestamp('last_staff_message_at', { withTimezone: true }),
+    /** First public staff reply: for response-time reporting. */
+    firstResponseAt: timestamp('first_response_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('support_tickets_status_idx').on(t.status, t.lastCustomerMessageAt),
+    index('support_tickets_user_idx').on(t.userId),
+    index('support_tickets_booking_idx').on(t.bookingId),
+    index('support_tickets_assignee_idx').on(t.assignedTo),
+    check('support_tickets_status_chk', sql`${t.status} in ('OPEN','PENDING_CUSTOMER','RESOLVED','CLOSED')`),
+    check('support_tickets_priority_chk', sql`${t.priority} in ('LOW','NORMAL','HIGH','URGENT')`),
+    check('support_tickets_category_chk', sql`${t.category} in ('CANCELLATION','REFUND','BOOKING_CHANGE','PAYMENT','TICKET','OTHER')`),
+  ],
+);
+
+export const supportTicketMessages = pgTable(
+  'support_ticket_messages',
+  {
+    id: id(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: 'cascade' }),
+    authorType: varchar('author_type', { length: 8 }).notNull(),
+    staffId: uuid('staff_id').references(() => staffUsers.id),
+    body: text('body').notNull(),
+    /** Staff-only note; never returned to the customer. */
+    internal: boolean('internal').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('support_ticket_messages_ticket_idx').on(t.ticketId, t.createdAt),
+    check('support_ticket_messages_author_chk', sql`${t.authorType} in ('CUSTOMER','STAFF','SYSTEM')`),
+    check('support_ticket_messages_internal_chk', sql`not ${t.internal} or ${t.authorType} = 'STAFF'`),
+  ],
+);

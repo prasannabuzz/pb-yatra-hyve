@@ -1,3 +1,4 @@
+import { LiveChat } from './LiveChat';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, CircleUserRound, LogOut, Mail, Menu, Phone, Plane, X } from 'lucide-react';
@@ -310,6 +311,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+      <LiveChat />
     </div>
   );
 }

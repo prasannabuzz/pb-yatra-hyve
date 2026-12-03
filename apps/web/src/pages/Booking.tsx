@@ -6,6 +6,7 @@ import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
 import { Alert, BUS_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, Spinner, Stepper } from '../components/ui';
 import { busQueryString } from '../lib/bus-store';
+import { BookingHelp, RefundTracker } from '../components/RefundTracker';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
 import { fmtDate, npr } from '../lib/format';
@@ -557,16 +558,8 @@ export function BookingPage() {
             </ul>
           </Card>
 
-          {b.cancellation && (
-            <Alert tone={b.cancellation.status === 'REJECTED' ? 'error' : 'info'} title={`Cancellation ${b.cancellation.status.toLowerCase()}`}>
-              {b.cancellation.status === 'REQUESTED' ? `Our team is processing your request with the ${supplier}. Refunds follow ${supplier} rules.` : b.cancellation.reason}
-            </Alert>
-          )}
-          {b.refund && (
-            <Alert tone={b.refund.status === 'PROCESSED' ? 'success' : 'info'} title={`Refund ${b.refund.status === 'PROCESSED' ? 'sent' : 'in progress'}`}>
-              {npr(b.refund.amount)} to your original payment method.
-            </Alert>
-          )}
+          {/* -------- cancellation & refund progress (2.4) -------- */}
+          <RefundTracker b={b} />
 
           {/* -------- cancel -------- */}
           {['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED', 'TICKETED'].includes(b.status) && (
@@ -637,6 +630,7 @@ export function BookingPage() {
               <Mail className="h-4 w-4 shrink-0 text-ink-faint" /> {b.contact.email}
             </p>
           </Card>
+          <BookingHelp b={b} />
         </aside>
       </div>
     </div>

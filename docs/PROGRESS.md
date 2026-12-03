@@ -17,8 +17,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 2.1 — Customer accounts | ✅ Done (2026-12-03) |
 | 2.2 — Bus supplier framework & mock operator | ✅ Done (2026-12-03) |
 | 2.3 — Bus booking flow (consumer) | ✅ Done (2026-12-03) |
-| 2.4 — Support tickets, cancellation & refund tracking | ⏭ Next |
-| 2.5 — Consumer acceptance & polish | Pending |
+| 2.4 — Support tickets, cancellation & refund tracking | ✅ Done (2026-12-03) |
+| 2.5 — Consumer acceptance & polish | ⏭ Next |
 | Steps 3–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -970,3 +970,106 @@ No console errors.
 **External dependencies:** a bus operator or aggregator API, with credentials and documentation.
 
 **Next:** 2.4 Support tickets, cancellation & refund tracking.
+
+---
+
+## 2.4 — Support tickets, cancellation & refund tracking (2026-12-03)
+
+Design: [support.md](support.md).
+
+**Completed**
+- **Support requests (customer):**
+  - `/support/new` opens a request about a booking or about nothing in particular:
+    - category, booking (from the account or recently viewed bookings), subject and message;
+    - name and email only for a guest with no booking.
+  - `/support/:ref` shows the thread. The customer can reply or mark it answered, and a closed request says so.
+  - `/support` lists this customer's requests and has a "Find a request" form (reference and email) for any
+    device.
+  - Signed-in customers see their requests on any device, including in the new Account → Support requests tab.
+    Guests get access in this browser through an `ey_support` cookie, as with bookings.
+  - Emails: "we've got your request" on creation and each staff reply, through the outbox (two new editable
+    templates).
+- **Support queue (Operations):**
+  - a Support item with an open-requests badge, and a dashboard alert line;
+  - a queue ordered by priority and waiting time, with Active, Mine, Unassigned, Resolved and Closed tabs,
+    search, and category and priority filters;
+  - a ticket page with the conversation, a reply/internal-note composer with "status after sending", and
+    assignee, priority and status controls, plus the customer and booking panels;
+  - a Support requests panel on booking detail.
+  - Initial priority comes from travel date and category (Urgent within 1 day).
+  - The first public reply assigns the agent.
+  - Internal notes, and a note for each change, are never sent to the customer API.
+  - Audited actions: `support.ticket.create`, `.reply`, `.note` and `.update`.
+- **Cancellation and refund tracking:** the booking page's cancellation and refund notices are replaced by a
+  step tracker:
+  - requested;
+  - cancelled with the airline or operator, or not approved;
+  - refund approved (amount and method) or declined;
+  - refund paid, with the date.
+
+  A "Questions about this booking?" card lists the booking's requests and links to a new one with the booking
+  and category filled in.
+- **FAQ and contact:** these were already CMS-driven (the `faqs` page and site contact settings). The Help page
+  now adds a Contact support card and a link to the customer's requests, and its cancellation text covers buses.
+- **Live chat:** an integration point only.
+  - `GET /api/meta` returns `liveChat: null`.
+  - A `LiveChat` component is mounted in the layout and renders nothing.
+  - The steps to add a provider are in [support.md](support.md#live-chat-integration-point-only).
+- **Refactor:** booking access checks (`authorizedBooking`) moved from `public.routes.ts` to
+  `modules/bookings/booking-access.ts`, so support can reuse them.
+- **Design preview:**
+  - the customer demo has a seeded request, the full request flow, and the refund tracker after cancelling the
+    demo bus ticket;
+  - the admin demo has six requests across every status, replies, notes, assignment and the booking panel.
+
+**Database changes:** migration `0013_support_tickets` adds the tables `support_tickets` and
+`support_ticket_messages`, with check constraints on category, status, priority and author. It also has a
+constraint that internal messages are staff-only. The migration is additive. Verified on a copy of the dev
+database: all 14 migrations apply, and existing bookings are kept.
+
+**API changes**
+- New, customer side:
+  - `POST /api/support/tickets` and `GET /api/support/tickets?booking=`;
+  - `POST /api/support/tickets/lookup`;
+  - `GET /api/support/tickets/:ref`, plus `POST …/messages` and `POST …/resolve`.
+- New, Operations side:
+  - `GET /api/admin/support/tickets`, with status (or `ACTIVE`), assigned, category, priority, q, booking and
+    paging;
+  - `GET /api/admin/support/staff`;
+  - `GET` and `PATCH /api/admin/support/tickets/:ref`, and `POST …/messages`.
+- Changed:
+  - `BookingSummary.cancellation.resolvedAt`, `refund.processedAt` and `refund.method`;
+  - `meta.liveChat`;
+  - the dashboard's `totals.openSupportTickets`.
+- Shared: `support.ts` (categories, statuses, priorities, views, `LiveChatConfig`), and the notification events
+  `SUPPORT_TICKET_RECEIVED` and `SUPPORT_TICKET_REPLY`.
+
+**Tests:** 236/236 pass (229 existing, 7 new in `support.test.ts`). They cover:
+- a guest request on a booking: email, cookie access, lookup from another browser;
+- validation and refused access: someone else's booking, an unknown reference, a wrong email;
+- the signed-in contact from the profile, and listing across devices;
+- the queue's ordering and priority, and the detail with its booking;
+- the full status flow, with internal notes never reaching the customer;
+- assignment and permissions (Finance 403, anonymous 401);
+- the refund tracking fields on the booking.
+
+Checks:
+- typecheck is clean (api, web, admin), and the web and admin apps build;
+- `npm audit --omit=dev`: 0 vulnerabilities.
+
+Checked in the design preview:
+- the customer list, thread and reply;
+- a new request from the bus booking;
+- cancelling the bus ticket and seeing the tracker (NPR 3,240 to eSewa, paying it back);
+- the admin queue, a reply (auto-assigned, then Awaiting customer), and the booking panel.
+
+**Outstanding / notes**
+- **No auto-close:** a resolved request doesn't close after a quiet period. A job for this fits the jobs runner.
+- **No attachments** (e.g. an ID photo for a name correction) until there is file storage.
+- **No staff email on a customer reply:** the badge and queue carry it.
+- **No SLA reporting:** first-response time is stored but not reported.
+- **Live chat** waits for a chosen provider.
+
+**External dependencies:** a live-chat provider, if wanted (account and widget key).
+
+**Next:** 2.5 Consumer acceptance & polish.

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { statusLabel, type BookingStatus, type BookingSummary, type Channel, type FareBreakdown, type PaymentStatus, type ProductType } from '@yatrahyve/shared';
+import { paymentMethodName, statusLabel, type BookingStatus, type BookingSummary, type Channel, type FareBreakdown, type PaymentStatus, type ProductType } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -118,10 +118,16 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
     })),
     fareBreakdown: b.fareBreakdown as FareBreakdown[],
     cancellation: parts.cancellations[0]
-      ? { status: parts.cancellations[0].status, reason: parts.cancellations[0].reason, createdAt: parts.cancellations[0].createdAt.toISOString() }
+      ? { status: parts.cancellations[0].status, reason: parts.cancellations[0].reason, createdAt: parts.cancellations[0].createdAt.toISOString(), resolvedAt: parts.cancellations[0].resolvedAt?.toISOString() ?? null }
       : null,
     refund: parts.refunds[0]
-      ? { status: parts.refunds[0].status, amount: parts.refunds[0].amount, createdAt: parts.refunds[0].createdAt.toISOString() }
+      ? {
+          status: parts.refunds[0].status,
+          amount: parts.refunds[0].amount,
+          createdAt: parts.refunds[0].createdAt.toISOString(),
+          processedAt: parts.refunds[0].processedAt?.toISOString() ?? null,
+          method: refundMethod(parts.refunds[0].paymentId, parts.payments),
+        }
       : null,
     ticketEmailSent: Boolean(sent),
     bus,
@@ -148,4 +154,10 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       transactionLookup: false,
     },
   };
+}
+
+/** Where a refund goes back to, by the payment it refunds (customer wording). */
+function refundMethod(paymentId: string | null, payments: { id: string; gateway: string }[]): string | null {
+  const p = paymentId ? payments.find((x) => x.id === paymentId) : undefined;
+  return p ? paymentMethodName(p.gateway) : null;
 }

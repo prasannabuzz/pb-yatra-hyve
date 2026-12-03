@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, MessageSquare, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import type { Airport, BookingSummary } from '@yatrahyve/shared';
 import { DemoTag, Logo, StatusPill, cx } from '@yatrahyve/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
@@ -416,14 +416,15 @@ export function HelpPage() {
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Help centre</p>
       <h1 className="mt-1 text-3xl font-extrabold text-ink">How can we help?</h1>
-      <div id="contact" className="mt-6 grid gap-3 sm:grid-cols-3">
-        {[
+      <div id="contact" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {([
           c.phoneDisplay && { Icon: Phone, t: `Call ${c.hours}`, v: c.phoneDisplay, href: c.phoneHref || undefined },
           c.email && { Icon: Mail, t: 'Email', v: c.email, href: `mailto:${c.email}` },
           { Icon: Ticket, t: 'Self-service', v: 'Manage booking', href: undefined },
-        ]
-          .filter((x): x is { Icon: typeof Phone; t: string; v: string; href: string | undefined } => !!x)
-          .map(({ Icon, t, v, href }) => {
+          { Icon: MessageSquare, t: 'Write to us', v: 'Contact support', href: undefined, to: '/support/new' },
+        ] as (false | '' | null | undefined | { Icon: typeof Phone; t: string; v: string; href: string | undefined; to?: string })[])
+          .filter((x): x is { Icon: typeof Phone; t: string; v: string; href: string | undefined; to?: string } => !!x)
+          .map(({ Icon, t, v, href, to }) => {
             const inner = (
               <>
                 <Icon className="h-6 w-6 text-brand-700" />
@@ -438,12 +439,15 @@ export function HelpPage() {
                 {inner}
               </a>
             ) : (
-              <Link key={t} to="/manage" className="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-line hover:ring-brand-300">
+              <Link key={t} to={to ?? '/manage'} className="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-line hover:ring-brand-300">
                 {inner}
               </Link>
             );
           })}
       </div>
+      <p className="mt-3 text-sm text-ink-soft">
+        Already wrote to us? <Link to="/support" className="font-semibold text-brand-700 underline">See your support requests</Link>.
+      </p>
       {faq.length > 0 && (
         <>
           <h2 className="mb-3 mt-10 text-xl font-bold text-ink">Frequently asked questions</h2>
@@ -455,7 +459,7 @@ export function HelpPage() {
           ['/about-us', 'About YatraHyve', 'Who we are and how bookings work.'],
           ['/terms-and-conditions', 'Terms and conditions', 'The terms that apply to bookings made on YatraHyve.'],
           ['/privacy-policy', 'Privacy policy', 'How we use and protect your personal information.'],
-          ['/cancellation-policy', 'Cancellation policy', 'How to cancel a flight booked on YatraHyve.'],
+          ['/cancellation-policy', 'Cancellation policy', 'How to cancel a flight or bus booked on YatraHyve.'],
           ['/refund-policy', 'Refund policy', 'How refunds are processed.'],
           ['/contact-us', 'Contact us', 'Phone and email support.'],
         ].map(([to, t, sub]) => (

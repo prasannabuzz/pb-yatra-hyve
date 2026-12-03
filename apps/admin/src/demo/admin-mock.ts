@@ -12,6 +12,7 @@ import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 import { notificationDemoRoutes } from './notifications-mock';
 import { demoPendingBankTransfers, paymentDemoRoutes } from './payments-mock';
+import { supportDemo } from './support-mock';
 
 /* ------------------------------------------------------------- utilities */
 
@@ -478,6 +479,20 @@ const staff = [
   { id: uuid(), email: 'support2@yatrahyve.test', fullName: 'Kiran Adhikari', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: false, lockedUntil: null, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
 ];
 const demoAdmin = { id: staff[0].id, email: staff[0].email, fullName: staff[0].fullName, role: 'SUPER_ADMIN', roles: [{ code: 'SUPER_ADMIN', name: 'Super Admin' }], permissions: permissionsFor('STAFF') };
+const support = supportDemo({
+  meId: staff[0].id,
+  staff,
+  bookings: () =>
+    bookings.map((b) => ({
+      reference: b.reference,
+      status: b.status,
+      productType: 'FLIGHT',
+      totalAmount: b.totalAmount,
+      travelDate: b.segments[0]?.departureDate ?? null,
+      route: `${b.route[0]} → ${b.route[1]}`,
+      customer: b.customer,
+    })),
+});
 const demoApprovals = [
   { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'PENDING', summary: 'Refund NPR 4,850 (gateway ref KH-RF-20931)', amount: 4850, requestNote: 'Khalti merchant portal shows the refund settled', decisionNote: null, requestedByName: 'Anita Gurung', decidedByName: null, createdAt: new Date(NOW - 40 * 60_000).toISOString(), decidedAt: null, expiresAt: new Date(NOW + 2 * DAY).toISOString(), result: null, mine: false, canDecide: true },
   { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'APPROVED', summary: 'Refund NPR 12,300 (gateway ref ES-88412)', amount: 12300, requestNote: null, decisionNote: 'Matches eSewa statement', requestedByName: 'Anita Gurung', decidedByName: 'Rajan Shrestha', createdAt: new Date(NOW - DAY).toISOString(), decidedAt: new Date(NOW - DAY + 3600_000).toISOString(), expiresAt: new Date(NOW + DAY).toISOString(), result: null, mine: false, canDecide: false },
@@ -527,6 +542,7 @@ function dashboard() {
       pendingPayments: bookings.flatMap((b) => b.payments).filter((p) => p.status === 'PENDING').length,
       pendingTopups: demoPendingTopups(),
       pendingBankTransfers: demoPendingBankTransfers(),
+      openSupportTickets: support.openCount(),
       apiFailures24h: logs.filter((l) => l.outcome !== 'SUCCESS' && Date.parse(l.createdAt) > NOW - DAY).length,
       cancelled: sum(['CANCELLED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING', 'REFUNDED']),
     },
@@ -863,6 +879,7 @@ const routes: [string, RegExp, H][] = [
   ...financeDemoRoutes,
   ...notificationDemoRoutes,
   ...paymentDemoRoutes,
+  ...support.routes,
 ];
 
 export async function handleAdminDemo<T>(method: string, url: string, body?: unknown): Promise<T> {

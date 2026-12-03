@@ -19,6 +19,7 @@ import { listAirports } from '../modules/airports/airports.service';
 import { createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { cancelAnyBooking, quoteCancellation } from '../modules/bookings/cancellation';
 import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
+import { authorizedBooking, BOOKING_REF } from '../modules/bookings/booking-access';
 import { logger } from '../core/logger';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
 import { rememberTravellers, sendVerificationCode, toProfile } from '../modules/customers/account.service';
@@ -29,6 +30,7 @@ import { renderETicket } from '../modules/tickets/eticket-pdf';
 import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
 import { notify } from '../modules/notifications/notification.service';
+import { liveChatConfig } from '../modules/support/live-chat';
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
@@ -66,17 +68,7 @@ const createBookingSchema = z.object({
   saveTravellers: z.boolean().optional(),
 });
 
-const REF = z.string().trim().toUpperCase().regex(/^(EY|YH)[A-Z0-9]{6}$/, 'Invalid booking reference');
-
-/** Customer may access a booking if they own it or hold a guest access grant. */
-async function authorizedBooking(req: Request, reference: string): Promise<BookingRow> {
-  const ref = parse(REF, reference);
-  const b = await getBookingByRef(ref);
-  const owns = req.customer && b.userId === req.customer.sub;
-  const guest = readBookingAccess(req).includes(b.reference);
-  if (!owns && !guest) throw new AppError('NOT_FOUND', 'Booking not found');
-  return b;
-}
+const REF = BOOKING_REF;
 
 export function publicRoutes(): Router {
   const r = Router();
@@ -99,6 +91,8 @@ export function publicRoutes(): Router {
         testInventory: p.mode() === 'mock',
         capabilities: p.capabilities,
       })),
+      // Live chat (2.4): null until a chat provider is connected; the web app then shows no chat button.
+      liveChat: liveChatConfig(),
       // Bus suppliers (2.2). A mock one sells test inventory only and is never enabled in production.
       buses: ctx.buses.all().map((p) => ({
         code: p.code,

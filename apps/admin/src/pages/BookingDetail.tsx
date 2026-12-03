@@ -9,6 +9,7 @@ import { paymentOf, ticketOf } from './Bookings';
 import { printTicket } from './Queues';
 import { QuoteBreakdown } from './Pricing';
 import { JournalDrawer, JournalList } from './Finance';
+import { BookingSupportPanel } from './Support';
 
 interface Detail {
   booking: BookingSummary;
@@ -132,6 +133,7 @@ export function BookingDetailPage() {
 
       {d.priceQuotes && d.priceQuotes.length > 0 && <PriceQuotesPanel quotes={d.priceQuotes} />}
       {can('finance.ledger.view') && <LedgerPanel reference={b.reference} />}
+      <BookingSupportPanel reference={b.reference} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">

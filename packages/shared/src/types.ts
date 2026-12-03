@@ -141,8 +141,13 @@ export interface BookingSummary {
     bankTransfer?: import('./payments').BankTransferDetails | null;
   }[];
   fareBreakdown: FareBreakdown[];
-  cancellation: { status: string; reason: string | null; createdAt: string } | null;
-  refund: { status: string; amount: number; createdAt: string } | null;
+  /** Latest cancellation request. `resolvedAt`: when it was approved or declined (2.4). */
+  cancellation: { status: string; reason: string | null; createdAt: string; resolvedAt?: string | null } | null;
+  /**
+   * Latest refund (2.4 adds tracking): PENDING = approved and queued for Finance, PROCESSED = paid out
+   * (`processedAt`), REJECTED. `method` is where the money goes back to, e.g. "eSewa".
+   */
+  refund: { status: string; amount: number; createdAt: string; processedAt?: string | null; method?: string | null } | null;
   capabilities: ProviderCapabilities;
   /** Bus bookings only (2.2): trip, boarding and dropping points, seats. */
   bus?: import('./bus').BusBookingDetails | null;

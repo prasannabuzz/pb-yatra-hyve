@@ -56,6 +56,27 @@ export function readBookingAccess(req: Request): string[] {
   }
 }
 
+export const SUPPORT_ACCESS_COOKIE = 'ey_support';
+
+/** Guest access to support tickets this browser opened (or found by reference + email). */
+export function grantSupportAccess(req: Request, res: Response, reference: string) {
+  const refs = new Set(readSupportAccess(req));
+  refs.add(reference);
+  const token = jwt.sign({ refs: [...refs].slice(-20), kind: 'support-access' }, req.ctx.env.JWT_SECRET, { expiresIn: '90d' });
+  res.cookie(SUPPORT_ACCESS_COOKIE, token, cookieOpts(req.ctx, 90 * 24 * 3600_000, 'lax'));
+}
+
+export function readSupportAccess(req: Request): string[] {
+  const t = req.cookies?.[SUPPORT_ACCESS_COOKIE];
+  if (!t) return [];
+  try {
+    const c = jwt.verify(t, req.ctx.env.JWT_SECRET) as { refs?: string[]; kind?: string };
+    return c.kind === 'support-access' && Array.isArray(c.refs) ? c.refs : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Reads the customer cookie. The session counts only while the account is active and its token version
  * matches, so a password change, reset or deactivation ends other sessions at once. Tokens from before 2.1

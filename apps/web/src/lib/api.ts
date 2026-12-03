@@ -1,4 +1,4 @@
-import type { Airport, BookingSummary, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse } from '@yatrahyve/shared';
+import type { Airport, BookingSummary, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -43,6 +43,16 @@ export interface Meta {
   buses?: { code: string; name: string; configured: boolean; testInventory: boolean; capabilities: BusCapabilities }[];
   paymentMethods: { code: string; name: string; environment: string }[];
   nonProduction: boolean;
+  /** Live chat (2.4): null until a chat provider is connected. */
+  liveChat?: LiveChatConfig | null;
+}
+
+export interface NewSupportTicket {
+  category: SupportCategory;
+  subject: string;
+  message: string;
+  bookingReference?: string | null;
+  contact?: { name: string; email: string; phone?: string | null } | null;
 }
 
 export interface BusBookingRequest {
@@ -115,6 +125,12 @@ export const api = {
   updateTraveller: (id: string, t: SavedTravellerInput) => request<{ traveller: SavedTraveller }>('PUT', `/me/travellers/${id}`, t),
   deleteTraveller: (id: string) => request<{ ok: true }>('DELETE', `/me/travellers/${id}`),
   myPayments: () => request<{ payments: CustomerPaymentRow[]; refunds: CustomerRefundRow[] }>('GET', '/me/payments'),
+  supportTickets: (booking?: string) => request<{ tickets: SupportTicketListItem[] }>('GET', `/support/tickets${booking ? `?booking=${encodeURIComponent(booking)}` : ''}`),
+  supportTicket: (ref: string) => request<{ ticket: SupportTicketView }>('GET', `/support/tickets/${ref}`),
+  createSupportTicket: (b: NewSupportTicket) => request<{ ticket: SupportTicketView }>('POST', '/support/tickets', b),
+  replySupportTicket: (ref: string, message: string) => request<{ ticket: SupportTicketView }>('POST', `/support/tickets/${ref}/messages`, { message }),
+  resolveSupportTicket: (ref: string) => request<{ ticket: SupportTicketView }>('POST', `/support/tickets/${ref}/resolve`, {}),
+  lookupSupportTicket: (reference: string, email: string) => request<{ ticket: SupportTicketView }>('POST', '/support/tickets/lookup', { reference, email }),
   login: (email: string, password: string) => request<{ user: { fullName: string } }>('POST', '/auth/login', { email, password }),
   register: (b: { email: string; password: string; fullName: string; phone?: string }) => request<{ user: { fullName: string } }>('POST', '/auth/register', b),
   logout: () => request('POST', '/auth/logout', {}),

@@ -69,6 +69,18 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     body: 'Namaste {{name}},\n\nYour refund of {{refundAmount}} for booking {{reference}} has been {{refundStatus}}.\n\n{{refundDetail}}\n\n{{manageUrl}}' + SIGN,
   },
   {
+    event: 'SUPPORT_TICKET_RECEIVED',
+    channel: 'EMAIL',
+    subject: 'We’ve got your request {{ticketReference}}: {{subject}}',
+    body: 'Namaste {{name}},\n\nThanks for getting in touch. Your request {{ticketReference}} is with our support team and we’ll reply by email. We usually answer within one working day.\n\nYou can read and reply to it here:\n{{ticketUrl}}' + SIGN,
+  },
+  {
+    event: 'SUPPORT_TICKET_REPLY',
+    channel: 'EMAIL',
+    subject: 'Re: {{subject}} [{{ticketReference}}]',
+    body: 'Namaste {{name}},\n\nOur support team replied to your request {{ticketReference}}:\n\n{{message}}\n\nReply here:\n{{ticketUrl}}' + SIGN,
+  },
+  {
     event: 'TRAVEL_REMINDER',
     channel: 'EMAIL',
     subject: 'See you tomorrow: {{reference}}',

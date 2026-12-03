@@ -1,0 +1,409 @@
+import { randomBytes } from 'node:crypto';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import {
+  STATUS_LABELS,
+  SUPPORT_CATEGORY_LABELS,
+  SUPPORT_STATUS_LABELS,
+  type BookingStatus,
+  type SupportCategory,
+  type SupportMessageView,
+  type SupportPriority,
+  type SupportStatus,
+  type SupportTicketDetail,
+  type SupportTicketListItem,
+  type SupportTicketRow,
+  type SupportTicketView,
+} from '@yatrahyve/shared';
+import { db, schema, type Tx } from '../../db/client';
+import { AppError } from '../../core/errors';
+import { env } from '../../config/env';
+import { notify } from '../notifications/notification.service';
+
+/**
+ * Support tickets (2.4). A ticket is a thread between a customer and Operations. Status rules:
+ * - a customer message (new ticket or reply) → OPEN, waiting for us;
+ * - a public staff reply → PENDING_CUSTOMER, unless the agent resolves it with the reply;
+ * - internal notes change nothing the customer sees;
+ * - CLOSED is final: replies are refused and the customer opens a new ticket.
+ */
+
+type TicketRow = typeof schema.supportTickets.$inferSelect;
+type MessageRow = typeof schema.supportTicketMessages.$inferSelect;
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const newTicketReference = () => 'SP' + Array.from(randomBytes(6), (b) => ALPHABET[b % ALPHABET.length]).join('');
+export const TICKET_REF = /^SP[A-Z0-9]{6}$/;
+
+const ticketUrl = (reference: string) => `${env().PUBLIC_WEB_URL.replace(/\/$/, '')}/support/${reference}`;
+
+export async function getTicketByRef(reference: string): Promise<TicketRow> {
+  const [t] = await db().select().from(schema.supportTickets).where(eq(schema.supportTickets.reference, reference.toUpperCase()));
+  if (!t) throw new AppError('NOT_FOUND', 'Support request not found');
+  return t;
+}
+
+/** First departure date of a booking, flight or bus. */
+async function travelDateOf(bookingId: string): Promise<string | null> {
+  const [seg] = await db()
+    .select({ d: schema.bookingSegments.departureDate })
+    .from(schema.bookingSegments)
+    .where(eq(schema.bookingSegments.bookingId, bookingId))
+    .orderBy(asc(schema.bookingSegments.departureDate))
+    .limit(1);
+  if (seg) return String(seg.d);
+  const [bus] = await db().select({ d: schema.bookingBusTrips.departureDate }).from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, bookingId));
+  return bus ? String(bus.d) : null;
+}
+
+/** Trips in the next two days, and money questions on cancelled bookings, go to the top of the queue. */
+async function initialPriority(bookingId: string | null, category: SupportCategory, now = new Date()): Promise<SupportPriority> {
+  if (!bookingId) return 'NORMAL';
+  const date = await travelDateOf(bookingId);
+  if (date) {
+    const days = (new Date(`${date}T00:00:00+05:45`).getTime() - now.getTime()) / 86400_000;
+    if (days >= -1 && days < 1) return 'URGENT';
+    if (days >= -1 && days < 2) return 'HIGH';
+  }
+  return category === 'PAYMENT' ? 'HIGH' : 'NORMAL';
+}
+
+export interface CreateTicketInput {
+  category: SupportCategory;
+  subject: string;
+  message: string;
+  booking: { id: string; reference: string; contactName: string; contactEmail: string; contactPhone: string } | null;
+  userId: string | null;
+  contact: { name: string; email: string; phone: string | null };
+}
+
+export async function createTicket(input: CreateTicketInput): Promise<TicketRow> {
+  const priority = await initialPriority(input.booking?.id ?? null, input.category);
+  return db().transaction(async (tx) => {
+    const now = new Date();
+    let ticket: TicketRow | undefined;
+    for (let i = 0; i < 5 && !ticket; i++) {
+      [ticket] = await tx
+        .insert(schema.supportTickets)
+        .values({
+          reference: newTicketReference(),
+          userId: input.userId,
+          bookingId: input.booking?.id ?? null,
+          contactName: input.contact.name,
+          contactEmail: input.contact.email.toLowerCase(),
+          contactPhone: input.contact.phone,
+          category: input.category,
+          subject: input.subject,
+          status: 'OPEN',
+          priority,
+          lastCustomerMessageAt: now,
+        })
+        .onConflictDoNothing({ target: schema.supportTickets.reference })
+        .returning();
+    }
+    if (!ticket) throw new AppError('INTERNAL_ERROR', 'Could not allocate a support reference');
+    await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'CUSTOMER', body: input.message });
+    await notify(tx, {
+      event: 'SUPPORT_TICKET_RECEIVED',
+      to: { email: ticket.contactEmail },
+      vars: { name: ticket.contactName, ticketReference: ticket.reference, subject: ticket.subject, bookingReference: input.booking?.reference ?? '', ticketUrl: ticketUrl(ticket.reference) },
+      dedupeKey: `support:${ticket.id}:received`,
+      bookingId: ticket.bookingId,
+      userId: ticket.userId,
+    });
+    return ticket;
+  });
+}
+
+export async function addCustomerMessage(ticket: TicketRow, body: string): Promise<void> {
+  if (ticket.status === 'CLOSED') throw new AppError('CONFLICT', 'This request is closed. Please open a new one if you still need help.');
+  await db().transaction(async (tx) => {
+    const now = new Date();
+    await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'CUSTOMER', body });
+    await tx.update(schema.supportTickets).set({ status: 'OPEN', resolvedAt: null, lastCustomerMessageAt: now, updatedAt: now }).where(eq(schema.supportTickets.id, ticket.id));
+  });
+}
+
+/** The customer says their question is answered. */
+export async function customerResolve(ticket: TicketRow): Promise<void> {
+  if (ticket.status === 'CLOSED' || ticket.status === 'RESOLVED') return;
+  const now = new Date();
+  await db().transaction(async (tx) => {
+    await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'SYSTEM', body: 'Marked as resolved by the customer.' });
+    await tx.update(schema.supportTickets).set({ status: 'RESOLVED', resolvedAt: now, updatedAt: now }).where(eq(schema.supportTickets.id, ticket.id));
+  });
+}
+
+export interface StaffMessageInput {
+  body: string;
+  internal: boolean;
+  /** Status after a public reply (default PENDING_CUSTOMER). Ignored for internal notes. */
+  status?: 'PENDING_CUSTOMER' | 'RESOLVED' | 'CLOSED';
+}
+
+export async function addStaffMessage(ticket: TicketRow, staffId: string, input: StaffMessageInput): Promise<void> {
+  if (ticket.status === 'CLOSED' && !input.internal) throw new AppError('CONFLICT', 'This ticket is closed; the customer would not see a reply. Add an internal note instead.');
+  await db().transaction(async (tx) => {
+    const now = new Date();
+    const [msg] = await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'STAFF', staffId, body: input.body, internal: input.internal }).returning();
+    if (input.internal) {
+      await tx.update(schema.supportTickets).set({ updatedAt: now }).where(eq(schema.supportTickets.id, ticket.id));
+      return;
+    }
+    const status = input.status ?? 'PENDING_CUSTOMER';
+    await tx
+      .update(schema.supportTickets)
+      .set({
+        status,
+        lastStaffMessageAt: now,
+        firstResponseAt: ticket.firstResponseAt ?? now,
+        resolvedAt: status === 'RESOLVED' || status === 'CLOSED' ? now : null,
+        // Whoever answers an unassigned ticket takes it.
+        assignedTo: ticket.assignedTo ?? staffId,
+        updatedAt: now,
+      })
+      .where(eq(schema.supportTickets.id, ticket.id));
+    await notify(tx, {
+      event: 'SUPPORT_TICKET_REPLY',
+      to: { email: ticket.contactEmail },
+      vars: { name: ticket.contactName, ticketReference: ticket.reference, subject: ticket.subject, message: input.body, ticketUrl: ticketUrl(ticket.reference) },
+      dedupeKey: `support:${ticket.id}:reply:${msg.id}`,
+      bookingId: ticket.bookingId,
+      userId: ticket.userId,
+    });
+  });
+}
+
+export interface TicketUpdate {
+  status?: SupportStatus;
+  priority?: SupportPriority;
+  /** Staff id, or null to unassign. */
+  assignedTo?: string | null;
+}
+
+export async function updateTicket(ticket: TicketRow, staffId: string, staffName: string, u: TicketUpdate): Promise<void> {
+  const changes: string[] = [];
+  const set: Partial<typeof schema.supportTickets.$inferInsert> = { updatedAt: new Date() };
+  if (u.status && u.status !== ticket.status) {
+    if (ticket.status === 'CLOSED') throw new AppError('CONFLICT', 'A closed ticket cannot be reopened. Ask the customer to open a new one.');
+    set.status = u.status;
+    set.resolvedAt = u.status === 'RESOLVED' || u.status === 'CLOSED' ? new Date() : null;
+    changes.push(`status ${ticket.status} → ${u.status}`);
+  }
+  if (u.priority && u.priority !== ticket.priority) {
+    set.priority = u.priority;
+    changes.push(`priority ${ticket.priority} → ${u.priority}`);
+  }
+  if (u.assignedTo !== undefined && u.assignedTo !== ticket.assignedTo) {
+    if (u.assignedTo) {
+      const [s] = await db().select({ id: schema.staffUsers.id, name: schema.staffUsers.fullName, active: schema.staffUsers.isActive }).from(schema.staffUsers).where(eq(schema.staffUsers.id, u.assignedTo));
+      if (!s?.active) throw new AppError('VALIDATION_ERROR', 'Unknown or inactive staff member');
+      changes.push(`assigned to ${s.name}`);
+    } else changes.push('unassigned');
+    set.assignedTo = u.assignedTo;
+  }
+  if (!changes.length) return;
+  await db().transaction(async (tx) => {
+    await tx.update(schema.supportTickets).set(set).where(eq(schema.supportTickets.id, ticket.id));
+    // Kept as an internal note so the thread shows who changed what.
+    await tx.insert(schema.supportTicketMessages).values({ ticketId: ticket.id, authorType: 'STAFF', staffId, internal: true, body: `${staffName}: ${changes.join('; ')}` });
+  });
+}
+
+// ---------------------------------------------------------------- customer views
+
+async function bookingRefs(ids: (string | null)[]): Promise<Map<string, string>> {
+  const list = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!list.length) return new Map();
+  const rows = await db().select({ id: schema.bookings.id, reference: schema.bookings.reference }).from(schema.bookings).where(inArray(schema.bookings.id, list));
+  return new Map(rows.map((r) => [r.id, r.reference]));
+}
+
+function customerMessage(m: MessageRow): SupportMessageView {
+  return { id: m.id, author: m.authorType as SupportMessageView['author'], authorName: m.authorType === 'CUSTOMER' ? 'You' : 'YatraHyve support', body: m.body, internal: false, createdAt: m.createdAt.toISOString() };
+}
+
+function customerHeader(t: TicketRow, bookingRef: string | null): Omit<SupportTicketView, 'messages'> {
+  return {
+    reference: t.reference,
+    category: t.category as SupportCategory,
+    categoryLabel: SUPPORT_CATEGORY_LABELS[t.category as SupportCategory],
+    subject: t.subject,
+    status: t.status as SupportStatus,
+    statusLabel: SUPPORT_STATUS_LABELS[t.status as SupportStatus],
+    bookingReference: bookingRef,
+    contactEmail: t.contactEmail,
+    createdAt: t.createdAt.toISOString(),
+    updatedAt: t.updatedAt.toISOString(),
+    canReply: t.status !== 'CLOSED',
+  };
+}
+
+export async function customerTicketView(t: TicketRow): Promise<SupportTicketView> {
+  const [refs, messages] = await Promise.all([
+    bookingRefs([t.bookingId]),
+    db()
+      .select()
+      .from(schema.supportTicketMessages)
+      .where(and(eq(schema.supportTicketMessages.ticketId, t.id), eq(schema.supportTicketMessages.internal, false)))
+      .orderBy(asc(schema.supportTicketMessages.createdAt)),
+  ]);
+  return { ...customerHeader(t, t.bookingId ? (refs.get(t.bookingId) ?? null) : null), messages: messages.map(customerMessage) };
+}
+
+/** Tickets a customer may see: their account's, plus those granted to this browser. */
+export async function listCustomerTickets(q: { userId: string | null; references: string[]; bookingId?: string | null }): Promise<SupportTicketListItem[]> {
+  const who: SQL[] = [];
+  if (q.userId) who.push(eq(schema.supportTickets.userId, q.userId));
+  if (q.references.length) who.push(inArray(schema.supportTickets.reference, q.references));
+  if (!who.length) return [];
+  const where = and(or(...who), q.bookingId ? eq(schema.supportTickets.bookingId, q.bookingId) : undefined);
+  const rows = await db().select().from(schema.supportTickets).where(where).orderBy(desc(schema.supportTickets.updatedAt)).limit(100);
+  if (!rows.length) return [];
+  const refs = await bookingRefs(rows.map((r) => r.bookingId));
+  const last = await db()
+    .selectDistinctOn([schema.supportTicketMessages.ticketId], { ticketId: schema.supportTicketMessages.ticketId, at: schema.supportTicketMessages.createdAt, author: schema.supportTicketMessages.authorType })
+    .from(schema.supportTicketMessages)
+    .where(and(inArray(schema.supportTicketMessages.ticketId, rows.map((r) => r.id)), eq(schema.supportTicketMessages.internal, false)))
+    .orderBy(schema.supportTicketMessages.ticketId, desc(schema.supportTicketMessages.createdAt));
+  const lastBy = new Map(last.map((l) => [l.ticketId, l]));
+  return rows.map((t) => {
+    const l = lastBy.get(t.id);
+    return { ...customerHeader(t, t.bookingId ? (refs.get(t.bookingId) ?? null) : null), lastMessageAt: (l?.at ?? t.createdAt).toISOString(), lastMessageFrom: (l?.author ?? 'CUSTOMER') as SupportTicketListItem['lastMessageFrom'] };
+  });
+}
+
+// ---------------------------------------------------------------- Operations views
+
+export interface QueueFilter {
+  status?: SupportStatus | 'ACTIVE';
+  assigned?: 'me' | 'unassigned' | 'any';
+  category?: SupportCategory;
+  priority?: SupportPriority;
+  q?: string;
+  bookingId?: string;
+  page: number;
+  pageSize: number;
+}
+
+export async function queue(f: QueueFilter, staffId: string): Promise<{ rows: SupportTicketRow[]; total: number; counts: Record<string, number> }> {
+  const t = schema.supportTickets;
+  const conds: SQL[] = [];
+  if (f.status === 'ACTIVE') conds.push(inArray(t.status, ['OPEN', 'PENDING_CUSTOMER']));
+  else if (f.status) conds.push(eq(t.status, f.status));
+  if (f.assigned === 'me') conds.push(eq(t.assignedTo, staffId));
+  if (f.assigned === 'unassigned') conds.push(isNull(t.assignedTo));
+  if (f.category) conds.push(eq(t.category, f.category));
+  if (f.priority) conds.push(eq(t.priority, f.priority));
+  if (f.bookingId) conds.push(eq(t.bookingId, f.bookingId));
+  if (f.q) {
+    const like = `%${f.q.replace(/[%_]/g, '')}%`;
+    conds.push(or(ilike(t.reference, like), ilike(t.subject, like), ilike(t.contactEmail, like), ilike(t.contactName, like), sql`${t.bookingId} in (select id from bookings where reference ilike ${like})`)!);
+  }
+  const where = and(...conds);
+  // Most urgent first, then whoever has waited longest for us.
+  const order = [
+    sql`case ${t.priority} when 'URGENT' then 0 when 'HIGH' then 1 when 'NORMAL' then 2 else 3 end`,
+    sql`case ${t.status} when 'OPEN' then 0 else 1 end`,
+    asc(t.lastCustomerMessageAt),
+  ];
+  const [rows, [{ n }], countRows] = await Promise.all([
+    db().select().from(t).where(where).orderBy(...order).limit(f.pageSize).offset((f.page - 1) * f.pageSize),
+    db().select({ n: count() }).from(t).where(where),
+    db().select({ status: t.status, n: count() }).from(t).groupBy(t.status),
+  ]);
+  const counts: Record<string, number> = Object.fromEntries(countRows.map((c) => [c.status, Number(c.n)]));
+  const [mine] = await db().select({ n: count() }).from(t).where(and(eq(t.assignedTo, staffId), inArray(t.status, ['OPEN', 'PENDING_CUSTOMER'])));
+  const [unassigned] = await db().select({ n: count() }).from(t).where(and(isNull(t.assignedTo), eq(t.status, 'OPEN')));
+  counts.mine = Number(mine.n);
+  counts.unassigned = Number(unassigned.n);
+  return { rows: await toRows(rows), total: Number(n), counts };
+}
+
+async function toRows(rows: TicketRow[]): Promise<SupportTicketRow[]> {
+  if (!rows.length) return [];
+  const bookingIds = [...new Set(rows.map((r) => r.bookingId).filter((x): x is string => !!x))];
+  const staffIds = [...new Set(rows.map((r) => r.assignedTo).filter((x): x is string => !!x))];
+  const [bookings, staff, msgCounts] = await Promise.all([
+    bookingIds.length ? db().select({ id: schema.bookings.id, reference: schema.bookings.reference, productType: schema.bookings.productType }).from(schema.bookings).where(inArray(schema.bookings.id, bookingIds)) : [],
+    staffIds.length ? db().select({ id: schema.staffUsers.id, name: schema.staffUsers.fullName }).from(schema.staffUsers).where(inArray(schema.staffUsers.id, staffIds)) : [],
+    db()
+      .select({ ticketId: schema.supportTicketMessages.ticketId, n: count() })
+      .from(schema.supportTicketMessages)
+      .where(and(inArray(schema.supportTicketMessages.ticketId, rows.map((r) => r.id)), eq(schema.supportTicketMessages.internal, false)))
+      .groupBy(schema.supportTicketMessages.ticketId),
+  ]);
+  const bookingBy = new Map(bookings.map((b) => [b.id, b]));
+  const staffBy = new Map(staff.map((s) => [s.id, s]));
+  const countBy = new Map(msgCounts.map((m) => [m.ticketId, Number(m.n)]));
+  return rows.map((t) => ({
+    id: t.id,
+    reference: t.reference,
+    category: t.category as SupportCategory,
+    subject: t.subject,
+    status: t.status as SupportStatus,
+    priority: t.priority as SupportPriority,
+    bookingReference: t.bookingId ? (bookingBy.get(t.bookingId)?.reference ?? null) : null,
+    productType: t.bookingId ? (bookingBy.get(t.bookingId)?.productType ?? null) : null,
+    contactName: t.contactName,
+    contactEmail: t.contactEmail,
+    assignedTo: t.assignedTo ? (staffBy.get(t.assignedTo) ?? null) : null,
+    createdAt: t.createdAt.toISOString(),
+    lastCustomerMessageAt: t.lastCustomerMessageAt?.toISOString() ?? null,
+    lastStaffMessageAt: t.lastStaffMessageAt?.toISOString() ?? null,
+    firstResponseAt: t.firstResponseAt?.toISOString() ?? null,
+    messageCount: countBy.get(t.id) ?? 0,
+  }));
+}
+
+export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDetail> {
+  const [[row], messages] = await Promise.all([
+    toRows([t]),
+    db()
+      .select({ m: schema.supportTicketMessages, staffName: schema.staffUsers.fullName })
+      .from(schema.supportTicketMessages)
+      .leftJoin(schema.staffUsers, eq(schema.staffUsers.id, schema.supportTicketMessages.staffId))
+      .where(eq(schema.supportTicketMessages.ticketId, t.id))
+      .orderBy(asc(schema.supportTicketMessages.createdAt)),
+  ]);
+  let booking: SupportTicketDetail['booking'] = null;
+  if (t.bookingId) {
+    const [b] = await db().select().from(schema.bookings).where(eq(schema.bookings.id, t.bookingId));
+    if (b) {
+      const travelDate = await travelDateOf(b.id);
+      const [seg] = await db().select({ o: schema.bookingSegments.origin, d: schema.bookingSegments.destination }).from(schema.bookingSegments).where(eq(schema.bookingSegments.bookingId, b.id)).limit(1);
+      const [bus] = seg ? [] : await db().select({ o: schema.bookingBusTrips.originName, d: schema.bookingBusTrips.destinationName }).from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, b.id));
+      const leg = seg ?? bus;
+      booking = { reference: b.reference, status: b.status, statusLabel: STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : null };
+    }
+  }
+  return {
+    ...row,
+    contactPhone: t.contactPhone,
+    customerId: t.userId,
+    resolvedAt: t.resolvedAt?.toISOString() ?? null,
+    booking,
+    messages: messages.map(({ m, staffName }) => ({
+      id: m.id,
+      author: m.authorType as SupportMessageView['author'],
+      authorName: m.authorType === 'CUSTOMER' ? t.contactName : m.authorType === 'SYSTEM' ? 'System' : (staffName ?? 'Staff'),
+      body: m.body,
+      internal: m.internal,
+      createdAt: m.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** Staff who can be assigned tickets: active, with support.ticket.manage (directly or as Super Admin). */
+export async function assignableStaff(): Promise<{ id: string; name: string }[]> {
+  const rows = await db()
+    .selectDistinct({ id: schema.staffUsers.id, name: schema.staffUsers.fullName })
+    .from(schema.staffUsers)
+    .innerJoin(schema.staffUserRoles, eq(schema.staffUserRoles.staffUserId, schema.staffUsers.id))
+    .innerJoin(schema.roles, eq(schema.roles.id, schema.staffUserRoles.roleId))
+    .leftJoin(schema.rolePermissions, eq(schema.rolePermissions.roleId, schema.roles.id))
+    .where(and(eq(schema.staffUsers.isActive, true), or(eq(schema.rolePermissions.permission, 'support.ticket.manage'), eq(schema.roles.code, 'SUPER_ADMIN'))))
+    .orderBy(asc(schema.staffUsers.fullName));
+  return rows;
+}
+
+export type { Tx };

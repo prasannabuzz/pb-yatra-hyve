@@ -16,6 +16,7 @@ import { pricingRoutes } from './pricing.routes';
 import { quotesFor } from '../modules/pricing/pricing.service';
 import { syncBookingLedgerSafe } from '../modules/ledger/ledger.service';
 import { financeRoutes } from './finance.routes';
+import { supportAdminRoutes } from './support.routes';
 import { jobRoutes, notificationRoutes } from './notifications.routes';
 import { bankTransferRoutes, paymentMethodRoutes } from './payment-methods.routes';
 import { syncAirports } from '../modules/airports/airports.service';
@@ -94,6 +95,7 @@ export function adminRoutes(): Router {
   r.use('/payment-methods', paymentMethodRoutes());
   r.use('/bank-transfers', bankTransferRoutes());
   r.use('/jobs', jobRoutes());
+  r.use('/support', supportAdminRoutes());
 
   // ---------------- dashboard
   r.get(
@@ -138,6 +140,8 @@ export function adminRoutes(): Router {
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.topupRequests)
         .where(eq(schema.topupRequests.status, 'PENDING'));
+      // Support tickets waiting for us (2.4).
+      const [openSupport] = await db().select({ count: sql<number>`count(*)::int` }).from(schema.supportTickets).where(eq(schema.supportTickets.status, 'OPEN'));
       // Bank transfers the payer has reported and finance hasn't confirmed yet (1.7).
       const [pendingBankTransfers] = await db()
         .select({ count: sql<number>`count(*)::int` })
@@ -171,6 +175,7 @@ export function adminRoutes(): Router {
           pendingPayments: pendingPayments.count,
           pendingTopups: pendingTopups.count,
           pendingBankTransfers: pendingBankTransfers.count,
+          openSupportTickets: openSupport.count,
           apiFailures24h: apiFailures.count,
           cancelled: sum('CANCELLATION_REQUESTED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED'),
         },

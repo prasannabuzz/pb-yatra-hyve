@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { LifeBuoy, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -16,7 +16,7 @@ interface NavItem {
 }
 
 function useAlerts() {
-  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
+  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
   useEffect(() => {
     const load = () =>
       get('/dashboard')
@@ -88,7 +88,13 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
       ],
     },
-    { title: 'Customers', items: [{ to: '/customers', label: 'Customers', Icon: Users, perm: ['customer.view'] }] },
+    {
+      title: 'Customers',
+      items: [
+        { to: '/support', label: 'Support', Icon: LifeBuoy, badge: alerts?.openSupportTickets, perm: ['support.ticket.view'] },
+        { to: '/customers', label: 'Customers', Icon: Users, perm: ['customer.view'] },
+      ],
+    },
     {
       title: 'Platform',
       items: [
@@ -164,6 +170,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { n: alerts.pendingBankTransfers ?? 0, t: 'customer bank transfers to confirm', to: '/bank-transfers', tone: 'bg-marigold-500' },
         { n: alerts.pendingTopups ?? 0, t: 'agency top-ups to verify', to: '/topups', tone: 'bg-sky-500' },
         { n: alerts.apiFailures24h, t: 'supplier API errors in the last 24 h', to: '/suppliers', tone: 'bg-rhodo-500' },
+        { n: alerts.openSupportTickets ?? 0, t: 'support requests waiting for a reply', to: '/support', tone: 'bg-marigold-500' },
       ].filter((x) => x.n > 0)
     : [];
   const unread = notifications.reduce((s, x) => s + x.n, 0);

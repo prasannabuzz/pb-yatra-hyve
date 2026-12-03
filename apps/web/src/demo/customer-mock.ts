@@ -7,7 +7,7 @@
  * sessionStorage and is never sent anywhere.
  */
 import type { Airport, BookingSummary, CustomerProfile, FareBreakdown, PricedOffer, ProviderCapabilities, SavedTraveller, SearchResponse } from '@yatrahyve/shared';
-import { STATUS_LABELS, type BookingStatus, type BusBookingDetails } from '@yatrahyve/shared';
+import { STATUS_LABELS, SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS, type BookingStatus, type BusBookingDetails, type SupportCategory, type SupportMessageView, type SupportStatus, type SupportTicketView } from '@yatrahyve/shared';
 import { BUS_POLICY, demoBusBreakdown, demoBusCities, demoBusLayout, demoBusQuote, demoBusSearch } from './bus-mock';
 import { ApiError, type Meta, type SearchParams } from '../lib/api';
 import { DESTINATIONS } from '../lib/destinations';
@@ -110,6 +110,22 @@ interface DemoState {
   recent: string[];
   user: CustomerProfile | null;
   travellers?: SavedTraveller[];
+  /** Support requests (2.4); seeded on first use so older saved demo state keeps working. */
+  tickets?: Record<string, DemoTicket>;
+  /** Tickets opened or looked up in this browser (the API's support-access cookie). */
+  ticketAccess?: string[];
+}
+
+interface DemoTicket {
+  reference: string;
+  category: SupportCategory;
+  subject: string;
+  status: SupportStatus;
+  bookingReference: string | null;
+  contactEmail: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: SupportMessageView[];
 }
 
 /** The demo's code for every verification: shown on screen, nothing is sent. */
@@ -367,6 +383,57 @@ function signedIn(st: DemoState) {
   return st.user;
 }
 
+/* --------------------------------------------------------------- support */
+
+const STAFF_NAME = 'YatraHyve support';
+const msg = (author: SupportMessageView['author'], body: string, minutesAgo = 0): SupportMessageView => ({
+  id: `m${Date.now()}${Math.floor(Math.random() * 1e6)}`,
+  author,
+  authorName: author === 'STAFF' ? STAFF_NAME : author === 'SYSTEM' ? 'YatraHyve' : 'You',
+  body,
+  internal: false,
+  createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+});
+
+function seedTickets(): Record<string, DemoTicket> {
+  const t: DemoTicket = {
+    reference: 'SPDEMO1',
+    category: 'BOOKING_CHANGE',
+    subject: 'Can I change the name spelling on my ticket?',
+    status: 'PENDING_CUSTOMER',
+    bookingReference: 'YHDEMO01',
+    contactEmail: 'demo@yatrahyve.test',
+    createdAt: new Date(Date.now() - 26 * 3600_000).toISOString(),
+    updatedAt: new Date(Date.now() - 20 * 3600_000).toISOString(),
+    messages: [
+      msg('CUSTOMER', 'My brother’s surname is spelt “Gurang” on the e-ticket instead of “Gurung”. Can this be corrected before we fly?', 26 * 60),
+      msg('STAFF', 'Namaste Aasha, thanks for letting us know. Buddha Air allows a small spelling correction free of charge. Please reply with a photo of his citizenship card or passport page and we’ll ask the airline to correct it.', 20 * 60),
+    ],
+  };
+  return { [t.reference]: t };
+}
+
+function tickets(st: DemoState) {
+  st.tickets ??= seedTickets();
+  st.ticketAccess ??= ['SPDEMO1'];
+  return st.tickets;
+}
+
+function ticketView(t: DemoTicket): SupportTicketView {
+  return { ...t, categoryLabel: SUPPORT_CATEGORY_LABELS[t.category], statusLabel: SUPPORT_STATUS_LABELS[t.status], canReply: t.status !== 'CLOSED' };
+}
+const ticketListItem = (t: DemoTicket) => {
+  const { messages, ...v } = ticketView(t);
+  const last = messages[messages.length - 1];
+  return { ...v, lastMessageAt: last.createdAt, lastMessageFrom: last.author };
+};
+
+function visibleTicket(st: DemoState, ref: string) {
+  const t = tickets(st)[ref.toUpperCase()];
+  if (!t || !(st.ticketAccess ?? []).includes(t.reference)) return fail(404, 'Support request not found');
+  return t;
+}
+
 const routes: [string, RegExp, Handler][] = [
   [
     'GET',
@@ -376,6 +443,7 @@ const routes: [string, RegExp, Handler][] = [
       buses: [{ code: 'mock-bus', name: 'Test bus operator (mock)', configured: true, testInventory: true, capabilities: { holds: true, cancellation: true, partialCancellation: true, transactionLookup: true } }],
       paymentMethods: DEMO_METHODS,
       nonProduction: true,
+      liveChat: null,
     }),
   ],
   ['GET', /^\/airports$/, () => ({ airports: AIRPORTS })],
@@ -619,8 +687,8 @@ const routes: [string, RegExp, Handler][] = [
         if (q.mode === 'NONE') fail(409, q.reason ?? 'This ticket can no longer be cancelled', 'CONFLICT');
         setStatus(b, q.refundAmount > 0 ? 'REFUND_PENDING' : 'CANCELLED');
         b.bus.seats.forEach((x) => (x.status = 'CANCELLED'));
-        b.cancellation = { status: 'APPROVED', reason: `Cancelled with the operator: charge ${q.operatorCharge}, refund ${q.refundAmount}`, createdAt: new Date().toISOString() };
-        if (q.refundAmount > 0) b.refund = { status: 'PENDING', amount: q.refundAmount, createdAt: new Date().toISOString() };
+        b.cancellation = { status: 'APPROVED', reason: null, createdAt: new Date().toISOString(), resolvedAt: new Date().toISOString() };
+        if (q.refundAmount > 0) b.refund = { status: 'PENDING', amount: q.refundAmount, createdAt: new Date().toISOString(), processedAt: null, method: METHOD_NAMES[b.payments[0]?.gateway] ?? null };
       } else if (b.status === 'TICKETED') {
         setStatus(b, 'CANCELLATION_REQUESTED');
         b.cancellation = { status: 'REQUESTED', reason: body.reason || null, createdAt: new Date().toISOString() };
@@ -695,6 +763,48 @@ const routes: [string, RegExp, Handler][] = [
       };
     },
   ],
+  ['GET', /^\/support\/tickets$/, (st, _m, q?: { booking?: string }) => {
+    const all = Object.values(tickets(st)).filter((t) => st.ticketAccess!.includes(t.reference) || (st.user && t.contactEmail === st.user.email));
+    const list = q?.booking ? all.filter((t) => t.bookingReference === q.booking!.toUpperCase()) : all;
+    return { tickets: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(ticketListItem) };
+  }],
+  ['POST', /^\/support\/tickets$/, (st, _m, b: { category: SupportCategory; subject: string; message: string; bookingReference?: string | null; contact?: { email: string } | null }) => {
+    const booking = b.bookingReference ? getBooking(st, b.bookingReference) : null;
+    const email = st.user?.email ?? booking?.contact.email ?? b.contact?.email;
+    if (!email) return fail(400, 'Tell us your name and email so we can reply');
+    if ((b.subject ?? '').trim().length < 3) return fail(400, 'Add a short subject');
+    if ((b.message ?? '').trim().length < 2) return fail(400, 'Please write a message');
+    const ref = `SP${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const now = new Date().toISOString();
+    const t: DemoTicket = { reference: ref, category: b.category, subject: b.subject.trim(), status: 'OPEN', bookingReference: booking?.reference ?? null, contactEmail: email, createdAt: now, updatedAt: now, messages: [msg('CUSTOMER', b.message.trim())] };
+    tickets(st)[ref] = t;
+    st.ticketAccess!.push(ref);
+    return { ticket: ticketView(t) };
+  }],
+  ['POST', /^\/support\/tickets\/lookup$/, (st, _m, b: { reference: string; email: string }) => {
+    const t = tickets(st)[String(b.reference ?? '').trim().toUpperCase()];
+    if (!t || t.contactEmail !== String(b.email ?? '').trim().toLowerCase()) return fail(404, 'No support request matches that reference and email');
+    if (!st.ticketAccess!.includes(t.reference)) st.ticketAccess!.push(t.reference);
+    return { ticket: ticketView(t) };
+  }],
+  ['GET', /^\/support\/tickets\/(\w+)$/, (st, m) => ({ ticket: ticketView(visibleTicket(st, m[1])) })],
+  ['POST', /^\/support\/tickets\/(\w+)\/messages$/, (st, m, b: { message: string }) => {
+    const t = visibleTicket(st, m[1]);
+    if (t.status === 'CLOSED') return fail(409, 'This request is closed. Please open a new one.', 'CONFLICT');
+    if ((b.message ?? '').trim().length < 2) return fail(400, 'Please write a message');
+    t.messages.push(msg('CUSTOMER', b.message.trim()));
+    t.status = 'OPEN';
+    t.updatedAt = new Date().toISOString();
+    return { ticket: ticketView(t) };
+  }],
+  ['POST', /^\/support\/tickets\/(\w+)\/resolve$/, (st, m) => {
+    const t = visibleTicket(st, m[1]);
+    if (t.status === 'CLOSED') return fail(409, 'This request is already closed.', 'CONFLICT');
+    t.messages.push(msg('SYSTEM', 'You marked this request as answered.'));
+    t.status = 'RESOLVED';
+    t.updatedAt = new Date().toISOString();
+    return { ticket: ticketView(t) };
+  }],
   // Password reset: no email is sent in the preview; the code is always 246810.
   ['POST', /^\/auth\/password\/forgot$/, () => ({ ok: true, expiresInMinutes: 15 })],
   [

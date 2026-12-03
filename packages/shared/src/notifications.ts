@@ -22,6 +22,8 @@ export const NOTIFICATION_EVENTS = [
   'AGENCY_APPROVED',
   'AGENCY_REJECTED',
   'WALLET_TRANSACTION',
+  'SUPPORT_TICKET_RECEIVED',
+  'SUPPORT_TICKET_REPLY',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -68,6 +70,18 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'A top-up is credited or rejected, or a manual adjustment is posted',
     audience: 'agency',
     variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', what: 'Top-up credited', amount: 'NPR 50,000', balance: 'NPR 1,25,000', reference: 'JN7Q2K9WXB', note: 'NIBL-4471902' },
+  },
+  SUPPORT_TICKET_RECEIVED: {
+    label: 'Support request received',
+    trigger: 'A customer opens a support ticket',
+    audience: 'customer',
+    variables: { name: 'Sita Rai', ticketReference: 'SP7Q2KWX', subject: 'Refund for YHK7Q2WD', bookingReference: 'YHK7Q2WD', ticketUrl: 'https://yatrahyve.com/support/SP7Q2KWX' },
+  },
+  SUPPORT_TICKET_REPLY: {
+    label: 'Support reply',
+    trigger: 'Our support team replies to a ticket (internal notes are never sent)',
+    audience: 'customer',
+    variables: { name: 'Sita Rai', ticketReference: 'SP7Q2KWX', subject: 'Refund for YHK7Q2WD', message: 'We have approved your refund. It will reach your eSewa wallet within 7 working days.', ticketUrl: 'https://yatrahyve.com/support/SP7Q2KWX' },
   },
 };
 

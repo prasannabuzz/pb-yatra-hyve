@@ -11,3 +11,4 @@ export * from './notification-templates';
 export * from './payments';
 export * from './customer';
 export * from './bus';
+export * from './support';

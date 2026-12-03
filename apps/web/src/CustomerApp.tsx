@@ -13,6 +13,7 @@ import { SiteProvider } from './lib/cms';
 import { ResultsPage } from './pages/Results';
 import { BusResultsPage } from './pages/Bus';
 import { BusCheckoutPage, BusSeatsPage } from './pages/BusTrip';
+import { NewSupportPage, SupportHomePage, SupportTicketPage } from './pages/Support';
 import { DemoGatewayPage, TicketPrintPage } from './preview/DemoPages';
 import { isDemo } from './lib/mode';
 
@@ -43,6 +44,9 @@ export function CustomerApp() {
           <Route path="/manage" element={<ManagePage />} />
           <Route path="/status" element={<FlightStatusPage />} />
           <Route path="/help" element={<HelpPage />} />
+          <Route path="/support" element={<SupportHomePage />} />
+          <Route path="/support/new" element={<NewSupportPage />} />
+          <Route path="/support/:ref" element={<SupportTicketPage />} />
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
