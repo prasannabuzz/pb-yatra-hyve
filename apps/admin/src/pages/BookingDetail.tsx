@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Bus, Download } from 'lucide-react';
+import { Bus, Download, ScrollText } from 'lucide-react';
 import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
@@ -89,6 +89,11 @@ export function BookingDetailPage() {
               </span>
             )}
             {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : 'PNR'} {b.pnr}</span>}
+            {can('audit.view') && (
+              <Link to={`/audit?entityType=booking&entityId=${d.internal.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-sm font-semibold text-ink hover:bg-mist">
+                <ScrollText className="h-4 w-4" /> Audit trail
+              </Link>
+            )}
             {b.passengers.some((p) => p.tickets.some((t) => t.ticketNumber)) && (
               <Btn variant="secondary" onClick={() => printTicket(b, demo)}>
                 <Download className="h-4 w-4" /> E-ticket

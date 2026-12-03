@@ -111,7 +111,7 @@ interface IPaymentGateway {
 | Authorisation | Permission-based RBAC: permissions defined in code, roles and grants stored in the DB and editable in Operations; maker-checker approvals for sensitive finance actions. See [identity-rbac.md](identity-rbac.md) |
 | CSRF | SameSite cookies + mandatory `X-Requested-With: yatrahyve` header on state-changing requests + strict CORS allow-list |
 | Rate limiting | Global limiter, stricter limits on search, auth and payment endpoints |
-| Audit | `booking_status_history` (every state change, actor, reason) and `audit_logs` (admin actions, logins) |
+| Audit | `booking_status_history` (every state change, actor, reason) and `audit_logs` (every staff write, sign-ins, exports; append-only, with a viewer and a route-coverage test: [audit.md](audit.md)) |
 | Background jobs | Durable `jobs` queue (claimed with `FOR UPDATE SKIP LOCKED`, leases, backoff retries) and a `job_schedules` scheduler that runs each recurring task on one instance. See [notifications.md](notifications.md) |
 | Notifications | Transactional outbox: messages are recorded in the same transaction as the change and delivered by the job queue; templates editable in Operations. See [notifications.md](notifications.md) |
 

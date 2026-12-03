@@ -7,6 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
+import { auditDemo } from './audit-mock';
 import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity, SUPPLIER_VERIFICATION_LABELS, agreementMismatches, agreementState, type SettlementTerms, type SupplierAgreementInput, type SupplierContactInput, type SupplierManagementView, type SupplierVerificationStatus } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
@@ -693,7 +694,7 @@ const staff = [
   { id: uuid(), email: 'ops1@yatrahyve.test', fullName: 'Sabina Thapa', roles: [roleRef('OPERATIONS_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 2 * 3600_000).toISOString() },
   { id: uuid(), email: 'finance@yatrahyve.test', fullName: 'Rajan Shrestha', roles: [roleRef('FINANCE_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 5 * 3600_000).toISOString() },
   { id: uuid(), email: 'finance2@yatrahyve.test', fullName: 'Anita Gurung', roles: [roleRef('FINANCE_EXECUTIVE')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 3 * 3600_000).toISOString() },
-  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Sabina Thapa', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - DAY).toISOString() },
+  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Nisha Rai', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - DAY).toISOString() },
   { id: uuid(), email: 'content@yatrahyve.test', fullName: 'Sujan Karki', roles: [roleRef('CONTENT_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 2 * DAY).toISOString() },
   { id: uuid(), email: 'support2@yatrahyve.test', fullName: 'Kiran Adhikari', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: false, lockedUntil: null, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
 ];
@@ -714,6 +715,7 @@ const support = supportDemo({
       refund: b.refund,
     })),
 });
+const audit = auditDemo({ staff, bookings: () => bookings, tickets: () => support.refs() });
 // A few notes so the booking timeline has something to show (3.1).
 {
   const note = (b: Rec | undefined, hoursAfter: number, staffIdx: number, body: string) => {
@@ -1534,7 +1536,7 @@ const routes: [string, RegExp, H][] = [
   }],
   ['POST', /^\/users$/, () => (toast('Demo: staff accounts can’t be created in the preview.'), { ok: true })],
   ['PATCH', /^\/users\/([\w-]+)$/, () => (toast('Demo: staff changes are not saved in the preview.'), { ok: true })],
-  ['GET', /^\/audit-logs$/, () => ({ logs: [] })],
+  ...audit.routes,
   [
     'GET',
     /^\/customers$/,

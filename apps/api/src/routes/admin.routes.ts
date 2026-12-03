@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { REFUND_STATUSES, ACCOUNT_REASON_MAX, ACCOUNT_REASON_MIN, BOOKING_STATUSES, CUSTOMER_SEGMENTS, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, type BookingStatus } from '@yatrahyve/shared';
+import { REFUND_STATUSES, ACCOUNT_REASON_MAX, ACCOUNT_REASON_MIN, BOOKING_STATUSES, CUSTOMER_SEGMENTS, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, AUDIT_ACTOR_TYPES, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -15,7 +15,8 @@ import { supplierRoutes } from './suppliers.routes';
 import { pricingRoutes } from './pricing.routes';
 import { quotesFor } from '../modules/pricing/pricing.service';
 import { syncBookingLedgerSafe } from '../modules/ledger/ledger.service';
-import { financeRoutes } from './finance.routes';
+import { financeRoutes, period } from './finance.routes';
+import { auditCsv, auditPage, type AuditFilter } from '../modules/admin/audit-log.service';
 import { supportAdminRoutes } from './support.routes';
 import { jobRoutes, notificationRoutes } from './notifications.routes';
 import { bankTransferRoutes, paymentMethodRoutes } from './payment-methods.routes';
@@ -710,13 +711,51 @@ export function adminRoutes(): Router {
     }),
   );
 
+  // ---------------- audit log (3.7)
+  const auditQuery = z.object({
+    area: z.string().regex(/^[a-z_]{2,30}$/).optional(),
+    action: z.string().trim().regex(/^[a-z0-9_.]{2,60}$/).optional(),
+    actorType: z.enum(AUDIT_ACTOR_TYPES).optional(),
+    actorId: z.string().trim().max(60).optional(),
+    entityType: z.string().trim().regex(/^[a-z_]{2,40}$/).optional(),
+    entityId: z.string().trim().max(60).optional(),
+    q: z.string().trim().max(80).optional(),
+  });
+  const auditFilter = (query: unknown): AuditFilter => {
+    const p = period(query);
+    const f = parse(auditQuery, query);
+    if ((p.to.getTime() - p.from.getTime()) / 86400_000 > 366) throw new AppError('VALIDATION_ERROR', 'Choose at most 366 days');
+    return { ...p, ...f, q: f.q || undefined };
+  };
+  const day = (d: Date) => new Date(d.getTime() + 5.75 * 3600_000).toISOString().slice(0, 10);
+
   r.get(
     '/audit-logs',
     requirePermission('audit.view'),
     asyncHandler(async (req, res) => {
+      const f = auditFilter(req.query);
       const q = parse(page, req.query);
-      const rows = await db().select().from(schema.auditLogs).orderBy(desc(schema.auditLogs.createdAt)).limit(q.pageSize).offset((q.page - 1) * q.pageSize);
-      res.json({ logs: rows });
+      res.json({ from: day(f.from), to: day(new Date(f.to.getTime() - 1)), ...(await auditPage(f, q.page, q.pageSize)) });
+    }),
+  );
+
+  r.get(
+    '/audit-logs/export',
+    requirePermission('audit.view'),
+    limiter(10 * 60_000, 20),
+    asyncHandler(async (req, res) => {
+      const f = auditFilter(req.query);
+      const out = await auditCsv(f);
+      const from = day(f.from);
+      const to = day(new Date(f.to.getTime() - 1));
+      // Exporting the trail is itself on the trail.
+      await audit(req, 'audit.export', undefined, { from, to, area: f.area ?? null, action: f.action ?? null, actorType: f.actorType ?? null, actorId: f.actorId ?? null, entityType: f.entityType ?? null, entityId: f.entityId ?? null, q: f.q ?? null, rows: out.rows, truncated: out.truncated });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="yatrahyve-audit-${from}-to-${to}.csv"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Export-Rows', String(out.rows));
+      res.setHeader('X-Export-Truncated', String(out.truncated));
+      res.send(out.csv);
     }),
   );
 

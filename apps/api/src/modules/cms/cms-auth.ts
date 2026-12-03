@@ -107,29 +107,33 @@ export async function savePermissionMatrix(matrix: CmsPermissionMatrix) {
 /** CMS session required (a staff session for the CMS app). */
 export function requireCms() {
   const staff = requireStaff('cms');
-  return (req: Request, res: Response, next: NextFunction) =>
+  const guard = (req: Request, res: Response, next: NextFunction) =>
     staff(req, res, (err?: unknown) => {
       if (err) return next(err);
       req.cms = toCmsActor(req.staff!);
       next();
     });
+  // App access only; the route-coverage test (3.7) still wants a capability or area check on writes.
+  return Object.assign(guard, { permissions: ['cms.access'] });
 }
 
 export const hasArea = (a: CmsActor, area: CmsArea) => a.policy.areas.includes(area);
 export const hasCap = (a: CmsActor, cap: CmsCapability) => a.policy.capabilities.includes(cap);
 
 export function requireCap(cap: CmsCapability) {
-  return (req: Request, _res: Response, next: NextFunction) => {
+  // `permissions` lets the route-coverage test (3.7) see which routes are guarded.
+  return Object.assign((req: Request, _res: Response, next: NextFunction) => {
     if (!req.cms || !hasCap(req.cms, cap)) return next(new AppError('FORBIDDEN', 'You do not have permission for this action'));
     next();
-  };
+  }, { permissions: [`cms:${cap}`] });
 }
 
 export function requireArea(area: CmsArea) {
-  return (req: Request, _res: Response, next: NextFunction) => {
+  // `permissions` lets the route-coverage test (3.7) see which routes are guarded.
+  return Object.assign((req: Request, _res: Response, next: NextFunction) => {
     if (!req.cms || !hasArea(req.cms, area)) return next(new AppError('FORBIDDEN', 'You do not have permission for this section'));
     next();
-  };
+  }, { permissions: [`cms:${area}`] });
 }
 
 /** May this actor edit this entry? (area permission + own/assigned restriction) */

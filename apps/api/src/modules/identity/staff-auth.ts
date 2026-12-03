@@ -96,11 +96,13 @@ export function requireStaff(app: StaffApp) {
 
 /** Passes when the staff member holds ANY of the listed permissions. */
 export function requirePermission(...perms: Permission[]) {
-  return (req: Request, _res: Response, next: NextFunction) => {
+  const guard = (req: Request, _res: Response, next: NextFunction) => {
     if (!req.staff) return next(new AppError('UNAUTHORIZED', 'Sign-in required'));
     if (perms.length && !perms.some((p) => req.staff!.permissions.has(p))) return next(new AppError('FORBIDDEN', 'You do not have permission for this action'));
     next();
   };
+  // `permissions` lets the route-coverage test (3.7) see which routes are guarded.
+  return Object.assign(guard, { permissions: perms });
 }
 
 const loginBody = z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(128) });

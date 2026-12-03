@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
+import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -54,6 +54,20 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
   const loc = useLocation();
   const navigate = useNavigate();
   useEffect(() => setMobileOpen(false), [loc.pathname]);
+  // The phone menu: focus its close button, Escape closes it, focus goes back to the menu button (3.7).
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    menuClose.current?.focus();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false);
+    document.addEventListener('keydown', k);
+    const button = menuButton.current;
+    return () => {
+      document.removeEventListener('keydown', k);
+      button?.focus();
+    };
+  }, [mobileOpen]);
   useEffect(() => {
     const on = (e: Event) => {
       const id = Date.now();
@@ -114,6 +128,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       items: [
         { to: '/users', label: 'Staff', Icon: UserCog, perm: ['staff.manage'] },
         { to: '/roles', label: 'Roles & permissions', Icon: KeyRound, perm: ['staff.manage', 'rbac.manage'] },
+        { to: '/audit', label: 'Audit log', Icon: ScrollText, perm: ['audit.view'] },
       ],
     },
   ];
@@ -191,11 +206,11 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
     <div className="min-h-screen bg-mist lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="sticky top-[var(--pv-offset,0px)] hidden h-[calc(100vh-var(--pv-offset,0px))] lg:block">{sidebar}</aside>
       {mobileOpen && (
-        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-label="Navigation">
-          <button className="absolute inset-0 bg-ink/50" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />
+        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <button className="absolute inset-0 bg-ink/50" onClick={() => setMobileOpen(false)} aria-label="Close navigation" tabIndex={-1} />
           <div className="absolute inset-y-0 left-0 w-72 animate-slide-up shadow-2xl">
             {sidebar}
-            <button onClick={() => setMobileOpen(false)} className="absolute right-3 top-5 rounded-lg p-1.5 text-white/70 hover:bg-white/10" aria-label="Close">
+            <button ref={menuClose} onClick={() => setMobileOpen(false)} className="absolute right-3 top-5 rounded-lg p-1.5 text-white/70 hover:bg-white/10" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -205,12 +220,12 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       <div className="min-w-0">
         <header className="sticky top-[var(--pv-offset,0px)] z-40 border-b border-line bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
-            <button className="rounded-lg p-2 text-ink lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
+            <button ref={menuButton} className="rounded-lg p-2 text-ink lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation" aria-expanded={mobileOpen}>
               <Menu className="h-5 w-5" />
             </button>
             <form onSubmit={submitSearch} className="relative hidden max-w-md flex-1 sm:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search booking ref, PNR, passenger, email…" className="h-10 w-full rounded-xl border border-line bg-mist pl-9 pr-16 text-sm placeholder:text-ink-faint focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100" />
+              <input type="search" aria-label="Search bookings" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search booking ref, PNR, passenger, email…" className="h-10 w-full rounded-xl border border-line bg-mist pl-9 pr-16 text-sm placeholder:text-ink-faint focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100" />
               <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded border border-line bg-white px-1.5 text-[10px] font-semibold text-ink-faint">Enter</kbd>
             </form>
             <div className="ml-auto flex items-center gap-2">

@@ -4,11 +4,14 @@ import { db, schema } from '../db/client';
 import { AppError, isAppError } from './errors';
 import { logger } from './logger';
 
-export const asyncHandler =
-  (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler =>
-  (req, res, next) => {
-    fn(req, res, next).catch(next);
-  };
+export const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler =>
+  // `handler` lets the route-coverage test (3.7) read the wrapped function.
+  Object.assign(
+    (req: Request, res: Response, next: NextFunction) => {
+      fn(req, res, next).catch(next);
+    },
+    { handler: fn },
+  );
 
 export function parse<T extends z.ZodTypeAny>(schemaDef: T, data: unknown): z.infer<T> {
   const r = schemaDef.safeParse(data);

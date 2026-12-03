@@ -112,6 +112,7 @@ export function supplierRoutes(): Router {
     asyncHandler(async (req, res) => {
       const c = known(parse(code, req.params.code), req.ctx);
       const result = await req.ctx.suppliers.healthCheck(c);
+      await audit(req, 'supplier.health_check', { type: 'supplier', id: c }, { ok: result.ok });
       res.json({ result, supplier: (await req.ctx.suppliers.views()).find((s) => s.code === c) });
     }),
   );

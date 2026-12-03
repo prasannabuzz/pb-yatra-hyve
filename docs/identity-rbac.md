@@ -43,6 +43,10 @@ Milestone 1.1. Authoritative code: `packages/shared/src/permissions.ts` (catalog
 - Disabling a person, resetting their password or changing their roles bumps `token_version`; their open
   sessions stop working on the next request.
 
+### Audit
+Every staff write is audited, and a test checks that every staff route is permission-checked and every staff
+write writes an audit entry. The log is append-only and has a viewer (`audit.view`). See [audit.md](audit.md).
+
 ## Maker-checker approvals
 
 Sensitive actions (`APPROVAL_ACTIONS`: `refund.process`, `finance.wallet.adjust`, `finance.credit.manage`, `finance.supplier.pay`)

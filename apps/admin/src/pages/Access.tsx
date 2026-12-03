@@ -464,7 +464,7 @@ export function ApprovalsPage() {
                 </div>
                 {rejecting === a.id && (
                   <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void act(a.id, 'reject', { note }); }}>
-                    <input autoFocus required minLength={3} className={`${input} flex-1`} placeholder="Reason for rejecting (shown to the requester)" value={note} onChange={(e) => setNote(e.target.value)} />
+                    <input autoFocus required minLength={3} className={`${input} flex-1`} aria-label="Reason for rejecting" placeholder="Reason for rejecting (shown to the requester)" value={note} onChange={(e) => setNote(e.target.value)} />
                     <Btn type="button" variant="ghost" onClick={() => setRejecting(null)}>Cancel</Btn>
                     <Btn type="submit" variant="danger" loading={busy === a.id}>Reject</Btn>
                   </form>

@@ -99,6 +99,7 @@ export function supportDemo(ctx: DemoSupportContext): {
   escalatedCount: () => number;
   chips: (reference: string, kind: 'cancellation' | 'refund') => SupportTicketChip[];
   forBooking: (reference: string) => DemoBookingTicket[];
+  refs: () => { id: string; reference: string }[];
   forCustomer: (email: string) => AdminCustomerSupportTicket[];
 } {
   const policies: Record<SupportPriority, SlaPolicyView> = Object.fromEntries(
@@ -496,6 +497,7 @@ export function supportDemo(ctx: DemoSupportContext): {
       all()
         .filter((t) => t.booking?.reference === reference && (t.link === kind || (kind === 'refund' && t.category === 'REFUND') || (kind === 'cancellation' && t.category === 'CANCELLATION')))
         .map((t) => ({ reference: t.reference, status: t.status, escalationLevel: t.escalationLevel })),
+    refs: () => all().map((t) => ({ id: t.id, reference: t.reference })),
     forBooking: (reference) => all().filter((t) => t.booking?.reference === reference).map((t) => ({ reference: t.reference, subject: t.subject, status: t.status, createdAt: t.createdAt, messages: t.messages })),
     /** A customer's support requests (3.3), newest first. */
     forCustomer: (email) =>

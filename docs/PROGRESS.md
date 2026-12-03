@@ -19,15 +19,16 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 2.3 — Bus booking flow (consumer) | ✅ Done (2026-12-03) |
 | 2.4 — Support tickets, cancellation & refund tracking | ✅ Done (2026-12-03) |
 | 2.5 — Consumer acceptance & polish | ✅ Done (2026-12-03) |
-| **Step 3 — Operations** | In progress |
+| **Step 3 — Operations** | ✅ Done (2026-12-03) |
 | 3.1 — Unified booking operations | ✅ Done (2026-12-03) |
 | 3.2 — Dashboard & reporting | ✅ Done |
 | 3.3 — Customer management | ✅ Done |
 | 3.4 — Supplier management | ✅ Done |
 | 3.5 — Finance: payments, refunds & reconciliation | ✅ Done |
 | 3.6 — Support desk: escalation & SLAs | ✅ Done |
-| 3.7 — Audit trail & Operations acceptance | ⏭ Next |
-| Steps 4–7 | Pending |
+| 3.7 — Audit trail & Operations acceptance | ✅ Done |
+| Step 4 — CMS | ⏭ Next |
+| Steps 5–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -1865,3 +1866,106 @@ requests close after 7 quiet days. Details: [support.md](support.md).
 **External dependencies:** none.
 
 **Next:** 3.7 — Audit trail & Operations acceptance.
+
+## 3.7 — Audit trail & Operations acceptance (2026-12-03)
+
+Step 3 is complete. Authorized staff can monitor and manage bookings, supplier transactions, cancellations,
+refunds and support issues. A test now proves that every staff route checks a permission and every staff
+change writes an audit entry. The audit trail can't be edited, and it has a viewer with filters and CSV export.
+Operations was given a keyboard and mobile pass. Details: [audit.md](audit.md).
+
+**Completed**
+- **Route coverage test** (`route-coverage.test.ts`): walks the real router: 163 staff routes, 93 of them writes.
+  - Every route under `/api/admin` and `/api/cms/admin` must have a permission guard, and every write an audit
+    call (or the maker-checker path).
+  - Exceptions are listed with reasons. Routes said to be checked or audited in a service must call it, and
+    stale entries fail the test.
+  - The walk is itself tested on a small router.
+  - `requirePermission`, `requireCms`, `requireCap` and `requireArea` now tag themselves, and `asyncHandler`
+    keeps the wrapped function, so the test can read them. No behaviour change.
+  - Gap found and fixed: the supplier health check wasn't audited (now `supplier.health_check`).
+- **Audit log viewer:**
+  - API: `GET /api/admin/audit-logs` with period, area, action, actor type, staff member, record and text
+    filters, paging, staff names and record links (booking, support request, refund, customer, supplier), and
+    facets for the menus;
+  - `GET /audit-logs/export` gives the same filter as CSV (up to 50,000 rows, formula-safe cells, rate
+    limited), and the export is itself audited (`audit.export`);
+  - admin: Access → Audit log (`/audit`), with filters in the URL, a details drawer (*Everything by this
+    person*, *Everything on this record*) and Export CSV;
+  - booking detail has an *Audit trail* button.
+- **Append-only:** `audit_logs` is protected by the `yh_forbid_change()` trigger.
+- **Step 3 acceptance test** (`operations-acceptance.test.ts`): one guest flight, end to end over HTTP, each
+  step by the owning role with default permissions, each first refused for a role that must not do it.
+  - Monitoring: the dashboard (Reporting Analyst, who can't open bookings); the booking list, detail and
+    timeline (Booking Executive).
+  - Supplier transactions: the Buddha Air call log and a health check (Supplier Manager; refused for Customer
+    Support and the Booking Executive).
+  - A booking note (Customer Support; refused for the analyst).
+  - Cancellation: requested by the customer, seen in the queue, refused for Customer Support, resolved by
+    the Booking Executive.
+  - Refund: approved by the Finance Manager (refused for the Finance Executive and the Booking Executive);
+    paid by the Finance Executive; the maker can't confirm their own payout, and a second Finance Manager
+    does; the customer sees it paid.
+  - A support request linked to the refund: answered by Customer Support, escalated, and lowered only by
+    the Operations Manager; it shows in the SLA report.
+  - The audit trail names the right person for every step, and is readable only with `audit.view` (the
+    Operations Manager gets 403); the export works.
+- **Mobile and accessibility pass** (all 30 Operations pages at 375 px, checked by a script in the preview):
+  - no horizontal overflow, and one page heading each;
+  - every search box now has a label (the shared `SearchBox`, the header search, the approval reject reason);
+  - clickable table rows and cards are reachable with Tab and open with Enter or Space, with a focus ring;
+  - tabs move with the arrow keys (one tab stop);
+  - drawers: focus moves into the panel and returns to where it was, Tab stays inside, they are labelled by
+    their title, and with stacked panels Escape closes only the top one (it used to close both);
+  - the phone menu: `aria-modal`, Escape closes it, focus moves to its close button and back to the menu
+    button, and `aria-expanded` is set.
+- Demo data (`/preview/admin`): audit entries for all of the above. The duplicate demo staff name ("Sabina
+  Thapa" twice) is now Nisha Rai for the support agent.
+
+**Database changes** (migration `0019_audit_log`)
+- New indexes on `audit_logs`: `(action, created_at)` and `(actor_id, created_at)`.
+- New trigger `audit_logs_immutable`. Applied to a copy of the dev database.
+
+**API changes**
+- `GET /api/admin/audit-logs` now takes filters and returns `{from, to, total, page, pageSize, logs, facets}`
+  instead of a bare `{logs}`. Rows are shaped (`at`, `actorName`, `entityLabel`, `entityPath`, …).
+- New: `GET /api/admin/audit-logs/export` (CSV).
+- New audit actions: `audit.export` and `supplier.health_check`.
+- Shared: `audit.ts` (actor types, area labels, row and page types, the export limit).
+
+**Tests:** 327/327 pass (307 before, plus 6 in `route-coverage.test.ts`, 7 in `audit-log.test.ts` and 7 in `operations-acceptance.test.ts`).
+- **Route coverage:** 6 tests: permission on every staff route, audit on every staff write, exemptions that
+  name a real service call, no stale exemptions, and a self-check of the walk.
+- **Audit log:** 7 tests:
+  - 403 without `audit.view`;
+  - newest first, with names and record links, sign-ins under the person and a refused one anonymous;
+  - each filter, and a `%` searched literally;
+  - paging, an empty period, and validation (dates, over 366 days, a bad actor type or area);
+  - the CSV export and its own audit entry;
+  - `UPDATE` and `DELETE` refused by the database.
+- **Step 3 acceptance:** 7 scenarios, as above.
+
+**Checks**
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- preview: the audit log (area filter, details drawer, one-record filter, CSV export) and the booking's
+  *Audit trail*; keyboard flow on Refunds (Tab to a row, Enter, focus in the drawer, stacked drawer, Escape
+  twice back to the row); the 375 px script on 30 pages.
+
+**Outstanding / notes**
+- **Not covered by the coverage test:** agency (`/api/b2b`) and customer (`/api/me`) routes.
+- **No retention:** the audit table grows without limit, by design (append-only).
+- **Who can read the log:** `audit.view` stays Super Admin by default. Grant it in Roles & permissions (for
+  example to Operations Manager) if wanted.
+- **Not a full WCAG audit:** the accessibility pass is keyboard and labelling; colour contrast and screen
+  reader runs (VoiceOver, NVDA) haven't been done.
+- **Step 3 deferred items, as noted in each milestone:**
+  - no business hours for SLAs;
+  - no live gateway refund or settlement APIs, and settlement CSV columns unverified;
+  - no IRD/CBMS link;
+  - no supplier payment runs;
+  - no staff email on escalation.
+
+**External dependencies:** none.
+
+**Next:** Step 4 — CMS.

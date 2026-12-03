@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Inbox, Loader2, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
@@ -175,6 +175,19 @@ export function DataTable<T>({ rows, columns, rowKey, onRowClick, empty, initial
       })
     : rows;
   if (!rows.length) return <>{empty ?? <EmptyNote />}</>;
+  // Clickable rows are reachable and openable from the keyboard (3.7): Tab to the row, Enter or Space opens it.
+  const rowProps = (r: T) =>
+    onRowClick
+      ? {
+          onClick: () => onRowClick(r),
+          tabIndex: 0,
+          onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+            if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            onRowClick(r);
+          },
+        }
+      : {};
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -197,7 +210,7 @@ export function DataTable<T>({ rows, columns, rowKey, onRowClick, empty, initial
           </thead>
           <tbody className="divide-y divide-line">
             {sorted.map((r) => (
-              <tr key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx('align-middle', onRowClick && 'cursor-pointer hover:bg-brand-50/40')}>
+              <tr key={rowKey(r)} {...rowProps(r)} className={cx('align-middle', onRowClick && 'cursor-pointer outline-none hover:bg-brand-50/40 focus-visible:bg-brand-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500')}>
                 {columns.map((c) => (
                   <td key={c.key} className={cx('whitespace-nowrap px-3 py-2.5', c.className)}>
                     {c.render(r)}
@@ -210,7 +223,7 @@ export function DataTable<T>({ rows, columns, rowKey, onRowClick, empty, initial
       </div>
       <ul className="divide-y divide-line md:hidden">
         {sorted.map((r) => (
-          <li key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx('space-y-1.5 px-4 py-3', onRowClick && 'cursor-pointer active:bg-mist')}>
+          <li key={rowKey(r)} {...rowProps(r)} className={cx('space-y-1.5 px-4 py-3', onRowClick && 'cursor-pointer outline-none active:bg-mist focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500')}>
             {cardTitle && <div className="font-bold text-ink">{cardTitle(r)}</div>}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
               {columns
@@ -271,7 +284,7 @@ export function SearchBox({ value, onChange, placeholder, onSubmit }: { value: s
       className="relative min-w-0 flex-1 sm:max-w-xs"
     >
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-9 w-full rounded-lg border border-line-strong bg-white pl-9 pr-3 text-sm placeholder:text-ink-faint focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
+      <input type="search" aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-9 w-full rounded-lg border border-line-strong bg-white pl-9 pr-3 text-sm placeholder:text-ink-faint focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
     </form>
   );
 }
@@ -286,9 +299,21 @@ export function SelectSm({ value, onChange, children, label }: { value: string; 
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { value: T; label: ReactNode; count?: number }[] }) {
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-line scrollbar-none" role="tablist">
+    <div
+      className="flex gap-1 overflow-x-auto border-b border-line scrollbar-none"
+      role="tablist"
+      onKeyDown={(e) => {
+        // Left/Right move between tabs (3.7).
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const i = tabs.findIndex((t) => t.value === value);
+        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        e.preventDefault();
+        onChange(next.value);
+        requestAnimationFrame(() => (e.currentTarget.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus());
+      }}
+    >
       {tabs.map((t) => (
-        <button key={t.value} role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)} className={cx('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors', value === t.value ? 'border-brand-600 text-brand-800' : 'border-transparent text-ink-soft hover:text-ink')}>
+        <button key={t.value} role="tab" aria-selected={value === t.value} tabIndex={value === t.value ? 0 : -1} onClick={() => onChange(t.value)} className={cx('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors', value === t.value ? 'border-brand-600 text-brand-800' : 'border-transparent text-ink-soft hover:text-ink')}>
           {t.label}
           {t.count != null && <span className={cx('rounded-full px-1.5 text-[11px] font-bold', value === t.value ? 'bg-brand-100 text-brand-800' : 'bg-mist text-ink-faint')}>{t.count}</span>}
         </button>
@@ -334,20 +359,51 @@ export function Loading({ rows = 4 }: { rows?: number }) {
 /* ---------------------------------------------------------------- drawer */
 
 export function Drawer({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  // Callers pass a new onClose on every render; read the latest without re-running the focus effect.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Focus moves into the panel and comes back to where it was when the panel closes (3.7).
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('[data-drawer-close]')?.focus();
+    const k = (e: globalThis.KeyboardEvent) => {
+      // With stacked panels only the top one reacts.
+      const dialogs = document.querySelectorAll('[data-drawer]');
+      if (dialogs[dialogs.length - 1] !== ref.current) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close.current();
+      } else if (e.key === 'Tab') {
+        const f = [...ref.current!.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]')].filter((x) => x.offsetParent !== null);
+        if (!f.length) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
     document.addEventListener('keydown', k);
-    return () => document.removeEventListener('keydown', k);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener('keydown', k);
+      if (before?.isConnected) before.focus();
+    };
+  }, [open]);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[65]" role="dialog" aria-modal="true">
+    <div ref={ref} data-drawer className="fixed inset-0 z-[65]" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <button className="absolute inset-0 animate-fade-in bg-ink/40" onClick={onClose} aria-label="Close" tabIndex={-1} />
       <aside className="absolute inset-y-0 right-0 flex w-full max-w-lg animate-slide-up flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <div className="min-w-0 font-bold text-ink">{title}</div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-ink-faint hover:bg-mist" aria-label="Close panel">
+          <div id={titleId} className="min-w-0 font-bold text-ink">{title}</div>
+          <button data-drawer-close onClick={onClose} className="rounded-lg p-1.5 text-ink-faint hover:bg-mist" aria-label="Close panel">
             <X className="h-5 w-5" />
           </button>
         </div>

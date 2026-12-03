@@ -1,3 +1,4 @@
+import { AuditLogPage } from './pages/Audit';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Lock, ShieldCheck } from 'lucide-react';
@@ -139,6 +140,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/users" element={<StaffPage />} />
           <Route path="/roles" element={<RolesPage />} />
           <Route path="/approvals" element={<ApprovalsPage />} />
+          <Route path="/audit" element={<AuditLogPage />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </Shell>

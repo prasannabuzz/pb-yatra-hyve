@@ -869,7 +869,13 @@ export const auditLogs = pgTable(
     ip: varchar('ip', { length: 64 }),
     createdAt: createdAt(),
   },
-  (t) => [index('audit_logs_created_idx').on(t.createdAt), index('audit_logs_entity_idx').on(t.entityType, t.entityId)],
+  (t) => [
+    index('audit_logs_created_idx').on(t.createdAt),
+    index('audit_logs_entity_idx').on(t.entityType, t.entityId),
+    // Audit log viewer filters (3.7).
+    index('audit_logs_action_idx').on(t.action, t.createdAt),
+    index('audit_logs_actor_idx').on(t.actorId, t.createdAt),
+  ],
 );
 
 // ---------------------------------------------------------------- CMS (customer-facing website content)
