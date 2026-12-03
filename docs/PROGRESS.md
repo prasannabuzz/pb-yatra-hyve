@@ -19,7 +19,14 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 2.3 — Bus booking flow (consumer) | ✅ Done (2026-12-03) |
 | 2.4 — Support tickets, cancellation & refund tracking | ✅ Done (2026-12-03) |
 | 2.5 — Consumer acceptance & polish | ✅ Done (2026-12-03) |
-| Step 3 — Operations | ⏭ Next |
+| **Step 3 — Operations** | In progress |
+| 3.1 — Unified booking operations | ⏭ Next |
+| 3.2 — Dashboard & reporting | Pending |
+| 3.3 — Customer management | Pending |
+| 3.4 — Supplier management | Pending |
+| 3.5 — Finance: payments, refunds & reconciliation | Pending |
+| 3.6 — Support desk: escalation & SLAs | Pending |
+| 3.7 — Audit trail & Operations acceptance | Pending |
 | Steps 4–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -37,6 +44,43 @@ confirmation, e-tickets, Manage booking and cancellation requests. Step 2 fills 
 
 Hotels, eSIM, international flights, rentals and tours stay out of Step 2. The product-agnostic booking core
 from 1.2 is what lets them be added later.
+
+**Step 3 plan.** The spec's acceptance criterion: *authorized employees can monitor and manage customer bookings,
+supplier transactions, cancellations, refunds and operational issues. All sensitive actions must be
+permission-controlled and auditable.*
+
+Already in place from Steps 1–2:
+- the Operations app with permission-driven navigation and the spec's ten roles, editable in Roles &
+  permissions, plus maker-checker approvals for sensitive actions;
+- the bookings list and detail, with lifecycle history, payments, ticketing retry, reconciliation, cancellation
+  resolution, the API call log and the ledger;
+- payments, bank transfers, refunds, ledger, agency wallets and top-ups, payment methods and pricing;
+- the customers list and profile; supplier integration health and settings; notifications; background jobs;
+  reports;
+- the support queue (2.4); and an audit log API with no page yet.
+
+Gaps against the spec's Step 3 list:
+- the booking pages are flight-shaped (bus seats aren't shown, and the travel-date filter skips buses);
+- there are no internal booking notes;
+- the dashboard lacks gross booking value, commissions, product-wise revenue and supplier performance;
+- supplier management is integration-only (no profiles, agreements or settlement);
+- there are no supplier-payable, settlement or reconciliation reports, and no exports;
+- support has no escalation or SLAs;
+- the audit log has no viewer;
+- nothing systematically checks that every staff action is permission-checked and audited.
+
+| Milestone | Scope |
+|---|---|
+| 3.1 | Product-aware booking list and detail. Bus itinerary, seats, operator PNR and operator calls; product and travel-date filters for every product; internal booking notes; one timeline (status, payments, messages, notes, support); a cancellation queue across products |
+| 3.2 | Dashboard (gross booking value, net revenue, commissions, product-wise revenue, supplier performance, cancellation and refund requests; daily, weekly and monthly). Reports: product, route, supplier and agency sales; commission; cancellation and refund rates; conversion. Date filters, CSV export, access by `report.view` |
+| 3.3 | Customer management: verification status, account status (deactivate and reactivate, permission-controlled and audited), payment and support history, search |
+| 3.4 | Supplier management: supplier profiles (registration, verification status, contacts), commission agreements, settlement terms, product availability, alongside the existing API configuration and health |
+| 3.5 | Finance: payment monitoring and gateway-vs-ledger reconciliation; one refund workflow across products (initiate → approve → pay); supplier payable and agency receivable; settlement, tax and invoice records; immutable history checked |
+| 3.6 | Support desk: escalation levels and SLA timers, links from cancellation and refund requests, SLA reporting, auto-close of resolved requests (from 2.4) |
+| 3.7 | Audit log viewer (filters, export); a test that every staff write route checks a permission and writes an audit entry; Step 3 acceptance tests; an Operations mobile and accessibility pass |
+
+Agencies (onboarding, KYC, commissions, wallets as the agency sees them) are Step 5. Operations already has the
+agency status, wallet, credit and top-up controls those will build on.
 
 ---
 
