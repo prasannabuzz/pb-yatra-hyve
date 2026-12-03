@@ -37,7 +37,9 @@ Customer sessions carry the account's token version (`users.token_version`) and 
 
 - **Changing the password** signs out every other device. This device gets a new session.
 - **Resetting the password** (forgot password) signs out every device.
-- **Deactivating an account** ends its sessions at once. Before 2.1 a session lasted up to 7 days.
+- **Deactivating an account** ends its sessions at once. Before 2.1 a session lasted up to 7 days. Since
+  3.3, Operations deactivates and reactivates accounts from the customer profile
+  ([customer-management.md](customer-management.md)).
 
 Sessions issued before 2.1 have no version. They count as version 0, so nobody is signed out by the upgrade.
 
@@ -73,4 +75,5 @@ All need a customer session.
 
 - Changing the account email: it needs verifying the new address first. Support handles it for now.
 - Wishlist and in-app notification centre (spec §3.1 Customer Account): later in Step 2 or Step 4.
-- Operations doesn't show verification status on the customer page yet (Step 3, customer management).
+- ~~Operations doesn't show verification status on the customer page yet.~~ Done in 3.3: see
+  [customer-management.md](customer-management.md).

@@ -1423,3 +1423,24 @@ export const bookingNotes = pgTable(
   },
   (t) => [index('booking_notes_booking_idx').on(t.bookingId, t.createdAt)],
 );
+
+/**
+ * Staff deactivating or reactivating a customer account (3.3). `users.is_active` holds the current state;
+ * this is the history, with who did it and why.
+ */
+export const customerAccountEvents = pgTable(
+  'customer_account_events',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    action: varchar('action', { length: 12 }).notNull(),
+    reason: text('reason').notNull(),
+    staffId: uuid('staff_id')
+      .notNull()
+      .references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('customer_account_events_user_idx').on(t.userId, t.createdAt), check('customer_account_events_action_chk', sql`${t.action} in ('DEACTIVATE','REACTIVATE')`)],
+);

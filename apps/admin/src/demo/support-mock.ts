@@ -6,6 +6,7 @@
  */
 import {
   STATUS_LABELS,
+  type AdminCustomerSupportTicket,
   type BookingStatus,
   type SupportCategory,
   type SupportMessageView,
@@ -66,7 +67,7 @@ export interface DemoBookingTicket {
   messages: SupportMessageView[];
 }
 
-export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp, H][]; openCount: () => number; forBooking: (reference: string) => DemoBookingTicket[] } {
+export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp, H][]; openCount: () => number; forBooking: (reference: string) => DemoBookingTicket[]; forCustomer: (email: string) => AdminCustomerSupportTicket[] } {
   const staffName = (id: string | null) => ctx.staff.find((s) => s.id === id)?.fullName ?? 'Staff';
   const assignable = () => ctx.staff.filter((s) => s.isActive && s.roles.some((r) => SUPPORT_ROLES.includes(r.code)));
   let n = 0;
@@ -254,6 +255,12 @@ export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp,
     routes,
     openCount: () => all().filter((t) => t.status === 'OPEN').length,
     forBooking: (reference) => all().filter((t) => t.booking?.reference === reference).map((t) => ({ reference: t.reference, subject: t.subject, status: t.status, createdAt: t.createdAt, messages: t.messages })),
+    /** A customer's support requests (3.3), newest first. */
+    forCustomer: (email) =>
+      all()
+        .filter((t) => t.contact.email.toLowerCase() === email.toLowerCase())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((t) => ({ id: t.id, reference: t.reference, subject: t.subject, category: t.category, status: t.status, priority: t.priority, bookingReference: t.booking?.reference ?? null, createdAt: t.createdAt, resolvedAt: t.resolvedAt })),
   };
 }
 

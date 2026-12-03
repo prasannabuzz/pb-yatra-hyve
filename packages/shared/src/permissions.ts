@@ -70,6 +70,7 @@ export const PERMISSIONS = [
   { code: 'payment.config.manage', audience: 'STAFF', group: 'Payments & refunds', label: 'Turn payment methods on or off and set their limits', sensitive: true },
 
   { code: 'customer.view', audience: 'STAFF', group: 'Customers', label: 'View customer profiles (personal data)' },
+  { code: 'customer.manage', audience: 'STAFF', group: 'Customers', label: 'Deactivate and reactivate customer accounts' },
 
   { code: 'agency.view', audience: 'STAFF', group: 'Agencies', label: 'View agencies' },
   { code: 'agency.manage', audience: 'STAFF', group: 'Agencies', label: 'Create agencies, change status, manage agency users' },
@@ -160,7 +161,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,

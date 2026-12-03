@@ -40,8 +40,8 @@ Every screen in the preview is now backed by the live API (`apps/api/src/modules
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/admin/customers?q=&segment=registered\|guest\|frequent` | Everyone who has booked (grouped by contact email, case-insensitive) plus registered accounts with no bookings. Returns totals, spend, top route, and `stats`. |
-| `GET /api/admin/customers/:id` | Profile, bookings and activity. The id is the URL-safe base64 of the contact email, because guests have no account id. |
+| `GET /api/admin/customers?q=&segment=…` | Everyone who has booked (grouped by contact email, case-insensitive) plus registered accounts with no bookings. Since 3.3 also verification and account status, open support requests, more segments and search by booking reference, PNR or ticket number: see [customer-management.md](customer-management.md). |
+| `GET /api/admin/customers/:id` | Profile, bookings and activity; since 3.3 also the account, payments, refunds and support history. The id is the URL-safe base64 of the contact email, because guests have no account id. |
 | `GET /api/admin/reports` | Replaced in 3.2 by date-range sales reporting (`from`/`to` or `days`, granularity, product and channel filters, CSV export). See [reporting.md](reporting.md). Super admin, operations and finance only (support gets 403, and the menu item is hidden). Rates that can't be worked out come back as `null` and show as "—". |
 | `GET /api/admin/bookings` | Rows now include `paymentStatus`, `ticketStatus`, `holdExpiresAt`, `ticketNumbers`, `contactEmail`, `customerId`, `gateway`, `airline`. New filters: `paymentStatus`, `ticketStatus`, `departFrom`, `sort=departure`, comma-separated `status`. Search also matches ticket numbers. |
 | `GET /api/admin/payments` | New `gateway` and `q` filters. Rows include `customer` and the linked `refund`. |

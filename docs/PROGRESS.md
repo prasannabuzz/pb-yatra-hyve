@@ -22,8 +22,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | **Step 3 — Operations** | In progress |
 | 3.1 — Unified booking operations | ✅ Done (2026-12-03) |
 | 3.2 — Dashboard & reporting | ✅ Done |
-| 3.3 — Customer management | ⏭ Next |
-| 3.4 — Supplier management | Pending |
+| 3.3 — Customer management | ✅ Done |
+| 3.4 — Supplier management | ⏭ Next |
 | 3.5 — Finance: payments, refunds & reconciliation | Pending |
 | 3.6 — Support desk: escalation & SLAs | Pending |
 | 3.7 — Audit trail & Operations acceptance | Pending |
@@ -1403,3 +1403,110 @@ Checks:
 **External dependencies:** none new.
 
 **Next:** 3.3 — Customer management.
+
+## 3.3 — Customer management (2026-12-03)
+
+Operations can see whether a customer's account is verified and active, review their payments, refunds and
+support history, find them by any booking identifier, and deactivate or reactivate the account. Details:
+[customer-management.md](customer-management.md).
+
+**Completed**
+- **Customer list:**
+  - account status (Registered, Guest, Deactivated) and email and phone verification on every row;
+  - open support requests per customer;
+  - new tabs: Unverified email and Deactivated;
+  - stat cards for verified and deactivated accounts;
+  - search also matches a booking reference, airline or operator PNR, flight or bus ticket number, or phone
+    digits.
+- **Customer profile:**
+  - verification marks next to email and phone, and the last sign-in;
+  - tabs for Bookings, Payments & refunds (every attempt, gateway, status, failure reason; refunds with
+    status and paid-out date), Support (requests with status, linked to the support page) and Account
+    (status, verification dates, history);
+  - the activity feed now includes refunds, support requests and account changes.
+- **Deactivate and reactivate:**
+  - a drawer on the profile asks for a reason and explains the effect;
+  - needs the new `customer.manage` permission;
+  - audited;
+  - a deactivated account can't sign in, and its sessions end at once;
+  - bookings are untouched;
+  - a red banner on the profile shows who deactivated it, when and why.
+- **Sign-in:** a deactivated customer who enters the right password is told the account is deactivated
+  (403). A wrong password still gets the generic message.
+- **Fix:** bus bookings weren't counted as ticketed for customers, and their seat confirmations were missing
+  from the activity feed, because bus tickets are stored per seat. Ticketed now means the booking reached
+  TICKETED, which is how the 3.2 reports count "sold".
+- **Admin demo:** verification and account state for the demo customers, two deactivated accounts with
+  history, support requests per customer, the new search, and deactivate and reactivate against the in-memory
+  copy.
+
+**Database changes:** migration `0015_customer_account_events`:
+- `customer_account_events` (id, user → users cascade, action DEACTIVATE or REACTIVATE, reason, staff →
+  staff_users, created_at);
+- index on (user_id, created_at).
+
+It applied cleanly to a copy of the dev database (`.data/pglite`).
+
+**API changes**
+- `GET /api/admin/customers`:
+  - rows gain `accountStatus`, `emailVerified`, `phoneVerified` and `openSupportTickets`;
+  - segments `unverified` and `deactivated`;
+  - search by booking reference, PNR, ticket number or phone digits;
+  - `stats` gains `verified` and `deactivated`.
+- `GET /api/admin/customers/:id` gains `account`, `payments`, `refunds` and `support`. `activity` adds refund,
+  support and account items.
+- New: `POST /api/admin/customers/:id/deactivate` and `/reactivate`, with `{ reason }`
+  (`customer.manage`, audited, rate-limited).
+- `POST /api/auth/login`: a deactivated account with the right password gets 403 with an explanation.
+- New permission: `customer.manage` (Customers group), on Operations Manager by default and granted to it on
+  existing installs at the next boot.
+- Shared: `customer-admin.ts` (`AdminCustomerRow`, `CustomerAccountInfo`, history row types, segments,
+  reason limits).
+- The customer queries moved from `admin/admin-queries.ts` to `customers/customer-admin.service.ts`.
+
+**Tests:** 261/261 pass (256 before, plus 5 in `customer-management.test.ts`; the customer stats assertion
+in `admin-console-endpoints.test.ts` was updated):
+- **List:**
+  - account status, verification and open support for a registered bus customer and a guest;
+  - the unverified segment before and after verifying;
+  - stats;
+  - an invalid segment gives 400.
+- **Search:** finds the customer by reference (any case), PNR, bus seat ticket number and formatted phone
+  digits; a partial reference doesn't match.
+- **Profile:**
+  - the account, payments (gateway, amount, product), refunds, support request (category, status, booking);
+  - every activity kind, newest first;
+  - the view audit row;
+  - a guest has no account.
+- **Deactivation rules:**
+  - Customer Support gets 403;
+  - a missing or short reason gives 400;
+  - a guest or a bad id gives 404.
+- **Deactivate and reactivate:**
+  - the session ends (401);
+  - the right password gets 403 with the message, a wrong one 401 with the generic message;
+  - deactivating twice gives 409;
+  - the deactivated segment;
+  - the booking is still available to Operations;
+  - reactivating restores sign-in, the history is newest first, and reactivating twice gives 409;
+  - both audit rows carry the reason.
+
+Checks:
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- preview:
+  - the list, the Deactivated tab, a deactivated profile, reactivating with a reason, and the profile tabs;
+  - search by reference, phone and name;
+  - no horizontal overflow at 375 px.
+
+**Outstanding / notes**
+- **No customer email:** the customer isn't emailed when their account is deactivated or reactivated. That
+  would need a new notification template.
+- **Not a block list:** a deactivated person can still look up bookings and book as a guest.
+- **No merge:** customers are grouped by contact email, so one person with two emails shows twice.
+- **No profile editing:** Operations can't edit a customer's name, email or phone, or verify them on their
+  behalf.
+
+**External dependencies:** none new.
+
+**Next:** 3.4 — Supplier management.

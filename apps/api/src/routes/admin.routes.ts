@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { BOOKING_STATUSES, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, type BookingStatus } from '@yatrahyve/shared';
+import { ACCOUNT_REASON_MAX, ACCOUNT_REASON_MIN, BOOKING_STATUSES, CUSTOMER_SEGMENTS, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -25,7 +25,8 @@ import { queueRefund } from '../modules/bookings/orchestrator';
 import { verifyPayment } from '../modules/payments/payment.service';
 import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.service';
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
-import { bookingRows, bookingsDaily, emailFromCustomerId, getCustomer, listCustomers, paymentStatusCondition, ticketStatusCondition } from '../modules/admin/admin-queries';
+import { bookingRows, bookingsDaily, emailFromCustomerId, paymentStatusCondition, ticketStatusCondition } from '../modules/admin/admin-queries';
+import { getCustomer, listCustomers, setCustomerActive } from '../modules/customers/customer-admin.service';
 import { addDays, dashboardPerformance, nptToday, salesReport, type ReportQuery } from '../modules/reports/reports.service';
 import { notifyRefund } from '../modules/notifications/booking-events';
 import { addNote, bookingTimeline, cancellationQueue, listNotes } from '../modules/admin/booking-ops.service';
@@ -560,7 +561,7 @@ export function adminRoutes(): Router {
     '/customers',
     requirePermission('customer.view'),
     asyncHandler(async (req, res) => {
-      const q = parse(page.extend({ q: z.string().trim().max(80).optional(), segment: z.enum(['registered', 'guest', 'frequent']).optional() }), req.query);
+      const q = parse(page.extend({ q: z.string().trim().max(80).optional(), segment: z.enum(CUSTOMER_SEGMENTS).optional() }), req.query);
       res.json(await listCustomers(q));
     }),
   );
@@ -576,6 +577,29 @@ export function adminRoutes(): Router {
       res.json(out);
     }),
   );
+
+  /**
+   * Deactivate or reactivate a registered customer's account. Deactivating blocks sign-in and ends every
+   * session; bookings are untouched. A reason is required, and both are audited.
+   */
+  for (const [action, active] of [['deactivate', false], ['reactivate', true]] as const) {
+    r.post(
+      `/customers/:id/${action}`,
+      requirePermission('customer.manage'),
+      limiter(60_000, 20),
+      asyncHandler(async (req, res) => {
+        const email = emailFromCustomerId(String(req.params.id));
+        if (!email) throw new AppError('NOT_FOUND', 'Customer not found');
+        const { reason } = parse(
+          z.object({ reason: z.string().trim().min(ACCOUNT_REASON_MIN, `Give a reason of at least ${ACCOUNT_REASON_MIN} characters`).max(ACCOUNT_REASON_MAX) }),
+          req.body,
+        );
+        const { userId } = await setCustomerActive(email, active, reason, req.staff!.id);
+        await audit(req, `admin.customer.${action}`, { type: 'user', id: userId }, { reason });
+        res.json(await getCustomer(email));
+      }),
+    );
+  }
 
   // ---------------- reports
   r.get(

@@ -426,9 +426,11 @@ export function publicRoutes(): Router {
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(128) }), req.body);
       const [u] = await db().select().from(schema.users).where(eq(schema.users.email, body.email));
-      if (!u || !u.isActive || !(await verifyPassword(body.password, u.passwordHash))) {
+      if (!u || !(await verifyPassword(body.password, u.passwordHash))) {
         throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
       }
+      // Said only after the right password, so it doesn't reveal which emails have accounts.
+      if (!u.isActive) throw new AppError('FORBIDDEN', 'This account has been deactivated. Contact YatraHyve support if you think this is a mistake.');
       await db().update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));
       issueCustomerSession(res, req.ctx, u);
       res.json({ user: { id: u.id, email: u.email, fullName: u.fullName } });

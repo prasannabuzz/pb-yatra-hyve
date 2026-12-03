@@ -96,7 +96,7 @@ describe('GET /api/admin/customers', () => {
   it('groups bookings by email, case-insensitively, and includes registered non-bookers', async () => {
     const r = await admin.get('/api/admin/customers');
     expect(r.status).toBe(200);
-    expect(r.body.stats).toEqual({ total: 3, registered: 1, repeat: 1 });
+    expect(r.body.stats).toEqual({ total: 3, registered: 1, repeat: 1, verified: 0, deactivated: 0 });
     const ram = r.body.customers.find((c: { email: string }) => c.email === 'ram.thapa@example.com');
     expect(ram).toMatchObject({ name: 'Ram Thapa', bookings: 2, ticketed: 1, registered: false, favouriteRoute: 'KTM–PKR' });
     expect(ram.totalSpent).toBeGreaterThan(0);

@@ -26,7 +26,7 @@ Milestone 1.1. Authoritative code: `packages/shared/src/permissions.ts` (catalog
   that, edits made in Operations → Roles & permissions are kept across deploys.
 - **Upgrades (since 3.1).** A permission that is new to the catalogue is granted once to the already-seeded
   built-in roles whose defaults list it. So an existing install gets, for example, `booking.note.add` on
-  Booking Executive without a manual change. If an administrator later removes it, it stays removed: the
+  Booking Executive (3.1) and `customer.manage` on Operations Manager (3.3) without a manual change. If an administrator later removes it, it stays removed: the
   permission is no longer new on the next boot. Permissions added before 3.1 (such as the 2.4 support
   permissions) were not back-filled this way; grant them in Roles & permissions on older installs.
 - Built-in staff roles: Super Admin, Operations Manager, Booking Executive, Finance Manager, Finance

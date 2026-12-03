@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 import { notificationDemoRoutes } from './notifications-mock';
@@ -73,6 +73,12 @@ interface Customer {
   registered: boolean;
   createdAt: string;
   city: string;
+  /** 3.3: account state (registered customers only). */
+  emailVerifiedAt: string | null;
+  phoneVerifiedAt: string | null;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  events: CustomerAccountEvent[];
 }
 
 interface PaymentRec {
@@ -219,7 +225,27 @@ const customers: Customer[] = Array.from({ length: 140 }, (_, i) => {
     registered: rand() > 0.35,
     createdAt: new Date(NOW - (40 + rand() * 300) * DAY).toISOString(),
     city: pick(['Kathmandu', 'Lalitpur', 'Pokhara', 'Biratnagar', 'Butwal', 'Chitwan', 'Dharan', 'Nepalgunj']),
+    emailVerifiedAt: null,
+    phoneVerifiedAt: null,
+    isActive: true,
+    lastLoginAt: null,
+    events: [],
   };
+});
+// Account state is derived from the index (not the random stream) so the rest of the demo data stays put.
+customers.forEach((c, i) => {
+  if (!c.registered) return;
+  const at = (days: number) => new Date(Math.min(NOW - 3600_000, Date.parse(c.createdAt) + days * DAY)).toISOString();
+  if (i % 4 !== 1) c.emailVerifiedAt = at(0.01);
+  if (i % 3 === 0) c.phoneVerifiedAt = at(2);
+  c.lastLoginAt = new Date(NOW - ((i * 37) % 60) * DAY - ((i * 13) % 20) * 3600_000).toISOString();
+  if (i === 17 || i === 88) {
+    c.isActive = false;
+    const off = NOW - (i === 17 ? 6 : 19) * DAY;
+    c.events = [{ id: `demo-acct-${i}`, action: 'DEACTIVATE', reason: i === 17 ? 'Repeated chargebacks reported by eSewa on three bookings' : 'Customer asked us to close the account', staffName: 'Bikash Shrestha', createdAt: new Date(off).toISOString() }];
+    // They can't have signed in since.
+    if (Date.parse(c.lastLoginAt) > off) c.lastLoginAt = new Date(off - 2 * DAY).toISOString();
+  }
 });
 
 function statusFor(ageDays: number): BookingStatus {
@@ -766,25 +792,92 @@ function dashboard() {
   };
 }
 
-function customersView() {
+function customersView(): (AdminCustomerRow & { city: string })[] {
   const map = new Map<string, { c: Customer; bs: Rec[] }>();
   for (const b of bookings) {
     const e = map.get(b.customer.id) ?? { c: b.customer, bs: [] };
     e.bs.push(b);
     map.set(b.customer.id, e);
   }
-  return [...map.values()].map(({ c, bs }) => ({
-    ...c,
-    bookings: bs.length,
-    ticketed: bs.filter((b) => b.tickets.length).length,
-    totalSpent: r2(bs.flatMap((b) => b.payments).filter((p) => p.status === 'SUCCESS').reduce((s, p) => s + p.amount, 0)),
-    lastBookingAt: bs[0].createdAt,
-    favouriteRoute: (() => {
-      const counts = new Map<string, number>();
-      bs.forEach((b) => counts.set(`${b.segments[0].origin}–${b.segments[0].destination}`, (counts.get(`${b.segments[0].origin}–${b.segments[0].destination}`) ?? 0) + 1));
-      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    })(),
-  }));
+  return [...map.values()].map(({ c, bs }) => {
+    const counts = new Map<string, number>();
+    bs.forEach((b) => counts.set(`${b.segments[0].origin}–${b.segments[0].destination}`, (counts.get(`${b.segments[0].origin}–${b.segments[0].destination}`) ?? 0) + 1));
+    return {
+      id: c.id,
+      name: c.name,
+      email: c.email,
+      phone: c.phone,
+      city: c.city,
+      registered: c.registered,
+      accountStatus: !c.registered ? 'GUEST' : c.isActive ? 'ACTIVE' : 'DEACTIVATED',
+      emailVerified: c.registered ? !!c.emailVerifiedAt : null,
+      phoneVerified: c.registered ? !!c.phoneVerifiedAt : null,
+      createdAt: c.createdAt,
+      bookings: bs.length,
+      ticketed: bs.filter((b) => b.tickets.length).length,
+      totalSpent: r2(bs.flatMap((b) => b.payments).filter((p) => p.status === 'SUCCESS').reduce((s, p) => s + p.amount, 0)),
+      lastBookingAt: bs[0].createdAt,
+      favouriteRoute: [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0],
+      openSupportTickets: support.forCustomer(c.email).filter((t) => t.status === 'OPEN' || t.status === 'PENDING_CUSTOMER').length,
+    };
+  });
+}
+
+/** Same search as the API: name, email or phone, or an exact booking reference, PNR or ticket number. */
+function customerMatches(c: AdminCustomerRow, term: string) {
+  const t = term.toLowerCase();
+  const digits = term.replace(/\D/g, '');
+  if (c.name.toLowerCase().includes(t) || c.email.includes(t) || c.phone.includes(t)) return true;
+  if (digits.length >= 6 && c.phone.replace(/\D/g, '').includes(digits)) return true;
+  const up = term.toUpperCase();
+  return bookings.some((b) => b.customer.id === c.id && (b.reference === up || b.pnr?.toUpperCase() === up || b.tickets.some((x) => x.ticketNumber.toUpperCase() === up)));
+}
+
+function customerDetail(id: string) {
+  const c = customersView().find((x) => x.id === id);
+  if (!c) throw new ApiError(404, 'NOT_FOUND', 'Customer not found');
+  const rec = customers.find((x) => x.id === id)!;
+  const bs = bookings.filter((b) => b.customer.id === c.id);
+  const product = (b: Rec) => (b.bus ? 'BUS' : 'FLIGHT');
+  const payments: AdminCustomerPayment[] = bs
+    .flatMap((b) => b.payments.map((p) => ({ id: p.id, bookingReference: b.reference, productType: product(b), gateway: p.gateway, status: p.status, amount: p.verifiedAmount ?? p.amount, failureReason: p.failureReason, createdAt: p.createdAt, verifiedAt: p.verifiedAt })))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const refunds: AdminCustomerRefund[] = bs
+    .filter((b) => b.refund)
+    .map((b) => ({ id: b.refund!.id, bookingReference: b.reference, productType: product(b), status: b.refund!.status, amount: b.refund!.amount, reason: b.refund!.reason, createdAt: b.refund!.createdAt, processedAt: b.refund!.status === 'PROCESSED' ? b.refund!.createdAt : null }));
+  const supportRows = support.forCustomer(c.email);
+  const npr = (n: number) => `NPR ${n.toLocaleString('en-IN')}`;
+  const account: CustomerAccountInfo | null = c.registered
+    ? { userId: `demo-user-${c.id}`, isActive: rec.isActive, emailVerifiedAt: rec.emailVerifiedAt, phoneVerifiedAt: rec.phoneVerifiedAt, lastLoginAt: rec.lastLoginAt, registeredAt: rec.createdAt, events: [...rec.events] }
+    : null;
+  const activity: CustomerActivity[] = [
+    ...bs.flatMap((b) => [
+      { at: b.createdAt, type: 'booking' as const, text: `Created booking ${b.reference} · ${b.segments[0].origin}→${b.segments[0].destination}` },
+      ...(b.ticketedAt ? [{ at: b.ticketedAt, type: 'ticket' as const, text: `${b.bus ? 'Seats confirmed' : 'Ticket issued'} for ${b.reference}` }] : []),
+      ...(b.cancellation ? [{ at: b.cancellation.createdAt, type: 'cancel' as const, text: `Requested cancellation of ${b.reference}` }] : []),
+    ]),
+    ...payments.map((p) => ({ at: p.createdAt, type: 'payment' as const, text: `${p.status === 'SUCCESS' ? 'Paid' : p.status === 'FAILED' ? 'Payment failed' : p.status === 'REFUNDED' ? 'Paid (later refunded)' : 'Payment started'} ${npr(p.amount)} via ${p.gateway} · ${p.bookingReference}` })),
+    ...refunds.map((r) => ({ at: r.processedAt ?? r.createdAt, type: 'refund' as const, text: `${r.status === 'PROCESSED' ? 'Refunded' : 'Refund approved'} ${npr(r.amount)} · ${r.bookingReference}` })),
+    ...supportRows.map((t) => ({ at: t.createdAt, type: 'support' as const, text: `Opened support request ${t.reference}: ${t.subject}` })),
+    ...(account?.events ?? []).map((e) => ({ at: e.createdAt, type: 'account' as const, text: `${e.action === 'DEACTIVATE' ? 'Account deactivated' : 'Account reactivated'} by ${e.staffName}` })),
+    ...(account ? [{ at: account.registeredAt, type: 'account' as const, text: 'Registered a YatraHyve account' }] : []),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 40);
+  return { customer: c, account, bookings: bs.map(row), payments, refunds, support: supportRows, activity };
+}
+
+function setDemoActive(id: string, active: boolean, body: { reason?: string }) {
+  const c = customers.find((x) => x.id === id);
+  if (!c) throw new ApiError(404, 'NOT_FOUND', 'Customer not found');
+  if (!c.registered) throw new ApiError(404, 'NOT_FOUND', 'This customer has no account to deactivate: they have only booked as a guest');
+  const reason = (body.reason ?? '').trim();
+  if (reason.length < ACCOUNT_REASON_MIN) throw new ApiError(400, 'VALIDATION_ERROR', `Give a reason of at least ${ACCOUNT_REASON_MIN} characters`);
+  if (c.isActive === active) throw new ApiError(409, 'CONFLICT', active ? 'This account is already active' : 'This account is already deactivated');
+  c.isActive = active;
+  c.events.unshift({ id: uuid(), action: active ? 'REACTIVATE' : 'DEACTIVATE', reason, staffName: demoAdmin.fullName, createdAt: new Date().toISOString() });
+  toast(active ? `Demo: ${c.name}'s account reactivated (in this preview only).` : `Demo: ${c.name}'s account deactivated (in this preview only).`);
+  return customerDetail(id);
 }
 
 /* ------------------------------------------------------------- reports (3.2) */
@@ -1145,36 +1238,32 @@ const routes: [string, RegExp, H][] = [
     'GET',
     /^\/customers$/,
     (_m, q) => {
-      const term = (q.get('q') ?? '').toLowerCase();
+      const term = (q.get('q') ?? '').trim();
       const seg = q.get('segment');
       const list = customersView()
-        .filter((c) => !term || c.name.toLowerCase().includes(term) || c.email.includes(term) || c.phone.includes(term))
-        .filter((c) => !seg || (seg === 'registered' ? c.registered : seg === 'guest' ? !c.registered : c.bookings >= 5))
-        .sort((a, b) => b.lastBookingAt.localeCompare(a.lastBookingAt));
+        .filter((c) => !term || customerMatches(c, term))
+        .filter((c) =>
+          !seg ||
+          (seg === 'registered' ? c.registered : seg === 'guest' ? !c.registered : seg === 'frequent' ? c.bookings >= 5 : seg === 'unverified' ? c.registered && !c.emailVerified : seg === 'deactivated' ? c.accountStatus === 'DEACTIVATED' : true),
+        )
+        .sort((a, b) => (b.lastBookingAt ?? '').localeCompare(a.lastBookingAt ?? ''));
       const p = paginate(list, q);
-      return { total: p.total, customers: p.slice, stats: { total: list.length, registered: list.filter((c) => c.registered).length, repeat: list.filter((c) => c.bookings > 1).length } };
+      return {
+        total: p.total,
+        customers: p.slice,
+        stats: {
+          total: list.length,
+          registered: list.filter((c) => c.registered).length,
+          repeat: list.filter((c) => c.bookings > 1).length,
+          verified: list.filter((c) => c.emailVerified).length,
+          deactivated: list.filter((c) => c.accountStatus === 'DEACTIVATED').length,
+        },
+      };
     },
   ],
-  [
-    'GET',
-    /^\/customers\/([\w-]+)$/,
-    (m) => {
-      const c = customersView().find((x) => x.id === m[1]);
-      if (!c) throw new ApiError(404, 'NOT_FOUND', 'Customer not found');
-      const bs = bookings.filter((b) => b.customer.id === c.id);
-      const activity = bs
-        .flatMap((b) => [
-          { at: b.createdAt, type: 'booking', text: `Created booking ${b.reference} · ${b.segments[0].origin}→${b.segments[0].destination}` },
-          ...b.payments.map((p) => ({ at: p.createdAt, type: 'payment', text: `${p.status === 'SUCCESS' ? 'Paid' : p.status === 'FAILED' ? 'Payment failed' : 'Payment'} ${p.amount.toLocaleString('en-IN')} via ${p.gateway}` })),
-          ...(b.ticketedAt ? [{ at: b.ticketedAt, type: 'ticket', text: `E-ticket issued for ${b.reference}` }] : []),
-          ...(b.cancellation ? [{ at: b.cancellation.createdAt, type: 'cancel', text: `Requested cancellation of ${b.reference}` }] : []),
-        ])
-        .sort((a, b) => b.at.localeCompare(a.at))
-        .slice(0, 25);
-      if (c.registered) activity.push({ at: c.createdAt, type: 'account', text: 'Registered an YatraHyve account' });
-      return { customer: c, bookings: bs.map(row), activity };
-    },
-  ],
+  ['GET', /^\/customers\/([\w-]+)$/, (m) => customerDetail(m[1])],
+  ['POST', /^\/customers\/([\w-]+)\/deactivate$/, (m, _q, body) => setDemoActive(m[1], false, body)],
+  ['POST', /^\/customers\/([\w-]+)\/reactivate$/, (m, _q, body) => setDemoActive(m[1], true, body)],
   ['GET', /^\/reports$/, (_m, q) => demoSalesReport(q)],
   [
     'GET',
