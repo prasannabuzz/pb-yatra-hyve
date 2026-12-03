@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity, Bus, CheckCircle2, Clock, FlaskConical, KeyRound, Power, RefreshCw, ServerCrash, ShieldAlert, XCircle, Zap } from 'lucide-react';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
-import { PRODUCT_LABELS, type SupplierView } from '@yatrahyve/shared';
+import { PRODUCT_LABELS, SUPPLIER_VERIFICATION_LABELS, type SupplierView } from '@yatrahyve/shared';
 import { ago, api, dt, get, post } from '../api';
 import { useAdmin } from '../context';
 import { HBarList, SERIES, StackBar, STATUS_COLORS } from '../components/charts';
-import { Btn, DataTable, Drawer, ErrorNote, Loading, PageHeader, Panel, StatCard, Status, Tabs } from '../ui';
+import { Btn, DataTable, Drawer, ErrorNote, Loading, PageHeader, Panel, StatCard, Status, Tabs, Tag } from '../ui';
+import { SupplierManagement, VERIFICATION_TONE, type ManagementSection, type ManagementSummary } from './SupplierManagement';
 import { ApiLogsPage } from './Other';
 
 interface Logs {
@@ -44,15 +45,17 @@ export function SuppliersPage() {
   const tab = canView ? (params.get('tab') ?? 'overview') : 'logs';
   const [suppliers, setSuppliers] = useState<SupplierView[] | null>(null);
   const [storage, setStorage] = useState(true);
+  const [summaries, setSummaries] = useState<Record<string, ManagementSummary>>({});
   const [logs, setLogs] = useState<Logs | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!canView) return;
-    get<{ suppliers: SupplierView[]; credentialStorage: boolean }>('/suppliers')
+    get<{ suppliers: SupplierView[]; credentialStorage: boolean; management?: Record<string, ManagementSummary> }>('/suppliers')
       .then((r) => {
         setSuppliers(r.suppliers);
         setStorage(r.credentialStorage);
+        setSummaries(r.management ?? {});
       })
       .catch((e) => setErr(e.message));
     if (can('integration.logs.view')) get<Logs>('/api-logs?outcome=FAILED&pageSize=8').then(setLogs).catch((e) => setErr(e.message));
@@ -68,7 +71,7 @@ export function SuppliersPage() {
 
   return (
     <div>
-      <PageHeader title="Suppliers" subtitle="Connections to airlines and other suppliers: health, limits, credentials and API monitoring." />
+      <PageHeader title="Suppliers" subtitle="Airlines and bus operators: who they are, what we agreed, which routes we sell, and how their connection is doing." />
       <div className="mb-4">
         <Tabs
           value={tab}
@@ -86,7 +89,7 @@ export function SuppliersPage() {
           ) : (
             <div className="space-y-4">
               {suppliers.map((s) => (
-                <SupplierCard key={s.code} s={s} logs={logs} storage={storage} onChange={replace} onError={setErr} />
+                <SupplierCard key={s.code} s={s} logs={logs} storage={storage} summary={summaries[s.code]} onSummary={(x) => setSummaries((m) => ({ ...m, [s.code]: x }))} onReload={load} onChange={replace} onError={setErr} />
               ))}
               {logs.logs.length > 0 && (
                 <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
@@ -120,7 +123,8 @@ export function SuppliersPage() {
   );
 }
 
-function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView; logs: Logs; storage: boolean; onChange: (s: SupplierView) => void; onError: (m: string | null) => void }) {
+function SupplierCard({ s, logs, storage, summary, onSummary, onReload, onChange, onError }: { s: SupplierView; logs: Logs; storage: boolean; summary?: ManagementSummary; onSummary: (x: ManagementSummary) => void; onReload: () => void; onChange: (s: SupplierView) => void; onError: (m: string | null) => void }) {
+  const [section, setSection] = useState<'connection' | ManagementSection>('connection');
   const { can } = useAdmin();
   const manage = can('supplier.manage');
   const [busy, setBusy] = useState<string | null>(null);
@@ -167,10 +171,11 @@ function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView
             )}
           </p>
           <p className="text-sm text-ink-soft">
-            Code <span className="font-mono">{s.code}</span> · connection <b>{s.modeLabel}</b>
+            {summary?.legalName ? <>{summary.legalName} · </> : null}Code <span className="font-mono">{s.code}</span> · connection <b>{s.modeLabel}</b>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {summary && <Tag tone={VERIFICATION_TONE[summary.verification]}>{SUPPLIER_VERIFICATION_LABELS[summary.verification]}</Tag>}
           <StatusPill status={s.health === 'HEALTHY' ? 'OPERATIONAL' : s.health} label={HEALTH_LABEL[s.health]} />
           {s.circuit.state !== 'CLOSED' && <StatusPill status={s.circuit.state} label={s.circuit.state === 'OPEN' ? 'Paused (circuit open)' : 'Testing recovery'} />}
           {manage && (
@@ -181,6 +186,23 @@ function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView
         </div>
       </div>
 
+      <div className="px-5 pt-2">
+        <Tabs
+          value={section}
+          onChange={setSection}
+          tabs={[
+            { value: 'connection', label: 'Connection' },
+            { value: 'profile', label: 'Profile & contacts', ...(summary ? { count: summary.contacts } : {}) },
+            { value: 'commercial', label: 'Commission & settlement', ...(summary ? { count: summary.activeAgreements } : {}) },
+            { value: 'routes', label: summary?.pausedRoutes ? `Routes · ${summary.pausedRoutes} paused` : 'Routes' },
+          ]}
+        />
+      </div>
+
+      {section !== 'connection' ? (
+        <SupplierManagement s={s} section={section} onSummary={onSummary} onSupplierChanged={onReload} />
+      ) : (
+      <>
       {s.circuit.state === 'OPEN' && (
         <div className="flex flex-wrap items-center gap-3 border-b border-line bg-rhodo-50 px-5 py-3 text-sm text-rhodo-700">
           <ShieldAlert className="h-4 w-4" />
@@ -306,6 +328,8 @@ function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView
           )}
         </div>
       </div>
+      </>
+      )}
 
       {drawer === 'credentials' && <CredentialsDrawer s={s} storage={storage} onClose={() => setDrawer(null)} onSaved={(x) => (onChange(x), setDrawer(null))} />}
       {drawer === 'limits' && <LimitsDrawer s={s} onClose={() => setDrawer(null)} onSaved={(x) => (onChange(x), setDrawer(null))} />}

@@ -1444,3 +1444,127 @@ export const customerAccountEvents = pgTable(
   },
   (t) => [index('customer_account_events_user_idx').on(t.userId, t.createdAt), check('customer_account_events_action_chk', sql`${t.action} in ('DEACTIVATE','REACTIVATE')`)],
 );
+
+// ---------------------------------------------------------------- supplier management (3.4)
+
+/**
+ * Who the supplier is as a business, whether we've verified them, and how we settle with them. One row
+ * per supplier, created on first edit (the suppliers row itself is owned by the integration framework).
+ */
+export const supplierProfiles = pgTable(
+  'supplier_profiles',
+  {
+    supplierId: uuid('supplier_id')
+      .primaryKey()
+      .references(() => suppliers.id, { onDelete: 'cascade' }),
+    legalName: varchar('legal_name', { length: 160 }),
+    tradeName: varchar('trade_name', { length: 120 }),
+    /** Company registration number (Office of the Company Registrar, or the foreign equivalent). */
+    registrationNumber: varchar('registration_number', { length: 40 }),
+    /** PAN or VAT number. */
+    taxNumber: varchar('tax_number', { length: 20 }),
+    country: varchar('country', { length: 2 }).notNull().default('NP'),
+    address: text('address'),
+    website: varchar('website', { length: 200 }),
+    /** PENDING | VERIFIED | SUSPENDED */
+    verificationStatus: varchar('verification_status', { length: 10 }).notNull().default('PENDING'),
+    verificationNote: text('verification_note'),
+    verifiedBy: uuid('verified_by').references(() => staffUsers.id),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    /** PREPAID_DEPOSIT | CREDIT | PAY_PER_BOOKING */
+    settlementModel: varchar('settlement_model', { length: 16 }),
+    /** DAILY | WEEKLY | FORTNIGHTLY | MONTHLY */
+    settlementCycle: varchar('settlement_cycle', { length: 12 }),
+    /** Days after the cycle closes that payment is due. */
+    paymentTermsDays: integer('payment_terms_days'),
+    creditLimit: money('credit_limit'),
+    settlementNotes: text('settlement_notes'),
+    notes: text('notes'),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('supplier_profiles_verification_chk', sql`${t.verificationStatus} in ('PENDING','VERIFIED','SUSPENDED')`),
+    check('supplier_profiles_model_chk', sql`${t.settlementModel} is null or ${t.settlementModel} in ('PREPAID_DEPOSIT','CREDIT','PAY_PER_BOOKING')`),
+    check('supplier_profiles_cycle_chk', sql`${t.settlementCycle} is null or ${t.settlementCycle} in ('DAILY','WEEKLY','FORTNIGHTLY','MONTHLY')`),
+  ],
+);
+
+export const supplierContacts = pgTable(
+  'supplier_contacts',
+  {
+    id: id(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => suppliers.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 120 }).notNull(),
+    /** ACCOUNT_MANAGER | OPERATIONS | FINANCE | TECHNICAL | ESCALATION */
+    role: varchar('role', { length: 16 }).notNull(),
+    email: varchar('email', { length: 254 }),
+    phone: varchar('phone', { length: 20 }),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('supplier_contacts_supplier_idx').on(t.supplierId),
+    check('supplier_contacts_role_chk', sql`${t.role} in ('ACCOUNT_MANAGER','OPERATIONS','FINANCE','TECHNICAL','ESCALATION')`),
+  ],
+);
+
+/**
+ * The commission the supplier contractually gives us. Pricing rules (SUPPLIER_COMMISSION) decide what we
+ * pass on per booking; Operations checks them against these agreements.
+ */
+export const supplierAgreements = pgTable(
+  'supplier_agreements',
+  {
+    id: id(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => suppliers.id, { onDelete: 'cascade' }),
+    /** Contract or letter reference. */
+    reference: varchar('reference', { length: 60 }).notNull(),
+    /** PERCENT (of the base fare) | FIXED (NPR per passenger) */
+    calc: varchar('calc', { length: 8 }).notNull(),
+    value: numeric('value', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+    /** Most per passenger, for PERCENT agreements. */
+    capPerPax: money('cap_per_pax'),
+    /** ADULT | CHILD; null for every passenger. */
+    paxType: varchar('pax_type', { length: 8 }),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    notes: text('notes'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('supplier_agreements_supplier_idx').on(t.supplierId, t.validFrom),
+    check('supplier_agreements_calc_chk', sql`${t.calc} in ('FIXED','PERCENT')`),
+    check('supplier_agreements_value_chk', sql`${t.value} >= 0 and (${t.calc} = 'FIXED' or ${t.value} <= 100)`),
+    check('supplier_agreements_dates_chk', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`),
+  ],
+);
+
+/** A route Operations has stopped selling on one supplier. Searches skip it; existing bookings are unaffected. */
+export const supplierRoutePauses = pgTable(
+  'supplier_route_pauses',
+  {
+    id: id(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => suppliers.id, { onDelete: 'cascade' }),
+    origin: varchar('origin', { length: 8 }).notNull(),
+    destination: varchar('destination', { length: 8 }).notNull(),
+    reason: text('reason').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('supplier_route_pauses_uq').on(t.supplierId, t.origin, t.destination)],
+);

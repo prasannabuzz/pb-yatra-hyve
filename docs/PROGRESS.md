@@ -23,8 +23,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.1 — Unified booking operations | ✅ Done (2026-12-03) |
 | 3.2 — Dashboard & reporting | ✅ Done |
 | 3.3 — Customer management | ✅ Done |
-| 3.4 — Supplier management | ⏭ Next |
-| 3.5 — Finance: payments, refunds & reconciliation | Pending |
+| 3.4 — Supplier management | ✅ Done |
+| 3.5 — Finance: payments, refunds & reconciliation | ⏭ Next |
 | 3.6 — Support desk: escalation & SLAs | Pending |
 | 3.7 — Audit trail & Operations acceptance | Pending |
 | Steps 4–7 | Pending |
@@ -1510,3 +1510,122 @@ Checks:
 **External dependencies:** none new.
 
 **Next:** 3.4 — Supplier management.
+
+## 3.4 — Supplier management (2026-12-03)
+
+Operations can record who each supplier is and verify them, keep their contacts, record the commission they
+agreed to and see where pricing passes on more, record settlement terms beside what we owe, and pause
+individual routes. All of this sits next to the existing connection settings and health. Details:
+[supplier-management.md](supplier-management.md).
+
+**Completed**
+- **Supplier card tabs:** Connection (unchanged), Profile & contacts, Commission & settlement, and Routes.
+  The header shows the verification status and legal name. The tabs show the contact count, the
+  active-agreement count and the number of paused routes.
+- **Profile and verification:**
+  - registration fields (legal name, trading name, registration number, PAN/VAT, country, address, website,
+    notes);
+  - verify, suspend and lift, each with a note.
+- **Verification is enforced:**
+  - suspending switches the supplier off, and it can't be switched on until the suspension is lifted;
+  - a supplier in production mode can't be switched on until verified;
+  - verifying needs a legal name and a registration or PAN/VAT number.
+- **Contacts:** add, edit and remove, with a role and one primary. Email or phone is required.
+- **Commission agreements:**
+  - fixed or percent with an optional cap, by passenger type, with validity dates;
+  - active, upcoming or ended;
+  - end an agreement;
+  - each active agreement is checked against the supplier's active `SUPPLIER_COMMISSION` pricing rules, and
+    a warning names any rule that passes on more than was agreed.
+- **Settlement:**
+  - recorded terms: model, cycle, payment days, credit limit, notes;
+  - what we owe now, from the `SUPPLIER_PAYABLE` ledger account;
+  - net fares issued in the last 30 days;
+  - credit used, amber from 75% and red from 90%.
+- **Routes:**
+  - the routes the supplier sold in the last 90 days (plus cached bus trips), with 30-day booking counts;
+  - pause a route (one direction) with a reason, and resume it;
+  - a paused route drops out of flight and bus search, including a return trip with a paused leg, and booking
+    it gives 503;
+  - this takes effect at once on every API server.
+- **Admin demo:**
+  - a verified Buddha Air with contacts and agreements, including one deliberate mismatch with the child
+    commission rule, and a paused route;
+  - an unverified test bus operator;
+  - every action works against the in-memory copy.
+
+**Database changes:** migration `0016_supplier_management`. It adds four tables: `supplier_profiles`,
+`supplier_contacts`, `supplier_agreements` and `supplier_route_pauses`, with check constraints and a unique
+(supplier, origin, destination) on pauses. Nothing existing changed. It applied cleanly to a copy of the dev
+database (`.data/pglite`).
+
+**API changes**
+- `GET /api/admin/suppliers` also returns `management`: verification, legal name, contacts, paused routes
+  and active agreements, per supplier.
+- New, under `/api/admin/suppliers/:code`, each returning `{ management }`:
+  - `GET /management`;
+  - `PATCH /profile`;
+  - `POST /verification`;
+  - `PATCH /settlement`;
+  - `POST /contacts`, then `PATCH` or `DELETE /contacts/:id`;
+  - `POST /agreements`, then `PATCH /agreements/:id` (end date and notes only);
+  - `POST /route-pauses`, then `DELETE /route-pauses/:id`.
+- Reads need `supplier.view`; writes need `supplier.manage`. Every write is audited (`supplier.profile.update`,
+  `supplier.verification`, `supplier.settlement.update`, `supplier.contact.*`, `supplier.agreement.*`,
+  `supplier.route.pause` and `supplier.route.resume`). Contact names, emails and phones aren't copied into the
+  audit log.
+- Changed behaviour:
+  - `PATCH /:code {enabled: true}` gives 409 for a suspended supplier, or a production supplier that isn't
+    verified;
+  - flight search, flight booking, bus search and bus booking respect route pauses (booking gives 503
+    `PROVIDER_NOT_CONFIGURED`).
+- Shared: `supplier-admin.ts` (types, labels, `agreementState`, `agreementMismatches`).
+- No new permissions.
+
+**Tests:** 269/269 pass (261 before, plus 8 in `supplier-management.test.ts`):
+- **Profile:** the PAN and website rules, and a Supplier Manager edit with its audit field list. Operations
+  Manager can read but gets 403 on a write.
+- **Verification:** needs the legal details; the same status twice gives 409.
+- **Suspend:**
+  - the supplier is switched off and bus search gives 503;
+  - switching on gives 409;
+  - after lifting, switching on works;
+  - the audit row records `disabled`.
+- **Production gate:** an unverified production supplier can't be switched on; once verified it can.
+- **Contacts:** email or phone required, a single primary, edit and remove, PII-free audit.
+- **Agreements:**
+  - validation (percent ≤ 100, end ≥ start, no cap on fixed);
+  - a FIXED 150 rule against an agreement of 120 is flagged;
+  - ending sets the state to ENDED.
+- **Settlement:** terms saved; payable matches the ledger after a ticketed booking; credit used = payable ÷
+  limit.
+- **Bus route pause:**
+  - search is empty for that direction, and the reverse direction still sells;
+  - booking gives 503;
+  - a duplicate pause gives 409;
+  - after resuming, it sells again.
+- **Flight route pause:** one way and round trip are excluded, and the reverse direction still sells.
+
+Checks:
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- preview:
+  - every new tab;
+  - the mismatch warning;
+  - pausing a route (validation, then success, then the tab count updates);
+  - no horizontal overflow at 375 px.
+
+**Outstanding / notes**
+- **No supplier route list:** the supplier APIs don't list routes, so the list comes from our bookings and,
+  for buses, cached trips. Any route can still be paused before it's sold.
+- **No payments:** no supplier statements, payment runs or deposit top-ups. Settlement and supplier payables
+  are 3.5.
+- **No documents:** verification documents aren't uploaded or stored. The note records what was checked.
+- **Every channel:** pauses and suspensions apply to all channels. There's no B2B-only control.
+- **No end date:** a pause lasts until someone resumes it.
+- **No hard block on mismatches:** a pricing rule that passes on more commission than agreed is flagged,
+  but it can still be published.
+
+**External dependencies:** none new.
+
+**Next:** 3.5 — Finance: payments, refunds & reconciliation.

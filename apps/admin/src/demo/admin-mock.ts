@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity, SUPPLIER_VERIFICATION_LABELS, agreementMismatches, agreementState, type SettlementTerms, type SupplierAgreementInput, type SupplierContactInput, type SupplierManagementView, type SupplierVerificationStatus } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 import { notificationDemoRoutes } from './notifications-mock';
@@ -1054,6 +1054,251 @@ function demoBusSupplier(): SupplierView {
   };
 }
 
+/* ---------------------------------------------------------- supplier management (3.4) */
+
+const ROUTE_NAMES: Record<string, string> = { KTM: 'Kathmandu', PKR: 'Pokhara', BWA: 'Bhairahawa', BIR: 'Biratnagar', KEP: 'Nepalgunj', BDP: 'Bhadrapur', JKR: 'Janakpur', TMI: 'Tumlingtar', CTN: 'Chitwan', BRT: 'Butwal', BHR: 'Bharatpur', DHI: 'Dhangadhi', SIF: 'Simara', JMO: 'Jomsom' };
+const demoMgmt: Record<string, SupplierManagementView> = {
+  'buddha-air': {
+    code: 'buddha-air',
+    profile: {
+      legalName: 'Buddha Air Pvt. Ltd.',
+      tradeName: 'Buddha Air',
+      registrationNumber: '1234/053-054',
+      taxNumber: '500012345',
+      country: 'NP',
+      address: 'Jawalakhel, Lalitpur, Nepal',
+      website: 'https://www.buddhaair.com',
+      notes: 'Contracted through the IATA-agent desk. Fare filings come by email every Friday.',
+      verification: { status: 'VERIFIED', note: 'Registration certificate, PAN and AOC on file.', byName: 'Bikash Shrestha', at: '2026-09-14T06:20:00.000Z' },
+      updatedAt: '2026-11-18T09:02:00.000Z',
+      updatedByName: 'Sita Karki',
+    },
+    contacts: [
+      { id: 'demo-sc1', name: 'Rajesh Thapa', role: 'ACCOUNT_MANAGER', email: 'agency.sales@example.com', phone: '+977 1 5542494', isPrimary: true },
+      { id: 'demo-sc2', name: 'Reservations desk', role: 'OPERATIONS', email: null, phone: '+977 1 4237700', isPrimary: false },
+      { id: 'demo-sc3', name: 'Anita Gurung', role: 'FINANCE', email: 'agency.accounts@example.com', phone: null, isPrimary: false },
+    ],
+    agreements: [
+      { id: 'demo-ag1', reference: 'BA-AGT-2026', calc: 'FIXED', value: 150, capPerPax: null, paxType: 'ADULT', validFrom: '2026-07-16', validTo: '2027-07-15', notes: 'Domestic sectors only. Mountain flights excluded.', state: 'ACTIVE', createdByName: 'Bikash Shrestha', createdAt: '2026-07-10T05:00:00.000Z', mismatches: [] },
+      { id: 'demo-ag2', reference: 'BA-AGT-2026-CHD', calc: 'FIXED', value: 75, capPerPax: null, paxType: 'CHILD', validFrom: '2026-07-16', validTo: '2027-07-15', notes: null, state: 'ACTIVE', createdByName: 'Bikash Shrestha', createdAt: '2026-07-10T05:00:00.000Z', mismatches: [] },
+      { id: 'demo-ag0', reference: 'BA-AGT-2025', calc: 'FIXED', value: 120, capPerPax: null, paxType: null, validFrom: '2025-07-16', validTo: '2026-07-15', notes: null, state: 'ENDED', createdByName: 'Bikash Shrestha', createdAt: '2025-07-12T05:00:00.000Z', mismatches: [] },
+    ],
+    commissionRules: [],
+    settlement: { terms: { model: 'PREPAID_DEPOSIT', cycle: 'WEEKLY', paymentTermsDays: 0, creditLimit: null, notes: 'Top up the agent deposit by bank transfer before it falls under NPR 200,000.' }, payable: 0, issued30d: 0, creditUsed: null },
+    availability: { source: 'bookings', routes: [], otherPauses: [] },
+  },
+  'mock-bus': {
+    code: 'mock-bus',
+    profile: { legalName: null, tradeName: null, registrationNumber: null, taxNumber: null, country: 'NP', address: null, website: null, notes: 'Test inventory used in development. Not a real operator.', verification: { status: 'PENDING', note: null, byName: null, at: null }, updatedAt: null, updatedByName: null },
+    contacts: [],
+    agreements: [],
+    commissionRules: [],
+    settlement: { terms: { model: null, cycle: null, paymentTermsDays: null, creditLimit: null, notes: null }, payable: 0, issued30d: 0, creditUsed: null },
+    availability: { source: 'bookings', routes: [], otherPauses: [] },
+  },
+};
+const demoPauses: { id: string; code: string; origin: string; destination: string; reason: string; byName: string; at: string }[] = [
+  { id: 'demo-rp1', code: 'buddha-air', origin: 'KTM', destination: 'TMI', reason: 'Tumlingtar runway resurfacing; Buddha Air not operating until 20 Dec', byName: 'Sita Karki', at: '2026-11-28T04:15:00.000Z' },
+];
+
+/** Recomputes the derived parts (states, mismatches, routes, ledger) the way the API does. */
+function demoManagement(code: string): SupplierManagementView {
+  const m = demoMgmt[code];
+  if (!m) throw new ApiError(404, 'NOT_FOUND', 'Supplier not found');
+  const today = nptDay(NOW);
+  const facts = bookings.map(factOf).filter((f) => f.provider === code);
+  const rules = demoRules
+    .filter((r) => r.kind === 'SUPPLIER_COMMISSION' && r.status === 'ACTIVE' && r.supplierCode === code)
+    .map((r) => ({ id: r.id, name: r.name, calc: r.calc as 'FIXED' | 'PERCENT', value: r.value, maxAmount: r.maxAmount, paxType: r.paxType }));
+  const agreements = m.agreements.map((a) => {
+    const state = agreementState(a, today);
+    return { ...a, state, mismatches: state === 'ACTIVE' ? agreementMismatches(a, rules) : [] };
+  });
+  const counts = new Map<string, { n: number; names: string | null }>();
+  for (const f of facts) {
+    if (!f.route || f.day < addDay(today, -89)) continue;
+    const c = counts.get(f.route) ?? { n: 0, names: f.routeName };
+    if (f.day >= addDay(today, -29)) c.n += 1;
+    counts.set(f.route, c);
+  }
+  const pauseOf = (o: string, dst: string) => {
+    const p = demoPauses.find((x) => x.code === code && x.origin === o && x.destination === dst);
+    return p ? { id: p.id, reason: p.reason, byName: p.byName, at: p.at } : null;
+  };
+  const routes = [...counts.entries()]
+    .map(([k, c]) => {
+      const [origin, destination] = k.split('–');
+      const names = c.names?.split(' → ');
+      return { origin, destination, originName: names?.[0] ?? ROUTE_NAMES[origin] ?? null, destinationName: names?.[1] ?? ROUTE_NAMES[destination] ?? null, bookings30d: c.n, pause: pauseOf(origin, destination) };
+    })
+    .sort((a, b) => b.bookings30d - a.bookings30d);
+  const otherPauses = demoPauses
+    .filter((p) => p.code === code && !routes.some((r) => r.origin === p.origin && r.destination === p.destination))
+    .map((p) => ({ origin: p.origin, destination: p.destination, originName: ROUTE_NAMES[p.origin] ?? null, destinationName: ROUTE_NAMES[p.destination] ?? null, bookings30d: 0, pause: pauseOf(p.origin, p.destination) }));
+  const sold = facts.filter((f) => f.sold);
+  const issued30d = r2(sold.filter((f) => f.day >= addDay(today, -29)).reduce((s, f) => s + f.net, 0));
+  // The demo has no ledger: treat the last week of issued tickets as unsettled.
+  const payable = r2(sold.filter((f) => f.day >= addDay(today, -6) && f.status !== 'REFUNDED').reduce((s, f) => s + f.net, 0));
+  const t = m.settlement.terms;
+  return {
+    ...m,
+    agreements,
+    commissionRules: rules,
+    settlement: { terms: t, payable, issued30d, creditUsed: t.model === 'CREDIT' && t.creditLimit ? r2(payable / t.creditLimit) : null },
+    availability: { source: 'bookings', routes, otherPauses },
+  };
+}
+
+const demoMgmtSummaries = () =>
+  Object.fromEntries(
+    Object.keys(demoMgmt).map((c) => {
+      const v = demoManagement(c);
+      return [c, { verification: v.profile.verification.status, legalName: v.profile.legalName, contacts: v.contacts.length, pausedRoutes: demoPauses.filter((p) => p.code === c).length, activeAgreements: v.agreements.filter((a) => a.state === 'ACTIVE').length }];
+    }),
+  );
+
+const mgmtOut = (code: string, msg?: string) => (msg && toast(msg), { management: demoManagement(code) });
+const bad = (msg: string) => new ApiError(400, 'VALIDATION_ERROR', msg);
+const conflict = (msg: string) => new ApiError(409, 'CONFLICT', msg);
+const touchProfile = (code: string) => Object.assign(demoMgmt[code].profile, { updatedAt: new Date().toISOString(), updatedByName: demoAdmin.fullName });
+const blank = (v: unknown) => (typeof v === 'string' ? v.trim() || null : (v as null));
+
+const supplierMgmtRoutes: [string, RegExp, H][] = [
+  ['GET', /^\/suppliers\/([\w-]+)\/management$/, (m) => mgmtOut(m[1])],
+  [
+    'PATCH',
+    /^\/suppliers\/([\w-]+)\/profile$/,
+    (m, _q, body) => {
+      const b = body as Record<string, string>;
+      if (b.taxNumber && !/^\d{9}$/.test(b.taxNumber.trim())) throw bad('A PAN/VAT number is 9 digits');
+      if (b.website && !/^https:\/\/\S+$/.test(b.website.trim())) throw bad('Use a full https:// address');
+      if (b.country && !/^[A-Za-z]{2}$/.test(b.country.trim())) throw bad('Use a 2-letter country code');
+      const p = demoMgmt[m[1]].profile;
+      for (const k of ['legalName', 'tradeName', 'registrationNumber', 'taxNumber', 'address', 'website', 'notes'] as const) if (k in b) p[k] = blank(b[k]);
+      if (b.country) p.country = b.country.trim().toUpperCase();
+      touchProfile(m[1]);
+      return mgmtOut(m[1], 'Demo: profile saved in this preview only.');
+    },
+  ],
+  [
+    'POST',
+    /^\/suppliers\/([\w-]+)\/verification$/,
+    (m, _q, body) => {
+      const { status, note } = body as { status: SupplierVerificationStatus; note?: string };
+      const p = demoMgmt[m[1]].profile;
+      if (p.verification.status === status) throw conflict(`Already ${SUPPLIER_VERIFICATION_LABELS[status].toLowerCase()}`);
+      if (status === 'SUSPENDED' && (note?.trim().length ?? 0) < 5) throw bad('Say why the supplier is suspended (at least 5 characters)');
+      if (status === 'VERIFIED' && (!p.legalName || !(p.registrationNumber || p.taxNumber))) throw bad('Add the legal name and a registration or PAN/VAT number before verifying');
+      p.verification = { status, note: note?.trim() || null, byName: demoAdmin.fullName, at: new Date().toISOString() };
+      return mgmtOut(m[1], status === 'SUSPENDED' ? 'Demo: suspended in this preview only. A real suspension also switches the supplier off.' : 'Demo: verification saved in this preview only.');
+    },
+  ],
+  [
+    'PATCH',
+    /^\/suppliers\/([\w-]+)\/settlement$/,
+    (m, _q, body) => {
+      const b = body as SettlementTerms;
+      if (b.paymentTermsDays != null && (b.paymentTermsDays < 0 || b.paymentTermsDays > 120)) throw bad('Payment terms are 0 to 120 days');
+      Object.assign(demoMgmt[m[1]].settlement.terms, { ...b, notes: blank(b.notes) });
+      return mgmtOut(m[1], 'Demo: settlement terms saved in this preview only.');
+    },
+  ],
+  [
+    'POST',
+    /^\/suppliers\/([\w-]+)\/contacts$/,
+    (m, _q, body) => {
+      const c = demoContact(body);
+      const list = demoMgmt[m[1]].contacts;
+      if (c.isPrimary) list.forEach((x) => (x.isPrimary = false));
+      list.push({ id: uuid(), ...c });
+      return mgmtOut(m[1], 'Demo: contact added in this preview only.');
+    },
+  ],
+  [
+    'PATCH',
+    /^\/suppliers\/([\w-]+)\/contacts\/([\w-]+)$/,
+    (m, _q, body) => {
+      const list = demoMgmt[m[1]].contacts;
+      const i = list.findIndex((x) => x.id === m[2]);
+      if (i < 0) throw new ApiError(404, 'NOT_FOUND', 'Contact not found');
+      const c = demoContact(body);
+      if (c.isPrimary) list.forEach((x) => (x.isPrimary = false));
+      list[i] = { ...list[i], ...c, isPrimary: 'isPrimary' in (body as object) ? c.isPrimary : list[i].isPrimary };
+      return mgmtOut(m[1], 'Demo: contact saved in this preview only.');
+    },
+  ],
+  [
+    'DELETE',
+    /^\/suppliers\/([\w-]+)\/contacts\/([\w-]+)$/,
+    (m) => {
+      const s = demoMgmt[m[1]];
+      s.contacts = s.contacts.filter((x) => x.id !== m[2]);
+      return mgmtOut(m[1], 'Demo: contact removed in this preview only.');
+    },
+  ],
+  [
+    'POST',
+    /^\/suppliers\/([\w-]+)\/agreements$/,
+    (m, _q, body) => {
+      const b = body as SupplierAgreementInput;
+      if ((b.reference ?? '').trim().length < 2) throw bad('Give the contract reference');
+      if (!(b.value >= 0)) throw bad('Enter the commission');
+      if (b.calc === 'PERCENT' && b.value > 100) throw bad('A percentage is at most 100');
+      if (b.validTo && b.validTo < b.validFrom) throw bad('The end date is before the start');
+      demoMgmt[m[1]].agreements.unshift({ id: uuid(), reference: b.reference.trim(), calc: b.calc, value: b.value, capPerPax: b.calc === 'PERCENT' ? (b.capPerPax ?? null) : null, paxType: b.paxType ?? null, validFrom: b.validFrom, validTo: b.validTo ?? null, notes: blank(b.notes ?? null), state: 'ACTIVE', createdByName: demoAdmin.fullName, createdAt: new Date().toISOString(), mismatches: [] });
+      return mgmtOut(m[1], 'Demo: agreement recorded in this preview only.');
+    },
+  ],
+  [
+    'PATCH',
+    /^\/suppliers\/([\w-]+)\/agreements\/([\w-]+)$/,
+    (m, _q, body) => {
+      const a = demoMgmt[m[1]].agreements.find((x) => x.id === m[2]);
+      if (!a) throw new ApiError(404, 'NOT_FOUND', 'Agreement not found');
+      const b = body as { validTo?: string | null; notes?: string | null };
+      if (b.validTo && b.validTo < a.validFrom) throw bad('The end date is before the start');
+      if ('validTo' in b) a.validTo = b.validTo ?? null;
+      if ('notes' in b) a.notes = blank(b.notes ?? null);
+      return mgmtOut(m[1], 'Demo: agreement updated in this preview only.');
+    },
+  ],
+  [
+    'POST',
+    /^\/suppliers\/([\w-]+)\/route-pauses$/,
+    (m, _q, body) => {
+      const b = body as { origin: string; destination: string; reason: string };
+      const [o, dst] = [b.origin?.trim().toUpperCase(), b.destination?.trim().toUpperCase()];
+      if (!/^[A-Z0-9]{2,8}$/.test(o ?? '') || !/^[A-Z0-9]{2,8}$/.test(dst ?? '')) throw bad('Use the route code, e.g. KTM');
+      if (o === dst) throw bad('From and to are the same');
+      if ((b.reason ?? '').trim().length < 5) throw bad('Say why (at least 5 characters)');
+      if (demoPauses.some((p) => p.code === m[1] && p.origin === o && p.destination === dst)) throw conflict(`${o} → ${dst} is already paused`);
+      demoPauses.push({ id: uuid(), code: m[1], origin: o, destination: dst, reason: b.reason.trim(), byName: demoAdmin.fullName, at: new Date().toISOString() });
+      return mgmtOut(m[1], 'Demo: route paused in this preview only. Search is not affected.');
+    },
+  ],
+  [
+    'DELETE',
+    /^\/suppliers\/([\w-]+)\/route-pauses\/([\w-]+)$/,
+    (m) => {
+      const i = demoPauses.findIndex((p) => p.id === m[2] && p.code === m[1]);
+      if (i < 0) throw new ApiError(404, 'NOT_FOUND', 'That route is not paused');
+      demoPauses.splice(i, 1);
+      return mgmtOut(m[1], 'Demo: route resumed in this preview only.');
+    },
+  ],
+];
+
+function demoContact(body: unknown) {
+  const b = body as SupplierContactInput;
+  if ((b.name ?? '').trim().length < 2) throw bad('Enter a name');
+  const email = blank(b.email ?? null);
+  const phone = blank(b.phone ?? null);
+  if (!email && !phone) throw bad('Give an email or a phone number');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Enter a valid email');
+  if (phone && !/^\+?[0-9 ()-]{7,20}$/.test(phone)) throw bad('Enter a valid phone number');
+  return { name: b.name.trim(), role: b.role, email: email?.toLowerCase() ?? null, phone, isPrimary: !!b.isPrimary };
+}
+
 const routes: [string, RegExp, H][] = [
   ['GET', /^\/auth\/me$/, () => ({ admin: demoAdmin })],
   ['POST', /^\/auth\/login$/, () => ({ admin: demoAdmin })],
@@ -1212,7 +1457,8 @@ const routes: [string, RegExp, H][] = [
   ['DELETE', /^\/pricing\/rules\/[\w-]+$/, () => (toast('Demo: nothing was deleted.'), { ok: true })],
   ['POST', /^\/pricing\/rules\/[\w-]+\/(publish|retire|duplicate)$/, (m) => { throw new ApiError(400, 'DEMO', `Demo: “${m[1]}” is not available in the preview.`); }],
   ['POST', /^\/pricing\/preview$/, (_m, _q, body) => demoPreview(body as never)],
-  ['GET', /^\/suppliers$/, () => ({ suppliers: [demoSupplier(), demoBusSupplier()], credentialStorage: true })],
+  ['GET', /^\/suppliers$/, () => ({ suppliers: [demoSupplier(), demoBusSupplier()], credentialStorage: true, management: demoMgmtSummaries() })],
+  ...supplierMgmtRoutes,
   ['GET', /^\/suppliers\/[\w-]+\/health$/, () => ({ history: [] })],
   ['PATCH', /^\/suppliers\/[\w-]+$/, () => (toast('Demo: supplier settings are not saved in the preview.'), { supplier: demoSupplier() })],
   ['PUT', /^\/suppliers\/[\w-]+\/credentials$/, () => (toast('Demo: credentials are never stored in the preview.'), { supplier: demoSupplier() })],

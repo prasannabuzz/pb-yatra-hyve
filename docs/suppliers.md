@@ -89,6 +89,9 @@ Operations) and circuit events. History is kept for 7 days. Health status is der
 | POST | `/:code/health-check` | `supplier.manage` |
 | POST | `/:code/circuit/reset` | `supplier.manage` |
 
+Profiles, verification, contacts, commission agreements, settlement terms and route pauses are covered in
+[supplier-management.md](supplier-management.md). Those endpoints sit under the same path.
+
 ## Adding a supplier
 
 1. Implement the product contract (`IAirlineProvider`, `IBusSupplier`) in `integrations/<product>/<supplier>/`,

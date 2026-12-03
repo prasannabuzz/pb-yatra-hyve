@@ -79,6 +79,9 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
   }
   const provider = ctx.airlines.get(outbound.provider);
   if (!ctx.airlines.isEnabled(provider.code)) throw new AppError('PROVIDER_NOT_CONFIGURED', `${provider.airlineName} is not taking new bookings right now. Please search again.`);
+  if (ctx.airlines.routePaused(provider.code, q.origin, q.destination) || (inbound && ctx.airlines.routePaused(provider.code, q.destination, q.origin))) {
+    throw new AppError('PROVIDER_NOT_CONFIGURED', `${provider.airlineName} is not selling this route right now. Please search again.`);
+  }
 
   const errors = validatePassengers(input.passengers, {
     adults: q.adults,

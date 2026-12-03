@@ -9,6 +9,8 @@ export class SupplierRegistry<T extends SupplierAdapter> {
   protected readonly providers = new Map<string, T>();
   /** Switched off in Operations: no new searches or bookings, but existing bookings are still serviced. */
   protected readonly disabled = new Set<string>();
+  /** Routes Operations paused per supplier (3.4), as "ORIGIN-DESTINATION". Searches and new bookings skip them. */
+  protected pauses = new Map<string, Set<string>>();
 
   constructor(private readonly label: string) {}
 
@@ -24,6 +26,21 @@ export class SupplierRegistry<T extends SupplierAdapter> {
     this.providers.clear();
     this.disabled.clear();
     for (const e of entries) this.register(e.provider, e.enabled);
+  }
+
+  setRoutePauses(pauses: { supplier: string; origin: string; destination: string }[]) {
+    const next = new Map<string, Set<string>>();
+    for (const p of pauses) {
+      const set = next.get(p.supplier) ?? new Set<string>();
+      set.add(`${p.origin.toUpperCase()}-${p.destination.toUpperCase()}`);
+      next.set(p.supplier, set);
+    }
+    this.pauses = next;
+  }
+
+  /** Is this one-way route paused for the supplier? (A return trip checks both directions.) */
+  routePaused(code: string, origin: string, destination: string): boolean {
+    return this.pauses.get(code)?.has(`${origin.toUpperCase()}-${destination.toUpperCase()}`) ?? false;
   }
 
   isEnabled(code: string): boolean {

@@ -79,7 +79,12 @@ export async function searchFlights(ctx: AppContext, q: SearchQuery & { infants?
     .returning({ id: schema.flightSearches.id });
 
   const eligible: IAirlineProvider[] = providers.filter(
-    (p) => (q.tripType !== 'ROUND_TRIP' || p.capabilities.roundTrip) && (!q.infants || p.capabilities.infants),
+    (p) =>
+      (q.tripType !== 'ROUND_TRIP' || p.capabilities.roundTrip) &&
+      (!q.infants || p.capabilities.infants) &&
+      // Routes Operations paused for this airline (3.4); a return trip needs both directions open.
+      !ctx.airlines.routePaused(p.code, q.origin, q.destination) &&
+      (q.tripType !== 'ROUND_TRIP' || !ctx.airlines.routePaused(p.code, q.destination, q.origin)),
   );
   const warnings: string[] = [];
   if (q.infants && eligible.length < providers.length) {

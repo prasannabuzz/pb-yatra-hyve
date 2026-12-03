@@ -113,6 +113,13 @@
       "when": 1796291209062,
       "tag": "0015_customer_account_events",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796292089517,
+      "tag": "0016_supplier_management",
+      "breakpoints": true
     }
   ]
 }

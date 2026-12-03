@@ -114,7 +114,8 @@ export async function searchBuses(
   const warnings: string[] = [];
   const providerErrors: BusSearchResponse['providerErrors'] = [];
   await Promise.all(
-    suppliers.map(async (s) => {
+    // Routes Operations paused for an operator (3.4) aren't searched.
+    suppliers.filter((s) => !ctx.buses.routePaused(s.code, q.origin, q.destination)).map(async (s) => {
       try {
         const basis = await rulesBasis(owner, s.code);
         const res = await s.search(q);
@@ -247,6 +248,7 @@ export async function createBusBooking(ctx: AppContext, input: CreateBusBookingI
   const row = await tripRow(input.tripId);
   const supplier = ctx.buses.get(row.supplier);
   if (!ctx.buses.isEnabled(supplier.code)) throw new AppError('PROVIDER_NOT_CONFIGURED', 'This operator is not taking bookings right now. Please search again.');
+  if (ctx.buses.routePaused(supplier.code, row.origin, row.destination)) throw new AppError('PROVIDER_NOT_CONFIGURED', 'This operator is not selling this route right now. Please search again.');
   const trip = row.trip as SupplierBusTrip;
 
   const errors = validateBusPassengers(input.passengers);

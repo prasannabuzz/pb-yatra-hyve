@@ -120,6 +120,12 @@ export class SupplierManager {
     const of = (p: string) => [...next.values()].filter((l) => l.def.productType === p);
     this.airlines.replace(of('FLIGHT').map((l) => ({ provider: l.adapter as IAirlineProvider, enabled: l.enabled })));
     this.buses.replace(of('BUS').map((l) => ({ provider: l.adapter as IBusSupplier, enabled: l.enabled })));
+    const pauses = await db()
+      .select({ supplier: schema.suppliers.code, origin: schema.supplierRoutePauses.origin, destination: schema.supplierRoutePauses.destination })
+      .from(schema.supplierRoutePauses)
+      .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierRoutePauses.supplierId));
+    this.airlines.setRoutePauses(pauses);
+    this.buses.setRoutePauses(pauses);
     this.version = await this.currentVersion();
   }
 
@@ -194,6 +200,13 @@ export class SupplierManager {
     }
     if (patch.enabled && !l.def.defaultEnabled(this.env)) {
       throw new AppError('CONFLICT', `${l.def.name} is switched off in this deployment's configuration`);
+    }
+    if (patch.enabled && !l.row.enabled) {
+      const [p] = await db().select({ status: schema.supplierProfiles.verificationStatus }).from(schema.supplierProfiles).where(eq(schema.supplierProfiles.supplierId, l.row.id));
+      const status = p?.status ?? 'PENDING';
+      if (status === 'SUSPENDED') throw new AppError('CONFLICT', `${l.def.name} is suspended. Lift the suspension in its profile before switching it on`);
+      // Live inventory needs a verified supplier; sandboxes and test inventory don't.
+      if (l.adapter.mode() === 'production' && status !== 'VERIFIED') throw new AppError('CONFLICT', `Verify ${l.def.name} in its profile before switching on live bookings`);
     }
     await db()
       .update(schema.suppliers)
