@@ -373,7 +373,7 @@ export async function createBusBooking(ctx: AppContext, input: CreateBusBookingI
   return holdSeats(ctx, booking, supplier, row.supplierTripId, input);
 }
 
-async function setSeatStatus(bookingId: string, from: readonly string[], to: 'HELD' | 'CONFIRMED' | 'RELEASED' | 'CANCELLED', d: Pick<ReturnType<typeof db>, 'update'> = db()) {
+export async function setSeatStatus(bookingId: string, from: readonly string[], to: 'HELD' | 'CONFIRMED' | 'RELEASED' | 'CANCELLED', d: Pick<ReturnType<typeof db>, 'update'> = db()) {
   await d
     .update(schema.bookingBusSeats)
     .set({ status: to, ...(to === 'CANCELLED' ? { cancelledAt: new Date() } : {}) })

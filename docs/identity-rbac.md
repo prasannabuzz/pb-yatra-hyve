@@ -24,6 +24,11 @@ Milestone 1.1. Authoritative code: `packages/shared/src/permissions.ts` (catalog
 - **Roles are data.** `roles` + `role_permissions`. At boot `syncRbac` adds new permissions, marks removed
   ones retired, creates any missing built-in role and grants its defaults **once** (`seeded_at`). After
   that, edits made in Operations → Roles & permissions are kept across deploys.
+- **Upgrades (since 3.1).** A permission that is new to the catalogue is granted once to the already-seeded
+  built-in roles whose defaults list it. So an existing install gets, for example, `booking.note.add` on
+  Booking Executive without a manual change. If an administrator later removes it, it stays removed: the
+  permission is no longer new on the next boot. Permissions added before 3.1 (such as the 2.4 support
+  permissions) were not back-filled this way; grant them in Roles & permissions on older installs.
 - Built-in staff roles: Super Admin, Operations Manager, Booking Executive, Finance Manager, Finance
   Executive, Customer Support, Agency Manager, Supplier Manager, Reporting Analyst, Marketing Manager,
   CMS Administrator, Content Manager, Content Editor, SEO Manager. Agency roles: Agency Admin, Agency

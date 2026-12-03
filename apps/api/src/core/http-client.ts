@@ -183,6 +183,34 @@ async function once<T>(req: HttpRequest): Promise<HttpResponse<T>> {
   return { status: res.status, headers: res.headers, json, text, buffer, contentType };
 }
 
+/**
+ * Record a call to an in-process supplier (the test operators), so their booking calls show in
+ * Operations like any HTTP supplier's. The URL is `mock://…`, so it can't be mistaken for a real call.
+ */
+export async function recordInProcessCall(e: { provider: string; operation: string; bookingId?: string | null; request: unknown; response: unknown; durationMs: number; error?: AppError | Error | null }) {
+  const code = e.error instanceof AppError ? e.error.code : e.error ? 'INTERNAL_ERROR' : null;
+  const outcome: Outcome = !e.error ? 'SUCCESS' : code === 'PROVIDER_TIMEOUT' ? 'TIMEOUT' : code === 'PROVIDER_UNAVAILABLE' ? 'NETWORK_ERROR' : 'HTTP_ERROR';
+  try {
+    await db()
+      .insert(schema.apiTransactions)
+      .values({
+        provider: e.provider,
+        operation: e.operation,
+        bookingId: e.bookingId ?? null,
+        method: 'POST',
+        url: `mock://${e.provider}/${e.operation}`,
+        requestBody: maskDeep(e.request) as object,
+        responseStatus: e.error ? null : 200,
+        responseBody: maskDeep(truncate(e.response ?? null)) as object,
+        durationMs: e.durationMs,
+        outcome,
+        errorMessage: e.error ? `${code}: ${e.error.message}` : null,
+      });
+  } catch (err) {
+    logger.error({ err }, 'Failed to record in-process supplier call');
+  }
+}
+
 /** Mark a recorded call as semantically invalid (e.g. JSON that cannot be mapped). */
 export async function recordInvalidResponse(provider: string, operation: string, message: string, bookingId?: string | null) {
   try {

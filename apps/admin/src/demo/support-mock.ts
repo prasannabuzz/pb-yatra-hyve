@@ -57,7 +57,16 @@ interface Ticket {
 
 const SUPPORT_ROLES = ['SUPER_ADMIN', 'OPERATIONS_MANAGER', 'CUSTOMER_SUPPORT', 'BOOKING_EXECUTIVE'];
 
-export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp, H][]; openCount: () => number } {
+/** A booking's support requests, for its timeline (3.1). */
+export interface DemoBookingTicket {
+  reference: string;
+  subject: string;
+  status: SupportStatus;
+  createdAt: string;
+  messages: SupportMessageView[];
+}
+
+export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp, H][]; openCount: () => number; forBooking: (reference: string) => DemoBookingTicket[] } {
   const staffName = (id: string | null) => ctx.staff.find((s) => s.id === id)?.fullName ?? 'Staff';
   const assignable = () => ctx.staff.filter((s) => s.isActive && s.roles.some((r) => SUPPORT_ROLES.includes(r.code)));
   let n = 0;
@@ -75,7 +84,9 @@ export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp,
 
   function seed(): Ticket[] {
     const bs = ctx.bookings();
-    const find = (statuses: BookingStatus[], skip = 0) => bs.filter((b) => statuses.includes(b.status))[skip] ?? bs[skip] ?? null;
+    // The seeded requests talk about flights, so they go on flight bookings.
+    const flights = bs.filter((b) => b.productType !== 'BUS');
+    const find = (statuses: BookingStatus[], skip = 0) => flights.filter((b) => statuses.includes(b.status))[skip] ?? flights[skip] ?? null;
     const [lead, ops, , , support] = ctx.staff;
     const mk = (i: number, booking: DemoSupportBooking | null, t: Omit<Ticket, 'id' | 'reference' | 'booking' | 'contact' | 'lastCustomerMessageAt' | 'lastStaffMessageAt' | 'firstResponseAt' | 'resolvedAt'>, guest?: Ticket['contact']): Ticket => {
       const cust = t.messages.filter((m) => m.author === 'CUSTOMER');
@@ -239,6 +250,10 @@ export function supportDemo(ctx: DemoSupportContext): { routes: [string, RegExp,
       },
     ],
   ];
-  return { routes, openCount: () => all().filter((t) => t.status === 'OPEN').length };
+  return {
+    routes,
+    openCount: () => all().filter((t) => t.status === 'OPEN').length,
+    forBooking: (reference) => all().filter((t) => t.booking?.reference === reference).map((t) => ({ reference: t.reference, subject: t.subject, status: t.status, createdAt: t.createdAt, messages: t.messages })),
+  };
 }
 

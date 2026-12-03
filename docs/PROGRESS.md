@@ -20,8 +20,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 2.4 — Support tickets, cancellation & refund tracking | ✅ Done (2026-12-03) |
 | 2.5 — Consumer acceptance & polish | ✅ Done (2026-12-03) |
 | **Step 3 — Operations** | In progress |
-| 3.1 — Unified booking operations | ⏭ Next |
-| 3.2 — Dashboard & reporting | Pending |
+| 3.1 — Unified booking operations | ✅ Done (2026-12-03) |
+| 3.2 — Dashboard & reporting | ⏭ Next |
 | 3.3 — Customer management | Pending |
 | 3.4 — Supplier management | Pending |
 | 3.5 — Finance: payments, refunds & reconciliation | Pending |
@@ -1231,3 +1231,108 @@ Checks:
 **External dependencies:** none new.
 
 **Next:** Step 3 — Operations (permission-driven navigation, unified bookings, suppliers, finance and reconciliation, support desk, audit viewer).
+
+## 3.1 — Unified booking operations (2026-12-03)
+
+Operations now runs flights and buses from the same screens. Details: [booking-operations.md](booking-operations.md).
+
+**Completed**
+- **Product-aware booking list:**
+  - each row has a `travel` line (route, city names, date, time, airline or operator);
+  - `travelDate`, `departFrom` and the departure sort match bus trips, not just flight segments;
+  - a Product filter;
+  - Airline / operator, route and departure columns, and a CSV export with product and carrier;
+  - the Reservations and Tickets queues and the dashboard's recent bookings and departures use the same line.
+- **Bus booking detail:**
+  - a Bus trip panel: operator, bus type, cities and times, operator PNR, boarding and dropping points,
+    cancellation rules, and seats with deck, passenger, age, status and ticket;
+  - operator wording throughout (net fare, the cancellation box, API calls).
+- **Operator calls:** the mock operator now logs its booking calls (`hold`, `confirm`, `cancel`) to
+  `api_transactions` with a `mock://` URL and masked payloads, so they show on the booking like any supplier's.
+- **Internal notes:** staff-only, append-only, permission-controlled (`booking.note.add`) and audited
+  (`admin.booking.note`).
+- **Timeline:** one server-built list per booking, in time order. It covers status changes, payments and
+  gateway events, messages, notes, cancellation request and resolution, refunds, and support requests and their
+  messages. Each line shows who acted. Duplicate lines are folded. Operations can filter it by kind.
+- **Cancellation queue:**
+  - `GET /api/admin/cancellations` covers every product, with open requests ordered upcoming-soonest first;
+  - a Bookings → Cancellations page with Open, Approved and Rejected tabs, a product filter, a nav badge and a
+    dashboard alert;
+  - resolving is product-aware: operator wording, and bus seats released on approval;
+  - the audit entry now records the product and refund amount.
+- **RBAC on upgrade:** a permission new to the catalogue is granted once to already-seeded built-in roles whose
+  defaults list it. So existing installs get `booking.note.add`, and an administrator's later removal sticks.
+- **Admin demo (`/preview/admin`):**
+  - about a quarter of the generated bookings are now buses on the mock operator's services (one way, seats,
+    operator PNRs, `mock-bus` calls);
+  - seeded notes, the timeline and the cancellation queue;
+  - adding a note and resolving a request work against the in-memory copy;
+  - seeded support requests (which talk about flights) stay on flight bookings;
+  - cancellation and refund dates are never after "now".
+
+**Database changes:** migration `0014_booking_notes`:
+- `booking_notes` (id, booking → bookings cascade, staff → staff_users, body, created_at);
+- index on (booking_id, created_at).
+
+It applied cleanly to a copy of the dev database (`.data/pglite`).
+
+**API changes**
+- New:
+  - `POST /api/admin/bookings/:ref/notes` (`booking.note.add`, audited, rate-limited);
+  - `GET /api/admin/cancellations` (`booking.view`).
+- `GET /api/admin/bookings`:
+  - rows gain `travel`;
+  - date filters and the departure sort cover buses.
+- `GET /api/admin/bookings/:ref` gains `notes` and `timeline`.
+- `POST /api/admin/bookings/:ref/cancellation`: product-aware reason and bus seat release; the audit metadata
+  gains `product` and `refundAmount`.
+- `GET /api/admin/dashboard`: `totals.openCancellations`.
+- Shared: `booking-ops.ts`, with `TimelineEvent`, `BookingNote`, `TravelLine`, `CancellationQueueRow` and
+  `dedupeTimeline`.
+- New permission: `booking.note.add` (Bookings group).
+
+**Tests:** 245/245 pass (240 existing plus 5 in `booking-ops.test.ts`):
+- **Bus list:** the bus row's travel line and carrier; product, travel-date and depart-from filters; the
+  departure sort; seats and operator calls on the detail.
+- **Notes:**
+  - validation;
+  - Booking Executive and Customer Support can add notes; Agency Manager gets 403 while still able to view;
+  - order and authors in the detail and timeline;
+  - the audit row;
+  - absent from the customer API.
+- **Timeline:** all five kinds present for a bus booking with a support request and a note, in time order, with
+  the opening support message folded.
+- **Cancellation queue:**
+  - two support-only bus requests, soonest first, with travel and hours to departure;
+  - the flight filter excludes them;
+  - Customer Support gets 403 on resolve;
+  - Operations Manager approves with a refund: seats cancelled, "Cancelled with the operator" in the history,
+    the timeline's resolved line with actor and note, audit metadata;
+  - the request moves to the Approved tab with who resolved it;
+  - the dashboard count.
+- **RBAC upgrade:** a pre-3.1 install gets `booking.note.add` on Booking Executive at the next sync; a later
+  removal survives the following sync.
+
+Checks:
+- typecheck is clean (api, web, admin, cms); web, admin, cms and api build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- in the preview:
+  - Cancellations page and a bus booking (itinerary, seats, timeline, adding a note) checked by hand;
+  - no horizontal overflow at 375 px on either page.
+
+**Outstanding / notes**
+- **Resolving stays on the booking page:** there is no approve button in the queue itself, so the note and
+  refund are entered with the booking in view.
+- **No in-app operator cancel yet:** for operators with an online cancel API, Operations can't trigger it from
+  the booking page. Staff cancel it with the operator and record the outcome.
+- **Assignment and SLAs** for cancellation requests are 3.6. The audit log viewer, and audit entries on the
+  timeline, are 3.7.
+- **Older installs:** the support permissions from 2.4 weren't back-filled (the upgrade grant starts with
+  3.1). Grant them in Roles & permissions if a role is missing them.
+- The Tickets drawer's print view is still flight-shaped. For buses, use the customer e-ticket PDF.
+- The approve and reject buttons ask for confirmation in a native dialog, so they weren't clicked in the
+  preview. The API test covers approving a bus request.
+
+**External dependencies:** none new.
+
+**Next:** 3.2 — Dashboard & reporting.

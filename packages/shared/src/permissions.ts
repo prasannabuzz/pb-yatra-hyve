@@ -61,6 +61,7 @@ export const PERMISSIONS = [
   { code: 'booking.reconcile', audience: 'STAFF', group: 'Bookings', label: 'Re-verify payment / reconcile a booking' },
   { code: 'booking.ticketing.retry', audience: 'STAFF', group: 'Bookings', label: 'Retry failed ticket issuance' },
   { code: 'booking.cancellation.resolve', audience: 'STAFF', group: 'Bookings', label: 'Approve or reject cancellation requests' },
+  { code: 'booking.note.add', audience: 'STAFF', group: 'Bookings', label: 'Add internal notes to a booking' },
 
   { code: 'payment.view', audience: 'STAFF', group: 'Payments & refunds', label: 'View payments and refunds' },
   { code: 'refund.initiate', audience: 'STAFF', group: 'Payments & refunds', label: 'Start a refund for a booking' },
@@ -151,34 +152,35 @@ const CMS_ALL_AREAS = CMS_AREA_CODES.map((a) => `cms.area.${a}` as Permission);
 
 /**
  * Default roles from the YatraHyve spec (§5.8, §6.6). Grants are applied once, when the role is first
- * created; after that the role is owned by whoever administers RBAC.
+ * created; after that the role is owned by whoever administers RBAC. A permission added in a later release
+ * is granted once to the already-seeded system roles whose defaults list it (see `syncRbac`), so upgrades get it too.
  */
 export const DEFAULT_ROLES: readonly RoleSeed[] = [
   { code: 'SUPER_ADMIN', name: 'Super Admin', audience: 'STAFF', system: true, description: 'Every staff permission, including ones added in future releases.', permissions: permissionsFor('STAFF') },
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,
     description: 'Handles individual bookings, ticketing issues and cancellations.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'customer.view', 'support.ticket.view', 'notification.view'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'customer.view', 'support.ticket.view', 'notification.view'],
   },
   {
     code: 'FINANCE_MANAGER', name: 'Finance Manager', audience: 'STAFF', system: true,
     description: 'Owns refunds, settlements, wallets and credit; approves sensitive financial actions.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'payment.bank.verify', 'payment.config.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'payment.bank.verify', 'payment.config.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
   },
   {
     code: 'FINANCE_EXECUTIVE', name: 'Finance Executive', audience: 'STAFF', system: true,
     description: 'Prepares refunds and adjustments for a Finance Manager to approve.',
-    permissions: [...OPS_READ, 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.topup.verify', 'payment.bank.verify', 'pricing.view', 'report.view'],
+    permissions: [...OPS_READ, 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.topup.verify', 'payment.bank.verify', 'pricing.view', 'report.view'],
   },
   {
     code: 'CUSTOMER_SUPPORT', name: 'Customer Support', audience: 'STAFF', system: true,
     description: 'Answers customers; read-only on bookings and payments.',
-    permissions: [...OPS_READ, 'payment.view', 'customer.view', 'support.ticket.view', 'support.ticket.manage', 'notification.view'],
+    permissions: [...OPS_READ, 'booking.note.add', 'payment.view', 'customer.view', 'support.ticket.view', 'support.ticket.manage', 'notification.view'],
   },
   {
     code: 'AGENCY_MANAGER', name: 'Agency Manager', audience: 'STAFF', system: true,

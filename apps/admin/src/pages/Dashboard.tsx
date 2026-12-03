@@ -1,4 +1,4 @@
-import type { Channel, ProductType } from '@yatrahyve/shared';
+import type { Channel, ProductType, TravelLine } from '@yatrahyve/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Armchair, BadgeCheck, Ban, CalendarClock, CheckCircle2, CircleDollarSign, Plane, PlaneTakeoff, RefreshCw, Ticket, XCircle } from 'lucide-react';
@@ -46,6 +46,15 @@ export interface BookingRow {
   holdExpiresAt?: string | null;
   ticketNumbers?: string[];
   gateway?: string | null;
+  /** 3.1: product-neutral route, date and carrier (airline or bus operator). */
+  travel?: TravelLine | null;
+}
+
+/** The travel line of a row, falling back to the first flight segment for older data. */
+export function travelOfRow(r: BookingRow): TravelLine | null {
+  if (r.travel !== undefined) return r.travel;
+  const s = r.segments[0];
+  return s ? { origin: s.origin, originName: null, destination: s.destination, destinationName: null, departureDate: s.departureDate, departureTime: s.departureTime, carrier: r.airline ?? null, detail: s.flightNumber, roundTrip: r.segments.length > 1 } : null;
 }
 
 const short = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -186,7 +195,7 @@ export function DashboardPage() {
               columns={[
                 { key: 'ref', label: 'Booking', hideOnCard: true, render: (r) => <Link to={`/bookings/${r.reference}`} className="font-bold text-brand-700">{r.reference}</Link> },
                 { key: 'cust', label: 'Customer', render: (r) => r.contactName },
-                { key: 'route', label: 'Route', render: (r) => (r.segments[0] ? `${r.segments[0].origin} → ${r.segments[0].destination}` : '—') },
+                { key: 'route', label: 'Route', render: (r) => { const t = travelOfRow(r); return t ? `${t.originName ?? t.origin} → ${t.destinationName ?? t.destination}` : '—'; } },
                 { key: 'amt', label: 'Amount', className: 'text-right', render: (r) => <span className="tabular">{npr(r.totalAmount)}</span> },
                 { key: 'st', label: 'Status', render: (r) => <Status s={r.status} /> },
                 { key: 'at', label: 'Created', render: (r) => <span className="text-ink-faint">{ago(r.createdAt)}</span> },
@@ -224,7 +233,7 @@ export function DashboardPage() {
       <div>
         <Panel
           title="Upcoming departures"
-          subtitle="Ticketed passengers flying soon"
+          subtitle="Ticketed passengers travelling soon"
           flush
           actions={<Tabs value={depDay} onChange={setDepDay} tabs={[{ value: 'today', label: 'Today' }, { value: 'tomorrow', label: 'Tomorrow' }]} />}
         >
@@ -237,7 +246,9 @@ export function DashboardPage() {
           ) : (
             <ul className="divide-y divide-line">
               {departing.map((b) => {
-                const sg = b.segments.find((x) => x.departureDate === (depDay === 'today' ? todayNPT() : addDaysISO(todayNPT(), 1))) ?? b.segments[0];
+                const seg = b.segments.find((x) => x.departureDate === (depDay === 'today' ? todayNPT() : addDaysISO(todayNPT(), 1)));
+                const t = travelOfRow(b);
+                const sg = seg ? { departureTime: seg.departureTime, flightNumber: seg.flightNumber, origin: seg.origin, destination: seg.destination } : { departureTime: t?.departureTime, flightNumber: b.productType === 'BUS' ? 'Bus' : t?.detail, origin: t?.originName ?? t?.origin, destination: t?.destinationName ?? t?.destination };
                 return (
                   <li key={b.reference}>
                     <Link to={`/bookings/${b.reference}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-cloud">

@@ -7,7 +7,7 @@
  * YatraHyve, Buddha Air or any payment provider. Actions only change this
  * in-memory copy and are reset on reload.
  */
-import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 import { notificationDemoRoutes } from './notifications-mock';
@@ -113,8 +113,86 @@ interface Rec {
   tickets: { passengerId: string; segmentId: string; ticketNumber: string; status: string }[];
   ticketedAt: string | null;
   lastError: string | null;
-  cancellation: { id: string; status: string; reason: string | null; resolutionNote: string | null; createdAt: string } | null;
+  cancellation: { id: string; status: string; reason: string | null; resolutionNote: string | null; createdAt: string; requestedBy?: string; resolvedAt?: string | null; resolvedByName?: string | null } | null;
+  /** Bus bookings (3.1 demo): the trip and seats. Flights have none. Internally a bus keeps one segment for dates. */
+  bus?: DemoBus;
   refund: { id: string; status: 'PENDING' | 'PROCESSED'; amount: number; reason: string; gatewayReference: string | null; createdAt: string } | null;
+}
+
+interface DemoBus {
+  operatorName: string;
+  busType: string;
+  originName: string;
+  destinationName: string;
+  arrivalDate: string;
+  boarding: { id: string; name: string; time: string; landmark: string | null };
+  dropping: { id: string; name: string; time: string; landmark: string | null };
+  seats: { seatNumber: string; deck: 'LOWER' | 'UPPER'; passengerId: string; age: number | null; status: string }[];
+}
+
+/** The mock bus operator's services (same names as the API's test inventory). */
+const BUS_LINES: [string, string, string, string, number, number, string, string][] = [
+  ['KTM', 'Kathmandu', 'PKR', 'Pokhara', 1300, 420, 'Kalanki Bus Park', 'Prithvi Chowk'],
+  ['KTM', 'Kathmandu', 'CHT', 'Chitwan', 1000, 330, 'Gongabu Bus Park', 'Sauraha Bus Park'],
+  ['PKR', 'Pokhara', 'CHT', 'Chitwan', 900, 300, 'Prithvi Chowk', 'Sauraha Bus Park'],
+  ['KTM', 'Kathmandu', 'LUM', 'Lumbini', 1400, 540, 'Kalanki Bus Park', 'Buddha Chowk'],
+];
+const BUS_SERVICES: [string, string, string, number][] = [
+  ['Test Deluxe Travels', 'AC Deluxe 2+2', '06:30', 1],
+  ['Test Tourist Coach', 'Tourist sofa seater 2+1', '07:15', 1.5],
+  ['Test Express', 'Non-AC 2+2', '13:00', 0.75],
+  ['Test Night Sleeper', 'AC Sleeper', '19:30', 1.5],
+];
+const BUS_POLICY = [
+  { hoursBeforeDeparture: 24, chargePercent: 10 },
+  { hoursBeforeDeparture: 12, chargePercent: 25 },
+  { hoursBeforeDeparture: 4, chargePercent: 50 },
+  { hoursBeforeDeparture: 0, chargePercent: 100 },
+];
+const addMin = (hhmm: string, min: number) => {
+  const t = Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) + min;
+  return { time: `${pad(Math.floor(t / 60) % 24)}:${pad(t % 60)}`, days: Math.floor(t / 1440) };
+};
+const seatStatusFor = (s: BookingStatus, issued: boolean) =>
+  ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'CONFIRMED' : ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(s) && issued ? 'CANCELLED' : ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'TICKETING_FAILED'].includes(s) ? 'HELD' : ['EXPIRED', 'CANCELLED'].includes(s) ? 'RELEASED' : 'PENDING';
+
+/** Turns a generated flight booking into a bus booking on the mock operator (one way, adults only). */
+function toBus(b: Rec) {
+  const [o, oName, dst, dName, fare, mins, boardAt, dropAt] = pick(BUS_LINES);
+  const [operatorName, busType, time, mult] = pick(BUS_SERVICES);
+  const seg = b.segments[0];
+  const arr = addMin(time, mins);
+  b.tripType = 'ONE_WAY';
+  b.children = 0;
+  b.passengers = b.passengers.filter((p) => p.paxType === 'ADULT');
+  b.route = [o, dst, fare, mins];
+  b.segments = [{ ...seg, flightNumber: '', origin: o, destination: dst, departureTime: time, arrivalTime: arr.time, fareClass: '' }];
+  b.totalAmount = r2(Math.round(fare * mult) * b.adults + 50 * b.adults);
+  b.netFareTotal = r2(Math.round(fare * mult) * b.adults);
+  b.serviceFeeTotal = r2(50 * b.adults);
+  b.payments.forEach((p) => {
+    p.amount = b.totalAmount;
+    if (p.verifiedAmount != null) p.verifiedAmount = b.totalAmount;
+  });
+  if (b.refund) b.refund.amount = r2(b.netFareTotal * 0.9);
+  if (b.pnr) b.pnr = `TB${b.pnr.slice(0, 6)}`;
+  // One ticket per seat: drop a return flight's tickets.
+  b.tickets = b.tickets.filter((t, i, all) => b.passengers.some((p) => p.id === t.passengerId) && all.findIndex((x) => x.passengerId === t.passengerId) === i).map((t) => ({ ...t, segmentId: b.segments[0].id, ticketNumber: `TBT-${t.ticketNumber.slice(3, 11)}` }));
+  if (b.cancellation?.resolutionNote) b.cancellation.resolutionNote = 'Cancelled with the operator: 10% cancellation charge, service fee kept';
+  if (b.cancellation && b.cancellation.status === 'REQUESTED') b.cancellation.reason = pick(['Change of travel plans', 'Going by flight instead', 'Wrong travel date']);
+  if (b.lastError?.startsWith('issue_ticket')) b.lastError = 'confirm: TIMEOUT after 30000ms; the operator did not confirm the seats';
+  if (b.lastError?.startsWith('hold')) b.lastError = 'hold: seat no longer available';
+  const issued = b.tickets.length > 0;
+  b.bus = {
+    operatorName,
+    busType,
+    originName: oName,
+    destinationName: dName,
+    arrivalDate: nptDay(Date.parse(`${seg.departureDate}T00:00:00+05:45`) + arr.days * DAY + 6 * 3600_000),
+    boarding: { id: 'bp1', name: boardAt, time, landmark: null },
+    dropping: { id: 'dp1', name: dropAt, time: arr.time, landmark: null },
+    seats: b.passengers.map((p, i) => ({ seatNumber: `${String.fromCharCode(65 + Math.floor((i + 4) / 4))}${(i % 4) + 1}`, deck: 'LOWER' as const, passengerId: p.id, age: 22 + Math.floor(rand() * 40), status: seatStatusFor(b.status, issued) })),
+  };
 }
 
 function fareFor(base: number, adults: number, children: number): FareBreakdown[] {
@@ -269,9 +347,16 @@ for (let dayAgo = 55; dayAgo >= 0; dayAgo--) {
 }
 bookings.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 const DEMO_AGENCY = { code: 'AG00001', name: 'Himal Travels Pvt Ltd (demo)' };
+const notAfterNow = (iso: string, minutesAgo: number) => new Date(Math.min(Date.parse(iso), NOW - minutesAgo * 60_000)).toISOString();
 bookings.forEach((b, i) => {
+  // A request or refund can't be dated after "now", even for a booking made yesterday.
+  if (b.cancellation) b.cancellation.createdAt = notAfterNow(b.cancellation.createdAt, 40);
+  if (b.refund) b.refund.createdAt = notAfterNow(b.refund.createdAt, 20);
   if (i % 7 === 3) b.agency = DEMO_AGENCY;
+  else if (i % 4 === 1) toBus(b);
 });
+// Make sure the cancellation queue shows both products.
+bookings.find((b) => b.status === 'CANCELLATION_REQUESTED' && !b.bus && !b.agency && bookings.filter((x) => x.status === 'CANCELLATION_REQUESTED' && x.bus).length === 0 && (toBus(b), true));
 const byRef = new Map(bookings.map((b) => [b.reference, b]));
 
 /* --------------------------------------------------------------- views */
@@ -280,11 +365,40 @@ const paymentStatusOf = (b: Rec) => (b.payments.find((p) => p.status === 'SUCCES
 const ticketStatusOf = (b: Rec) =>
   b.tickets.some((t) => t.status === 'ISSUED') ? 'ISSUED' : b.status === 'TICKETING_FAILED' ? 'FAILED' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(b.status) ? 'PENDING' : b.tickets.length ? 'VOID' : 'NONE';
 
+function travelOf(b: Rec): TravelLine {
+  const s = b.segments[0];
+  return b.bus
+    ? { origin: s.origin, originName: b.bus.originName, destination: s.destination, destinationName: b.bus.destinationName, departureDate: s.departureDate, departureTime: s.departureTime, carrier: b.bus.operatorName, detail: b.bus.busType, roundTrip: false }
+    : { origin: s.origin, originName: null, destination: s.destination, destinationName: null, departureDate: s.departureDate, departureTime: s.departureTime, carrier: 'Buddha Air', detail: s.flightNumber, roundTrip: b.segments.length > 1 };
+}
+
+function busDetails(b: Rec): BusBookingDetails | null {
+  if (!b.bus) return null;
+  const s = b.segments[0];
+  return {
+    operatorName: b.bus.operatorName,
+    busType: b.bus.busType,
+    origin: s.origin,
+    originName: b.bus.originName,
+    destination: s.destination,
+    destinationName: b.bus.destinationName,
+    departureDate: s.departureDate,
+    departureTime: s.departureTime,
+    arrivalDate: b.bus.arrivalDate,
+    arrivalTime: s.arrivalTime,
+    boardingPoint: b.bus.boarding,
+    droppingPoint: b.bus.dropping,
+    cancellationPolicy: BUS_POLICY,
+    testInventory: true,
+    seats: b.bus.seats.map((x) => ({ ...x, ticketNumber: b.tickets.find((t) => t.passengerId === x.passengerId)?.ticketNumber ?? null })),
+  };
+}
+
 function row(b: Rec) {
   return {
     id: b.id,
     reference: b.reference,
-    productType: 'FLIGHT' as const,
+    productType: b.bus ? ('BUS' as const) : ('FLIGHT' as const),
     channel: b.agency ? ('B2B' as const) : ('B2C' as const),
     status: b.status,
     pnr: b.pnr,
@@ -294,9 +408,10 @@ function row(b: Rec) {
     createdAt: b.createdAt,
     adults: b.adults,
     children: b.children,
-    segments: b.segments.map((s) => ({ flightNumber: s.flightNumber, origin: s.origin, destination: s.destination, departureDate: s.departureDate, departureTime: s.departureTime })),
+    segments: b.bus ? [] : b.segments.map((s) => ({ flightNumber: s.flightNumber, origin: s.origin, destination: s.destination, departureDate: s.departureDate, departureTime: s.departureTime })),
     // Same extended row fields as the live GET /api/admin/bookings.
-    airline: 'Buddha Air',
+    airline: b.bus ? null : 'Buddha Air',
+    travel: travelOf(b),
     contactEmail: b.customer.email,
     customerId: b.customer.id,
     paymentStatus: paymentStatusOf(b),
@@ -310,23 +425,24 @@ function row(b: Rec) {
 function summary(b: Rec): BookingSummary {
   return {
     reference: b.reference,
-    productType: 'FLIGHT' as const,
+    productType: b.bus ? ('BUS' as const) : ('FLIGHT' as const),
     channel: b.agency ? 'B2B' : 'B2C',
     agency: b.agency ?? null,
     status: b.status,
-    statusLabel: STATUS_LABELS[b.status],
+    statusLabel: b.bus ? statusLabel(b.status, 'BUS') : STATUS_LABELS[b.status],
     tripType: b.tripType,
     pnr: b.pnr,
     totalAmount: b.totalAmount,
     currency: 'NPR',
     holdExpiresAt: b.holdExpiresAt,
     createdAt: b.createdAt,
-    segments: b.segments.map((s) => ({ ...s, airlineName: 'Buddha Air' })),
+    segments: b.bus ? [] : b.segments.map((s) => ({ ...s, airlineName: 'Buddha Air' })),
+    bus: busDetails(b),
     passengers: b.passengers.map((p) => ({ ...p, tickets: b.tickets.filter((t) => t.passengerId === p.id).map((t) => ({ segmentId: t.segmentId, ticketNumber: t.ticketNumber, status: t.status })) })),
     contact: { name: b.customer.name, email: b.customer.email, phone: b.customer.phone },
     payments: b.payments.map((p) => ({ id: p.id, gateway: p.gateway, status: p.status, amount: p.amount, reference: p.merchantReference, createdAt: p.createdAt, verifiedAt: p.verifiedAt })),
     fareBreakdown: b.fare,
-    cancellation: b.cancellation ? { status: b.cancellation.status, reason: b.cancellation.reason, createdAt: b.cancellation.createdAt } : null,
+    cancellation: b.cancellation ? { status: b.cancellation.status, reason: b.cancellation.reason, createdAt: b.cancellation.createdAt, resolvedAt: b.cancellation.resolvedAt ?? null } : null,
     refund: b.refund ? { status: b.refund.status, amount: b.refund.amount, createdAt: b.refund.createdAt } : null,
     capabilities: { roundTrip: true, infants: false, holds: true, fareRevalidation: 'research', cancellation: false, refund: false, invoiceDownload: true, flightStatus: true, transactionLookup: true },
     ticketEmailSent: b.tickets.length > 0,
@@ -352,32 +468,105 @@ const PATHS: Partial<Record<BookingStatus, BookingStatus[]>> = {
 function detail(b: Rec) {
   const path = PATHS[b.status] ?? [b.status];
   const t0 = Date.parse(b.createdAt);
-  const history = path.map((s, i) => ({ id: `${b.id}-H${i}`, fromStatus: i ? path[i - 1] : null, toStatus: s, actorType: ['TICKETED', 'TICKET_ISSUANCE_PENDING', 'EXPIRED'].includes(s) ? 'system' : ['CANCELLED', 'REFUNDED'].includes(s) ? 'admin' : 'customer', actorId: null, reason: s === 'EXPIRED' ? 'Hold expired before payment' : s === 'TICKETING_FAILED' ? 'Airline did not confirm ticket' : null, createdAt: new Date(t0 + i * 90_000).toISOString() }));
-  const ops = [['search', 1400], ['hold', 2100], ...(b.payments.some((p) => p.status === 'SUCCESS') ? [['issue_ticket', 3200], ['transaction_lookup', 900]] : [])] as [string, number][];
+  // Steps from the cancellation request on happen when the request was made.
+  const cAt = b.cancellation ? Date.parse(b.cancellation.createdAt) : null;
+  const cIdx = path.indexOf('CANCELLATION_REQUESTED');
+  const stepAt = (i: number) => (cAt != null && cIdx >= 0 && i >= cIdx ? cAt + (i - cIdx) * 3 * 3600_000 : t0 + i * 90_000);
+  const history = path.map((s, i) => ({ id: `${b.id}-H${i}`, fromStatus: i ? path[i - 1] : null, toStatus: s, actorType: ['TICKETED', 'TICKET_ISSUANCE_PENDING', 'EXPIRED'].includes(s) ? 'system' : ['CANCELLED', 'REFUNDED'].includes(s) ? 'admin' : 'customer', actorId: null, reason: s === 'EXPIRED' ? 'Hold expired before payment' : s === 'TICKETING_FAILED' ? `${b.bus ? 'Operator' : 'Airline'} did not confirm the ticket` : s === 'CANCELLATION_REQUESTED' ? (b.cancellation?.reason ?? null) : null, createdAt: new Date(Math.min(stepAt(i), NOW - 5 * 60_000)).toISOString() }));
+  const paidOnce = b.payments.some((p) => p.status === 'SUCCESS');
+  const ops = (b.bus ? [['search', 600], ['seat_layout', 450], ['hold', 900], ...(paidOnce ? [['confirm', 1500], ['get_booking', 500]] : [])] : [['search', 1400], ['hold', 2100], ...(paidOnce ? [['issue_ticket', 3200], ['transaction_lookup', 900]] : [])]) as [string, number][];
+  const failOp = b.bus ? 'confirm' : 'issue_ticket';
   const apiCalls = ops.map(([op, ms], i) => ({
     id: `${b.id}-A${i}`,
-    provider: 'buddha-air',
+    provider: b.bus ? 'mock-bus' : 'buddha-air',
     operation: op,
-    outcome: b.status === 'TICKETING_FAILED' && op === 'issue_ticket' ? 'TIMEOUT' : b.status === 'FAILED' && op === 'hold' ? 'HTTP_ERROR' : 'SUCCESS',
-    responseStatus: b.status === 'TICKETING_FAILED' && op === 'issue_ticket' ? null : b.status === 'FAILED' && op === 'hold' ? 422 : 200,
+    outcome: b.status === 'TICKETING_FAILED' && op === failOp ? 'TIMEOUT' : b.status === 'FAILED' && op === 'hold' ? 'HTTP_ERROR' : 'SUCCESS',
+    responseStatus: b.status === 'TICKETING_FAILED' && op === failOp ? null : b.status === 'FAILED' && op === 'hold' ? 422 : 200,
     durationMs: Math.round(ms * (0.7 + rand() * 0.6)),
     createdAt: new Date(t0 + i * 60_000).toISOString(),
-    requestBody: { agency_id: '****', sector_from: b.segments[0].origin, sector_to: b.segments[0].destination, flight_date: b.segments[0].departureDate, '…': 'masked' },
+    requestBody: b.bus ? { origin: b.segments[0].origin, destination: b.segments[0].destination, date: b.segments[0].departureDate, '…': 'masked' } : { agency_id: '****', sector_from: b.segments[0].origin, sector_to: b.segments[0].destination, flight_date: b.segments[0].departureDate, '…': 'masked' },
     responseBody: { status: 'OK', pnr: b.pnr ? `${b.pnr.slice(0, 2)}****` : null, '…': 'truncated in demo' },
-    errorMessage: b.status === 'TICKETING_FAILED' && op === 'issue_ticket' ? 'Request timed out after 30000ms' : null,
+    errorMessage: b.status === 'TICKETING_FAILED' && op === failOp ? 'Request timed out after 30000ms' : null,
   }));
-  return {
+  const out = {
     booking: summary(b),
-    internal: { id: b.id, provider: 'buddha-air', providerTransactionId: `BA-TXN-${b.id.slice(0, 8).toUpperCase()}`, netFareTotal: b.netFareTotal, markupTotal: 0, serviceFeeTotal: b.serviceFeeTotal, discountTotal: 0, agencyCommissionTotal: 0, ticketingAttempts: b.status === 'TICKETING_FAILED' ? 2 : b.tickets.length ? 1 : 0, reconcileAttempts: b.status === 'TICKETING_FAILED' ? 1 : 0, lastError: b.lastError, updatedAt: history.at(-1)!.createdAt },
+    internal: { id: b.id, provider: b.bus ? 'mock-bus' : 'buddha-air', providerTransactionId: b.bus ? `MB-${b.id.slice(0, 8).toUpperCase()}` : `BA-TXN-${b.id.slice(0, 8).toUpperCase()}`, netFareTotal: b.netFareTotal, markupTotal: 0, serviceFeeTotal: b.serviceFeeTotal, discountTotal: 0, agencyCommissionTotal: 0, ticketingAttempts: b.status === 'TICKETING_FAILED' ? 2 : b.tickets.length ? 1 : 0, reconcileAttempts: b.status === 'TICKETING_FAILED' ? 1 : 0, lastError: b.lastError, updatedAt: history.at(-1)!.createdAt },
     history,
     payments: b.payments.map((p) => ({ ...p, events: [{ id: `${p.id}-E1`, type: 'initiated', payload: { gateway: p.gateway }, createdAt: p.createdAt }, ...(p.verifiedAt ? [{ id: `${p.id}-E2`, type: 'verified', payload: { amount: p.verifiedAmount }, createdAt: p.verifiedAt }] : []), ...(p.status === 'FAILED' ? [{ id: `${p.id}-E3`, type: 'failed', payload: { reason: p.failureReason }, createdAt: p.createdAt }] : [])] })),
-    reservations: b.pnr ? [{ id: `${b.id}-R`, status: ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(b.status) ? 'HELD' : b.status === 'EXPIRED' || b.status === 'CANCELLED' ? 'RELEASED' : 'CONFIRMED', pnr: b.pnr, providerReference: `BA-${b.pnr}`, holdExpiresAt: b.holdExpiresAt ?? new Date(t0 + 20 * 60_000).toISOString(), expirySource: 'airline', createdAt: new Date(t0 + 90_000).toISOString() }] : [],
+    reservations: b.pnr ? [{ id: `${b.id}-R`, status: ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(b.status) ? 'HELD' : b.status === 'EXPIRED' || b.status === 'CANCELLED' ? 'RELEASED' : 'CONFIRMED', pnr: b.pnr, providerReference: `${b.bus ? 'MB' : 'BA'}-${b.pnr}`, holdExpiresAt: b.holdExpiresAt ?? new Date(t0 + 20 * 60_000).toISOString(), expirySource: b.bus ? 'operator' : 'airline', createdAt: new Date(t0 + 90_000).toISOString() }] : [],
     apiCalls,
     notifications: b.tickets.length ? [{ id: `${b.id}-N`, template: 'TICKET_ISSUED', event: 'TICKET_ISSUED', channel: 'EMAIL', status: 'SENT', recipient: b.customer.email, attempts: 1, createdAt: b.ticketedAt!, sentAt: b.ticketedAt!, error: null, sensitive: false }] : [],
     cancellations: b.cancellation ? [b.cancellation] : [],
     refunds: b.refund ? [{ ...b.refund }] : [],
-    priceQuotes: [demoQuote(b)],
+    priceQuotes: b.bus ? [] : [demoQuote(b)],
+    notes: notesOf(b),
   };
+  return { ...out, timeline: demoTimeline(b, out) };
+}
+
+/* ------------------------------------------------------- notes & timeline (3.1) */
+
+const demoNotes = new Map<string, BookingNote[]>();
+function notesOf(b: Rec): BookingNote[] {
+  return demoNotes.get(b.reference) ?? [];
+}
+
+function demoTimeline(b: Rec, det: { history: { id: string; toStatus: string; actorType: string; reason: string | null; createdAt: string }[]; payments: (PaymentRec & { events: { id: string; type: string; createdAt: string }[] })[]; notifications: { id: string; template: string; channel?: string; status: string; createdAt: string; sentAt?: string | null; error: string | null }[]; notes: BookingNote[]; refunds: NonNullable<Rec['refund']>[] }): TimelineEvent[] {
+  const who = (t: string) => (t === 'admin' ? 'Sabina Thapa' : t === 'customer' ? 'Customer' : 'System');
+  const out: TimelineEvent[] = [];
+  for (const h of det.history) out.push({ id: `h:${h.id}`, at: h.createdAt, kind: 'status', title: statusLabel(h.toStatus as BookingStatus, b.bus ? 'BUS' : 'FLIGHT'), detail: h.reason, actor: who(h.actorType), status: h.toStatus });
+  for (const p of det.payments) {
+    out.push({ id: `p:${p.id}`, at: p.createdAt, kind: 'payment', title: `Payment of NPR ${p.amount.toLocaleString('en-IN')} started (${p.gateway})`, detail: p.merchantReference, actor: null, status: p.status });
+    if (p.verifiedAt) out.push({ id: `pv:${p.id}`, at: p.verifiedAt, kind: 'payment', title: 'Payment verified with the gateway', detail: p.gateway, actor: null, status: null });
+  }
+  for (const n of det.notifications) out.push({ id: `n:${n.id}`, at: n.sentAt ?? n.createdAt, kind: 'message', title: `${NOTIFICATION_EVENT_INFO[n.template as NotificationEvent]?.label ?? n.template} (${(n.channel ?? 'email').toLowerCase()})`, detail: n.error, actor: null, status: n.status });
+  for (const n of det.notes) out.push({ id: `note:${n.id}`, at: n.createdAt, kind: 'note', title: 'Internal note', detail: n.body, actor: n.staffName, status: null });
+  const c = b.cancellation;
+  if (c) {
+    out.push({ id: `c:${c.id}`, at: c.createdAt, kind: 'cancellation', title: 'Cancellation requested', detail: c.reason, actor: who(c.requestedBy ?? 'customer'), status: 'REQUESTED' });
+    if (c.status !== 'REQUESTED') out.push({ id: `cr:${c.id}`, at: c.resolvedAt ?? new Date(Date.parse(c.createdAt) + 3 * 3600_000).toISOString(), kind: 'cancellation', title: c.status === 'APPROVED' ? 'Cancellation approved' : 'Cancellation rejected', detail: c.resolutionNote, actor: c.resolvedByName ?? 'Sabina Thapa', status: c.status });
+  }
+  for (const r of det.refunds) {
+    out.push({ id: `r:${r.id}`, at: r.createdAt, kind: 'refund', title: `Refund of NPR ${r.amount.toLocaleString('en-IN')} queued`, detail: r.reason, actor: null, status: 'PENDING' });
+    if (r.status === 'PROCESSED') out.push({ id: `rp:${r.id}`, at: new Date(Date.parse(r.createdAt) + DAY).toISOString(), kind: 'refund', title: `Refund of NPR ${r.amount.toLocaleString('en-IN')} paid`, detail: r.gatewayReference, actor: 'Rajan Shrestha', status: 'PROCESSED' });
+  }
+  for (const t of support.forBooking(b.reference)) {
+    out.push({ id: `t:${t.reference}`, at: t.createdAt, kind: 'support', title: `Support request ${t.reference} opened: ${t.subject}`, detail: null, actor: 'Customer', status: t.status, ref: t.reference });
+    t.messages.slice(1).forEach((m) => out.push({ id: `tm:${m.id}`, at: m.createdAt, kind: 'support', title: m.internal ? `Internal note on ${t.reference}` : m.author === 'STAFF' ? `Reply on ${t.reference}` : `Customer wrote on ${t.reference}`, detail: m.body.length > 160 ? `${m.body.slice(0, 159)}…` : m.body, actor: m.author === 'CUSTOMER' ? 'Customer' : m.authorName, status: null, ref: t.reference }));
+  }
+  return dedupeTimeline(out);
+}
+
+function cancellationRows(q: URLSearchParams) {
+  const status = q.get('status') ?? 'REQUESTED';
+  const product = q.get('product');
+  const inProduct = bookings.filter((b) => b.cancellation && (!product || (product === 'BUS') === !!b.bus));
+  const counts: Record<string, number> = {};
+  for (const b of inProduct) counts[b.cancellation!.status] = (counts[b.cancellation!.status] ?? 0) + 1;
+  const list = inProduct.filter((b) => b.cancellation!.status === status);
+  const dep = (b: Rec) => `${b.segments[0].departureDate} ${b.segments[0].departureTime}`;
+  const nowNpt = new Date(Date.now() + NPT).toISOString().slice(0, 16).replace('T', ' ');
+  const gone = (b: Rec) => (dep(b) < nowNpt ? 1 : 0);
+  list.sort((a, b) => (status === 'REQUESTED' ? gone(a) - gone(b) || dep(a).localeCompare(dep(b)) : (b.cancellation!.resolvedAt ?? b.cancellation!.createdAt).localeCompare(a.cancellation!.resolvedAt ?? a.cancellation!.createdAt)));
+  const p = paginate(list, q);
+  const cancellations: CancellationQueueRow[] = p.slice.map((b) => {
+    const c = b.cancellation!;
+    const t = travelOf(b);
+    return {
+      id: c.id,
+      status: c.status as CancellationQueueRow['status'],
+      reason: c.reason,
+      requestedBy: c.requestedBy ?? 'customer',
+      requestedAt: c.createdAt,
+      resolvedAt: c.status === 'REQUESTED' ? null : (c.resolvedAt ?? new Date(Date.parse(c.createdAt) + 3 * 3600_000).toISOString()),
+      resolvedByName: c.status === 'REQUESTED' ? null : (c.resolvedByName ?? 'Sabina Thapa'),
+      resolutionNote: c.resolutionNote,
+      booking: { reference: b.reference, productType: b.bus ? 'BUS' : 'FLIGHT', status: b.status, pnr: b.pnr, contactName: b.customer.name, totalAmount: b.totalAmount, provider: b.bus ? 'mock-bus' : 'buddha-air' },
+      travel: t,
+      hoursToDeparture: t.departureTime ? Math.round(hoursUntilDeparture(t.departureDate, t.departureTime) * 10) / 10 : null,
+    };
+  });
+  return { total: p.total, page: p.page, pageSize: p.pageSize, counts, cancellations };
 }
 
 function demoQuote(b: { id: string; createdAt: string; netFareTotal: number; serviceFeeTotal: number; totalAmount: number; fare: FareBreakdown[] }) {
@@ -474,7 +663,7 @@ const staff = [
   { id: uuid(), email: 'ops1@yatrahyve.test', fullName: 'Sabina Thapa', roles: [roleRef('OPERATIONS_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 2 * 3600_000).toISOString() },
   { id: uuid(), email: 'finance@yatrahyve.test', fullName: 'Rajan Shrestha', roles: [roleRef('FINANCE_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 5 * 3600_000).toISOString() },
   { id: uuid(), email: 'finance2@yatrahyve.test', fullName: 'Anita Gurung', roles: [roleRef('FINANCE_EXECUTIVE')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 3 * 3600_000).toISOString() },
-  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Nisha Rai', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - DAY).toISOString() },
+  { id: uuid(), email: 'support1@yatrahyve.test', fullName: 'Sabina Thapa', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - DAY).toISOString() },
   { id: uuid(), email: 'content@yatrahyve.test', fullName: 'Sujan Karki', roles: [roleRef('CONTENT_MANAGER')], isActive: true, lockedUntil: null, lastLoginAt: new Date(NOW - 2 * DAY).toISOString() },
   { id: uuid(), email: 'support2@yatrahyve.test', fullName: 'Kiran Adhikari', roles: [roleRef('CUSTOMER_SUPPORT')], isActive: false, lockedUntil: null, lastLoginAt: new Date(NOW - 21 * DAY).toISOString() },
 ];
@@ -486,13 +675,28 @@ const support = supportDemo({
     bookings.map((b) => ({
       reference: b.reference,
       status: b.status,
-      productType: 'FLIGHT',
+      productType: b.bus ? 'BUS' : 'FLIGHT',
       totalAmount: b.totalAmount,
       travelDate: b.segments[0]?.departureDate ?? null,
-      route: `${b.route[0]} → ${b.route[1]}`,
+      route: b.bus ? `${b.bus.originName} → ${b.bus.destinationName}` : `${b.route[0]} → ${b.route[1]}`,
       customer: b.customer,
     })),
 });
+// A few notes so the booking timeline has something to show (3.1).
+{
+  const note = (b: Rec | undefined, hoursAfter: number, staffIdx: number, body: string) => {
+    if (!b) return;
+    const at = new Date(Math.min(NOW - 60_000, Date.parse(b.createdAt) + hoursAfter * 3600_000)).toISOString();
+    demoNotes.set(b.reference, [...(demoNotes.get(b.reference) ?? []), { id: uuid(), body, staffId: staff[staffIdx].id, staffName: staff[staffIdx].fullName, createdAt: at }]);
+  };
+  const failed = bookings.find((b) => b.status === 'TICKETING_FAILED');
+  note(failed, 0.5, 1, 'Supplier timed out on issue. Transaction lookup shows no ticket yet; retrying after their 15-minute window.');
+  const busCancel = bookings.find((b) => b.status === 'CANCELLATION_REQUESTED' && b.bus);
+  note(busCancel, 49, 4, 'Customer called: wants a refund to the original wallet. Told them the operator rules apply (10% if more than 24 h before departure).');
+  note(busCancel, 50, 1, 'Emailed the operator desk for the cancellation reference. Waiting on their reply.');
+  note(bookings.find((b) => b.status === 'REFUND_PENDING'), 60, 2, 'Refund amount checked against the fare rules. Ready to pay out.');
+}
+
 const demoApprovals = [
   { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'PENDING', summary: 'Refund NPR 4,850 (gateway ref KH-RF-20931)', amount: 4850, requestNote: 'Khalti merchant portal shows the refund settled', decisionNote: null, requestedByName: 'Anita Gurung', decidedByName: null, createdAt: new Date(NOW - 40 * 60_000).toISOString(), decidedAt: null, expiresAt: new Date(NOW + 2 * DAY).toISOString(), result: null, mine: false, canDecide: true },
   { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'APPROVED', summary: 'Refund NPR 12,300 (gateway ref ES-88412)', amount: 12300, requestNote: null, decisionNote: 'Matches eSewa statement', requestedByName: 'Anita Gurung', decidedByName: 'Rajan Shrestha', createdAt: new Date(NOW - DAY).toISOString(), decidedAt: new Date(NOW - DAY + 3600_000).toISOString(), expiresAt: new Date(NOW + DAY).toISOString(), result: null, mine: false, canDecide: false },
@@ -543,6 +747,7 @@ function dashboard() {
       pendingTopups: demoPendingTopups(),
       pendingBankTransfers: demoPendingBankTransfers(),
       openSupportTickets: support.openCount(),
+      openCancellations: bookings.filter((b) => b.cancellation?.status === 'REQUESTED').length,
       apiFailures24h: logs.filter((l) => l.outcome !== 'SUCCESS' && Date.parse(l.createdAt) > NOW - DAY).length,
       cancelled: sum(['CANCELLED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING', 'REFUNDED']),
     },
@@ -697,7 +902,9 @@ const routes: [string, RegExp, H][] = [
       const tk = q.get('ticketStatus');
       const from = q.get('departFrom');
       const channel = q.get('channel');
+      const product = q.get('product');
       const list = bookings
+        .filter((b) => !product || (product === 'BUS') === !!b.bus)
         .filter((b) => !statuses.length || statuses.includes(b.status))
         .filter((b) => !channel || (channel === 'B2B') === Boolean(b.agency))
         .filter((b) => !travel || b.segments.some((s) => s.departureDate === travel))
@@ -719,6 +926,21 @@ const routes: [string, RegExp, H][] = [
       return detail(b);
     },
   ],
+  ['GET', /^\/cancellations$/, (_m, q) => cancellationRows(q)],
+  [
+    'POST',
+    /^\/bookings\/(\w+)\/notes$/,
+    (m, _q, body) => {
+      const b = byRef.get(m[1]);
+      if (!b) throw new ApiError(404, 'NOT_FOUND', 'Booking not found');
+      const text = String(body.body ?? '').trim();
+      if (text.length < 2) throw new ApiError(400, 'VALIDATION_ERROR', 'Write a note of at least 2 characters');
+      const note: BookingNote = { id: uuid(), body: text, staffId: demoAdmin.id, staffName: demoAdmin.fullName, createdAt: new Date().toISOString() };
+      demoNotes.set(b.reference, [...notesOf(b), note]);
+      toast('Demo: the note is kept in this preview copy only.');
+      return { note };
+    },
+  ],
   [
     'POST',
     /^\/bookings\/(\w+)\/(reconcile|retry-ticketing|start-refund|cancellation)$/,
@@ -738,10 +960,13 @@ const routes: [string, RegExp, H][] = [
         b.cancellation.status = body.approve ? 'APPROVED' : 'REJECTED';
         b.cancellation.resolutionNote = body.note;
         b.status = body.approve ? (body.refundAmount ? 'REFUND_PENDING' : 'CANCELLED') : 'TICKETED';
+        b.cancellation.resolvedAt = new Date().toISOString();
+        b.cancellation.resolvedByName = demoAdmin.fullName;
         if (body.approve) b.tickets.forEach((t) => (t.status = 'VOID'));
+        if (body.approve && b.bus) b.bus.seats.forEach((x) => (x.status = 'CANCELLED'));
         if (body.approve && body.refundAmount) b.refund = { id: uuid(), status: 'PENDING', amount: body.refundAmount, reason: 'Customer cancellation', gatewayReference: null, createdAt: new Date().toISOString() };
       }
-      toast(`Demo: “${m[2].replace('-', ' ')}” applied to this preview copy only — nothing was sent to Buddha Air.`);
+      toast(`Demo: “${m[2].replace('-', ' ')}” applied to this preview copy only. Nothing was sent to ${b.bus ? 'the bus operator' : 'Buddha Air'}.`);
       return { booking: summary(b) };
     },
   ],

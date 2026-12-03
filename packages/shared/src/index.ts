@@ -12,3 +12,4 @@ export * from './payments';
 export * from './customer';
 export * from './bus';
 export * from './support';
+export * from './booking-ops';

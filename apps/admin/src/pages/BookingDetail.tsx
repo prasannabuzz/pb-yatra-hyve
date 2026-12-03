@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Download } from 'lucide-react';
-import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView } from '@yatrahyve/shared';
+import { Bus, Download } from 'lucide-react';
+import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
@@ -10,6 +10,7 @@ import { printTicket } from './Queues';
 import { QuoteBreakdown } from './Pricing';
 import { JournalDrawer, JournalList } from './Finance';
 import { BookingSupportPanel } from './Support';
+import { BusItinerary, NotesPanel, TimelinePanel, supplierWord } from './BookingOps';
 
 interface Detail {
   booking: BookingSummary;
@@ -23,6 +24,9 @@ interface Detail {
   refunds: { id: string; status: string; amount: number; reason: string | null; gatewayReference: string | null; createdAt: string }[];
   /** null when the viewer has no pricing access. */
   priceQuotes: PriceQuoteView[] | null;
+  /** 3.1. Older demo data may not have them. */
+  notes?: BookingNote[];
+  timeline?: TimelineEvent[];
 }
 
 export function BookingDetailPage() {
@@ -57,13 +61,16 @@ export function BookingDetailPage() {
   if (!d) return err ? <ErrorNote msg={err} /> : <Loading rows={8} />;
   const b = d.booking;
   const paid = d.payments.find((p) => p.status === 'SUCCESS');
+  const isBus = b.productType === 'BUS' && !!b.bus;
+  const supplier = supplierWord(b.productType);
+  const route = isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
 
   return (
     <div className="space-y-4">
       <PageHeader
         title={b.reference}
         crumbs={[['Bookings', '/bookings'], [b.reference]]}
-        subtitle={`${b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ')} · ${b.passengers.length} passenger${b.passengers.length > 1 ? 's' : ''} · ${b.contact.name}`}
+        subtitle={`${route} · ${b.passengers.length} passenger${b.passengers.length > 1 ? 's' : ''} · ${b.contact.name}`}
         actions={
           <>
             <Status s={b.status} label={b.statusLabel} />
@@ -72,7 +79,12 @@ export function BookingDetailPage() {
                 Agency {b.agency.code}
               </span>
             )}
-            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">PNR {b.pnr}</span>}
+            {isBus && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700 ring-1 ring-sky-200">
+                <Bus className="h-4 w-4" /> Bus
+              </span>
+            )}
+            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : 'PNR'} {b.pnr}</span>}
             {b.passengers.some((p) => p.tickets.some((t) => t.ticketNumber)) && (
               <Btn variant="secondary" onClick={() => printTicket(b, demo)}>
                 <Download className="h-4 w-4" /> E-ticket
@@ -83,7 +95,7 @@ export function BookingDetailPage() {
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard label="Customer total" value={npr(b.totalAmount)} />
-        <StatCard label="Net fare (airline)" value={npr(d.internal.netFareTotal)} tone="info" />
+        <StatCard label={`Net fare (${supplier})`} value={npr(d.internal.netFareTotal)} tone="info" />
         <StatCard
           label="YatraHyve revenue"
           value={npr(d.internal.markupTotal + d.internal.serviceFeeTotal - d.internal.discountTotal - d.internal.agencyCommissionTotal)}
@@ -115,10 +127,12 @@ export function BookingDetailPage() {
         </div>
         {b.status === 'CANCELLATION_REQUESTED' && can('booking.cancellation.resolve') && (
           <div className="mt-4 space-y-2 rounded-lg border border-marigold-100 bg-marigold-50 p-3">
-            <p className="text-sm font-semibold text-marigold-700">Customer requested cancellation — process with Buddha Air (no API), then record the outcome:</p>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note (airline reference, fare rule applied…)" className="w-full rounded-lg border border-line p-2 text-sm" rows={2} />
+            <p className="text-sm font-semibold text-marigold-700">
+              Customer requested cancellation. Cancel it with the {isBus ? `operator (${b.bus!.operatorName})` : 'airline'} first, then record the outcome here{isBus ? '; approving releases the seats.' : '.'}
+            </p>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Resolution note (${supplier} reference, cancellation rule applied…)`} aria-label="Resolution note" className="w-full rounded-lg border border-line p-2 text-sm" rows={2} />
             <div className="flex flex-wrap items-center gap-2">
-              <input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="Refund NPR (optional)" inputMode="decimal" className="h-9 w-48 rounded-lg border border-line px-2 text-sm" />
+              <input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="Refund NPR (optional)" aria-label="Refund amount in NPR" inputMode="decimal" className="h-9 w-48 rounded-lg border border-line px-2 text-sm" />
               <Btn disabled={note.trim().length < 3} loading={busy === 'Approve cancellation'} onClick={() => act('Approve cancellation', `/bookings/${b.reference}/cancellation`, { approve: true, note, refundAmount: refundAmount ? Number(refundAmount) : undefined })}>
                 Approve
               </Btn>
@@ -134,17 +148,18 @@ export function BookingDetailPage() {
       {d.priceQuotes && d.priceQuotes.length > 0 && <PriceQuotesPanel quotes={d.priceQuotes} />}
       {can('finance.ledger.view') && <LedgerPanel reference={b.reference} />}
       <BookingSupportPanel reference={b.reference} />
+      {isBus && <BusItinerary bus={b.bus!} pnr={b.pnr} passengers={b.passengers} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-ink-soft">Provider</dt>
             <dd>{d.internal.provider}</dd>
-            <dt className="text-ink-soft">Airline transaction_id</dt>
+            <dt className="text-ink-soft">{isBus ? 'Operator booking id' : 'Airline transaction_id'}</dt>
             <dd className="font-mono text-xs">{d.internal.providerTransactionId}</dd>
             <dt className="text-ink-soft">Customer total</dt>
             <dd className="tabular">{npr(b.totalAmount)}</dd>
-            <dt className="text-ink-soft">Net fare (airline)</dt>
+            <dt className="text-ink-soft">Net fare ({supplier})</dt>
             <dd className="tabular">{npr(d.internal.netFareTotal)}</dd>
             {d.internal.markupTotal > 0 && (
               <>
@@ -200,7 +215,12 @@ export function BookingDetailPage() {
         </Panel>
       </div>
 
-      <Panel title="Lifecycle history">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <TimelinePanel events={d.timeline} />
+        <NotesPanel reference={b.reference} notes={d.notes} canAdd={can('booking.note.add')} onAdded={load} />
+      </div>
+
+      <Panel title="Lifecycle history" subtitle="Every status change, with who made it">
         <ol className="space-y-2 text-sm">
           {d.history.map((h) => (
             <li key={h.id} className="flex flex-wrap items-center gap-2">
@@ -277,7 +297,7 @@ export function BookingDetailPage() {
         </Panel>
       </div>
 
-      <Panel title="Airline & gateway API calls (masked)">
+      <Panel title={`${isBus ? 'Operator' : 'Airline'} & gateway API calls (masked)`}>
         <Table head={['Time', 'Provider', 'Operation', 'Outcome', 'HTTP', 'ms', '']}>
           {d.apiCalls.map((c) => (
             <Fragment key={c.id}>

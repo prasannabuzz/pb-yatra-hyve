@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LifeBuoy, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -16,7 +16,7 @@ interface NavItem {
 }
 
 function useAlerts() {
-  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
+  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; openCancellations?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
   useEffect(() => {
     const load = () =>
       get('/dashboard')
@@ -72,6 +72,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { to: '/bookings', label: 'All bookings', Icon: Plane, perm: ['booking.view'] },
         { to: '/reservations', label: 'Reservations', Icon: Armchair, badge: alerts?.confirmedReservations, perm: ['booking.view'] },
         { to: '/tickets', label: 'Tickets', Icon: Ticket, badge: alerts ? alerts.paidAwaitingTicket + alerts.failed : undefined, perm: ['booking.view'] },
+        { to: '/cancellations', label: 'Cancellations', Icon: CalendarX2, badge: alerts?.openCancellations, perm: ['booking.view'] },
       ],
     },
     {
@@ -165,7 +166,8 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
   const notifications = alerts
     ? [
         { n: alerts.failed, t: 'bookings failed or ticketing needs retry', to: '/tickets', tone: 'bg-rhodo-500' },
-        { n: alerts.needsAttention, t: 'bookings need attention (cancellations, refunds)', to: '/bookings?status=CANCELLATION_REQUESTED', tone: 'bg-marigold-500' },
+        { n: alerts.openCancellations ?? 0, t: 'cancellation requests to resolve', to: '/cancellations', tone: 'bg-marigold-500' },
+        { n: Math.max(0, alerts.needsAttention - (alerts.openCancellations ?? 0)), t: 'bookings need attention (failed ticketing, refunds)', to: '/bookings?status=TICKETING_FAILED,REFUND_PENDING', tone: 'bg-marigold-500' },
         { n: alerts.pendingPayments, t: 'payments awaiting gateway confirmation', to: '/payments?status=PENDING', tone: 'bg-sky-500' },
         { n: alerts.pendingBankTransfers ?? 0, t: 'customer bank transfers to confirm', to: '/bank-transfers', tone: 'bg-marigold-500' },
         { n: alerts.pendingTopups ?? 0, t: 'agency top-ups to verify', to: '/topups', tone: 'bg-sky-500' },

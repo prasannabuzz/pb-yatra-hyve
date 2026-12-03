@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { BOOKING_STATUSES, CHANNELS, PRODUCT_TYPES, type BookingStatus } from '@yatrahyve/shared';
+import { BOOKING_STATUSES, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -27,6 +27,8 @@ import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.se
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
 import { bookingRows, bookingsDaily, emailFromCustomerId, getCustomer, listCustomers, paymentStatusCondition, report, ticketStatusCondition } from '../modules/admin/admin-queries';
 import { notifyRefund } from '../modules/notifications/booking-events';
+import { addNote, bookingTimeline, cancellationQueue, listNotes } from '../modules/admin/booking-ops.service';
+import { setSeatStatus } from '../modules/buses/bus.service';
 
 const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
 
@@ -176,6 +178,7 @@ export function adminRoutes(): Router {
           pendingTopups: pendingTopups.count,
           pendingBankTransfers: pendingBankTransfers.count,
           openSupportTickets: openSupport.count,
+          openCancellations: sum('CANCELLATION_REQUESTED'),
           apiFailures24h: apiFailures.count,
           cancelled: sum('CANCELLATION_REQUESTED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED'),
         },
@@ -224,9 +227,11 @@ export function adminRoutes(): Router {
       if (q.product) where.push(eq(schema.bookings.productType, q.product));
       if (q.channel) where.push(eq(schema.bookings.channel, q.channel));
       if (q.agencyId) where.push(eq(schema.bookings.agencyId, q.agencyId));
+      // Travel dates cover every product: flight segments and bus trips.
       const segmentsWhere = (c: SQL) => inArray(schema.bookings.id, db().select({ id: schema.bookingSegments.bookingId }).from(schema.bookingSegments).where(c));
-      if (q.travelDate) where.push(segmentsWhere(eq(schema.bookingSegments.departureDate, q.travelDate)));
-      if (q.departFrom) where.push(segmentsWhere(and(eq(schema.bookingSegments.direction, 'OUTBOUND'), gte(schema.bookingSegments.departureDate, q.departFrom))!));
+      const busWhere = (c: SQL) => inArray(schema.bookings.id, db().select({ id: schema.bookingBusTrips.bookingId }).from(schema.bookingBusTrips).where(c));
+      if (q.travelDate) where.push(or(segmentsWhere(eq(schema.bookingSegments.departureDate, q.travelDate)), busWhere(eq(schema.bookingBusTrips.departureDate, q.travelDate)))!);
+      if (q.departFrom) where.push(or(segmentsWhere(and(eq(schema.bookingSegments.direction, 'OUTBOUND'), gte(schema.bookingSegments.departureDate, q.departFrom))!), busWhere(gte(schema.bookingBusTrips.departureDate, q.departFrom)))!);
       if (q.paymentStatus) where.push(paymentStatusCondition(q.paymentStatus));
       if (q.ticketStatus) where.push(ticketStatusCondition(q.ticketStatus));
       if (q.q) {
@@ -275,7 +280,8 @@ export function adminRoutes(): Router {
         db().select().from(schema.cancellations).where(eq(schema.cancellations.bookingId, b.id)),
         db().select().from(schema.refunds).where(eq(schema.refunds.bookingId, b.id)),
       ]);
-      const payments = await db().select().from(schema.payments).where(eq(schema.payments.bookingId, b.id)).orderBy(desc(schema.payments.createdAt));
+      const [payments, notes] = await Promise.all([db().select().from(schema.payments).where(eq(schema.payments.bookingId, b.id)).orderBy(desc(schema.payments.createdAt)), listNotes(b.id)]);
+      const timeline = await bookingTimeline({ booking: b, history, payments, paymentEvents: paymentEvents.map((x) => x.e), notifications, notes, cancellations, refunds });
       await audit(req, 'admin.booking.view', { type: 'booking', id: b.id });
       res.json({
         booking: await toSummary(req.ctx, b),
@@ -301,6 +307,8 @@ export function adminRoutes(): Router {
         notifications: notifications.map((n) => ({ id: n.id, template: n.event, event: n.event, channel: n.channel, status: n.status, recipient: n.recipient, attempts: n.attempts, createdAt: n.createdAt, sentAt: n.sentAt, error: n.lastError, sensitive: n.sensitive })),
         cancellations,
         refunds,
+        notes,
+        timeline,
         // Price quotes show margin, so they need pricing access; null means "not allowed", [] means "none".
         priceQuotes: req.staff!.permissions.has('pricing.view') || req.staff!.permissions.has('pricing.manage') ? await quotesFor(b.id) : null,
       });
@@ -353,7 +361,31 @@ export function adminRoutes(): Router {
     }),
   );
 
-  /** Resolve a customer cancellation request after handling it with the airline offline. */
+  /** Internal notes: staff-only, append-only, audited. */
+  r.post(
+    '/bookings/:ref/notes',
+    requirePermission('booking.note.add'),
+    limiter(60_000, 30),
+    asyncHandler(async (req, res) => {
+      const b = await getBookingByRef(String(req.params.ref));
+      const { body } = parse(z.object({ body: z.string().trim().min(2, 'Write a note of at least 2 characters').max(2000) }), req.body);
+      const note = await addNote(b.id, req.staff!, body);
+      await audit(req, 'admin.booking.note', { type: 'booking', id: b.id }, { noteId: note.id, length: body.length });
+      res.status(201).json({ note });
+    }),
+  );
+
+  /** Cancellation requests across every product, with the open ones soonest-departure first. */
+  r.get(
+    '/cancellations',
+    requirePermission('booking.view'),
+    asyncHandler(async (req, res) => {
+      const q = parse(page.extend({ status: z.enum(CANCELLATION_STATUSES).default('REQUESTED'), product: z.enum(PRODUCT_TYPES).optional() }), req.query);
+      res.json(await cancellationQueue(q));
+    }),
+  );
+
+  /** Resolve a customer cancellation request after handling it offline with the airline or bus operator. */
   r.post(
     '/bookings/:ref/cancellation',
     requirePermission('booking.cancellation.resolve'),
@@ -375,8 +407,10 @@ export function adminRoutes(): Router {
           await transition(tx, b.id, 'CANCELLATION_REQUESTED', 'TICKETED', actor, `Cancellation rejected: ${body.note}`);
           return;
         }
-        await transition(tx, b.id, 'CANCELLATION_REQUESTED', 'CANCELLED', actor, `Cancelled with airline: ${body.note}`);
+        const supplier = b.productType === 'BUS' ? 'operator' : 'airline';
+        await transition(tx, b.id, 'CANCELLATION_REQUESTED', 'CANCELLED', actor, `Cancelled with the ${supplier}: ${body.note}`);
         await tx.update(schema.tickets).set({ status: 'VOID' }).where(eq(schema.tickets.bookingId, b.id));
+        if (b.productType === 'BUS') await setSeatStatus(b.id, ['CONFIRMED'], 'CANCELLED', tx);
         if (body.refundAmount && body.refundAmount > 0) {
           const [paid] = await tx.select().from(schema.payments).where(and(eq(schema.payments.bookingId, b.id), eq(schema.payments.status, 'SUCCESS')));
           if (!paid || body.refundAmount > (paid.verifiedAmount ?? paid.amount)) throw new AppError('VALIDATION_ERROR', 'Refund exceeds amount paid');
@@ -384,7 +418,7 @@ export function adminRoutes(): Router {
         }
       });
       await syncBookingLedgerSafe(b.id);
-      await audit(req, 'admin.cancellation.resolve', { type: 'booking', id: b.id }, { approve: body.approve });
+      await audit(req, 'admin.cancellation.resolve', { type: 'booking', id: b.id }, { approve: body.approve, product: b.productType, refundAmount: body.refundAmount ?? 0 });
       res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
   );

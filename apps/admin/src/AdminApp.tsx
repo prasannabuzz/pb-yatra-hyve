@@ -22,6 +22,7 @@ import { ReportsPage } from './pages/Reports';
 import { JobsPage, NotificationsPage } from './pages/Notifications';
 import { RefundsPage, SystemPage } from './pages/Other';
 import { SupportQueuePage, SupportTicketPage } from './pages/Support';
+import { CancellationsPage } from './pages/BookingOps';
 
 function Login({ onDone }: { onDone: (a: Admin) => void }) {
   const [email, setEmail] = useState('');
@@ -111,6 +112,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/tickets" element={<TicketsPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/refunds" element={<RefundsPage />} />
+          <Route path="/cancellations" element={<CancellationsPage />} />
           <Route path="/support" element={<SupportQueuePage />} />
           <Route path="/support/:ref" element={<SupportTicketPage />} />
           <Route path="/customers" element={<CustomersPage />} />

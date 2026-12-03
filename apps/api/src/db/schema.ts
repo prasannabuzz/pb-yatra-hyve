@@ -1403,3 +1403,23 @@ export const supportTicketMessages = pgTable(
     check('support_ticket_messages_internal_chk', sql`not ${t.internal} or ${t.authorType} = 'STAFF'`),
   ],
 );
+
+/**
+ * Internal notes on a booking (3.1). Staff-only and append-only: a note is never edited or deleted, so
+ * the booking timeline stays a faithful record. Customers never see these.
+ */
+export const bookingNotes = pgTable(
+  'booking_notes',
+  {
+    id: id(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    staffId: uuid('staff_id')
+      .notNull()
+      .references(() => staffUsers.id),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('booking_notes_booking_idx').on(t.bookingId, t.createdAt)],
+);

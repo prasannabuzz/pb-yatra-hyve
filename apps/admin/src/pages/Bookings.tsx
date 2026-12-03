@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, Filter, X } from 'lucide-react';
-import { BOOKING_STATUSES, CHANNEL_LABELS, CHANNELS, PRODUCT_LABELS, STATUS_LABELS, statusLabel, type BookingStatus } from '@yatrahyve/shared';
+import { BOOKING_STATUSES, CHANNEL_LABELS, CHANNELS, PRODUCT_LABELS, PRODUCT_TYPES, STATUS_LABELS, statusLabel, type BookingStatus } from '@yatrahyve/shared';
 import { d, dt, get, npr } from '../api';
 import { Btn, DataTable, ErrorNote, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, type Column } from '../ui';
-import type { BookingRow } from './Dashboard';
+import { travelOfRow, type BookingRow } from './Dashboard';
 
 /** Payment / ticket state implied by a booking status (used when the list endpoint omits them). */
 export function paymentOf(r: BookingRow) {
@@ -48,14 +48,25 @@ export const bookingColumns: Column<BookingRow>[] = [
   },
   { key: 'cust', label: 'Customer', sort: (r) => r.contactName, render: (r) => <span className="font-semibold text-ink">{r.contactName}</span> },
   { key: 'pax', label: 'Pax', sort: (r) => r.adults + r.children, className: 'hidden text-center xl:table-cell', render: (r) => <span className="tabular">{r.adults + r.children}</span> },
-  { key: 'airline', label: 'Airline', className: 'hidden 2xl:table-cell', render: (r) => r.airline ?? 'Buddha Air' },
+  { key: 'carrier', label: 'Airline / operator', className: 'hidden 2xl:table-cell', render: (r) => travelOfRow(r)?.carrier ?? '—' },
   {
     key: 'route',
     label: 'Route',
-    sort: (r) => `${r.segments[0]?.origin}${r.segments[0]?.destination}`,
-    render: (r) => (r.segments[0] ? <span className="font-semibold">{r.segments[0].origin} {r.segments.length > 1 ? '⇄' : '→'} {r.segments[0].destination}</span> : '—'),
+    sort: (r) => `${travelOfRow(r)?.origin}${travelOfRow(r)?.destination}`,
+    render: (r) => {
+      const t = travelOfRow(r);
+      return t ? <span className="font-semibold" title={[t.originName, t.destinationName].filter(Boolean).join(' → ') || undefined}>{t.origin} {t.roundTrip ? '⇄' : '→'} {t.destination}</span> : '—';
+    },
   },
-  { key: 'dep', label: 'Departure', sort: (r) => `${r.segments[0]?.departureDate}${r.segments[0]?.departureTime}`, render: (r) => (r.segments[0] ? <span className="tabular">{d(r.segments[0].departureDate)} <span className="text-ink-faint">{r.segments[0].departureTime}</span></span> : '—') },
+  {
+    key: 'dep',
+    label: 'Departure',
+    sort: (r) => `${travelOfRow(r)?.departureDate}${travelOfRow(r)?.departureTime}`,
+    render: (r) => {
+      const t = travelOfRow(r);
+      return t ? <span className="tabular">{d(t.departureDate)} <span className="text-ink-faint">{t.departureTime}</span></span> : '—';
+    },
+  },
   { key: 'booked', label: 'Booked', className: 'hidden 2xl:table-cell', sort: (r) => r.createdAt, render: (r) => <span className="text-ink-soft" title={dt(r.createdAt)}>{d(r.createdAt)}</span> },
   { key: 'status', label: 'Booking', sort: (r) => r.status, render: (r) => <Status s={r.status} label={statusLabel(r.status as BookingStatus, r.productType ?? 'FLIGHT')?.split(' — ')[0]} /> },
   { key: 'pay', label: 'Payment', sort: (r) => paymentOf(r), render: (r) => <Status s={paymentOf(r)} /> },
@@ -64,8 +75,8 @@ export const bookingColumns: Column<BookingRow>[] = [
 ];
 
 function toCsv(rows: BookingRow[]) {
-  const head = ['reference', 'pnr', 'customer', 'pax', 'route', 'departure', 'booked', 'status', 'payment', 'ticket', 'amount'];
-  const lines = rows.map((r) => [r.reference, r.pnr ?? '', r.contactName, r.adults + r.children, `${r.segments[0]?.origin}-${r.segments[0]?.destination}`, r.segments[0]?.departureDate, r.createdAt, r.status, paymentOf(r), ticketOf(r), r.totalAmount].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+  const head = ['reference', 'product', 'pnr', 'customer', 'pax', 'carrier', 'route', 'departure', 'booked', 'status', 'payment', 'ticket', 'amount'];
+  const lines = rows.map((r) => [r.reference, r.productType ?? 'FLIGHT', r.pnr ?? '', r.contactName, r.adults + r.children, travelOfRow(r)?.carrier ?? '', travelOfRow(r) ? `${travelOfRow(r)!.origin}-${travelOfRow(r)!.destination}` : '', travelOfRow(r)?.departureDate ?? '', r.createdAt, r.status, paymentOf(r), ticketOf(r), r.totalAmount].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
   const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -100,7 +111,7 @@ export function BookingsPage() {
     if (k !== 'page') p.delete('page');
     setParams(p);
   };
-  const active = ['q', 'status', 'channel', 'travelDate', 'paymentStatus', 'ticketStatus'].filter((k) => params.get(k));
+  const active = ['q', 'status', 'product', 'channel', 'travelDate', 'paymentStatus', 'ticketStatus'].filter((k) => params.get(k));
 
   return (
     <div>
@@ -115,12 +126,20 @@ export function BookingsPage() {
       />
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-          <SearchBox value={q} onChange={setQ} onSubmit={() => set('q', q.trim())} placeholder="Reference, PNR, name, email…" />
+          <SearchBox value={q} onChange={setQ} onSubmit={() => set('q', q.trim())} placeholder="Reference, PNR, ticket, name, email…" />
           <SelectSm label="Booking status" value={params.get('status') ?? ''} onChange={(v) => set('status', v)}>
             <option value="">All statuses</option>
             {BOOKING_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABELS[s].split(' — ')[0]}
+              </option>
+            ))}
+          </SelectSm>
+          <SelectSm label="Product" value={params.get('product') ?? ''} onChange={(v) => set('product', v)}>
+            <option value="">All products</option>
+            {PRODUCT_TYPES.map((p) => (
+              <option key={p} value={p}>
+                {PRODUCT_LABELS[p]}
               </option>
             ))}
           </SelectSm>

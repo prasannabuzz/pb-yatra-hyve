@@ -97,6 +97,8 @@ Admins can trigger the same steps for a single booking from the dashboard.
 
 ## Cancellation & refund
 
+Operations works every product's requests from one queue: see [booking-operations.md](booking-operations.md).
+
 The Buddha Air API exposes no cancellation or refund endpoint. YatraHyve therefore:
 * lets customers submit a **cancellation request** (`CANCELLATION_REQUESTED`), clearly labelled "subject to airline confirmation";
 * operations staff process it with Buddha Air offline and record the outcome in the admin app (`CANCELLED`, refund amount);

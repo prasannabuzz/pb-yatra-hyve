@@ -22,11 +22,15 @@ export const SUPER_ADMIN = 'SUPER_ADMIN';
  *  1. sync the permission catalogue from code (new ones added, removed ones marked retired);
  *  2. create any default role that doesn't exist yet;
  *  3. apply default grants to roles never seeded (seeded_at IS NULL) — afterwards the role is data;
+ *     a permission new to the catalogue is granted once to the seeded system roles whose defaults list it;
  *  4. carry over a customised legacy CMS permission matrix (cms_settings.permissions) once;
  *  5. create missing approval policies with their default.
  */
 export async function syncRbac(d: Db = db()): Promise<void> {
   await d.transaction(async (tx) => {
+    const known = new Set((await tx.select({ code: schema.permissions.code }).from(schema.permissions)).map((p) => p.code));
+    // Only on an upgrade: a fresh catalogue means nothing has been seeded yet.
+    const added = known.size ? PERMISSIONS.map((p) => p.code as string).filter((c) => !known.has(c)) : [];
     for (const p of PERMISSIONS) {
       const sensitive = 'sensitive' in p ? !!p.sensitive : false;
       await tx
@@ -50,6 +54,10 @@ export async function syncRbac(d: Db = db()): Promise<void> {
           await tx.insert(schema.rolePermissions).values(seed.permissions.map((permission) => ({ roleId: role!.id, permission }))).onConflictDoNothing();
         }
         await tx.update(schema.roles).set({ seededAt: new Date(), description: role.description ?? seed.description }).where(eq(schema.roles.id, role.id));
+      } else {
+        // An already-configured role gets permissions introduced since, once; removing them later sticks.
+        const fresh = seed.permissions.filter((c) => added.includes(c));
+        if (fresh.length) await tx.insert(schema.rolePermissions).values(fresh.map((permission) => ({ roleId: role!.id, permission }))).onConflictDoNothing();
       }
     }
 

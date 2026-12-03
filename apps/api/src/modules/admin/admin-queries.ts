@@ -72,9 +72,26 @@ function ticketStatusOf(status: string, ts: TicketLite[]): string {
   return ts.length ? 'VOID' : 'NONE';
 }
 
+type SegLite = { direction: string; origin: string; destination: string; departureDate: string; departureTime: string | null; airlineName: string | null; flightNumber: string };
+type TripLite = typeof schema.bookingBusTrips.$inferSelect;
+
+/** One product-neutral line for lists and queues: where, when and with whom (airline or bus operator). */
+export function travelOf(segs: SegLite[], bus?: TripLite) {
+  if (bus) {
+    return { origin: bus.origin, originName: bus.originName, destination: bus.destination, destinationName: bus.destinationName, departureDate: bus.departureDate, departureTime: bus.departureTime, carrier: bus.operatorName, detail: bus.busType, roundTrip: false };
+  }
+  const out = segs.find((x) => x.direction === 'OUTBOUND') ?? segs[0];
+  if (!out) return null;
+  return { origin: out.origin, originName: null, destination: out.destination, destinationName: null, departureDate: out.departureDate, departureTime: out.departureTime, carrier: out.airlineName, detail: out.flightNumber, roundTrip: segs.some((x) => x.direction === 'INBOUND') };
+}
+
 /** Booking list rows (the /bookings shape) for the given condition, already paged by the caller. */
 export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'departure'; limit: number; offset: number }) {
-  const outboundDeparture = sql`(select s.departure_date::text || ' ' || coalesce(s.departure_time, '') from ${schema.bookingSegments} s where s.booking_id = ${B.id} and s.direction = 'OUTBOUND' limit 1)`;
+  // Flights travel on their outbound segment, buses on their trip.
+  const outboundDeparture = sql`coalesce(
+    (select s.departure_date::text || ' ' || coalesce(s.departure_time, '') from ${schema.bookingSegments} s where s.booking_id = ${B.id} and s.direction = 'OUTBOUND' limit 1),
+    (select bt.departure_date::text || ' ' || bt.departure_time from ${schema.bookingBusTrips} bt where bt.booking_id = ${B.id})
+  )`;
   const rows = await db()
     .select({
       id: B.id,
@@ -100,8 +117,9 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
     .offset(opts.offset);
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  const [segs, pays, tks] = await Promise.all([
+  const [segs, trips, pays, tks] = await Promise.all([
     db().select().from(schema.bookingSegments).where(inArray(schema.bookingSegments.bookingId, ids)),
+    db().select().from(schema.bookingBusTrips).where(inArray(schema.bookingBusTrips.bookingId, ids)),
     db()
       .select({ bookingId: schema.payments.bookingId, status: schema.payments.status, gateway: schema.payments.gateway, createdAt: schema.payments.createdAt })
       .from(schema.payments)
@@ -115,11 +133,13 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
     const s = segs.filter((x) => x.bookingId === b.id).sort((x, y) => (x.direction === y.direction ? 0 : x.direction === 'OUTBOUND' ? -1 : 1));
     const p = pays.filter((x) => x.bookingId === b.id);
     const t = tks.filter((x) => x.bookingId === b.id);
+    const bus = trips.find((x) => x.bookingId === b.id);
     const paidVia = p.find((x) => x.status === 'SUCCESS') ?? [...p].sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())[0];
     return {
       ...b,
       segments: s.map((x) => ({ flightNumber: x.flightNumber, origin: x.origin, destination: x.destination, departureDate: x.departureDate, departureTime: x.departureTime })),
       airline: s[0]?.airlineName ?? null,
+      travel: travelOf(s, bus),
       customerId: customerIdFor(b.contactEmail),
       paymentStatus: paymentStatusOf(p),
       ticketStatus: ticketStatusOf(b.status, t),

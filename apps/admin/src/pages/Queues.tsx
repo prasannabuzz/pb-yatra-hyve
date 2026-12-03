@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Clock, Download, ExternalLink, Plane, RefreshCw, UserRound } from 'lucide-react';
+import { Bus as BusIcon, Clock, Download, ExternalLink, Plane, RefreshCw, UserRound } from 'lucide-react';
 import type { BookingSummary } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { d, dt, get, npr, post } from '../api';
 import { useAdmin } from '../context';
 import { Btn, DataTable, Drawer, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, Status, Tabs, type Column } from '../ui';
-import type { BookingRow } from './Dashboard';
+import { travelOfRow, type BookingRow } from './Dashboard';
 import { paymentOf } from './Bookings';
 
 function useCountdown(iso: string | null | undefined) {
@@ -77,7 +77,7 @@ function BookingDrawer({ reference, onClose, mode }: { reference: string | null;
               variant="secondary"
               loading={busy}
               onClick={async () => {
-                if (!confirm('Retry ticket issuance with the airline (transaction lookup first)?')) return;
+                if (!confirm(`Retry ticket issuance with the ${b.productType === 'BUS' ? 'operator' : 'airline'} (transaction lookup first)?`)) return;
                 setBusy(true);
                 try {
                   await post(`/bookings/${b.reference}/retry-ticketing`);
@@ -115,14 +115,28 @@ function BookingDrawer({ reference, onClose, mode }: { reference: string | null;
           <KV
             items={[
               ['Reservation ref', <span className="font-mono">{res?.providerReference ?? '—'}</span>],
-              ['PNR', <span className="font-mono font-bold">{b.pnr ?? '—'}</span>],
+              [b.productType === 'BUS' ? 'Operator PNR' : 'PNR', <span className="font-mono font-bold">{b.pnr ?? '—'}</span>],
               ['Reservation', <Status s={res?.status ?? reservationStatus(b.status)} />],
               ['Hold expires', dt(res?.holdExpiresAt ?? b.holdExpiresAt)],
               ['Payment', <Status s={paymentOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />],
               ['Amount', npr(b.totalAmount)],
             ]}
           />
-          <div>
+          {b.bus && (
+            <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Bus</p>
+              <div className="flex items-center gap-3 rounded-lg bg-cloud p-3 text-sm ring-1 ring-line">
+                <BusIcon className="h-4 w-4 text-brand-600" />
+                <span className="flex-1">
+                  <b>{b.bus.operatorName}</b> {b.bus.originName} {b.bus.departureTime} → {b.bus.destinationName} {b.bus.arrivalTime}
+                  <span className="block text-xs text-ink-faint">
+                    {d(b.bus.departureDate)} · {b.bus.busType} · seats {b.bus.seats.map((s) => s.seatNumber).join(', ')}
+                  </span>
+                </span>
+              </div>
+            </div>
+          )}
+          <div className={b.segments.length ? '' : 'hidden'}>
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Flight</p>
             {b.segments.map((s) => (
               <div key={s.id} className="mb-2 flex items-center gap-3 rounded-lg bg-cloud p-3 text-sm ring-1 ring-line">
@@ -205,20 +219,23 @@ function Queue({ title, subtitle, tabs, columns, mode }: { title: string; subtit
 }
 
 const flightCol: Column<BookingRow> = {
-  key: 'flight',
-  label: 'Flight',
-  sort: (r) => `${r.segments[0]?.departureDate}${r.segments[0]?.departureTime}`,
-  render: (r) =>
-    r.segments[0] ? (
+  key: 'trip',
+  label: 'Trip',
+  sort: (r) => `${travelOfRow(r)?.departureDate}${travelOfRow(r)?.departureTime}`,
+  render: (r) => {
+    const t = travelOfRow(r);
+    return t ? (
       <span>
-        <b>{r.segments[0].flightNumber}</b> {r.segments[0].origin}→{r.segments[0].destination}
+        <b>{r.productType === 'BUS' ? 'Bus' : t.detail}</b> {t.origin}→{t.destination}
         <span className="block text-xs text-ink-faint">
-          {d(r.segments[0].departureDate)} {r.segments[0].departureTime}
+          {d(t.departureDate)} {t.departureTime}
+          {r.productType === 'BUS' && t.carrier ? ` · ${t.carrier}` : ''}
         </span>
       </span>
     ) : (
       '—'
-    ),
+    );
+  },
 };
 const paxCol: Column<BookingRow> = {
   key: 'pax',
@@ -239,7 +256,7 @@ export function ReservationsPage() {
     <Queue
       mode="reservation"
       title="Reservation management"
-      subtitle="Seats held with the airline (PNRs). A reservation is not a ticket until payment is verified and the airline issues it."
+      subtitle="Seats held with the airline or bus operator. A reservation is not a ticket until payment is verified and the supplier issues it."
       tabs={[
         { value: 'RESERVED', label: 'Held · awaiting payment' },
         { value: 'PAYMENT_PENDING', label: 'Payment in progress' },

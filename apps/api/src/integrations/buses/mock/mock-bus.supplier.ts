@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { BusCancellationRule, BusCapabilities, BusCity, BusPoint, SupplierMode } from '@yatrahyve/shared';
 import { cancellationChargePercent, hoursUntilDeparture } from '@yatrahyve/shared';
 import { AppError } from '../../../core/errors';
+import { recordInProcessCall } from '../../../core/http-client';
 import type { HealthCheckResult } from '../../suppliers/types';
 import type {
   BusCancelRequest,
@@ -252,6 +253,19 @@ export class MockBusSupplier implements IBusSupplier {
     return true;
   }
 
+  /** Booking calls are logged like a real operator API's, so Operations sees them on the booking. */
+  private async logged<T>(operation: string, bookingId: string, request: unknown, fn: () => Promise<T>): Promise<T> {
+    const t0 = Date.now();
+    try {
+      const out = await fn();
+      await recordInProcessCall({ provider: this.code, operation, bookingId, request, response: out, durationMs: Date.now() - t0 });
+      return out;
+    } catch (e) {
+      await recordInProcessCall({ provider: this.code, operation, bookingId, request, response: null, durationMs: Date.now() - t0, error: e as Error });
+      throw e;
+    }
+  }
+
   async healthCheck(): Promise<HealthCheckResult> {
     return { ok: true, latencyMs: 0, message: 'Test inventory: generated timetable, no real operator' };
   }
@@ -287,6 +301,10 @@ export class MockBusSupplier implements IBusSupplier {
   }
 
   async holdSeats(r: BusHoldRequest): Promise<BusHoldResult> {
+    return this.logged('hold', r.bookingId, r, () => this.holdSeatsNow(r));
+  }
+
+  private async holdSeatsNow(r: BusHoldRequest): Promise<BusHoldResult> {
     if (state.faults.hold) {
       delete state.faults.hold;
       throw new AppError('PROVIDER_UNAVAILABLE', 'Test operator: simulated outage while holding seats');
@@ -321,6 +339,10 @@ export class MockBusSupplier implements IBusSupplier {
   }
 
   async confirm(r: BusConfirmRequest): Promise<BusConfirmResult> {
+    return this.logged('confirm', r.bookingId, r, () => this.confirmNow(r));
+  }
+
+  private async confirmNow(r: BusConfirmRequest): Promise<BusConfirmResult> {
     const fault = state.faults.confirm;
     if (fault) delete state.faults.confirm;
     if (fault === 'ERROR') throw new AppError('PROVIDER_TIMEOUT', 'Test operator: simulated timeout while confirming');
@@ -348,6 +370,10 @@ export class MockBusSupplier implements IBusSupplier {
   }
 
   async cancel(r: BusCancelRequest): Promise<BusCancelResult> {
+    return this.logged('cancel', r.bookingId, r, () => this.cancelNow(r));
+  }
+
+  private async cancelNow(r: BusCancelRequest): Promise<BusCancelResult> {
     if (state.faults.cancel) {
       delete state.faults.cancel;
       return { outcome: 'FAILED', charge: 0, refundAmount: 0, cancellationReference: null, message: 'Test operator: simulated refusal' };
