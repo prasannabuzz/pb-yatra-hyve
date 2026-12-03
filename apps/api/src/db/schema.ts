@@ -489,6 +489,107 @@ export const bookingPassengers = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- buses (2.2)
+
+/**
+ * Bus trips seen in search, one row per supplier trip (refreshed on every search). Our id is what the
+ * customer passes to the seat-layout and booking calls; `trip` is the supplier's trip as last seen and
+ * `pricing` the rules its shown price came from.
+ */
+export const busTrips = pgTable(
+  'bus_trips',
+  {
+    id: id(),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    supplierTripId: text('supplier_trip_id').notNull(),
+    operatorName: varchar('operator_name', { length: 120 }).notNull(),
+    busType: varchar('bus_type', { length: 80 }).notNull(),
+    origin: varchar('origin', { length: 8 }).notNull(),
+    destination: varchar('destination', { length: 8 }).notNull(),
+    departureDate: date('departure_date').notNull(),
+    departureTime: varchar('departure_time', { length: 5 }).notNull(),
+    trip: jsonb('trip').notNull(),
+    pricing: jsonb('pricing').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('bus_trips_supplier_trip_uq').on(t.supplier, t.supplierTripId),
+    index('bus_trips_route_idx').on(t.origin, t.destination, t.departureDate),
+  ],
+);
+
+/** The trip a bus booking is for (one per booking), as booked. */
+export const bookingBusTrips = pgTable(
+  'booking_bus_trips',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    busTripId: uuid('bus_trip_id').references(() => busTrips.id, { onDelete: 'set null' }),
+    supplierTripId: text('supplier_trip_id').notNull(),
+    operatorName: varchar('operator_name', { length: 120 }).notNull(),
+    busType: varchar('bus_type', { length: 80 }).notNull(),
+    origin: varchar('origin', { length: 8 }).notNull(),
+    originName: varchar('origin_name', { length: 80 }).notNull(),
+    destination: varchar('destination', { length: 8 }).notNull(),
+    destinationName: varchar('destination_name', { length: 80 }).notNull(),
+    departureDate: date('departure_date').notNull(),
+    departureTime: varchar('departure_time', { length: 5 }).notNull(),
+    arrivalDate: date('arrival_date').notNull(),
+    arrivalTime: varchar('arrival_time', { length: 5 }).notNull(),
+    boardingPoint: jsonb('boarding_point').notNull(),
+    droppingPoint: jsonb('dropping_point').notNull(),
+    cancellationPolicy: jsonb('cancellation_policy').notNull(),
+    /** The supplier's hold; needed to confirm or release it. */
+    holdReference: varchar('hold_reference', { length: 60 }),
+    tripSnapshot: jsonb('trip_snapshot').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('booking_bus_trips_date_idx').on(t.departureDate)],
+);
+
+export const BUS_SEAT_STATUSES = ['PENDING', 'HELD', 'CONFIRMED', 'RELEASED', 'CANCELLED'] as const;
+
+/**
+ * One seat per passenger. A seat can be live (PENDING, HELD, CONFIRMED) on only one of our bookings at a
+ * time (`booking_bus_seats_live_uq`), so we never sell the same seat twice even if a supplier would let us.
+ */
+export const bookingBusSeats = pgTable(
+  'booking_bus_seats',
+  {
+    id: id(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    passengerId: uuid('passenger_id')
+      .notNull()
+      .unique()
+      .references(() => bookingPassengers.id, { onDelete: 'cascade' }),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    supplierTripId: text('supplier_trip_id').notNull(),
+    seatNumber: varchar('seat_number', { length: 8 }).notNull(),
+    deck: varchar('deck', { length: 5 }).notNull(),
+    age: integer('age'),
+    /** The supplier's fare for this seat, and what the customer pays for it. */
+    supplierFare: money('supplier_fare').notNull(),
+    sellingFare: money('selling_fare').notNull(),
+    status: varchar('status', { length: 12 }).notNull(),
+    ticketNumber: varchar('ticket_number', { length: 40 }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('booking_bus_seats_seat_uq').on(t.bookingId, t.seatNumber),
+    uniqueIndex('booking_bus_seats_live_uq')
+      .on(t.supplier, t.supplierTripId, t.seatNumber)
+      .where(sql`status in ('PENDING','HELD','CONFIRMED')`),
+    check('booking_bus_seats_status_chk', sql`${t.status} in ('PENDING','HELD','CONFIRMED','RELEASED','CANCELLED')`),
+    check('booking_bus_seats_deck_chk', sql`${t.deck} in ('LOWER','UPPER')`),
+  ],
+);
+
 export const reservations = pgTable(
   'reservations',
   {

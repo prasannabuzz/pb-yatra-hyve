@@ -56,6 +56,12 @@ const EnvSchema = z.object({
   CMS_BOOTSTRAP_EMAIL: z.string().email().optional(),
   CMS_BOOTSTRAP_PASSWORD: z.string().min(12).optional(),
 
+  // ---------- Buses ----------
+  /** The mock bus operator (test inventory). Ignored in production, where it can never run. */
+  BUS_MOCK_ENABLED: bool(true),
+  /** Seat hold used when a bus supplier doesn't say how long it holds seats. */
+  BUS_HOLD_MINUTES: z.coerce.number().int().positive().default(15),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

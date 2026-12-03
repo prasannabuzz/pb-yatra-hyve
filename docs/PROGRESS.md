@@ -15,8 +15,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.7 — Payments | ✅ Done (2026-12-03) |
 | **Step 2 — Consumer MVP** | In progress |
 | 2.1 — Customer accounts | ✅ Done (2026-12-03) |
-| 2.2 — Bus supplier framework & mock operator | ⏭ Next |
-| 2.3 — Bus booking flow (consumer) | Pending |
+| 2.2 — Bus supplier framework & mock operator | ✅ Done (2026-12-03) |
+| 2.3 — Bus booking flow (consumer) | ⏭ Next |
 | 2.4 — Support tickets, cancellation & refund tracking | Pending |
 | 2.5 — Consumer acceptance & polish | Pending |
 | Steps 3–7 | Pending |
@@ -768,3 +768,106 @@ Profile tabs; tab links on a fresh load; checkout chips (the child traveller isn
 **External dependencies:** an SMS provider, for phone verification (NTA sender ID registration in Nepal).
 
 **Next:** 2.2 Bus supplier framework & mock operator.
+
+---
+
+## 2.2 — Bus supplier framework & mock operator (2026-12-03)
+
+Design: [buses.md](buses.md).
+
+**Completed**
+- **`IBusSupplier` contract**, behind the 1.3 supplier framework. It covers:
+  - cities, search, seat layout;
+  - seat hold and release;
+  - confirmation, with a lookup for unclear outcomes;
+  - cancellation.
+
+  A supplier may be one operator or an aggregator, and every trip names its operator, so several suppliers
+  and operators are searched together. A bus supplier is added like any other: an adapter plus a
+  `SUPPLIER_DEFINITIONS` entry. Operations can then switch it on and off, store its credentials and watch its
+  health with no new code.
+- **Shared registry:** `SupplierRegistry` now holds each product's live adapters. `AirlineRegistry` reuses it
+  (same API) and `ctx.buses` is new. The `SupplierManager` fills both.
+- **Mock bus operator `mock-bus`, clearly labelled test inventory.** No bus operator API or credentials exist,
+  so it generates a deterministic timetable:
+  - 6 cities and 7 routes, both ways;
+  - up to 4 fictional "Test …" operators a day: deluxe 2+2, tourist 2+1, non-AC, and an AC sleeper on two decks;
+  - women-only front seats, seats already sold elsewhere, and the operator's cancellation policy.
+
+  It is labelled everywhere it appears: mode `mock` → **Test inventory** in Operations, `testInventory: true`
+  on every trip, layout and booking, and in `/api/meta`. It is never enabled in production (`defaultEnabled`
+  is false there). Tests can inject its failures.
+- **Bus service:**
+  - search across suppliers, priced with the pricing rules (product `BUS`);
+  - seat layout with customer prices;
+  - booking that holds the seats with the operator (fares re-checked against the live layout and the hold,
+    never taken from the browser);
+  - confirmation after payment through the shared `issueTickets`, with lookup-based reconciliation (never
+    confirms twice);
+  - cancellation: before payment the seats are released; a confirmed ticket is cancelled with the operator,
+    the policy charge applies, and the refund is queued for Finance.
+- **Seat safety:** a database index lets a seat be live on only one of our bookings. Expired holds and
+  pre-payment cancellations release our seat rows.
+- **Shared booking paths now aware of buses:**
+  - booking summaries carry a `bus` block and the supplier's capabilities;
+  - customer messages describe the bus, seats and boarding point;
+  - travel reminders include bus trips;
+  - the flight e-ticket PDF is no longer attached to bus messages (the bus e-ticket is 2.3).
+- **Operations:**
+  - the Suppliers page shows the bus operator with a bus icon and its bus capabilities, and says "None needed"
+    for a supplier without credentials;
+  - the admin design-preview demo includes it.
+
+**Database changes:** `0012_bus_supplier` adds three tables:
+- `bus_trips`: trips seen in search, with the pricing rules each was shown with;
+- `booking_bus_trips`: the booked trip, boarding and dropping points, policy and hold reference;
+- `booking_bus_seats`: seat per passenger, fares, status, ticket number, and the live-seat unique index.
+
+The migration is additive. Verified on a copy of the dev database: all 13 migrations apply, and the `mock-bus`
+supplier row is created at boot.
+
+**API changes**
+- New public endpoints:
+  - `GET /api/bus/cities`;
+  - `GET /api/bus/search?origin&destination&date`;
+  - `GET /api/bus/trips/:tripId/seats`.
+- `GET /api/meta` lists `buses`.
+- `BookingSummary.bus` (optional).
+- New error code `SEAT_UNAVAILABLE` (409).
+- New env vars: `BUS_MOCK_ENABLED` (default true, ignored in production) and `BUS_HOLD_MINUTES` (15).
+
+**Tests:** 224/224 pass (205 existing, 19 new in `bus.test.ts`).
+- Supplier: registration as test inventory and never in production; `/api/meta`; switched off in Ops → 503.
+- Search: city list, validation, past dates and unknown routes, several operators, sleeper decks, stable trip
+  ids.
+- Seat layout: women-only seats, sold seats, unknown or expired trip.
+- Pricing: BUS rules apply per seat; `priceBusSeats` grouping and the discount floor.
+- Booking and hold: seats held on both sides and no longer offered; summary block.
+- Refusals: taken seat, women-only seat for a man, duplicate booking, bad input; the database live-seat guard.
+- Failures and releases: an operator outage while holding (booking failed, seat back on sale); cancelling
+  before payment; hold expiry.
+- Confirmation: after payment only, through the shared issuance; idempotent; a pending confirmation resolved
+  by lookup; a refused confirmation retried.
+- Cancelling a ticket: operator charge, service fee kept, refund queued, seats back on sale; an operator
+  refusal leaves the ticket unchanged. Policy bands.
+
+Typecheck is clean (api, web, admin). `npm audit --omit=dev`: 0 vulnerabilities. Checked in the design preview:
+the Suppliers page shows the bus operator, its Test inventory label, its capabilities and the "None needed"
+credentials note.
+
+**Outstanding / notes**
+- **No real bus operator is connected.** Only test inventory exists. Bus booking stays a test feature until a
+  real operator's API and credentials are available.
+- The customer bus flow is 2.3:
+  - endpoints to book, pay and cancel;
+  - search widget, results, seat map, checkout;
+  - the bus e-ticket PDF;
+  - history.
+- The service layer is ready for all of it.
+- **Partial cancellation:** the contract and the mock support it; the service cancels whole bookings for now.
+- The mock keeps holds and tickets in memory: an API restart forgets them. A real operator wouldn't.
+- Operations' booking list and detail don't show bus seats yet (Step 3, booking management).
+
+**External dependencies:** a bus operator or aggregator API, with credentials and documentation.
+
+**Next:** 2.3 Bus booking flow (consumer).

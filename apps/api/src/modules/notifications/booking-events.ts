@@ -21,11 +21,27 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
     .from(schema.bookingSegments)
     .where(eq(schema.bookingSegments.bookingId, bookingId))
     .orderBy(asc(schema.bookingSegments.departureDate), asc(schema.bookingSegments.departureTime));
-  const itinerary = segs.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate}${s.departureTime ? ` ${s.departureTime}` : ''}`).join('\n');
+  const [bus] = await tx.select().from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, bookingId));
+  const busSeats = bus ? await tx.select({ n: schema.bookingBusSeats.seatNumber }).from(schema.bookingBusSeats).where(eq(schema.bookingBusSeats.bookingId, bookingId)) : [];
+  const itinerary = [
+    ...segs.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate}${s.departureTime ? ` ${s.departureTime}` : ''}`),
+    ...(bus
+      ? [
+          `${bus.operatorName} (${bus.busType}): ${bus.originName} → ${bus.destinationName}, ${bus.departureDate} ${bus.departureTime}, seat${busSeats.length === 1 ? '' : 's'} ${busSeats.map((x) => x.n).join(', ')}. Board at ${(bus.boardingPoint as { name: string; time: string }).name} (${(bus.boardingPoint as { time: string }).time}).`,
+        ]
+      : []),
+  ].join('\n');
+  /** First departure, flight or bus (for travel reminders). */
+  const departure = segs[0]
+    ? { date: segs[0].departureDate, time: segs[0].departureTime }
+    : bus
+      ? { date: bus.departureDate, time: (bus.boardingPoint as { time: string }).time ?? bus.departureTime }
+      : null;
   const base = env().PUBLIC_WEB_URL.replace(/\/$/, '');
   return {
     booking: b,
     segments: segs,
+    departure,
     vars: {
       name: b.contactName,
       reference: b.reference,
@@ -103,7 +119,7 @@ export async function queueTravelReminders(now = new Date()) {
     .where(
       and(
         eq(schema.bookings.status, 'TICKETED'),
-        sql`exists (select 1 from booking_segments s where s.booking_id = bookings.id and s.departure_date between ${day(from)} and ${day(to)})`,
+        sql`(exists (select 1 from booking_segments s where s.booking_id = bookings.id and s.departure_date between ${day(from)} and ${day(to)}) or exists (select 1 from booking_bus_trips t where t.booking_id = bookings.id and t.departure_date between ${day(from)} and ${day(to)}))`,
         sql`not exists (select 1 from notification_outbox o where o.booking_id = bookings.id and o.event = 'TRAVEL_REMINDER')`,
       ),
     )
@@ -111,9 +127,9 @@ export async function queueTravelReminders(now = new Date()) {
   let queued = 0;
   for (const { id } of candidates) {
     const v = await bookingVars(db(), id);
-    const first = v?.segments[0];
+    const first = v?.departure;
     if (!v || !first) continue;
-    const departs = new Date(`${first.departureDate}T${first.departureTime ?? '06:00'}:00+05:45`);
+    const departs = new Date(`${first.date}T${first.time ?? '06:00'}:00+05:45`);
     if (departs < from || departs > to) continue;
     const ids = await db().transaction((tx) =>
       notify(tx, {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Activity, CheckCircle2, Clock, FlaskConical, KeyRound, Power, RefreshCw, ServerCrash, ShieldAlert, XCircle, Zap } from 'lucide-react';
+import { Activity, Bus, CheckCircle2, Clock, FlaskConical, KeyRound, Power, RefreshCw, ServerCrash, ShieldAlert, XCircle, Zap } from 'lucide-react';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { PRODUCT_LABELS, type SupplierView } from '@yatrahyve/shared';
 import { ago, api, dt, get, post } from '../api';
@@ -25,6 +25,7 @@ const CAP_LABEL: Record<string, string> = {
   invoiceDownload: 'Invoice download',
   flightStatus: 'Flight status',
   transactionLookup: 'Transaction lookup',
+  partialCancellation: 'Cancel some seats',
 };
 
 const HEALTH_LABEL: Record<SupplierView['health'], string> = {
@@ -150,7 +151,11 @@ function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView
   return (
     <Panel flush>
       <div className="flex flex-wrap items-center gap-4 border-b border-line p-5">
-        {s.productType === 'FLIGHT' ? <AirlineMonogram code="U4" size="lg" /> : <span className="h-12 w-12 rounded-xl bg-mist" />}
+        {s.productType === 'FLIGHT' ? (
+          <AirlineMonogram code="U4" size="lg" />
+        ) : (
+          <span className="grid h-12 w-12 place-items-center rounded-xl bg-mist text-ink-soft">{s.productType === 'BUS' ? <Bus className="h-6 w-6" aria-hidden /> : null}</span>
+        )}
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-ink">
             {s.name}
@@ -244,12 +249,18 @@ function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView
           <div>
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Credentials</p>
-              {manage && (
+              {manage && s.credentials.length > 0 && (
                 <button onClick={() => setDrawer('credentials')} className="text-xs font-bold text-brand-700">
                   Update…
                 </button>
               )}
             </div>
+            {s.credentials.length === 0 ? (
+              <p className="rounded-lg px-3 py-2 text-sm text-ink-soft ring-1 ring-line">
+                None needed{s.mode === 'mock' ? ': this is test inventory and connects to no real supplier.' : '.'}
+              </p>
+            ) : (
+            <>
             <ul className="divide-y divide-line rounded-lg ring-1 ring-line">
               {s.credentials.map((c) => (
                 <li key={c.key} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
@@ -269,6 +280,8 @@ function SupplierCard({ s, logs, storage, onChange, onError }: { s: SupplierView
               {s.credentialsUpdatedAt ? ` Last changed ${ago(s.credentialsUpdatedAt)}.` : ''}
               {missing.length > 0 && <b className="text-rhodo-600"> Missing: {missing.map((m) => m.label).join(', ')}.</b>}
             </p>
+            </>
+            )}
           </div>
 
           <div>

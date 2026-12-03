@@ -8,6 +8,8 @@ import type { IssueResult } from '../../integrations/airlines/types';
 import { getBookingById, loadBookingParts } from '../bookings/booking-view';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import '../notifications/ticket-attachment';
+import { claimIssuance } from './issuance-claim';
+import { confirmBusBooking, reconcileBusConfirmation } from '../buses/bus.service';
 
 /**
  * Issue tickets for a paid booking. Safe to call concurrently / repeatedly:
@@ -15,6 +17,7 @@ import '../notifications/ticket-attachment';
  */
 export async function issueTickets(ctx: AppContext, bookingId: string, actor: Actor): Promise<void> {
   const booking = await getBookingById(bookingId);
+  if (booking.productType === 'BUS') return confirmBusBooking(ctx, bookingId, actor);
   const provider = ctx.airlines.get(booking.provider);
 
   // Retrying after a failure: ask the airline first — it may have issued after all.
@@ -26,19 +29,7 @@ export async function issueTickets(ctx: AppContext, bookingId: string, actor: Ac
     }
   }
 
-  await db().transaction(async (tx) => {
-    const [paid] = await tx
-      .select()
-      .from(schema.payments)
-      .where(and(eq(schema.payments.bookingId, bookingId), eq(schema.payments.status, 'SUCCESS')));
-    if (!paid || paid.verifiedAmount === null || Math.round(paid.verifiedAmount * 100) < Math.round(booking.totalAmount * 100)) {
-      throw new AppError('PAYMENT_VERIFICATION_FAILED', 'Ticket cannot be issued without a verified payment.');
-    }
-    await transition(tx, bookingId, ['PAYMENT_SUCCESS', 'TICKETING_FAILED'], 'TICKET_ISSUANCE_PENDING', actor, 'Issuing ticket', {
-      ticketingAttempts: sql`${schema.bookings.ticketingAttempts} + 1` as unknown as number,
-      reconcileAttempts: 0,
-    });
-  });
+  await claimIssuance(booking, actor);
 
   const parts = await loadBookingParts(bookingId);
   const [paid] = parts.payments.filter((p) => p.status === 'SUCCESS');
@@ -133,6 +124,7 @@ async function recordIssued(ctx: AppContext, bookingId: string, result: IssueRes
 /** Resolve a TICKET_ISSUANCE_PENDING booking via Transaction Lookup. */
 export async function reconcileIssuance(ctx: AppContext, bookingId: string, actor: Actor = { type: 'system' }): Promise<string> {
   const booking = await getBookingById(bookingId);
+  if (booking.productType === 'BUS') return reconcileBusConfirmation(ctx, bookingId, actor);
   if (booking.status === 'PAYMENT_SUCCESS') {
     await issueTickets(ctx, bookingId, actor);
     return (await getBookingById(bookingId)).status;

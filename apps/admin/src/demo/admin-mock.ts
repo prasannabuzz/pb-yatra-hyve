@@ -643,6 +643,28 @@ function demoSupplier(): SupplierView {
   };
 }
 
+/** The mock bus operator (2.2): test inventory, no credentials. */
+function demoBusSupplier(): SupplierView {
+  return {
+    code: 'mock-bus',
+    name: 'Test bus operator (mock)',
+    productType: 'BUS',
+    mode: 'mock',
+    modeLabel: SUPPLIER_MODE_LABELS.mock,
+    enabled: true,
+    configured: true,
+    priority: 100,
+    settings: DEFAULT_SUPPLIER_SETTINGS,
+    credentials: [],
+    credentialsUpdatedAt: null,
+    circuit: { state: 'CLOSED', consecutiveFailures: 0, openedAt: null },
+    health: 'HEALTHY',
+    lastCheck: { ok: true, latencyMs: 0, message: 'Test inventory: generated timetable, no real operator', at: new Date(NOW - 4 * 60_000).toISOString() },
+    calls24h: { total: 0, failed: 0, avgMs: 0 },
+    capabilities: { holds: true, cancellation: true, partialCancellation: true, transactionLookup: true },
+  };
+}
+
 const routes: [string, RegExp, H][] = [
   ['GET', /^\/auth\/me$/, () => ({ admin: demoAdmin })],
   ['POST', /^\/auth\/login$/, () => ({ admin: demoAdmin })],
@@ -781,7 +803,7 @@ const routes: [string, RegExp, H][] = [
   ['DELETE', /^\/pricing\/rules\/[\w-]+$/, () => (toast('Demo: nothing was deleted.'), { ok: true })],
   ['POST', /^\/pricing\/rules\/[\w-]+\/(publish|retire|duplicate)$/, (m) => { throw new ApiError(400, 'DEMO', `Demo: “${m[1]}” is not available in the preview.`); }],
   ['POST', /^\/pricing\/preview$/, (_m, _q, body) => demoPreview(body as never)],
-  ['GET', /^\/suppliers$/, () => ({ suppliers: [demoSupplier()], credentialStorage: true })],
+  ['GET', /^\/suppliers$/, () => ({ suppliers: [demoSupplier(), demoBusSupplier()], credentialStorage: true })],
   ['GET', /^\/suppliers\/[\w-]+\/health$/, () => ({ history: [] })],
   ['PATCH', /^\/suppliers\/[\w-]+$/, () => (toast('Demo: supplier settings are not saved in the preview.'), { supplier: demoSupplier() })],
   ['PUT', /^\/suppliers\/[\w-]+\/credentials$/, () => (toast('Demo: credentials are never stored in the preview.'), { supplier: demoSupplier() })],

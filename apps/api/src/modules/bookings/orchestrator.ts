@@ -9,7 +9,7 @@ import { notifyRefund } from '../notifications/booking-events';
 
 /**
  * Product-agnostic booking orchestration: who a booking is for, creating the header idempotently,
- * expiring holds, and compensating refunds. Product modules (flights today; bus and eSIM later) own their
+ * expiring holds, and compensating refunds. Product modules (flights, buses; eSIM later) own their
  * detail rows and supplier calls and use these helpers for everything shared.
  * Status changes always go through `transition` (compare-and-set + timeline).
  */
@@ -109,6 +109,11 @@ export async function expireHolds(now = new Date()): Promise<number> {
       await db().transaction(async (tx) => {
         await transition(tx, c.id, status, 'EXPIRED', { type: 'system' }, life.product === 'ESIM' ? 'Payment window expired' : 'Hold expired');
         await tx.update(schema.reservations).set({ status: 'EXPIRED' }).where(and(eq(schema.reservations.bookingId, c.id), eq(schema.reservations.status, 'HELD')));
+        // Bus seats on hold go back on sale on our side too.
+        await tx
+          .update(schema.bookingBusSeats)
+          .set({ status: 'RELEASED' })
+          .where(and(eq(schema.bookingBusSeats.bookingId, c.id), inArray(schema.bookingBusSeats.status, ['PENDING', 'HELD'])));
         // An unconfirmed bank transfer can't be used any more. Finance can still confirm it if the money
         // arrives (it is then refunded).
         await tx

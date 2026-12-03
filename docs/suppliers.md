@@ -7,8 +7,10 @@ Milestone 1.3. Code: `apps/api/src/integrations/suppliers/`, `apps/api/src/modul
 
 - `SupplierAdapter`: what every supplier offers. `code`, `name`, `productType`, `mode()`, `isConfigured()`,
   `healthCheck()`.
-- Product contracts extend it. `IAirlineProvider` is the flight contract. Bus and eSIM contracts arrive with
-  those products.
+- Product contracts extend it. `IAirlineProvider` is the flight contract, `IBusSupplier` the bus contract
+  (2.2, see [buses.md](buses.md)). The eSIM contract arrives with that product.
+- The live adapters of each product sit in a `SupplierRegistry` (`ctx.airlines`, `ctx.buses`), refilled by the
+  `SupplierManager` whenever Operations changes a supplier.
 - `SUPPLIER_DEFINITIONS` (`integrations/suppliers/definitions.ts`) lists every supplier the code can talk to:
   its credential fields (and the env var each falls back to) and how to build the adapter.
 - Buddha Air is wrapped, not rewritten. It gained `mode()` and a `healthCheck()` (the sector list: read-only,
@@ -32,6 +34,10 @@ minute (`refreshIfChanged`).
 `production` (live), `sandbox` (the supplier's test system) or `mock` ("Test inventory", our stub).
 Operations and the public `/api/meta` (`testInventory`) label mock suppliers. Production refuses to start,
 or to enable a supplier, if it would run a mock.
+
+Mock suppliers today:
+- the Buddha Air stub (`BUDDHA_AIR_ENV=stub`, tests and local development);
+- `mock-bus`, the bus test operator (2.2). It has no credentials and is never enabled in production.
 
 ## Credentials
 
@@ -85,7 +91,7 @@ Operations) and circuit events. History is kept for 7 days. Health status is der
 
 ## Adding a supplier
 
-1. Implement the product contract (e.g. `IAirlineProvider`) in `integrations/<product>/<supplier>/`,
+1. Implement the product contract (`IAirlineProvider`, `IBusSupplier`) in `integrations/<product>/<supplier>/`,
    including `mode()` and `healthCheck()`.
 2. Add a `SUPPLIER_DEFINITIONS` entry with its credential fields.
 3. Without real API docs, build it as `mode: 'mock'` so it's labelled Test inventory and can't reach production.

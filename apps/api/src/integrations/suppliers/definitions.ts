@@ -1,5 +1,6 @@
 import type { Env } from '../../config/env';
 import { BuddhaAirProvider } from '../airlines/buddha-air/buddha-air.provider';
+import { MockBusSupplier } from '../buses/mock/mock-bus.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -27,6 +28,17 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
         BUDDHA_AIR_AGENCY_ID: c.agencyId,
         BUDDHA_AIR_SIGNING_SECRET: c.signingSecret,
       }),
+  },
+  {
+    // TEST INVENTORY: no bus operator API or credentials exist yet (see docs/buses.md). Mode `mock`, so
+    // Operations labels it "Test inventory" and production refuses to enable it. Never on in production.
+    code: 'mock-bus',
+    name: 'Test bus operator (mock)',
+    productType: 'BUS',
+    adapter: 'mock-bus-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.BUS_MOCK_ENABLED && env.NODE_ENV !== 'production',
+    build: () => new MockBusSupplier(),
   },
 ];
 

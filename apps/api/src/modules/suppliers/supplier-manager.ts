@@ -14,6 +14,8 @@ import { SecretBox } from '../../core/secret-box';
 import { configureGuard, getGuard, type GuardEvent } from '../../core/supplier-guard';
 import type { AirlineRegistry } from '../../integrations/airlines/registry';
 import type { IAirlineProvider } from '../../integrations/airlines/types';
+import { BusRegistry } from '../../integrations/buses/registry';
+import type { IBusSupplier } from '../../integrations/buses/types';
 import { SUPPLIER_DEFINITIONS, supplierDefinition } from '../../integrations/suppliers/definitions';
 import type { Credentials, SupplierAdapter, SupplierDefinition } from '../../integrations/suppliers/types';
 
@@ -59,6 +61,7 @@ export class SupplierManager {
   constructor(
     private readonly env: Env,
     private readonly airlines: AirlineRegistry,
+    private readonly buses: BusRegistry = new BusRegistry(),
   ) {
     this.box = new SecretBox(env.SUPPLIER_CREDENTIALS_KEY, env.SUPPLIER_CREDENTIALS_KEY_PREVIOUS);
   }
@@ -114,9 +117,9 @@ export class SupplierManager {
       });
     }
     this.loaded = next;
-    this.airlines.replace(
-      [...next.values()].filter((l) => l.def.productType === 'FLIGHT').map((l) => ({ provider: l.adapter as IAirlineProvider, enabled: l.enabled })),
-    );
+    const of = (p: string) => [...next.values()].filter((l) => l.def.productType === p);
+    this.airlines.replace(of('FLIGHT').map((l) => ({ provider: l.adapter as IAirlineProvider, enabled: l.enabled })));
+    this.buses.replace(of('BUS').map((l) => ({ provider: l.adapter as IBusSupplier, enabled: l.enabled })));
     this.version = await this.currentVersion();
   }
 
@@ -279,7 +282,7 @@ export class SupplierManager {
         health: healthOf(l.enabled, configured, circuit.state, last, s),
         lastCheck: last ? { ok: last.ok, latencyMs: last.latencyMs, message: last.message, at: last.createdAt.toISOString() } : null,
         calls24h: s,
-        capabilities: 'capabilities' in l.adapter ? ((l.adapter as IAirlineProvider).capabilities as unknown as Record<string, boolean | string>) : {},
+        capabilities: 'capabilities' in l.adapter ? ((l.adapter as IAirlineProvider | IBusSupplier).capabilities as unknown as Record<string, boolean | string>) : {},
       });
     }
     return out;

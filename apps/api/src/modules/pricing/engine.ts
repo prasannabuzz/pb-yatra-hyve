@@ -174,6 +174,85 @@ export function priceFlightOffer(
   return { breakdown, lines, totals: finishTotals(t), ruleIds: [...used] };
 }
 
+/**
+ * Price bus seats (2.2). A bus fare is one gross amount per seat (VAT included by the operator), so the
+ * supplier cost is the fare less any SUPPLIER_COMMISSION passed on; then markup, service fee, discount and
+ * agency commission work exactly as for flights. Rules match as passenger type ADULT (bus fares don't vary
+ * by age). Seats of the same fare are grouped into one breakdown row.
+ */
+export function priceBusSeats(seatFares: readonly number[], opts: { rules: readonly RuleSnapshot[]; context: PricingContext }): PricedResult & { perSeat: number[] } {
+  if (!seatFares.length) throw new Error('No seats to price');
+  const ctx = opts.context;
+  const pick = (k: PricingRuleKind) => selectRule(opts.rules, k, ctx, 'ADULT');
+  const rules = {
+    commission: pick('SUPPLIER_COMMISSION'),
+    markup: pick('MARKUP'),
+    fee: pick('SERVICE_FEE'),
+    discount: pick('DISCOUNT'),
+    agency: pick('AGENCY_COMMISSION'),
+  };
+  const priceOne = (fare: number) => {
+    const gross = toPaisa(fare);
+    const commission = Math.min(ruleAmount(rules.commission, gross), gross);
+    const net = gross - commission;
+    const markup = ruleAmount(rules.markup, net);
+    const fee = ruleAmount(rules.fee, net);
+    const discount = Math.min(ruleAmount(rules.discount, net + markup + fee), markup + fee);
+    const agency = ctx.channel === 'B2B' ? Math.min(ruleAmount(rules.agency, net), markup + fee - discount) : 0;
+    return { gross, commission, net, markup, fee, discount, agency, total: net + markup + fee - discount };
+  };
+  const groups = new Map<number, number>();
+  for (const f of seatFares) groups.set(f, (groups.get(f) ?? 0) + 1);
+  const breakdown: FareBreakdown[] = [];
+  const lines: PriceQuoteLine[] = [];
+  const used = new Set<string>();
+  const t = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0 };
+  for (const [fare, count] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
+    const p = priceOne(fare);
+    const line = (component: PriceComponent, perSeat: number, rule: RuleSnapshot | null, label?: string) => {
+      if (perSeat === 0 && component !== 'SUPPLIER_COST') return;
+      if (rule) used.add(rule.id);
+      lines.push({
+        paxType: 'ADULT',
+        paxCount: count,
+        component,
+        ruleId: rule?.id ?? null,
+        label: label ?? (rule ? describe(rule) : PRICING_RULE_KIND_LABELS[component as PricingRuleKind]),
+        amountPerPax: toNpr(perSeat),
+        amountTotal: toNpr(perSeat * count),
+      });
+    };
+    line('SUPPLIER_COST', p.net, null, `Seat net fare (operator), NPR ${fare} seat`);
+    line('SUPPLIER_COMMISSION', p.commission, rules.commission);
+    line('MARKUP', p.markup, rules.markup);
+    line('SERVICE_FEE', p.fee, rules.fee);
+    line('DISCOUNT', p.discount, rules.discount);
+    line('AGENCY_COMMISSION', p.agency, rules.agency);
+    breakdown.push({
+      paxType: 'ADULT',
+      count,
+      fareCharge: fare,
+      surcharge: 0,
+      commission: toNpr(p.commission),
+      vat: 0,
+      gst: 0,
+      psc: 0,
+      netFare: toNpr(p.net),
+      markup: toNpr(p.markup),
+      serviceFee: toNpr(p.fee),
+      discount: toNpr(p.discount),
+      totalPerPax: toNpr(p.total),
+    });
+    t.supplierCost += p.net * count;
+    t.markup += p.markup * count;
+    t.serviceFee += p.fee * count;
+    t.discount += p.discount * count;
+    t.agencyCommission += p.agency * count;
+    t.sellingPrice += p.total * count;
+  }
+  return { breakdown, lines, totals: finishTotals(t), ruleIds: [...used], perSeat: seatFares.map((f) => toNpr(priceOne(f).total)) };
+}
+
 function finishTotals(p: Omit<PriceQuoteTotals, 'platformRevenue'>): PriceQuoteTotals {
   return {
     supplierCost: toNpr(p.supplierCost),

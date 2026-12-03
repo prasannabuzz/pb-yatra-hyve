@@ -3,6 +3,7 @@ import { statusLabel, type BookingStatus, type BookingSummary, type Channel, typ
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
+import { loadBusDetails } from '../buses/bus.service';
 
 export type BookingRow = typeof schema.bookings.$inferSelect;
 
@@ -53,6 +54,8 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
     .limit(1);
   const provider = ctx.airlines.all().find((p) => p.code === b.provider);
   const product = b.productType as ProductType;
+  const busSupplier = product === 'BUS' ? ctx.buses.all().find((p) => p.code === b.provider) : undefined;
+  const bus = product === 'BUS' ? await loadBusDetails(b.id) : null;
   const [agency] = b.agencyId
     ? await db().select({ code: schema.agencies.code, name: schema.agencies.legalName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId))
     : [];
@@ -116,7 +119,19 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       ? { status: parts.refunds[0].status, amount: parts.refunds[0].amount, createdAt: parts.refunds[0].createdAt.toISOString() }
       : null,
     ticketEmailSent: Boolean(sent),
-    capabilities: provider?.capabilities ?? {
+    bus,
+    capabilities: provider?.capabilities ??
+      (busSupplier && {
+        roundTrip: false,
+        infants: false,
+        holds: busSupplier.capabilities.holds,
+        fareRevalidation: 'none' as const,
+        cancellation: busSupplier.capabilities.cancellation,
+        refund: busSupplier.capabilities.cancellation,
+        invoiceDownload: false,
+        flightStatus: false,
+        transactionLookup: busSupplier.capabilities.transactionLookup,
+      }) ?? {
       roundTrip: false,
       infants: false,
       holds: false,

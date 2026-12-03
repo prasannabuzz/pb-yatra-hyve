@@ -97,9 +97,20 @@ export function publicRoutes(): Router {
         testInventory: p.mode() === 'mock',
         capabilities: p.capabilities,
       })),
+      // Bus suppliers (2.2). A mock one sells test inventory only and is never enabled in production.
+      buses: ctx.buses.all().map((p) => ({
+        code: p.code,
+        name: p.name,
+        configured: p.isConfigured() && ctx.buses.isEnabled(p.code),
+        testInventory: p.mode() === 'mock',
+        capabilities: p.capabilities,
+      })),
       // Methods offered to customers (enabled in Operations and configured on this server).
       paymentMethods: await liveMethods(ctx, 'B2C'),
-      nonProduction: ctx.env.NODE_ENV !== 'production' || ctx.airlines.all().some((p) => p.environment() !== 'production'),
+      nonProduction:
+        ctx.env.NODE_ENV !== 'production' ||
+        ctx.airlines.all().some((p) => p.environment() !== 'production') ||
+        ctx.buses.configured().some((p) => p.mode() !== 'production'),
     });
   }));
 

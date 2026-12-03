@@ -144,6 +144,8 @@ export interface BookingSummary {
   cancellation: { status: string; reason: string | null; createdAt: string } | null;
   refund: { status: string; amount: number; createdAt: string } | null;
   capabilities: ProviderCapabilities;
+  /** Bus bookings only (2.2): trip, boarding and dropping points, seats. */
+  bus?: import('./bus').BusBookingDetails | null;
   /** True only when the e-ticket email was actually delivered to the mail server. */
   ticketEmailSent: boolean;
 }
