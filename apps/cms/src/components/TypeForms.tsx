@@ -23,17 +23,17 @@ function RichText(p: { value: string; onChange: (v: string) => void; disabled?: 
     </Suspense>
   );
 }
-import { AirportSelect, LinkInput, SeoFields, TextField } from './fields';
+import { AirportSelect, BusCitySelect, LinkInput, SeoFields, TextField } from './fields';
 import { Btn, Field, Input, Notice, SectionHeading, Select, Textarea, Toggle, cx } from './ui';
 
 export type Data = Record<string, any>;
 
 /** Starting data for a new item of each type. */
 export const NEW_DATA: Partial<Record<CmsType, Data>> = {
-  hero: { heading: '', highlight: '', subheading: '', eyebrow: '', ctaLabel: '', ctaHref: '', showPopularRoutes: true, backgroundImageId: null, desktopImageId: null, mobileImageId: null },
+  hero: { heading: '', highlight: '', subheading: '', eyebrow: '', ctaLabel: '', ctaHref: '', showPopularRoutes: true, busSearch: true, defaultProduct: 'flight', backgroundImageId: null, desktopImageId: null, mobileImageId: null },
   banner: { description: '', ctaLabel: '', ctaHref: '', theme: 'dark', desktopImageId: null, mobileImageId: null },
   destination: { airportCode: null, region: '', description: '', imageId: null, featured: false, colors: ['#0B5D5B', '#6DBDB6'], motif: 'hills' },
-  route: { origin: 'KTM', destination: '', description: '', imageId: null, durationMinutes: null },
+  route: { product: 'FLIGHT', origin: 'KTM', destination: '', description: '', imageId: null, durationMinutes: null },
   article: { category: 'Travel Guides', author: '', publishDate: null, destinationCode: null, excerpt: '', imageId: null, body: '', seo: { robotsIndex: true, robotsFollow: true } },
   feature: { icon: 'BadgeCheck', description: '' },
   page: { body: '', imageId: null, faqItems: [], seo: { robotsIndex: true, robotsFollow: true } },
@@ -85,7 +85,7 @@ function HeroForm({ data, set, disabled }: Props) {
   return (
     <div className="space-y-6">
       <div className="space-y-4">
-        <SectionHeading title="Text" hint="The flight search box always sits under this text — it can’t be removed or changed here." />
+        <SectionHeading title="Text" hint="The search box always sits under this text. Its fields can’t be changed here; which products it offers can (below)." />
         <TextField label="Small label above the heading" value={data.eyebrow} onChange={(v) => set({ eyebrow: v })} max={60} disabled={disabled} />
         <Grid>
           <TextField label="Heading" required value={data.heading} onChange={(v) => set({ heading: v })} max={90} disabled={disabled} />
@@ -93,6 +93,16 @@ function HeroForm({ data, set, disabled }: Props) {
         </Grid>
         <TextField label="Sub-heading" value={data.subheading} onChange={(v) => set({ subheading: v })} max={240} multiline disabled={disabled} />
         <Toggle checked={data.showPopularRoutes !== false} onChange={(v) => set({ showPopularRoutes: v })} label="Show popular route shortcuts under the search" disabled={disabled} />
+      </div>
+      <div className="space-y-4">
+        <SectionHeading title="Search" hint="Buses appear only while a bus supplier is open in Operations. With none open, the hero shows flight search alone, whatever is set here." />
+        <Toggle checked={data.busSearch !== false} onChange={(v) => set({ busSearch: v, ...(v ? {} : { defaultProduct: 'flight' }) })} label="Offer bus search (Flights / Buses tabs)" disabled={disabled} />
+        <Field label="Tab open first" hint="A visitor’s own choice is remembered for the rest of their visit.">
+          <Select value={data.defaultProduct ?? 'flight'} onChange={(e) => set({ defaultProduct: e.target.value })} disabled={disabled || data.busSearch === false}>
+            <option value="flight">Flights</option>
+            <option value="bus">Buses</option>
+          </Select>
+        </Field>
       </div>
       <div className="space-y-4">
         <SectionHeading title="Images" hint="Optional. Without images the illustrated Himalayan backdrop is used. Text sits on a dark overlay, so busy photos stay readable." />
@@ -169,16 +179,32 @@ function DestinationForm({ data, set, disabled }: Props) {
 }
 
 function RouteForm({ data, set, disabled }: Props) {
+  const bus = data.product === 'BUS';
   return (
     <div className="space-y-5">
-      <Notice>Routes link to a live search. Fares and seats are never stored here — they always come from the airline when the customer searches.</Notice>
+      <Notice>Routes link to a live search. Fares and seats are never stored here — they always come from the airline or bus operator when the customer searches.</Notice>
+      <Field label="Travel by" hint="Flight routes show under Popular flight routes; bus routes under Popular bus routes (only while a bus supplier is open).">
+        <Select value={bus ? 'BUS' : 'FLIGHT'} onChange={(e) => set({ product: e.target.value, origin: e.target.value === 'BUS' ? data.origin : 'KTM', destination: '', durationMinutes: null })} disabled={disabled}>
+          <option value="FLIGHT">Flight</option>
+          <option value="BUS">Bus</option>
+        </Select>
+      </Field>
       <Grid>
-        <AirportSelect label="From" value={data.origin} onChange={(v) => set({ origin: v })} disabled={disabled} />
-        <AirportSelect label="To" value={data.destination} onChange={(v) => set({ destination: v })} disabled={disabled} />
+        {bus ? (
+          <>
+            <BusCitySelect label="From" value={data.origin} onChange={(v) => set({ origin: v })} disabled={disabled} />
+            <BusCitySelect label="To" value={data.destination} onChange={(v) => set({ destination: v })} disabled={disabled} />
+          </>
+        ) : (
+          <>
+            <AirportSelect label="From" value={data.origin} onChange={(v) => set({ origin: v })} disabled={disabled} />
+            <AirportSelect label="To" value={data.destination} onChange={(v) => set({ destination: v })} disabled={disabled} />
+          </>
+        )}
       </Grid>
       <Grid>
-        <Field label="Typical flight time (minutes)" hint="Optional, shown as “~25 min”. Use the airline’s published block time.">
-          <Input type="number" min={5} max={600} value={data.durationMinutes ?? ''} onChange={(e) => set({ durationMinutes: e.target.value ? Number(e.target.value) : null })} disabled={disabled} />
+        <Field label={bus ? 'Typical journey time (minutes)' : 'Typical flight time (minutes)'} hint={bus ? 'Optional, shown as “~7 h”. Use the operator’s published timetable.' : 'Optional, shown as “~25 min”. Use the airline’s published block time.'}>
+          <Input type="number" min={5} max={bus ? 1440 : 600} value={data.durationMinutes ?? ''} onChange={(e) => set({ durationMinutes: e.target.value ? Number(e.target.value) : null })} disabled={disabled} />
         </Field>
       </Grid>
       <TextField label="Promotional description" value={data.description} onChange={(v) => set({ description: v })} max={240} multiline hint="Describe the destination, not prices or availability." disabled={disabled} />

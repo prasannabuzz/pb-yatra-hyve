@@ -4,7 +4,7 @@ import { Armchair, Building2, Bus, MapPin, Navigation, CheckCircle2, Circle, Clo
 import { paymentMethodName, type BookingSummary, type CancellationQuote, type PaymentMethodOption } from '@yatrahyve/shared';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
-import { Alert, BUS_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, Spinner, Stepper } from '../components/ui';
+import { Alert, BUS_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, onRadioGroupKeys, Spinner, Stepper } from '../components/ui';
 import { busQueryString } from '../lib/bus-store';
 import { BookingHelp, RefundTracker } from '../components/RefundTracker';
 import { useApp } from '../lib/app-context';
@@ -83,7 +83,8 @@ function CopyPnr({ pnr }: { pnr: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-200 hover:text-white"
+      aria-label={copied ? 'PNR copied' : 'Copy PNR'}
+      className="-my-3 inline-flex min-h-10 items-center gap-1 px-1 text-xs font-semibold text-brand-200 hover:text-white"
     >
       <Copy className="h-3.5 w-3.5" /> {copied ? 'Copied' : 'Copy'}
     </button>
@@ -101,7 +102,7 @@ function CopyText({ text, label }: { text: string; label: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900"
+      className="-my-3 inline-flex min-h-10 items-center gap-1 px-1 text-xs font-semibold text-brand-700 hover:text-brand-900"
     >
       <Copy className="h-3.5 w-3.5" /> {copied ? 'Copied' : 'Copy'}
     </button>
@@ -314,7 +315,7 @@ export function BookingPage() {
         <Stepper current={stepIndex as 3 | 4} steps={bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-5">
           <Card className="no-print p-4 sm:p-5">
             <ConfirmationTrack b={b} />
@@ -393,12 +394,12 @@ export function BookingPage() {
                 ) : (
                   <>
                     {!bankPayment && <p className="mb-3 text-sm font-semibold text-ink-soft">Choose a payment method</p>}
-                    <div role="radiogroup" aria-label="Payment method" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <div role="radiogroup" aria-label="Payment method" onKeyDown={onRadioGroupKeys} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                       {methods.map((m) => {
                         const st = WALLET_STYLE[m.code] ?? WALLET_STYLE.dev;
                         const on = method === m.code;
                         return (
-                          <button key={m.code} role="radio" aria-checked={on} aria-disabled={!m.available} title={m.reason ?? undefined} disabled={!!busy || !m.available} onClick={() => setMethod(m.code)} className={cx('flex items-center gap-3 rounded-2xl p-4 text-left ring-1 transition-all disabled:opacity-60', on ? 'bg-brand-50/50 ring-2 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
+                          <button key={m.code} role="radio" aria-checked={on} tabIndex={on || (!method && m === methods.find((x) => x.available)) ? 0 : -1} aria-disabled={!m.available} title={m.reason ?? undefined} disabled={!!busy || !m.available} onClick={() => setMethod(m.code)} className={cx('flex items-center gap-3 rounded-2xl p-4 text-left ring-1 transition-all disabled:opacity-60', on ? 'bg-brand-50/50 ring-2 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
                             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold" style={{ background: st.bg, color: st.fg }}>
                               {m.name.slice(0, 2)}
                             </span>
@@ -565,7 +566,7 @@ export function BookingPage() {
           {['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED', 'TICKETED'].includes(b.status) && (
             <div className="no-print">
               {!cancelOpen ? (
-                <button onClick={() => setCancelOpen(true)} className="text-sm font-semibold text-ink-soft underline hover:text-rhodo-600">
+                <button onClick={() => setCancelOpen(true)} className="inline-flex min-h-10 items-center text-sm font-semibold text-ink-soft underline hover:text-rhodo-600">
                   {b.status === 'TICKETED' ? (bus ? 'Cancel this ticket' : 'Request cancellation') : 'Cancel this booking'}
                 </button>
               ) : (

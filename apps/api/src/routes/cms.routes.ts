@@ -19,6 +19,7 @@ import { inArray } from 'drizzle-orm';
 import { maskValue } from '../core/mask';
 import { hashPassword, verifyPassword } from '../modules/auth/auth';
 import { listAirports } from '../modules/airports/airports.service';
+import { listBusCities } from '../modules/buses/bus.service';
 import { canEditEntry, getPermissionMatrix, hasArea, hasCap, requireCap, requireCms, savePermissionMatrix, signPreviewToken, toCmsActor, type CmsActor } from '../modules/cms/cms-auth';
 import { clearStaffSession, issueStaffSession, staffLogin } from '../modules/identity/staff-auth';
 import { bumpTokenVersion, createStaff, replaceStaffRoles, roleIdsByCode } from '../modules/identity/staff.service';
@@ -309,6 +310,13 @@ export function cmsAdminRoutes(): Router {
     '/airports',
     asyncHandler(async (req, res) => {
       res.json({ airports: await listAirports(req.ctx) });
+    }),
+  );
+
+  r.get(
+    '/bus-cities',
+    asyncHandler(async (req, res) => {
+      res.json({ cities: await listBusCities(req.ctx) });
     }),
   );
 

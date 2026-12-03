@@ -405,7 +405,7 @@ export function SupportTicketPage() {
           <textarea id="reply" rows={4} maxLength={SUPPORT_MESSAGE_MAX} value={reply} onChange={(e) => setReply(e.target.value)} className={cx(TEXTAREA, 'mt-2')} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             {t.status !== 'RESOLVED' ? (
-              <button type="button" disabled={!!busy} onClick={() => act('resolve', () => api.resolveSupportTicket(t.reference))} className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-soft underline hover:text-emerald-700">
+              <button type="button" disabled={!!busy} onClick={() => act('resolve', () => api.resolveSupportTicket(t.reference))} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-ink-soft underline hover:text-emerald-700">
                 <CheckCircle2 className="h-4 w-4" /> My question is answered
               </button>
             ) : (

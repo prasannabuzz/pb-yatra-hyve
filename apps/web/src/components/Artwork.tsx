@@ -1,9 +1,11 @@
+import { useId } from 'react';
 import type { DestinationInfo } from '../lib/destinations';
 
 /** Generated, original destination artwork (no photography or third-party assets). */
 export function DestinationArt({ d, className }: { d: DestinationInfo; className?: string }) {
   const [a, b] = d.colors;
-  const gid = `g-${d.code}`;
+  // The same destination can be drawn more than once on a page; ids in the document must stay unique.
+  const gid = `g-${d.code}-${useId().replace(/:/g, '')}`;
   return (
     <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden>
       <defs>

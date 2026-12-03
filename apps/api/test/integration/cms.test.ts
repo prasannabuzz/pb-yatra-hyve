@@ -69,7 +69,10 @@ describe('launch content', () => {
     expect(home.status).toBe(200);
     expect(home.body.preview).toBe(false);
     expect(home.body.hero.data.heading).toBe('Fly across Nepal,');
-    expect(home.body.routes.length).toBe(8);
+    expect(home.body.routes.filter((r: any) => r.data.product !== 'BUS').length).toBe(8);
+    // 2.5: bus routes are CMS content too, in their own homepage section.
+    expect(home.body.routes.filter((r: any) => r.data.product === 'BUS').map((r: any) => `${r.data.origin}-${r.data.destination}`)).toEqual(['KTM-PKR', 'KTM-CHT', 'PKR-CHT', 'KTM-LUM']);
+    expect(home.body.layout.sections.map((x: any) => x.key)).toContain('busRoutes');
     expect(home.body.destinations.map((d: any) => d.data.airportCode)).toEqual(['PKR', 'BWA', 'BHR', 'BIR', 'TMI', 'JKR']);
     expect(home.body.features).toHaveLength(4);
     expect(home.body.articles).toHaveLength(4);
@@ -221,6 +224,35 @@ describe('content guardrails', () => {
     expect(bad.status).toBe(400);
     expect(bad.body.error.message).toMatch(/XYZ/);
     expect((await manager.post('/entries', { type: 'route', title: 'KTM–KEP', data: { origin: 'KTM', destination: 'KEP' } })).status).toBe(201);
+  });
+
+  it('checks bus routes against the open bus suppliers and controls the hero search (2.5)', async () => {
+    const cities = await manager.get('/bus-cities');
+    expect(cities.status).toBe(200);
+    expect(cities.body.cities.map((c: any) => c.code)).toEqual(expect.arrayContaining(['KTM', 'PKR', 'CHT']));
+
+    const bad = await manager.post('/entries', { type: 'route', title: 'Nowhere bus', data: { product: 'BUS', origin: 'KTM', destination: 'XYZ' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.message).toMatch(/bus city code: XYZ/);
+    // A bus city that isn't an airport is fine for a bus route, and a bus journey can run past 10 hours.
+    const ok = await manager.post('/entries', { type: 'route', title: 'Chitwan to Lumbini by bus', data: { product: 'BUS', origin: 'CHT', destination: 'LUM', durationMinutes: 660 } });
+    expect(ok.status).toBe(201);
+    expect(ok.body.entry.data).toMatchObject({ product: 'BUS', durationMinutes: 660 });
+    // The same city as a flight route is refused (not an airport), and so is a 660-minute flight.
+    expect((await manager.post('/entries', { type: 'route', title: 'CHT flight', data: { origin: 'KTM', destination: 'CHT' } })).status).toBe(400);
+    const longFlight = await manager.post('/entries', { type: 'route', title: 'Long flight', data: { origin: 'KTM', destination: 'PKR', durationMinutes: 660 } });
+    expect(longFlight.status).toBe(400);
+    expect(longFlight.body.error.message).toMatch(/600 minutes/);
+    // Flight is the default product.
+    const flight = await manager.post('/entries', { type: 'route', title: 'KTM–BIR', data: { origin: 'KTM', destination: 'BIR' } });
+    expect(flight.body.entry.data.product).toBe('FLIGHT');
+
+    // Hero search settings default to "bus tab on, flights first" and only accept known products.
+    expect(TYPE_SCHEMAS.hero.parse({ heading: 'Travel Nepal' })).toMatchObject({ busSearch: true, defaultProduct: 'flight' });
+    expect(TYPE_SCHEMAS.hero.safeParse({ heading: 'Travel Nepal', defaultProduct: 'hotel' }).success).toBe(false);
+    const hero = await manager.post('/entries', { type: 'hero', title: 'Bus-first hero', data: { heading: 'Go by road', busSearch: true, defaultProduct: 'bus' } });
+    expect(hero.status).toBe(201);
+    expect(hero.body.entry.data).toMatchObject({ busSearch: true, defaultProduct: 'bus' });
   });
 
   it('blocks discount claims unless pricing is confirmed', async () => {

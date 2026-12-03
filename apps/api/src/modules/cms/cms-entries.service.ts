@@ -15,6 +15,7 @@ import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { parse } from '../../core/http';
 import { syncAirports } from '../airports/airports.service';
+import { listBusCities } from '../buses/bus.service';
 import { assertCanEdit, hasArea, hasCap, type CmsActor } from './cms-auth';
 import { entryMetaSchema, pageSlugSchema, slugSchema, TYPE_SCHEMAS } from './cms-schemas';
 import { bustCmsCache } from './cms-cache';
@@ -82,6 +83,7 @@ async function validateSlug(type: CmsType, slug: string | null | undefined, titl
 
 /** Airport codes in content must be real airports from the airline sector list. */
 async function validateAirports(ctx: AppContext, type: CmsType, data: Record<string, any>) {
+  if (type === 'route' && data.product === 'BUS') return validateBusCities(ctx, [data.origin, data.destination]);
   const codes = [
     ...(type === 'route' ? [data.origin, data.destination] : []),
     ...(type === 'destination' && data.airportCode ? [data.airportCode] : []),
@@ -98,6 +100,19 @@ async function validateAirports(ctx: AppContext, type: CmsType, data: Record<str
   const known = new Set(rows.map((r) => r.code));
   const bad = codes.filter((c) => !known.has(c));
   if (bad.length) throw new AppError('VALIDATION_ERROR', `Unknown airport code${bad.length > 1 ? 's' : ''}: ${bad.join(', ')}. Pick an airport served by the airline.`);
+}
+
+/**
+ * Bus routes (2.5) use bus city codes. They are checked against the cities the open bus suppliers serve.
+ * With no bus supplier open there is nothing to check against; the route can be saved but the site hides it
+ * until a supplier serves both cities.
+ */
+async function validateBusCities(ctx: AppContext, codes: string[]) {
+  const cities = await listBusCities(ctx);
+  if (!cities.length) return;
+  const known = new Set(cities.map((c) => c.code));
+  const bad = codes.filter((c) => !known.has(c));
+  if (bad.length) throw new AppError('VALIDATION_ERROR', `Unknown bus city code${bad.length > 1 ? 's' : ''}: ${bad.join(', ')}. Pick a city an open bus supplier serves.`);
 }
 
 function validateData(type: CmsType, data: unknown) {

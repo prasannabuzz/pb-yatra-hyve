@@ -32,6 +32,13 @@ const ROUTES: [string, string, number][] = [
   ['PKR', 'BWA', 30],
 ];
 
+const BUS_ROUTES: [string, string, number, string][] = [
+  ['KTM', 'PKR', 420, 'Kathmandu to Pokhara by bus'],
+  ['KTM', 'CHT', 330, 'Kathmandu to Chitwan (Sauraha) by bus'],
+  ['PKR', 'CHT', 300, 'Pokhara to Chitwan (Sauraha) by bus'],
+  ['KTM', 'LUM', 540, 'Kathmandu to Lumbini by bus'],
+];
+
 const FAQ = [
   { q: 'How much baggage can I take?', a: 'Domestic fares usually include 20 kg checked baggage and one 5 kg hand bag. The exact allowance is shown on each fare before you book and on your e-ticket.' },
   { q: 'What’s the difference between a reservation and a ticket?', a: 'A reservation (PNR) holds your seat for a short time while you pay. Your seat is only guaranteed once the airline issues the e-ticket, which happens after your payment is verified.' },
@@ -53,6 +60,7 @@ export const LAUNCH_CONTENT: LaunchSeed[] = [
         { key: 'banners', enabled: true, eyebrow: 'What’s new', title: 'Fly somewhere new this season' },
         { key: 'campaigns', enabled: true, eyebrow: 'Campaigns', title: 'Travel ideas from YatraHyve' },
         { key: 'routes', enabled: true, eyebrow: 'Popular flight routes', title: 'Where Nepal is flying this week', subtitle: 'Tap a route to see tomorrow’s live seats and fares.' },
+        { key: 'busRoutes', enabled: true, eyebrow: 'Popular bus routes', title: 'Go by road', subtitle: 'Tourist coaches between Nepal’s favourite towns. Tap a route to see tomorrow’s seats.' },
         { key: 'destinations', enabled: true, eyebrow: 'Popular domestic destinations', title: 'Discover Nepal, an hour or less away' },
         { key: 'howItWorks', enabled: true, eyebrow: 'Booking made simple', title: 'From search to boarding pass in three steps' },
         { key: 'inspiration', enabled: true, eyebrow: 'Travel inspiration', title: 'Short flights, big stories' },
@@ -91,7 +99,14 @@ export const LAUNCH_CONTENT: LaunchSeed[] = [
     type: 'route',
     title: `${CITY[o]} to ${CITY[d]}`,
     order: i,
-    data: { origin: o, destination: d, description: '', imageId: null, durationMinutes: m },
+    data: { product: 'FLIGHT', origin: o, destination: d, description: '', imageId: null, durationMinutes: m },
+  })),
+  // Bus routes (2.5): shown only while a bus supplier is open, and only between cities it serves.
+  ...BUS_ROUTES.map(([o, d, m, title], i): LaunchSeed<'route'> => ({
+    type: 'route',
+    title,
+    order: 100 + i,
+    data: { product: 'BUS', origin: o, destination: d, description: '', imageId: null, durationMinutes: m },
   })),
   {
     type: 'article',

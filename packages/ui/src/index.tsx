@@ -4,7 +4,7 @@
  * App-specific components live in each app; this package holds what must
  * look identical in both.
  */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { FlaskConical } from 'lucide-react';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -12,15 +12,17 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 /* ------------------------------------------------------------------ brand */
 
 export function LogoMark({ className = 'h-9 w-9', inverted = false }: { className?: string; inverted?: boolean }) {
+  // Header and footer both draw the mark (one inverted): each needs its own gradient id.
+  const sky = `ey-sky-${useId().replace(/:/g, '')}`;
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       <defs>
-        <linearGradient id="ey-sky" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={sky} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={inverted ? '#ffffff' : '#138A85'} />
           <stop offset="1" stopColor={inverted ? '#EAF6F5' : '#084645'} />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="18" fill="url(#ey-sky)" />
+      <rect width="64" height="64" rx="18" fill={`url(#${sky})`} />
       <circle cx="44" cy="20" r="6" fill="#F4B43C" />
       <path d="M6 50 L22 28 L30 38 L38 26 L58 50 Z" fill={inverted ? '#0B5D5B' : '#ffffff'} opacity={inverted ? 1 : 0.95} />
       <path d="M22 28 L26 33.5 L22 32 L18.5 33.5 Z M38 26 L43 32.5 L38 31 L34 33 Z" fill={inverted ? '#ffffff' : '#CFEBE8'} />

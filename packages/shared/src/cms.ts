@@ -135,13 +135,14 @@ export interface HomeSection {
   title?: string;
   subtitle?: string;
 }
-export const HOME_SECTION_KEYS = ['trust', 'banners', 'campaigns', 'routes', 'destinations', 'howItWorks', 'inspiration', 'whyChoose', 'support'] as const;
+export const HOME_SECTION_KEYS = ['trust', 'banners', 'campaigns', 'routes', 'busRoutes', 'destinations', 'howItWorks', 'inspiration', 'whyChoose', 'support'] as const;
 export type HomeSectionKey = (typeof HOME_SECTION_KEYS)[number];
 export const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
   trust: 'Trust strip',
   banners: 'Homepage banners',
   campaigns: 'Campaigns (promotions)',
-  routes: 'Popular routes',
+  routes: 'Popular flight routes',
+  busRoutes: 'Popular bus routes',
   destinations: 'Popular destinations',
   howItWorks: 'How booking works',
   inspiration: 'Travel inspiration',
@@ -165,7 +166,15 @@ export interface HeroData {
   ctaLabel?: string;
   ctaHref?: string;
   showPopularRoutes?: boolean;
+  /** Offer the Buses tab in the hero search while a bus supplier is open (2.5). Default true. */
+  busSearch?: boolean;
+  /** Which search tab is open first. Default flight. A visitor's own choice wins for the rest of their visit. */
+  defaultProduct?: HomeSearchProduct;
 }
+export const HOME_SEARCH_PRODUCTS = ['flight', 'bus'] as const;
+export type HomeSearchProduct = (typeof HOME_SEARCH_PRODUCTS)[number];
+export const ROUTE_PRODUCTS = ['FLIGHT', 'BUS'] as const;
+export type RouteProduct = (typeof ROUTE_PRODUCTS)[number];
 export interface BannerData {
   description?: string;
   desktopImageId?: string | null;
@@ -184,6 +193,8 @@ export interface DestinationData {
   motif?: (typeof DESTINATION_MOTIFS)[number];
 }
 export interface RouteData {
+  /** FLIGHT (default): airport codes. BUS (2.5): bus city codes, shown under Popular bus routes. */
+  product?: RouteProduct;
   origin: string;
   destination: string;
   description?: string;

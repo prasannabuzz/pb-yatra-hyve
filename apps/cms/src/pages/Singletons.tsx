@@ -87,6 +87,7 @@ const SECTION_LINKS: Partial<Record<HomeSection['key'], [string, string]>> = {
   banners: ['/content/banner', 'Manage banners'],
   campaigns: ['/content/promotion', 'Manage promotions'],
   routes: ['/content/route', 'Manage routes'],
+  busRoutes: ['/content/route', 'Manage routes'],
   destinations: ['/content/destination', 'Manage destinations'],
   inspiration: ['/content/article', 'Manage articles'],
   whyChoose: ['/content/feature', 'Manage features'],
@@ -128,7 +129,7 @@ function HeroSummary() {
 
 export function HomepagePage() {
   return (
-    <SingletonEditor type="homepage" title="Homepage" subtitle="Choose which sections appear, in what order, and their headings. The flight search always stays at the top.">
+    <SingletonEditor type="homepage" title="Homepage" subtitle="Choose which sections appear, in what order, and their headings. The search always stays at the top.">
       {({ data, set, disabled }) => {
         const sections: HomeSection[] = data.sections ?? [];
         const missing = HOME_SECTION_KEYS.filter((k) => !sections.some((s) => s.key === k));
@@ -162,7 +163,7 @@ export function HomepagePage() {
                       <div className="mt-3 grid gap-3 pl-6 sm:grid-cols-[1fr_2fr]">
                         <Input value={s.eyebrow ?? ''} onChange={(e) => upd(i, { eyebrow: e.target.value })} placeholder="Small label" disabled={disabled} aria-label={`${HOME_SECTION_LABELS[s.key]} label`} />
                         <Input value={s.title ?? ''} onChange={(e) => upd(i, { title: e.target.value })} placeholder="Heading" disabled={disabled} aria-label={`${HOME_SECTION_LABELS[s.key]} heading`} />
-                        {(s.key === 'routes' || s.key === 'destinations' || s.key === 'inspiration') && (
+                        {(s.key === 'routes' || s.key === 'busRoutes' || s.key === 'destinations' || s.key === 'inspiration') && (
                           <Input className="sm:col-span-2" value={s.subtitle ?? ''} onChange={(e) => upd(i, { subtitle: e.target.value })} placeholder="Optional sub-heading" disabled={disabled} aria-label={`${HOME_SECTION_LABELS[s.key]} sub-heading`} />
                         )}
                       </div>

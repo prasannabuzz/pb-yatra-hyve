@@ -5,12 +5,13 @@ import type { HomeSection, HomeSectionKey, PublicEntry, PublicHomepage } from '@
 import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
 import { SearchForm } from '../components/SearchForm';
-import { BusSearchForm, useBusAvailability } from '../components/BusSearchForm';
-import { SectionTitle } from '../components/ui';
+import { BusSearchForm, useBusAvailability, useBusCities } from '../components/BusSearchForm';
+import { onRadioGroupKeys, SectionTitle } from '../components/ui';
 import { CmsImg, CmsLink, CmsPicture, FeatureIcon, PromoCard } from '../components/CmsBlocks';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
 import { destinationOf, type DestinationInfo } from '../lib/destinations';
-import { addDays, nepalToday } from '../lib/format';
+import { addDays, fmtDuration, nepalToday } from '../lib/format';
+import { busQueryString } from '../lib/bus-store';
 import { searchToQuery } from '../lib/store';
 
 function useQuickSearch() {
@@ -19,7 +20,26 @@ function useQuickSearch() {
     navigate(`/flights?${searchToQuery({ origin, destination, departureDate: addDays(nepalToday(), 1), returnDate: null, tripType: 'ONE_WAY', nationality: 'NP', adults: 1, children: 0, infants: 0 })}`);
 }
 
+function useBusQuickSearch() {
+  const navigate = useNavigate();
+  return (origin: string, destination: string) => navigate(`/bus?${busQueryString({ origin, destination, date: addDays(nepalToday(), 1) })}`);
+}
+
 const cityOf = (code: string) => destinationOf(code)?.city ?? code;
+const isBus = (r: PublicEntry<'route'>) => r.data.product === 'BUS';
+
+/** CMS bus routes the open bus suppliers actually serve, with city names; empty while buses are off. */
+function useBusRoutes(routes: PublicEntry<'route'>[] | undefined) {
+  const { available } = useBusAvailability();
+  const { cities } = useBusCities();
+  if (!available || !routes) return [];
+  const name = (c: string) => cities.find((x) => x.code === c)?.name;
+  return routes.filter(isBus).flatMap((r) => {
+    const from = name(r.data.origin);
+    const to = name(r.data.destination);
+    return from && to ? [{ r, from, to }] : [];
+  });
+}
 
 /** Generated artwork for a CMS destination without a photo. */
 function artFor(name: string, code: string | null | undefined, colors?: [string, string], motif?: string): DestinationInfo {
@@ -42,8 +62,14 @@ const DEFAULT_HERO = { heading: 'Fly across Nepal,', highlight: 'fares you can t
 function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: string, d: string) => void; loading: boolean }) {
   // No live hero (or CMS unreachable) → the built-in headline. While loading, keep the space without flashing old copy.
   const hero = hp?.hero?.data ?? DEFAULT_HERO;
-  const { available: busOpen } = useBusAvailability();
-  const [mode, setMode] = useHomeProduct();
+  const { available } = useBusAvailability();
+  // Marketing can switch the Buses tab off; it only ever shows while a bus supplier is open.
+  const busOpen = available && hp?.hero?.data.busSearch !== false;
+  const [chosen, setMode] = useHomeProduct();
+  const mode: Product = busOpen ? (chosen ?? (hp?.hero?.data.defaultProduct === 'bus' ? 'bus' : 'flight')) : 'flight';
+  const busQuick = useBusQuickSearch();
+  const busRoutes = useBusRoutes(hp?.routes);
+  const flightRoutes = hp?.routes.filter((r) => !isBus(r)) ?? [];
   const desktop = hp?.hero?.data.desktopImage ?? hp?.hero?.data.backgroundImage ?? null;
   const mobile = hp?.hero?.data.mobileImage ?? null;
   const shortcuts = hp?.hero ? hp.hero.data.showPopularRoutes !== false : true;
@@ -86,10 +112,20 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
           {busOpen && <ProductTabs value={mode} onChange={setMode} />}
           {mode === 'bus' && busOpen ? <BusSearchForm /> : <SearchForm />}
         </div>
-        {shortcuts && mode === 'flight' && !!hp?.routes.length && (
+        {shortcuts && mode === 'bus' && !!busRoutes.length && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">Popular</span>
-            {hp.routes.slice(0, 5).map((r) => (
+            {busRoutes.slice(0, 5).map(({ r, from, to }) => (
+              <button key={r.id} onClick={() => busQuick(r.data.origin, r.data.destination)} className="rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-semibold text-white ring-1 ring-white/20 backdrop-blur transition-colors hover:bg-white hover:text-brand-800">
+                {from} → {to}
+              </button>
+            ))}
+          </div>
+        )}
+        {shortcuts && mode === 'flight' && !!flightRoutes.length && (
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">Popular</span>
+            {flightRoutes.slice(0, 5).map((r) => (
               <button key={r.id} onClick={() => quick(r.data.origin, r.data.destination)} className="rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-semibold text-white ring-1 ring-white/20 backdrop-blur transition-colors hover:bg-white hover:text-brand-800">
                 {cityOf(r.data.origin)} → {cityOf(r.data.destination)}
               </button>
@@ -212,7 +248,8 @@ function Campaigns({ items, s }: { items: PublicEntry<'promotion'>[]; s: HomeSec
   );
 }
 
-function Routes({ items, s, quick }: { items: PublicEntry<'route'>[]; s: HomeSection; quick: (o: string, d: string) => void }) {
+function Routes({ items: all, s, quick }: { items: PublicEntry<'route'>[]; s: HomeSection; quick: (o: string, d: string) => void }) {
+  const items = all.filter((r) => !isBus(r));
   if (!items.length) return null;
   return (
     <Wrap>
@@ -241,6 +278,49 @@ function Routes({ items, s, quick }: { items: PublicEntry<'route'>[]; s: HomeSec
               </p>
             </div>
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mist text-brand-700 transition-colors group-hover:bg-brand-700 group-hover:text-white">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
+        ))}
+      </div>
+    </Wrap>
+  );
+}
+
+/** Popular bus routes (2.5): CMS bus routes, shown only while a bus supplier serves both cities. */
+function BusRoutes({ items, s }: { items: PublicEntry<'route'>[]; s: HomeSection }) {
+  const routes = useBusRoutes(items);
+  const go = useBusQuickSearch();
+  if (!routes.length) return null;
+  return (
+    <Wrap>
+      <SectionTitle eyebrow={s.eyebrow} title={s.title || 'Popular bus routes'} subtitle={s.subtitle} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {routes.map(({ r, from, to }) => (
+          <button key={r.id} onClick={() => go(r.data.origin, r.data.destination)} className="group flex items-center gap-4 overflow-hidden rounded-2xl border border-line bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
+            {r.data.image ? (
+              <CmsImg img={r.data.image} sizes="64px" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+            ) : (
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-marigold-50 text-marigold-700" aria-hidden>
+                <Bus className="h-6 w-6" />
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-extrabold leading-snug text-ink">
+                {from} <span className="text-ink-faint" aria-label="to">→</span> {to}
+              </p>
+              <p className="mt-1 truncate text-sm text-ink-soft">{r.title}</p>
+              <p className="mt-2 flex items-center gap-1 text-xs text-ink-faint">
+                {r.data.durationMinutes ? (
+                  <>
+                    <Clock className="h-3.5 w-3.5" aria-hidden /> ~{fmtDuration(r.data.durationMinutes)} by road
+                  </>
+                ) : (
+                  r.data.description || 'See tomorrow’s seats and fares'
+                )}
+              </p>
+            </div>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mist text-brand-700 transition-colors group-hover:bg-brand-700 group-hover:text-white" aria-hidden>
               <ArrowRight className="h-4 w-4" />
             </span>
           </button>
@@ -344,7 +424,7 @@ export function ArticleCard({ a, onFlights }: { a: PublicEntry<'article'>; onFli
             Read more <ArrowRight className="h-4 w-4" />
           </Link>
           {code && onFlights && code !== 'KTM' && (
-            <button onClick={() => onFlights(code)} className="text-sm font-semibold text-ink-soft hover:text-brand-700">
+            <button onClick={() => onFlights(code)} className="-my-2 inline-flex min-h-10 items-center text-sm font-semibold text-ink-soft hover:text-brand-700">
               Find flights
             </button>
           )}
@@ -457,6 +537,7 @@ export function HomePage() {
       banners: () => <Banners items={hp.banners} s={s} />,
       campaigns: () => <Campaigns items={hp.promotions} s={s} />,
       routes: () => <Routes items={hp.routes} s={s} quick={quick} />,
+      busRoutes: () => <BusRoutes items={hp.routes} s={s} />,
       destinations: () => <Destinations items={hp.destinations} s={s} quick={quick} />,
       howItWorks: () => <HowItWorks s={s} />,
       inspiration: () => <Inspiration items={hp.articles} s={s} quick={quick} />,
@@ -490,13 +571,14 @@ function ProductTabs({ value, onChange }: { value: Product; onChange: (v: Produc
     { v: 'bus', label: 'Buses', Icon: Bus },
   ];
   return (
-    <div role="radiogroup" aria-label="What are you booking?" className="mb-3 inline-flex rounded-full bg-white/10 p-1 ring-1 ring-white/20 backdrop-blur">
+    <div role="radiogroup" aria-label="What are you booking?" onKeyDown={onRadioGroupKeys} className="mb-3 inline-flex rounded-full bg-white/10 p-1 ring-1 ring-white/20 backdrop-blur">
       {tabs.map(({ v, label, Icon }) => (
         <button
           key={v}
           type="button"
           role="radio"
           aria-checked={value === v}
+          tabIndex={value === v ? 0 : -1}
           onClick={() => onChange(v)}
           className={cx('inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold transition-colors', value === v ? 'bg-white text-brand-800 shadow-sm' : 'text-white hover:bg-white/10')}
         >
@@ -507,12 +589,14 @@ function ProductTabs({ value, onChange }: { value: Product; onChange: (v: Produc
   );
 }
 
-function useHomeProduct(): [Product, (p: Product) => void] {
-  const [mode, setMode] = useState<Product>(() => {
+/** The visitor's own Flights/Buses choice this visit, or null to use the CMS default. */
+function useHomeProduct(): [Product | null, (p: Product) => void] {
+  const [mode, setMode] = useState<Product | null>(() => {
     try {
-      return sessionStorage.getItem(PRODUCT_KEY) === 'bus' ? 'bus' : 'flight';
+      const v = sessionStorage.getItem(PRODUCT_KEY);
+      return v === 'bus' || v === 'flight' ? v : null;
     } catch {
-      return 'flight';
+      return null;
     }
   });
   const set = (p: Product) => {

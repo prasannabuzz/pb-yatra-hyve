@@ -71,7 +71,7 @@ export function EntryListPage({ fixedType }: { fixedType?: CmsType }) {
   };
 
   const extra: Column<Entry>[] = [];
-  if (type === 'route') extra.push({ key: 'route', label: 'Route', render: (e) => <span className="font-mono text-xs font-bold">{e.data.origin} → {e.data.destination}</span> });
+  if (type === 'route') extra.push({ key: 'route', label: 'Route', render: (e) => <span className="font-mono text-xs font-bold">{e.data.product === 'BUS' ? 'Bus · ' : 'Flight · '}{e.data.origin} → {e.data.destination}</span> });
   if (type === 'destination')
     extra.push({ key: 'code', label: 'Airport', render: (e) => (<span className="flex items-center gap-1.5">{e.data.airportCode ? <Tag tone="brand">{e.data.airportCode}</Tag> : '—'}{e.data.featured && <Star className="h-3.5 w-3.5 fill-marigold-400 text-marigold-500" aria-label="Featured" />}</span>) });
   if (type === 'article') extra.push({ key: 'cat', label: 'Category', render: (e) => e.data.category, sort: (e) => e.data.category });

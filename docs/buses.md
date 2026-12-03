@@ -114,6 +114,7 @@ A booking that failed its hold stays under its idempotency key, so the web app s
 ## Web (2.3)
 
 - **Home:** a Flights / Buses switch above the search, shown only while a bus supplier is open (`meta.buses`).
+  From 2.5 the CMS controls it (see [Homepage (2.5)](#homepage-25)).
 - **`/bus?from&to&date`:** results with the test inventory note, date steps, sort (departure, price, duration)
   and filters (time of day, AC, sleeper/seater, operator). With no query it shows the bus search form.
 - **`/bus/trip/:tripId`:** the seat map per deck (sleepers are two rows tall), with available, taken, selected
@@ -133,6 +134,29 @@ A booking that failed its hold stays under its idempotency key, so the web app s
 - **History:** bus bookings appear on Manage booking and in the account (upcoming uses the bus departure date).
 - **Design preview:** `/preview/customer` has an invented bus timetable (`demo/bus-mock.ts`) and a seeded bus
   ticket, `YHDEMO03`.
+
+## Homepage (2.5)
+
+The bus widget is part of the CMS homepage. Marketing controls it without a release:
+
+- **Hero → Search:**
+  - **Offer bus search** (`busSearch`, default on) shows the Flights / Buses tabs.
+  - **Tab open first** (`defaultProduct`: `flight` or `bus`, default flight) picks which tab is open first. A
+    visitor's own choice is remembered for the rest of their visit and wins.
+  - Whatever is set, the Buses tab only appears while a bus supplier is open.
+- **Bus routes:**
+  - A CMS route has **Travel by: Flight | Bus** (`product`, default `FLIGHT`). A bus route uses bus city codes,
+    which the editor offers from `GET /api/cms/admin/bus-cities` (the cities the open suppliers serve).
+  - On save and publish, its codes are checked against those cities. With no bus supplier open there is nothing
+    to check against, so it can be saved, but it stays hidden.
+  - A bus journey time can run to 1,440 minutes; a flight time is capped at 600.
+- **Popular bus routes** (`busRoutes`) is a homepage section, placed and titled like the others. It lists the bus
+  routes whose cities an open supplier serves, and each card opens tomorrow's bus search. While the Buses tab is
+  selected, the hero's "Popular" shortcuts show bus routes too.
+- **Launch content** adds the section and four bus routes (Kathmandu–Pokhara, Kathmandu–Chitwan,
+  Pokhara–Chitwan, Kathmandu–Lumbini). Launch content is seeded only into an empty CMS. On an existing
+  install, add the section from Homepage → Sections (**+ Popular bus routes**) and create the routes under
+  Routes.
 
 ## The mock operator (`mock-bus`)
 

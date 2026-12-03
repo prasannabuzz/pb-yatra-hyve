@@ -13,13 +13,14 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.5 — Ledger & wallet | ✅ Done (2026-12-03) |
 | 1.6 — Notifications & jobs | ✅ Done (2026-12-03) |
 | 1.7 — Payments | ✅ Done (2026-12-03) |
-| **Step 2 — Consumer MVP** | In progress |
+| **Step 2 — Consumer MVP** | ✅ Done (2026-12-03) |
 | 2.1 — Customer accounts | ✅ Done (2026-12-03) |
 | 2.2 — Bus supplier framework & mock operator | ✅ Done (2026-12-03) |
 | 2.3 — Bus booking flow (consumer) | ✅ Done (2026-12-03) |
 | 2.4 — Support tickets, cancellation & refund tracking | ✅ Done (2026-12-03) |
-| 2.5 — Consumer acceptance & polish | ⏭ Next |
-| Steps 3–7 | Pending |
+| 2.5 — Consumer acceptance & polish | ✅ Done (2026-12-03) |
+| Step 3 — Operations | ⏭ Next |
+| Steps 4–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -1073,3 +1074,116 @@ Checked in the design preview:
 **External dependencies:** a live-chat provider, if wanted (account and widget key).
 
 **Next:** 2.5 Consumer acceptance & polish.
+
+---
+
+## 2.5 — Consumer acceptance & polish (2026-12-03)
+
+This closes Step 2. The spec's acceptance criterion is *a customer can register, search available products,
+complete supported bookings, make payments, retrieve tickets and view booking history.* It now has its own
+end-to-end tests, below.
+
+**Completed**
+- **Acceptance tests** (`consumer-acceptance.test.ts`, 3 scenarios, HTTP only, one cookie jar per browser, in
+  the order the web app calls the API):
+  - **Registered customer:**
+    - register and verify the email (code from the email);
+    - the site offers both products: `meta` shows open airline and bus suppliers, and the CMS homepage has the
+      flight and bus route sections;
+    - flight: search → book (saving the traveller) → dev-gateway payment → ticketed → e-ticket PDF;
+    - bus: search → seat → book → pay → ticketed → bus e-ticket PDF;
+    - both e-ticket emails arrive with the PDF;
+    - on a second device, before signing in the booking is refused. After signing in: both trips in the
+      history (newest first), an e-ticket download, and both payments;
+    - after-sales: the bus cancellation quote and online cancel, the refund in the account, and a support
+      request that also shows on the first device.
+  - **Guest (flight):**
+    - book and pay with no account;
+    - recent bookings in that browser, and account history refused (401);
+    - on another device, a wrong email is refused; lookup by airline PNR and email works, then the e-ticket
+      downloads.
+  - **Guest (bus):** the same lookup and e-ticket on another device.
+- **Bus widget on the CMS homepage** ([buses.md](buses.md#homepage-25)):
+  - **Hero → Search:**
+    - "Offer bus search" (`busSearch`, default on);
+    - "Tab open first" (`defaultProduct`, flight or bus). A visitor's own choice still wins for their visit.
+    - Buses still appear only while a bus supplier is open.
+  - **Routes:**
+    - a "Travel by: Flight | Bus" field (`product`, default `FLIGHT`);
+    - bus routes pick from the cities the open bus suppliers serve (`GET /api/cms/admin/bus-cities`), and are
+      checked against them on save and publish;
+    - bus journey times up to 1,440 minutes; flights stay capped at 600.
+  - **Popular bus routes** (`busRoutes`): a new homepage section. Each card opens tomorrow's bus search. The
+    section is hidden while no supplier serves both cities.
+  - In bus mode, the hero's "Popular" shortcuts show bus routes.
+  - Launch content gains the section and four bus routes.
+  - Bus routes are no longer dropped by the airport filter on the public homepage.
+- **Mobile and accessibility pass:** every customer page was checked at 375 px in the design preview, using a
+  script for:
+  - accessible names;
+  - labels and alt text;
+  - duplicate ids;
+  - horizontal overflow;
+  - tap targets under 24 px;
+  - one h1 and heading order.
+
+  Plus a manual look at the screens. Fixed:
+  - **the booking, checkout and seat-map pages scrolled sideways on phones.** Their two-column grid had no
+    mobile column, so it grew to its widest content (470 px on a 375 px screen). Now `grid-cols-1`;
+  - the footer logo used the header logo's gradient. Both SVGs had the id `ey-sky`. The same clash existed in
+    the destination artwork. Now `useId`;
+  - the account header greeting overlapped the trip counts on phones (the counts now sit on their own row), and
+    the email didn't truncate;
+  - "Upcoming" trips listed a cancelled bus ticket while its refund was pending (`REFUND_PENDING` is no longer
+    upcoming);
+  - Flights/Buses, the segmented controls and the payment method choice are radio groups. They now take arrow
+    keys and one Tab stop (`onRadioGroupKeys` plus a roving tabIndex);
+  - small tap targets made 40 px tall: Copy PNR (now also named), Request cancellation, "My question is
+    answered", "Find flights";
+  - missing h1 on the bus checkout ("Who's travelling?") and the empty flight results page;
+  - the inspiration page's heading jump (h1→h3), and its category filters used tab roles with no tab panels.
+    They are now pressed/unpressed buttons;
+  - bus route names wrap on phones instead of being cut off.
+
+**Database changes:** none. The CMS changes are new JSON fields with defaults, so existing hero and route
+entries keep working as they are: no bus tab change, and flight routes.
+
+**API changes**
+- New: `GET /api/cms/admin/bus-cities`.
+- CMS schemas:
+  - `hero.busSearch` and `hero.defaultProduct`;
+  - `route.product`, with bus city validation and the 1,440-minute bus limit;
+  - the `busRoutes` homepage section key.
+- The public homepage keeps bus routes.
+
+**Tests:** 240/240 pass (236 existing, plus 3 acceptance scenarios and 1 CMS test). The CMS test covers:
+- the bus city list;
+- unknown city refused;
+- a non-airport city accepted for a bus route but not for a flight;
+- the 600 and 1,440-minute limits;
+- `FLIGHT` as the default product;
+- the hero defaults and an unknown product refused.
+
+The launch-content test now also checks the bus routes and the section.
+
+Checks:
+- typecheck is clean (api, web, admin, cms), and web, admin and cms build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- the 375 px audit is clean on 17 customer pages;
+- the radio-group keys were checked in the preview.
+
+**Outstanding / notes**
+- **Existing installs:** launch content is seeded only into an empty CMS. On an existing install, Marketing adds
+  **Popular bus routes** from Homepage → Sections and creates the bus routes. The CMS editor's new controls were
+  typechecked and built, but not clicked through (the CMS app has no design-preview mode).
+- **No automated browser tests yet:** the acceptance tests drive the API the way the web app does, and the
+  mobile/accessibility pass used a script and screenshots in the preview. A Playwright suite with axe in CI is a
+  good Step 3 or 7 item. It needs a browser download in CI.
+- **Not re-audited this pass:** colour contrast (only by eye), and screen-reader announcements on async
+  updates. The admin and CMS consoles are staff tools and weren't part of this pass.
+- Still from Step 2: no real bus operator (test inventory only), no SMS provider, no live chat provider, and the
+  support follow-ups listed in 2.4.
+
+**External dependencies:** none new.
+
+**Next:** Step 3 — Operations (permission-driven navigation, unified bookings, suppliers, finance and reconciliation, support desk, audit viewer).

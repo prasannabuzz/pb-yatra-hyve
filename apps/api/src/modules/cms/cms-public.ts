@@ -54,9 +54,13 @@ async function activeAirports(): Promise<Set<string> | null> {
   return rows.length ? new Set(rows.map((r) => r.code)) : null;
 }
 
-/** Drop routes/destinations whose airports aren't (or are no longer) in the airline network. */
+/**
+ * Drop flight routes and destinations whose airports aren't (or are no longer) in the airline network.
+ * Bus routes use bus city codes; the customer app shows them only for cities an open bus supplier serves.
+ */
 function airportOk(type: CmsType, data: Record<string, any>, airports: Set<string> | null) {
   if (!airports) return true;
+  if (type === 'route' && data.product === 'BUS') return true;
   if (type === 'route') return airports.has(data.origin) && airports.has(data.destination);
   if (type === 'destination') return !data.airportCode || airports.has(data.airportCode);
   return true;

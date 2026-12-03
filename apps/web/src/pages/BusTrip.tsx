@@ -208,7 +208,7 @@ export function BusSeatsPage() {
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <Card as="section" className="p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-lg font-extrabold text-ink">Choose your seats</h1>
@@ -396,13 +396,14 @@ export function BusCheckoutPage() {
       <Link to={`/bus/trip/${t.tripId}`} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> Change seats
       </Link>
+      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">Who’s travelling?</h1>
       {t.testInventory && <TestInventoryNote className="mb-4" />}
       {error && (
         <Alert tone="error" title={error.code === 'OFFER_EXPIRED' ? 'This bus is no longer available' : 'We couldn’t hold your seats'} className="mb-4" action={error.code === 'OFFER_EXPIRED' ? <Link to={searchLink(t)} className="font-semibold underline">Search again</Link> : undefined}>
           {error.message}
         </Alert>
       )}
-      <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <form onSubmit={submit} noValidate className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-5">
           {!user && (
             <Alert tone="info">

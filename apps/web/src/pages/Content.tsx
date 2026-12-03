@@ -55,12 +55,12 @@ export function InspirationPage() {
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Travel inspiration</p>
       <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Short flights, big stories</h1>
       <p className="mt-2 max-w-2xl text-ink-soft">Destination guides, travel tips and news for exploring Nepal by air.</p>
-      <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Categories">
+      <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
         {[undefined, ...ARTICLE_CATEGORIES.filter((c) => !data || data.categories.includes(c) || c === category)].map((c) => (
           <button
             key={c ?? 'all'}
-            role="tab"
-            aria-selected={category === c}
+            type="button"
+            aria-pressed={category === c}
             onClick={() => setParams(c ? { category: c } : {})}
             className={cx('rounded-full px-4 py-1.5 text-sm font-semibold ring-1 transition-colors', category === c ? 'bg-brand-700 text-white ring-brand-700' : 'bg-white text-ink-soft ring-line hover:text-ink')}
           >
@@ -74,6 +74,7 @@ export function InspirationPage() {
         <p className="py-16 text-center text-ink-soft">No stories here yet — check back soon.</p>
       ) : (
         <>
+          <h2 className="sr-only">{category ?? 'All'} stories</h2>
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {data.articles.map((a) => <ArticleCard key={a.id} a={a} onFlights={flights} />)}
           </div>

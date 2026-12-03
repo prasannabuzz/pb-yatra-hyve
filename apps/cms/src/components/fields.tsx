@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Airport, SeoFields as Seo } from '@yatrahyve/shared';
+import type { Airport, BusCity, SeoFields as Seo } from '@yatrahyve/shared';
 import { NAV_INTERNAL_ROUTES } from '@yatrahyve/shared';
 import { get } from '../api';
 import { ImageField } from './MediaPicker';
@@ -18,6 +18,42 @@ export function useAirports() {
     });
   }, []);
   return { airports: list, error };
+}
+
+let busCityCache: Promise<BusCity[]> | null = null;
+/** Cities served by the open bus suppliers (2.5). Empty when no bus supplier is open. */
+export function useBusCities() {
+  const [list, setList] = useState<BusCity[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    busCityCache ??= get<{ cities: BusCity[] }>('/bus-cities').then((r) => r.cities);
+    busCityCache.then(setList).catch((e) => {
+      busCityCache = null;
+      setError(e.message);
+      setList([]);
+    });
+  }, []);
+  return { cities: list, error };
+}
+
+/** Bus city picker: the cities the open bus suppliers serve. */
+export function BusCitySelect({ label, value, onChange, disabled }: { label: string; value: string | null | undefined; onChange: (v: string | null) => void; disabled?: boolean }) {
+  const { cities, error } = useBusCities();
+  const unknown = value && cities && !cities.some((c) => c.code === value);
+  const none = cities && !cities.length && !error;
+  return (
+    <Field label={label} required error={error ? `Bus cities unavailable: ${error}` : unknown ? `${value} isn’t served by an open bus supplier, so the route stays hidden` : null} hint={none ? 'No bus supplier is open, so there are no cities to choose from.' : 'Only cities an open bus supplier serves are listed.'}>
+      <Select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} disabled={disabled || !cities}>
+        <option value="">{cities ? 'Choose city…' : 'Loading cities…'}</option>
+        {unknown && <option value={value!}>{value} (not served)</option>}
+        {cities?.map((c) => (
+          <option key={c.code} value={c.code}>
+            {c.name} — {c.code}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
 }
 
 /** Airport picker limited to the airline network (synced sector list). */

@@ -94,7 +94,7 @@ function VerifyPanel({ what, target, onVerified, autoSent = false }: { what: 'em
 function Trips({ bookings, error }: { bookings: BookingSummary[] | null; error: string | null }) {
   const [view, setView] = useState<'upcoming' | 'all'>('upcoming');
   const today = nepalToday();
-  const upcoming = bookings?.filter((b) => bookingDepartureDate(b) >= today && !['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'].includes(b.status)) ?? null;
+  const upcoming = bookings?.filter((b) => bookingDepartureDate(b) >= today && !NOT_UPCOMING.includes(b.status)) ?? null;
   const shown = view === 'upcoming' ? upcoming : bookings;
   return (
     <div className="space-y-3">
@@ -504,6 +504,9 @@ function Profile() {
 
 /* ------------------------------------------------------------------- page */
 
+/** A trip that won't happen: cancelled (a refund may still be on its way), expired or failed. */
+const NOT_UPCOMING: string[] = ['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED', 'REFUND_PENDING'];
+
 export function AccountPage() {
   const { user, userReady, refreshUser } = useApp();
   const [params, setParams] = useSearchParams();
@@ -527,7 +530,7 @@ export function AccountPage() {
     );
   if (!user) return <Navigate to="/login" replace />;
   const today = nepalToday();
-  const upcoming = bookings?.filter((b) => bookingDepartureDate(b) >= today && !['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'].includes(b.status));
+  const upcoming = bookings?.filter((b) => bookingDepartureDate(b) >= today && !NOT_UPCOMING.includes(b.status));
   const initials = user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('');
 
   return (
@@ -537,11 +540,11 @@ export function AccountPage() {
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold uppercase tracking-wider text-brand-200">My YatraHyve</p>
           <h1 className="text-2xl font-extrabold">Namaste, {user.fullName.split(' ')[0]}</h1>
-          <p className="flex items-center gap-1.5 truncate text-sm text-brand-200">
-            {user.email} {user.emailVerified && <MailCheck className="h-4 w-4 text-emerald-300" aria-label="Email verified" />}
+          <p className="flex min-w-0 items-center gap-1.5 text-sm text-brand-200">
+            <span className="truncate">{user.email}</span> {user.emailVerified && <MailCheck className="h-4 w-4 text-emerald-300" aria-label="Email verified" />}
           </p>
         </div>
-        <div className="flex gap-6 text-center">
+        <div className="flex w-full gap-6 border-t border-white/15 pt-4 text-center sm:w-auto sm:border-0 sm:pt-0">
           <div>
             <p className="text-2xl font-extrabold">{upcoming?.length ?? '–'}</p>
             <p className="text-xs text-brand-200">Upcoming</p>

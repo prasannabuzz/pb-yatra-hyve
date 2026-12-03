@@ -160,6 +160,7 @@ export function ResultsPage() {
   if (!search) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-10">
+        <h1 className="mb-5 text-2xl font-extrabold tracking-tight text-ink">Search flights</h1>
         <SearchForm />
       </div>
     );

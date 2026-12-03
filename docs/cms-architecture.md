@@ -82,6 +82,7 @@ Uploads go to the `media` volume (`MEDIA_STORAGE_DIR`). To use object storage, i
 | Run a seasonal banner | Banners → New banner, set **Show from / Show until** |
 | Announcement bar or campaign | Promotions (choose where it appears) |
 | Destination and route cards | Popular destinations / Popular routes (airports come from the airline network) |
+| Bus search on the homepage, bus route cards | Hero → Search (offer bus search, tab open first) · Routes → Travel by **Bus** (cities come from the open bus suppliers) · Homepage → Sections → Popular bus routes. See [buses.md](buses.md#homepage-25) |
 | Articles | Travel inspiration (shown at `/inspiration`) |
 | About, Contact, FAQs, policies | Pages (FAQs also feed the Help centre) |
 | Header menu / footer / contact numbers | Navigation · Footer |

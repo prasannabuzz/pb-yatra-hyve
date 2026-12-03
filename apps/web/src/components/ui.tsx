@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { forwardRef, useEffect, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Info, Loader2, X, XCircle } from 'lucide-react';
 import { cx } from '@yatrahyve/ui';
@@ -107,16 +107,34 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   );
 });
 
+/**
+ * Keyboard support for a `role="radiogroup"` (put on the group): arrow keys move to the next or previous
+ * enabled radio and select it, as with native radio buttons. Pair it with a roving tabIndex (0 on the
+ * checked radio, -1 on the rest) so Tab enters and leaves the group in one step.
+ */
+export function onRadioGroupKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+  if (!step) return;
+  const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hasAttribute('disabled') && r.getAttribute('aria-disabled') !== 'true');
+  if (!radios.length) return;
+  e.preventDefault();
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  const next = radios[(at + step + radios.length) % radios.length];
+  next.focus();
+  next.click();
+}
+
 /** Pill-style segmented control (trip type, sort, tabs). */
 export function Segmented<T extends string>({ value, onChange, options, size = 'md', className, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; disabled?: boolean }[]; size?: 'sm' | 'md'; className?: string; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cx('inline-flex rounded-full bg-mist p-1', className)}>
+    <div role="radiogroup" aria-label={label} onKeyDown={onRadioGroupKeys} className={cx('inline-flex rounded-full bg-mist p-1', className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          tabIndex={value === o.value ? 0 : -1}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cx(

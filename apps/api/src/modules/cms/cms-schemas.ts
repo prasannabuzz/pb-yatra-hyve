@@ -5,9 +5,11 @@ import {
   CMS_MAX_HTML,
   DESTINATION_MOTIFS,
   FEATURE_ICONS,
+  HOME_SEARCH_PRODUCTS,
   HOME_SECTION_KEYS,
   PROMOTION_PLACEMENTS,
   RESERVED_PAGE_SLUGS,
+  ROUTE_PRODUCTS,
   type CmsType,
 } from '@yatrahyve/shared';
 
@@ -78,6 +80,7 @@ const optHref = href.optional().default('');
 
 const imageId = z.string().uuid().nullish().transform((v) => v ?? null);
 const airport = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/, 'Use the airport code, e.g. PKR');
+const placeCode = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/, 'Use the airport or bus city code, e.g. PKR');
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 export const slugSchema = z
@@ -165,6 +168,8 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
     ctaLabel: optPlain(30),
     ctaHref: optHref,
     showPopularRoutes: z.boolean().optional().default(true),
+    busSearch: z.boolean().optional().default(true),
+    defaultProduct: z.enum(HOME_SEARCH_PRODUCTS).optional().default('flight'),
   }),
   banner: z.object({
     description: optPlain(240),
@@ -185,13 +190,16 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
   }),
   route: z
     .object({
-      origin: airport,
-      destination: airport,
+      product: z.enum(ROUTE_PRODUCTS).optional().default('FLIGHT'),
+      origin: placeCode,
+      destination: placeCode,
       description: optPlain(240),
       imageId,
-      durationMinutes: z.coerce.number().int().min(5).max(600).nullish().transform((v) => v ?? null),
+      // Flights: block time up to 10 h. Buses (2.5): journey time up to a day.
+      durationMinutes: z.coerce.number().int().min(5).max(1440).nullish().transform((v) => v ?? null),
     })
-    .refine((v) => v.origin !== v.destination, { path: ['destination'], message: 'Origin and destination must differ' }),
+    .refine((v) => v.origin !== v.destination, { path: ['destination'], message: 'Origin and destination must differ' })
+    .refine((v) => v.product === 'BUS' || v.durationMinutes === null || v.durationMinutes <= 600, { path: ['durationMinutes'], message: 'A flight time is at most 600 minutes' }),
   article: z.object({
     excerpt: optPlain(300),
     imageId,

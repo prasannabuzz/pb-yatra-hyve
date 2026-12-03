@@ -230,7 +230,7 @@ export function CheckoutPage() {
       )}
 
       {step === 'details' ? (
-        <form onSubmit={toReview} noValidate className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <form onSubmit={toReview} noValidate className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
           <div className="space-y-5">
             {!user && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800 ring-1 ring-brand-100">
@@ -345,7 +345,7 @@ export function CheckoutPage() {
           {summary}
         </form>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
           <div className="space-y-5">
             <Card as="section" className="p-5 sm:p-6">
               <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
