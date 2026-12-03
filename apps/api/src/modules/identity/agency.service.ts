@@ -5,6 +5,8 @@ import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { hashPassword } from '../auth/auth';
 import { roleIdsByCode } from './staff.service';
+import { notify } from '../notifications/notification.service';
+import { env } from '../../config/env';
 
 /**
  * Agency foundation used by identity: create an agency, move it through its statuses, add users.
@@ -60,6 +62,17 @@ export async function changeAgencyStatus(agencyId: string, to: AgencyStatus, act
       .returning();
     if (!updated) throw new AppError('CONFLICT', 'Agency status changed meanwhile; reload and retry');
     await tx.insert(schema.agencyStatusHistory).values({ agencyId, fromStatus: from, toStatus: to, actorId, reason });
+    if (to === 'APPROVED' || to === 'REJECTED') {
+      const vars = { agencyName: updated.tradeName ?? updated.legalName, agencyCode: updated.code, portalUrl: `${env().PUBLIC_WEB_URL.replace(/\/$/, '')}/business`, reason };
+      await notify(tx, {
+        event: to === 'APPROVED' ? 'AGENCY_APPROVED' : 'AGENCY_REJECTED',
+        to: { email: updated.email, phone: updated.phone },
+        vars,
+        // One per status change, so a re-approval after suspension is announced too.
+        dedupeKey: `agency:${agencyId}:${to}:${Date.now()}`,
+        agencyId,
+      });
+    }
     return updated;
   });
 }

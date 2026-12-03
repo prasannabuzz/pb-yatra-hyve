@@ -14,7 +14,8 @@
 | eSewa merchant product code + secret | eSewa | Payments | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY`, `ESEWA_ENV` |
 | Khalti live secret key | Khalti merchant dashboard | Payments | `KHALTI_SECRET_KEY`, `KHALTI_ENV` |
 | Fonepay / bank gateway specs | Provider | Not implemented yet — add an `IPaymentGateway` | — |
-| SMTP credentials + verified sender domain | Email provider | E-ticket emails | `SMTP_*` |
+| SMTP credentials + verified sender domain (SPF/DKIM) | Email provider | All customer and agency emails (see [notifications.md](notifications.md)) | `SMTP_*` |
+| SMS / WhatsApp / push provider | Not chosen | Optional channels; templates exist, delivery is skipped until a provider is connected | — |
 | PAN number for invoicing (optional) | YatraHyve finance | `pan_no` on issue_ticket | `BUDDHA_AIR_PAN_NO` |
 
 The open questions about the API itself are listed in `docs/buddha-air-api-analysis.md` → *Gaps and ambiguities*.
@@ -79,8 +80,8 @@ These Docker files were written but **not built in this environment** (no Docker
 ## 6. Scaling notes
 
 * The API is stateless (JWT cookies, DB-backed offer cache), so it can run several replicas behind a load balancer.
-* The reconciliation worker runs in every replica; its transitions are compare-and-set, so concurrent runs are safe. To reduce duplicate gateway/airline lookups, set `JOBS_ENABLED=false` on all but one replica.
-* The ledger check (`LEDGER_CHECK_INTERVAL_MINUTES`, default 60, minimum 5) runs with the jobs. It is idempotent, so running it on several replicas is safe. Alert on the log line `LEDGER CHECK FAILED`; see [ledger.md](ledger.md#reconciliation).
+* Background work (since 1.6): `JOBS_ENABLED=true` on **at least one** replica, or message retries and recurring tasks (reconciliation, ledger check, travel reminders, housekeeping) never run. It is safe on every replica: jobs are claimed with `SKIP LOCKED` and each recurring task runs on one replica at a time. `JOB_POLL_SECONDS` (default 5) sets how often the queue is polled. See [notifications.md](notifications.md#running-several-instances).
+* The ledger check (`LEDGER_CHECK_INTERVAL_MINUTES`, default 60, minimum 5) is a recurring task. Alert on the log line `LEDGER CHECK FAILED` or a failed *Ledger check* in Operations → Background jobs; see [ledger.md](ledger.md#reconciliation).
 * Agency top-ups are verified against your bank statement. Give the finance team read access to the deposit account before onboarding agencies.
 * Rate limits are per-process (in-memory). With several replicas, put a shared limiter at the edge or swap `express-rate-limit`'s store for Redis.
 
@@ -92,6 +93,7 @@ These Docker files were written but **not built in this environment** (no Docker
 | Health | `GET /api/health` (used by Docker `HEALTHCHECK`) |
 | Airline/gateway call success, latency, failures | Admin → Integrations (from `api_transactions`) |
 | Stuck bookings | Admin dashboard tiles: *Paid, awaiting ticket*, *Failed*, *Needs attention* |
+| Messages and jobs | Operations → Notifications (failed / skipped messages, channel status) and → Background jobs (failed jobs, last run of each task). Logs: `Job failed permanently`, `Scheduled task failed`, `not configured — message skipped` |
 | Alert suggestions | `TICKETING_FAILED` count > 0; `api_transactions` with `AUTH_FAILED`; Buddha Air search failure rate > 20% for 5 min; payments `PENDING` > 15 min |
 
 Retention: purge `api_transactions` older than your policy (e.g. 180 days); search offers are purged automatically after 1 hour.

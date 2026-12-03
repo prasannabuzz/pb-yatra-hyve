@@ -598,11 +598,15 @@ export const notifications = pgTable(
     recipient: varchar('recipient', { length: 254 }).notNull(),
     status: varchar('status', { length: 16 }).notNull(), // SENT | FAILED | NOT_CONFIGURED
     error: text('error'),
+    /** The outbox message this attempt delivered (1.6+). Older rows have none. */
+    outboxId: uuid('outbox_id'),
     createdAt: createdAt(),
   },
   (t) => [
     index('notifications_booking_idx').on(t.bookingId),
-    uniqueIndex('notifications_once_uq').on(t.bookingId, t.template).where(sql`status = 'SENT'`),
+    index('notifications_outbox_idx').on(t.outboxId),
+    // One successful delivery per outbox message.
+    uniqueIndex('notifications_sent_once_uq').on(t.outboxId).where(sql`status = 'SENT' and outbox_id is not null`),
   ],
 );
 
@@ -1043,4 +1047,113 @@ export const ledgerChecks = pgTable('ledger_checks', {
   unbalancedJournals: integer('unbalanced_journals').notNull().default(0),
   posted: integer('posted').notNull().default(0),
   ranAt: timestamp('ran_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------- notifications & jobs (1.6)
+
+/** Editable message per event × channel × locale. Defaults are created from code once; then they are data. */
+export const notificationTemplates = pgTable(
+  'notification_templates',
+  {
+    id: id(),
+    event: varchar('event', { length: 40 }).notNull(),
+    channel: varchar('channel', { length: 10 }).notNull(),
+    locale: varchar('locale', { length: 8 }).notNull().default('en'),
+    subject: varchar('subject', { length: 200 }),
+    body: text('body').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('notification_templates_uq').on(t.event, t.channel, t.locale),
+    check('notification_templates_channel_chk', sql`${t.channel} in ('EMAIL','SMS','PUSH','WHATSAPP')`),
+    check('notification_templates_subject_chk', sql`${t.channel} <> 'EMAIL' or ${t.subject} is not null`),
+  ],
+);
+
+/**
+ * One message to deliver. Written in the same transaction as the business change it describes, so a
+ * crash can never lose it. A `jobs` row drives delivery and retries.
+ */
+export const notificationOutbox = pgTable(
+  'notification_outbox',
+  {
+    id: id(),
+    event: varchar('event', { length: 40 }).notNull(),
+    channel: varchar('channel', { length: 10 }).notNull(),
+    locale: varchar('locale', { length: 8 }).notNull().default('en'),
+    recipient: varchar('recipient', { length: 254 }).notNull(),
+    /** Template variables. Wiped for sensitive events once the message is delivered or expires. */
+    payload: jsonb('payload').notNull(),
+    sensitive: boolean('sensitive').notNull().default(false),
+    /** Unique per logical message, so retried business code can't send twice. */
+    dedupeKey: varchar('dedupe_key', { length: 160 }).notNull(),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    status: varchar('status', { length: 12 }).notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    /** Rendered subject (never stored for sensitive events). */
+    subject: varchar('subject', { length: 200 }),
+    templateVersion: integer('template_version'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('notification_outbox_dedupe_uq').on(t.dedupeKey),
+    index('notification_outbox_status_idx').on(t.status, t.createdAt),
+    index('notification_outbox_booking_idx').on(t.bookingId),
+    index('notification_outbox_event_idx').on(t.event, t.createdAt),
+    check('notification_outbox_status_chk', sql`${t.status} in ('PENDING','SENT','FAILED','DEAD','SKIPPED','CANCELLED')`),
+    check('notification_outbox_channel_chk', sql`${t.channel} in ('EMAIL','SMS','PUSH','WHATSAPP')`),
+  ],
+);
+
+/**
+ * Durable background job queue. Workers claim due rows with SELECT … FOR UPDATE SKIP LOCKED, so any
+ * number of API instances can run them; a crashed worker's job is picked up again when its lock expires.
+ */
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: id(),
+    kind: varchar('kind', { length: 60 }).notNull(),
+    payload: jsonb('payload').notNull().default({}),
+    status: varchar('status', { length: 12 }).notNull().default('QUEUED'),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull().defaultNow(),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
+    lockedBy: varchar('locked_by', { length: 80 }),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastError: text('last_error'),
+    dedupeKey: varchar('dedupe_key', { length: 160 }),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('jobs_due_idx').on(t.status, t.runAt),
+    uniqueIndex('jobs_dedupe_uq').on(t.dedupeKey),
+    check('jobs_status_chk', sql`${t.status} in ('QUEUED','RUNNING','SUCCEEDED','DEAD','CANCELLED')`),
+    check('jobs_attempts_chk', sql`${t.maxAttempts} >= 1 and ${t.attempts} >= 0`),
+  ],
+);
+
+/** Recurring tasks. Exactly one instance runs each due task (compare-and-set on next_run_at). */
+export const jobSchedules = pgTable('job_schedules', {
+  name: varchar('name', { length: 60 }).primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  nextRunAt: timestamp('next_run_at', { withTimezone: true }).notNull().defaultNow(),
+  lastRunAt: timestamp('last_run_at', { withTimezone: true }),
+  lastStatus: varchar('last_status', { length: 8 }),
+  lastDurationMs: integer('last_duration_ms'),
+  lastError: text('last_error'),
+  lastResult: jsonb('last_result'),
+  updatedBy: uuid('updated_by').references(() => staffUsers.id),
+  updatedAt: updatedAt(),
 });

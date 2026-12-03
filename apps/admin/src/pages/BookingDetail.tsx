@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
-import type { BookingSummary, JournalView, PriceQuoteView } from '@yatrahyve/shared';
+import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
@@ -17,7 +17,7 @@ interface Detail {
   payments: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null; events: { id: string; type: string; payload: unknown; createdAt: string }[] }[];
   reservations: { id: string; status: string; pnr: string | null; providerReference: string | null; holdExpiresAt: string | null; expirySource: string | null; createdAt: string }[];
   apiCalls: { id: string; provider: string; operation: string; outcome: string; responseStatus: number | null; durationMs: number | null; createdAt: string; requestBody: unknown; responseBody: unknown; errorMessage: string | null }[];
-  notifications: { id: string; template: string; status: string; recipient: string; createdAt: string; error: string | null }[];
+  notifications: { id: string; template: string; event?: string; channel?: string; status: string; recipient: string; attempts?: number; createdAt: string; sentAt?: string | null; error: string | null; sensitive?: boolean }[];
   cancellations: { id: string; status: string; reason: string | null; resolutionNote: string | null; createdAt: string }[];
   refunds: { id: string; status: string; amount: number; reason: string | null; gatewayReference: string | null; createdAt: string }[];
   /** null when the viewer has no pricing access. */
@@ -253,13 +253,18 @@ export function BookingDetailPage() {
             </p>
           ))}
         </Panel>
-        <Panel title="Notifications">
+        <Panel title="Messages sent" actions={can('notification.view') || can('notification.manage') ? <Link to={`/notifications`} className="text-xs font-semibold text-brand-700">All messages</Link> : undefined}>
           {d.notifications.length === 0 && <p className="text-sm text-ink-faint">None</p>}
-          {d.notifications.map((n) => (
-            <p key={n.id} className="text-sm">
-              <Status s={n.status} /> {n.template} · {dt(n.createdAt)} {n.error}
-            </p>
-          ))}
+          <ul className="space-y-1.5">
+            {d.notifications.map((n) => (
+              <li key={n.id} className="text-sm">
+                <Status s={n.status} label={n.status === 'FAILED' ? 'Retrying' : n.status === 'DEAD' ? 'Failed' : undefined} /> <b className="font-semibold">{NOTIFICATION_EVENT_INFO[n.template as NotificationEvent]?.label ?? n.template}</b>
+                {n.channel && <span className="text-ink-soft"> · {NOTIFICATION_CHANNEL_LABELS[n.channel as NotificationChannel] ?? n.channel}</span>}
+                <span className="text-xs text-ink-faint"> · {dt(n.sentAt ?? n.createdAt)}</span>
+                {n.error && <span className="block text-xs text-rhodo-700">{n.error}</span>}
+              </li>
+            ))}
+          </ul>
         </Panel>
         <Panel title="Cancellations & refunds">
           {[...d.cancellations.map((c) => `Cancellation ${c.status}: ${c.reason ?? ''} ${c.resolutionNote ? `— ${c.resolutionNote}` : ''}`), ...d.refunds.map((r) => `Refund ${r.status}: ${npr(r.amount)} ${r.gatewayReference ?? ''}`)].map((t) => (

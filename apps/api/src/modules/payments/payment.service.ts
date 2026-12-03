@@ -11,6 +11,7 @@ import { getBookingById, getBookingByRef } from '../bookings/booking-view';
 import { issueTickets } from '../tickets/ticketing.service';
 import { queueRefund } from '../bookings/orchestrator';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
+import { notifyRefund } from '../notifications/booking-events';
 
 type PaymentRow = typeof schema.payments.$inferSelect;
 
@@ -288,7 +289,10 @@ export async function reconcilePayments(ctx: AppContext, olderThanMs = 2 * 60_00
         await db().update(schema.payments).set({ status: 'PENDING' }).where(and(eq(schema.payments.id, p.id), eq(schema.payments.status, 'CANCELLED'))).catch(async () => {
           // A pending payment already exists — treat as duplicate requiring refund.
           await db().update(schema.payments).set({ status: 'REFUNDED', failureReason: 'Paid superseded attempt — refund required', verifiedAmount: r.amount }).where(eq(schema.payments.id, p.id));
-          await db().insert(schema.refunds).values({ bookingId: p.bookingId, paymentId: p.id, status: 'PENDING', amount: r.amount ?? p.amount, reason: 'Paid superseded payment attempt' });
+          await db().transaction(async (tx) => {
+            const [rf] = await tx.insert(schema.refunds).values({ bookingId: p.bookingId, paymentId: p.id, status: 'PENDING', amount: r.amount ?? p.amount, reason: 'Paid superseded payment attempt' }).returning();
+            await notifyRefund(tx, rf.id, 'approved');
+          });
         });
         await verifyPayment(ctx, p.id, { type: 'system' });
         await syncBookingLedgerSafe(p.bookingId);

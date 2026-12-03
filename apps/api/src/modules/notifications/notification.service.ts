@@ -1,44 +1,197 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
+import { NOTIFICATION_EVENT_INFO, type NotificationChannel, type NotificationEvent } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
-import { db, schema } from '../../db/client';
+import { db, schema, type Db, type Tx } from '../../db/client';
 import { logger } from '../../core/logger';
-import { getBookingById, toSummary } from '../bookings/booking-view';
-import { renderETicket } from '../tickets/eticket-pdf';
+import { AppError } from '../../core/errors';
+import { maskValue } from '../../core/mask';
+import { senderFor, type OutgoingMessage } from '../../integrations/notifications/channels';
+import { enqueueJob, kickJobs, registerJobHandler } from '../jobs/jobs.service';
+import { DEFAULT_TEMPLATES, render } from './templates';
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+/**
+ * Centralised notifications (milestone 1.6).
+ *
+ *   business transaction ──► notification_outbox (+ a jobs row) ──► worker renders the template ──► channel
+ *
+ * The outbox row is written in the same transaction as the change it describes, so a committed change
+ * always gets its message and a rolled-back one never does. Delivery retries with backoff; every attempt
+ * is logged in `notifications`.
+ */
 
-async function alreadySent(bookingId: string, template: string) {
-  const r = await db()
-    .select({ id: schema.notifications.id })
-    .from(schema.notifications)
-    .where(and(eq(schema.notifications.bookingId, bookingId), eq(schema.notifications.template, template), eq(schema.notifications.status, 'SENT')));
-  return r.length > 0;
+/** Create the default template for any event × channel that has none. Edited templates are never touched. */
+export async function syncNotificationTemplates(d: Db = db()) {
+  let created = 0;
+  for (const t of DEFAULT_TEMPLATES) {
+    const r = await d
+      .insert(schema.notificationTemplates)
+      .values({ event: t.event, channel: t.channel, locale: 'en', subject: t.subject ?? null, body: t.body, enabled: t.enabled ?? true })
+      .onConflictDoNothing()
+      .returning({ id: schema.notificationTemplates.id });
+    created += r.length;
+  }
+  return created;
 }
 
-export async function sendTicketEmail(ctx: AppContext, bookingId: string): Promise<void> {
-  const template = 'TICKET_ISSUED';
-  if (await alreadySent(bookingId, template)) return;
-  const b = await toSummary(ctx, await getBookingById(bookingId));
-  if (!ctx.mailer.isConfigured()) {
-    await db().insert(schema.notifications).values({ bookingId, channel: 'EMAIL', template, recipient: b.contact.email, status: 'NOT_CONFIGURED' });
-    logger.warn({ bookingId }, 'SMTP not configured — ticket email not sent');
-    return;
+export interface NotifyInput {
+  event: NotificationEvent;
+  /** Where to send, per channel kind. Channels without a recipient are skipped. */
+  to: { email?: string | null; phone?: string | null };
+  vars: Record<string, string | number | null | undefined>;
+  /** Unique for this logical message, e.g. `booking:<id>:ticket`. One message per channel is derived from it. */
+  dedupeKey: string;
+  bookingId?: string | null;
+  agencyId?: string | null;
+  userId?: string | null;
+  /** Don't deliver after this (one-time codes). */
+  expiresAt?: Date | null;
+  locale?: string;
+}
+
+const recipientFor = (channel: NotificationChannel, to: NotifyInput['to']) => (channel === 'EMAIL' ? to.email : to.phone)?.trim() || null;
+
+/**
+ * Record the message(s) for an event. Call inside the business transaction. Returns the outbox ids created
+ * (none when no template is enabled, or this dedupe key was used before).
+ */
+export async function notify(tx: Tx | Db, input: NotifyInput): Promise<string[]> {
+  const templates = await tx
+    .select({ channel: schema.notificationTemplates.channel })
+    .from(schema.notificationTemplates)
+    .where(and(eq(schema.notificationTemplates.event, input.event), eq(schema.notificationTemplates.locale, 'en'), eq(schema.notificationTemplates.enabled, true)));
+  const sensitive = !!NOTIFICATION_EVENT_INFO[input.event].sensitive;
+  const ids: string[] = [];
+  for (const { channel } of templates) {
+    const recipient = recipientFor(channel as NotificationChannel, input.to);
+    if (!recipient) continue;
+    const [row] = await tx
+      .insert(schema.notificationOutbox)
+      .values({
+        event: input.event,
+        channel,
+        locale: input.locale ?? 'en',
+        recipient: recipient.slice(0, 254),
+        payload: input.vars,
+        sensitive,
+        dedupeKey: `${input.dedupeKey}:${channel}`.slice(0, 160),
+        bookingId: input.bookingId ?? null,
+        agencyId: input.agencyId ?? null,
+        userId: input.userId ?? null,
+        expiresAt: input.expiresAt ?? null,
+      })
+      .onConflictDoNothing({ target: schema.notificationOutbox.dedupeKey })
+      .returning({ id: schema.notificationOutbox.id });
+    if (!row) continue;
+    await enqueueJob(tx, 'notification.deliver', { outboxId: row.id }, { maxAttempts: 6, dedupeKey: `outbox:${row.id}` });
+    ids.push(row.id);
   }
-  const pdf = await renderETicket(b);
-  const lines = b.segments.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate} ${s.departureTime ?? ''}`);
+  return ids;
+}
+
+// ---------------------------------------------------------------- delivery
+
+/** Per-event attachments, built at delivery time (e.g. the e-ticket PDF). Registered by the owning module. */
+type AttachmentBuilder = (ctx: AppContext, outbox: typeof schema.notificationOutbox.$inferSelect) => Promise<OutgoingMessage['attachments']>;
+const attachmentBuilders = new Map<NotificationEvent, AttachmentBuilder>();
+export function registerAttachments(event: NotificationEvent, fn: AttachmentBuilder) {
+  attachmentBuilders.set(event, fn);
+}
+
+type OutboxRow = typeof schema.notificationOutbox.$inferSelect;
+const WIPED = { wiped: true };
+
+async function finish(o: OutboxRow, set: Partial<typeof schema.notificationOutbox.$inferInsert>) {
+  await db()
+    .update(schema.notificationOutbox)
+    .set({ ...set, updatedAt: new Date(), ...(o.sensitive && set.status && set.status !== 'FAILED' && set.status !== 'PENDING' ? { payload: WIPED } : {}) })
+    .where(eq(schema.notificationOutbox.id, o.id));
+}
+
+async function logAttempt(o: OutboxRow, status: 'SENT' | 'FAILED' | 'NOT_CONFIGURED', error: string | null = null) {
+  await db()
+    .insert(schema.notifications)
+    .values({ bookingId: o.bookingId, channel: o.channel, template: o.event, recipient: o.recipient, status, error, outboxId: o.id })
+    .onConflictDoNothing();
+}
+
+export async function deliverOutbox(ctx: AppContext, outboxId: string, attempt = { attempts: 1, maxAttempts: 1 }) {
+  const [o] = await db().select().from(schema.notificationOutbox).where(eq(schema.notificationOutbox.id, outboxId));
+  if (!o || !['PENDING', 'FAILED'].includes(o.status)) return { status: o?.status ?? 'MISSING' };
+  if (o.expiresAt && o.expiresAt < new Date()) {
+    await finish(o, { status: 'SKIPPED', lastError: 'Expired before it could be delivered' });
+    return { status: 'SKIPPED' };
+  }
+  const candidates = await db()
+    .select()
+    .from(schema.notificationTemplates)
+    .where(and(eq(schema.notificationTemplates.event, o.event), eq(schema.notificationTemplates.channel, o.channel), inArray(schema.notificationTemplates.locale, [o.locale, 'en'])));
+  const t = candidates.find((c) => c.locale === o.locale) ?? candidates[0];
+  if (!t || !t.enabled) {
+    await finish(o, { status: 'SKIPPED', lastError: 'Template is switched off' });
+    return { status: 'SKIPPED' };
+  }
+  const msg = render(t, o.payload as Record<string, unknown>);
+  const send = senderFor(ctx, o.channel as NotificationChannel);
+  if (!send) {
+    // Not a failure to retry: there is nothing to deliver through. Visible in Operations as SKIPPED.
+    if (o.sensitive && ctx.env.NODE_ENV !== 'production') logger.warn({ to: maskValue(o.recipient), text: msg.text }, `${o.channel} not configured: one-time message (dev only)`);
+    else logger.warn({ outboxId: o.id, channel: o.channel, event: o.event }, `${o.channel} not configured — message skipped`);
+    await finish(o, { status: 'SKIPPED', lastError: `${o.channel === 'EMAIL' ? 'Email (SMTP)' : o.channel} is not configured` });
+    await logAttempt(o, 'NOT_CONFIGURED');
+    return { status: 'SKIPPED' };
+  }
   try {
-    await ctx.mailer.send({
-      to: b.contact.email,
-      subject: `Your YatraHyve e-ticket — PNR ${b.pnr} (${b.reference})`,
-      text: `Namaste ${b.contact.name},\n\nYour ticket is issued.\nPNR: ${b.pnr}\nBooking: ${b.reference}\n\n${lines.join('\n')}\n\nYour e-ticket is attached.\n\n— YatraHyve`,
-      html: `<p>Namaste ${esc(b.contact.name)},</p><p>Your ticket is issued.</p><p><b>PNR:</b> ${esc(b.pnr ?? '')}<br/><b>Booking:</b> ${esc(b.reference)}</p><ul>${lines
-        .map((l) => `<li>${esc(l)}</li>`)
-        .join('')}</ul><p>Your e-ticket is attached. You can also download it any time from <a href="${ctx.env.PUBLIC_WEB_URL}/manage">Manage booking</a>.</p><p>— YatraHyve</p>`,
-      attachments: [{ filename: `YatraHyve-${b.reference}.pdf`, content: pdf, contentType: 'application/pdf' }],
-    });
-    await db().insert(schema.notifications).values({ bookingId, channel: 'EMAIL', template, recipient: b.contact.email, status: 'SENT' }).onConflictDoNothing();
+    const attachments = o.channel === 'EMAIL' ? await attachmentBuilders.get(o.event as NotificationEvent)?.(ctx, o) : undefined;
+    await send({ to: o.recipient, subject: msg.subject, text: msg.text, html: msg.html, attachments });
   } catch (e) {
-    await db().insert(schema.notifications).values({ bookingId, channel: 'EMAIL', template, recipient: b.contact.email, status: 'FAILED', error: (e as Error).message });
+    const err = ((e as Error).message ?? String(e)).slice(0, 1000);
+    const dead = attempt.attempts >= attempt.maxAttempts;
+    await finish(o, { status: dead ? 'DEAD' : 'FAILED', attempts: o.attempts + 1, lastError: err });
+    await logAttempt(o, 'FAILED', err);
     throw e;
   }
+  await finish(o, { status: 'SENT', attempts: o.attempts + 1, sentAt: new Date(), lastError: null, templateVersion: t.version, subject: o.sensitive ? null : msg.subject });
+  await logAttempt(o, 'SENT');
+  return { status: 'SENT' };
+}
+
+registerJobHandler<{ outboxId: string }>('notification.deliver', (p, ctx, job) => deliverOutbox(ctx, p.outboxId, job), {
+  label: (p) => `Deliver message ${p.outboxId.slice(0, 8)}`,
+  onDead: async (p, error) => {
+    const [o] = await db().select().from(schema.notificationOutbox).where(eq(schema.notificationOutbox.id, p.outboxId));
+    if (o && o.status !== 'SENT') await finish(o, { status: 'DEAD', lastError: error });
+  },
+});
+
+// ---------------------------------------------------------------- operations
+
+/** Try a FAILED / DEAD / SKIPPED message again (e.g. after fixing SMTP). Sensitive messages can't be retried. */
+export async function retryOutbox(outboxId: string) {
+  const [o] = await db().select().from(schema.notificationOutbox).where(eq(schema.notificationOutbox.id, outboxId));
+  if (!o) throw new AppError('NOT_FOUND', 'Message not found');
+  if (o.sensitive) throw new AppError('CONFLICT', 'One-time codes can’t be resent. Ask the customer to request a new one.');
+  if (!['FAILED', 'DEAD', 'SKIPPED'].includes(o.status)) throw new AppError('CONFLICT', `This message is ${o.status.toLowerCase()}`);
+  await db().transaction(async (tx) => {
+    await tx.update(schema.notificationOutbox).set({ status: 'PENDING', lastError: null, updatedAt: new Date() }).where(eq(schema.notificationOutbox.id, o.id));
+    await enqueueJob(tx, 'notification.deliver', { outboxId: o.id }, { maxAttempts: 6, dedupeKey: `outbox:${o.id}:retry:${Date.now()}` });
+  });
+  kickJobs();
+}
+
+/** Send a delivered message again as a new message (e.g. the customer lost the e-ticket email). */
+export async function resendOutbox(outboxId: string) {
+  const [o] = await db().select().from(schema.notificationOutbox).where(eq(schema.notificationOutbox.id, outboxId));
+  if (!o) throw new AppError('NOT_FOUND', 'Message not found');
+  if (o.sensitive) throw new AppError('CONFLICT', 'One-time codes can’t be resent. Ask the customer to request a new one.');
+  if (o.status !== 'SENT') throw new AppError('CONFLICT', 'Only a delivered message can be resent; use Retry for failed ones');
+  const id = await db().transaction(async (tx) => {
+    const [row] = await tx
+      .insert(schema.notificationOutbox)
+      .values({ event: o.event, channel: o.channel, locale: o.locale, recipient: o.recipient, payload: o.payload, sensitive: false, dedupeKey: `${o.dedupeKey}:resend:${Date.now()}`.slice(0, 160), bookingId: o.bookingId, agencyId: o.agencyId, userId: o.userId })
+      .returning({ id: schema.notificationOutbox.id });
+    await enqueueJob(tx, 'notification.deliver', { outboxId: row.id }, { maxAttempts: 6, dedupeKey: `outbox:${row.id}` });
+    return row.id;
+  });
+  kickJobs();
+  return id;
 }

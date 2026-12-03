@@ -27,7 +27,7 @@ apps/
         airlines/            IAirlineProvider + registry
           buddha-air/        BuddhaAirProvider, mapper, signer
         payments/            IPaymentGateway + registry (esewa, khalti, fonepay*, dev)
-        notifications/       email transport
+        notifications/       channel senders: email (SMTP) live; SMS / push / WhatsApp interface
       modules/
         auth/                customer + admin auth, RBAC
         airports/            sector sync & autocomplete
@@ -39,7 +39,8 @@ apps/
         payments/            payment service, callbacks, verification
         tickets/             issuance, e-ticket PDF, invoice proxy
         admin/               dashboard, monitoring, booking ops
-        jobs/                reconciliation worker
+        notifications/       outbox, event messages, templates (see notifications.md)
+        jobs/                durable job queue, scheduler, recurring tasks
     test/                    unit + integration + e2e, Buddha Air stub server
   web/                       Customer booking app
   admin/                     Admin dashboard
@@ -111,7 +112,8 @@ interface IPaymentGateway {
 | CSRF | SameSite cookies + mandatory `X-Requested-With: yatrahyve` header on state-changing requests + strict CORS allow-list |
 | Rate limiting | Global limiter, stricter limits on search, auth and payment endpoints |
 | Audit | `booking_status_history` (every state change, actor, reason) and `audit_logs` (admin actions, logins) |
-| Background jobs | In-process reconciliation worker (interval configurable, `JOBS_ENABLED`). Uses CAS updates so several API instances can run it safely |
+| Background jobs | Durable `jobs` queue (claimed with `FOR UPDATE SKIP LOCKED`, leases, backoff retries) and a `job_schedules` scheduler that runs each recurring task on one instance. See [notifications.md](notifications.md) |
+| Notifications | Transactional outbox: messages are recorded in the same transaction as the change and delivered by the job queue; templates editable in Operations. See [notifications.md](notifications.md) |
 
 ## Data model (summary)
 
@@ -128,7 +130,7 @@ agencies ─< bookings
               ├─< tickets                 (per passenger per segment, only on airline confirmation)
               ├─< cancellations
               ├─< refunds
-              ├─< notifications
+              ├─< notification_outbox ─< notifications (delivery log)
               └─< booking_status_history
 staff_users ─< staff_user_roles >─ roles ─< role_permissions >─ permissions
 agencies ─< agency_users ─< agency_user_roles >─ roles;  agencies ─< agency_status_history

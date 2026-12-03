@@ -64,6 +64,13 @@
       "when": 1796264695680,
       "tag": "0008_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796266435412,
+      "tag": "0009_notifications_jobs",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@
 import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, type BookingStatus, type BookingSummary, type FareBreakdown } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
+import { notificationDemoRoutes } from './notifications-mock';
 
 /* ------------------------------------------------------------- utilities */
 
@@ -370,7 +371,7 @@ function detail(b: Rec) {
     payments: b.payments.map((p) => ({ ...p, events: [{ id: `${p.id}-E1`, type: 'initiated', payload: { gateway: p.gateway }, createdAt: p.createdAt }, ...(p.verifiedAt ? [{ id: `${p.id}-E2`, type: 'verified', payload: { amount: p.verifiedAmount }, createdAt: p.verifiedAt }] : []), ...(p.status === 'FAILED' ? [{ id: `${p.id}-E3`, type: 'failed', payload: { reason: p.failureReason }, createdAt: p.createdAt }] : [])] })),
     reservations: b.pnr ? [{ id: `${b.id}-R`, status: ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(b.status) ? 'HELD' : b.status === 'EXPIRED' || b.status === 'CANCELLED' ? 'RELEASED' : 'CONFIRMED', pnr: b.pnr, providerReference: `BA-${b.pnr}`, holdExpiresAt: b.holdExpiresAt ?? new Date(t0 + 20 * 60_000).toISOString(), expirySource: 'airline', createdAt: new Date(t0 + 90_000).toISOString() }] : [],
     apiCalls,
-    notifications: b.tickets.length ? [{ id: `${b.id}-N`, template: 'eticket', status: 'SENT', recipient: b.customer.email, createdAt: b.ticketedAt!, error: null }] : [],
+    notifications: b.tickets.length ? [{ id: `${b.id}-N`, template: 'TICKET_ISSUED', event: 'TICKET_ISSUED', channel: 'EMAIL', status: 'SENT', recipient: b.customer.email, attempts: 1, createdAt: b.ticketedAt!, sentAt: b.ticketedAt!, error: null, sensitive: false }] : [],
     cancellations: b.cancellation ? [b.cancellation] : [],
     refunds: b.refund ? [{ ...b.refund }] : [],
     priceQuotes: [demoQuote(b)],
@@ -836,6 +837,7 @@ const routes: [string, RegExp, H][] = [
   ],
   ['GET', /^\/reports$/, (_m, q) => reports(Math.min(90, Math.max(7, Number(q.get('days') ?? 30))))],
   ...financeDemoRoutes,
+  ...notificationDemoRoutes,
 ];
 
 export async function handleAdminDemo<T>(method: string, url: string, body?: unknown): Promise<T> {

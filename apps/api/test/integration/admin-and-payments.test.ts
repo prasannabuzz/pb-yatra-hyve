@@ -188,6 +188,11 @@ describe('admin', () => {
     expect(ok.body.approval.status).toBe('APPROVED');
     expect((await finLead.post(`/api/admin/approvals/${approvalId}/approve`).send({})).status).toBe(409);
     expect((await h.get(`/api/bookings/${b.reference}`)).body.booking.status).toBe('REFUNDED');
+    // The customer heard about it twice: approved, then paid (with the payout reference).
+    const refundMails = await waitFor(async () => h.mailer.sent.filter((m) => m.subject.startsWith('Refund ') && m.subject.endsWith(b.reference)), (x) => x.length === 2);
+    expect(refundMails.map((m) => m.subject)).toEqual([`Refund approved for ${b.reference}`, `Refund paid for ${b.reference}`]);
+    expect(refundMails[1].text).toContain('NPR 5,000');
+    expect(refundMails[1].text).toContain('RFND-1');
 
     const audits = await h.db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, 'admin.refund.process'));
     expect(audits).toHaveLength(1);

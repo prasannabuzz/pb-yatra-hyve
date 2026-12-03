@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { canTransition, PRODUCT_LIFECYCLES, type BookingStatus, type ProductType } from '@yatrahyve/shared';
 import { schema, type Tx } from '../db/client';
 import { AppError } from './errors';
+import { notifyBookingStatus } from '../modules/notifications/booking-events';
 
 export interface Actor {
   /** 'admin' is any staff member (kept for history compatibility); 'agency' is an agency user. */
@@ -53,6 +54,8 @@ export async function transition(
     reason: reason ?? null,
     createdAt: sql`clock_timestamp()` as unknown as Date,
   });
+  // Customer messages (booking confirmed, paid, ticketed, cancelled) go in the same transaction.
+  await notifyBookingStatus(tx, bookingId, cur, to);
   return { from: cur };
 }
 

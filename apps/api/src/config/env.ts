@@ -119,6 +119,8 @@ const EnvSchema = z.object({
   // ---------- Jobs ----------
   JOBS_ENABLED: bool(true),
   JOBS_INTERVAL_SECONDS: z.coerce.number().int().positive().default(60),
+  /** How often the job queue is polled for due jobs (notification delivery, retries). */
+  JOB_POLL_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
   TICKETING_MAX_LOOKUPS: z.coerce.number().int().positive().default(10),
 
   // ---------- Bootstrap admin (seed) ----------

@@ -21,6 +21,7 @@ export type PermissionGroup =
   | 'Finance'
   | 'Reports'
   | 'Support'
+  | 'Notifications'
   | 'System'
   | 'Staff & access'
   | 'CMS access'
@@ -84,6 +85,9 @@ export const PERMISSIONS = [
 
   { code: 'support.ticket.view', audience: 'STAFF', group: 'Support', label: 'View support tickets' },
   { code: 'support.ticket.manage', audience: 'STAFF', group: 'Support', label: 'Handle, assign and resolve support tickets' },
+
+  { code: 'notification.view', audience: 'STAFF', group: 'Notifications', label: 'View notification templates and the delivery log' },
+  { code: 'notification.manage', audience: 'STAFF', group: 'Notifications', label: 'Edit notification templates, retry and resend messages' },
 
   { code: 'integration.logs.view', audience: 'STAFF', group: 'System', label: 'View supplier/gateway API logs' },
   { code: 'system.view', audience: 'STAFF', group: 'System', label: 'View system configuration' },
@@ -152,12 +156,12 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'refund.initiate', 'customer.view', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,
     description: 'Handles individual bookings, ticketing issues and cancellations.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'customer.view', 'support.ticket.view'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'payment.view', 'customer.view', 'support.ticket.view', 'notification.view'],
   },
   {
     code: 'FINANCE_MANAGER', name: 'Finance Manager', audience: 'STAFF', system: true,
@@ -172,7 +176,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'CUSTOMER_SUPPORT', name: 'Customer Support', audience: 'STAFF', system: true,
     description: 'Answers customers; read-only on bookings and payments.',
-    permissions: [...OPS_READ, 'payment.view', 'customer.view', 'support.ticket.view', 'support.ticket.manage'],
+    permissions: [...OPS_READ, 'payment.view', 'customer.view', 'support.ticket.view', 'support.ticket.manage', 'notification.view'],
   },
   {
     code: 'AGENCY_MANAGER', name: 'Agency Manager', audience: 'STAFF', system: true,

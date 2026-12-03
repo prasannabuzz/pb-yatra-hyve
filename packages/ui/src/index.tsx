@@ -116,6 +116,14 @@ const STATUS_TONE: Record<string, Tone> = {
   ACTIVE: 'success',
   DRAFT: 'info',
   RETIRED: 'neutral',
+  // notifications & jobs
+  SENT: 'success',
+  SKIPPED: 'neutral',
+  DEAD: 'danger',
+  QUEUED: 'info',
+  RUNNING: 'info',
+  SUCCEEDED: 'success',
+  OK: 'success',
 };
 
 export const statusTone = (s: string): Tone => STATUS_TONE[s] ?? 'brand';

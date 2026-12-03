@@ -1,0 +1,132 @@
+import { and, asc, eq, sql } from 'drizzle-orm';
+import type { BookingStatus } from '@yatrahyve/shared';
+import { db, schema, type Db, type Tx } from '../../db/client';
+import { env } from '../../config/env';
+import { notify } from './notification.service';
+
+/** Customer-facing messages for booking and refund events. Called inside the transaction that made the change. */
+
+const nprText = (n: number) => `NPR ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+/** "2026-12-18 07:30 (Nepal time)" from an instant. */
+export const nepalText = (d: Date) => {
+  const t = new Date(d.getTime() + 345 * 60_000).toISOString();
+  return `${t.slice(0, 10)} ${t.slice(11, 16)} (Nepal time)`;
+};
+
+async function bookingVars(tx: Tx | Db, bookingId: string) {
+  const [b] = await tx.select().from(schema.bookings).where(eq(schema.bookings.id, bookingId));
+  if (!b) return null;
+  const segs = await tx
+    .select()
+    .from(schema.bookingSegments)
+    .where(eq(schema.bookingSegments.bookingId, bookingId))
+    .orderBy(asc(schema.bookingSegments.departureDate), asc(schema.bookingSegments.departureTime));
+  const itinerary = segs.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate}${s.departureTime ? ` ${s.departureTime}` : ''}`).join('\n');
+  const base = env().PUBLIC_WEB_URL.replace(/\/$/, '');
+  return {
+    booking: b,
+    segments: segs,
+    vars: {
+      name: b.contactName,
+      reference: b.reference,
+      pnr: b.pnr ?? '',
+      itinerary,
+      total: nprText(b.totalAmount),
+      manageUrl: `${base}/manage?ref=${encodeURIComponent(b.reference)}`,
+    },
+  };
+}
+
+/** Booking status changes that customers hear about. */
+export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus) {
+  const event =
+    to === 'RESERVED'
+      ? ('BOOKING_CONFIRMED' as const)
+      : to === 'PAYMENT_SUCCESS'
+        ? ('PAYMENT_CONFIRMED' as const)
+        : to === 'TICKETED'
+          ? ('TICKET_ISSUED' as const)
+          : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED'
+            ? ('BOOKING_CANCELLED' as const)
+            : null;
+  if (!event) return;
+  const v = await bookingVars(tx, bookingId);
+  if (!v) return;
+  const extra = event === 'BOOKING_CONFIRMED' ? { payBy: v.booking.holdExpiresAt ? nepalText(v.booking.holdExpiresAt) : 'as soon as possible' } : {};
+  // A booking re-reserved after a fare change gets a fresh "seats held" message; the others go once.
+  const key = event === 'BOOKING_CONFIRMED' ? `booking:${bookingId}:${event}:${v.booking.holdExpiresAt?.getTime() ?? 0}` : `booking:${bookingId}:${event}`;
+  await notify(tx, {
+    event,
+    to: { email: v.booking.contactEmail, phone: v.booking.contactPhone },
+    vars: { ...v.vars, ...extra },
+    dedupeKey: key,
+    bookingId,
+    agencyId: v.booking.agencyId,
+  });
+}
+
+/** A refund was approved (queued for payout) or paid out. */
+export async function notifyRefund(tx: Tx | Db, refundId: string, stage: 'approved' | 'paid') {
+  const [r] = await tx.select().from(schema.refunds).where(eq(schema.refunds.id, refundId));
+  if (!r) return;
+  const v = await bookingVars(tx, r.bookingId);
+  if (!v) return;
+  await notify(tx, {
+    event: 'REFUND_UPDATE',
+    to: { email: v.booking.contactEmail, phone: v.booking.contactPhone },
+    vars: {
+      ...v.vars,
+      refundAmount: nprText(r.amount),
+      refundStatus: stage === 'approved' ? 'approved' : 'paid',
+      refundDetail:
+        stage === 'approved'
+          ? 'We’ll pay it back to your original payment method. Most refunds arrive within 7 working days.'
+          : `It has been sent to your original payment method${r.gatewayReference ? ` (reference ${r.gatewayReference})` : ''}. Your bank or wallet may take a few days to show it.`,
+    },
+    dedupeKey: `refund:${refundId}:${stage}`,
+    bookingId: r.bookingId,
+    agencyId: v.booking.agencyId,
+  });
+}
+
+/**
+ * Travel reminders: ticketed bookings whose first departure is 18–30 hours away. Run hourly; the dedupe key
+ * means each booking is reminded once. Departure times are Nepal local times.
+ */
+export async function queueTravelReminders(now = new Date()) {
+  const from = new Date(now.getTime() + 18 * 3600_000);
+  const to = new Date(now.getTime() + 30 * 3600_000);
+  const day = (d: Date) => new Date(d.getTime() + 345 * 60_000).toISOString().slice(0, 10);
+  const candidates = await db()
+    .select({ id: schema.bookings.id })
+    .from(schema.bookings)
+    .where(
+      and(
+        eq(schema.bookings.status, 'TICKETED'),
+        sql`exists (select 1 from booking_segments s where s.booking_id = bookings.id and s.departure_date between ${day(from)} and ${day(to)})`,
+        sql`not exists (select 1 from notification_outbox o where o.booking_id = bookings.id and o.event = 'TRAVEL_REMINDER')`,
+      ),
+    )
+    .limit(500);
+  let queued = 0;
+  for (const { id } of candidates) {
+    const v = await bookingVars(db(), id);
+    const first = v?.segments[0];
+    if (!v || !first) continue;
+    const departs = new Date(`${first.departureDate}T${first.departureTime ?? '06:00'}:00+05:45`);
+    if (departs < from || departs > to) continue;
+    const ids = await db().transaction((tx) =>
+      notify(tx, {
+        event: 'TRAVEL_REMINDER',
+        to: { email: v.booking.contactEmail, phone: v.booking.contactPhone },
+        vars: { ...v.vars, departure: nepalText(departs) },
+        dedupeKey: `booking:${id}:TRAVEL_REMINDER`,
+        bookingId: id,
+        agencyId: v.booking.agencyId,
+      }),
+    );
+    queued += ids.length ? 1 : 0;
+  }
+  return { checked: candidates.length, queued };
+}
+

@@ -1,0 +1,126 @@
+import { NOTIFICATION_EVENT_INFO, type NotificationChannel, type NotificationEvent } from './notifications';
+
+/**
+ * Templates are plain text with {{variable}} placeholders. Staff can't write HTML: the email HTML is built
+ * here from the text (paragraphs, line breaks, links), with every value escaped. That keeps templates safe
+ * to edit in Operations and keeps all emails on one layout.
+ */
+export interface TemplateSeed {
+  event: NotificationEvent;
+  channel: NotificationChannel;
+  subject?: string;
+  body: string;
+  enabled?: boolean;
+}
+
+const SIGN = '\n\n— YatraHyve';
+
+export const DEFAULT_TEMPLATES: TemplateSeed[] = [
+  {
+    event: 'REGISTRATION',
+    channel: 'EMAIL',
+    subject: 'Welcome to YatraHyve, {{name}}',
+    body: 'Namaste {{name}},\n\nYour YatraHyve account is ready. Sign in with {{email}} to see your bookings, save travellers and check out faster.\n\n{{webUrl}}' + SIGN,
+  },
+  {
+    event: 'PASSWORD_RESET_CODE',
+    channel: 'EMAIL',
+    subject: '{{code}} is your YatraHyve password reset code',
+    body: 'Your YatraHyve password reset code is\n\n{{code}}\n\nIt expires in {{minutes}} minutes. If you didn’t ask for this, you can ignore this email.' + SIGN,
+  },
+  { event: 'PASSWORD_RESET_CODE', channel: 'SMS', body: '{{code}} is your YatraHyve password reset code. It expires in {{minutes}} min.', enabled: false },
+  {
+    event: 'BOOKING_CONFIRMED',
+    channel: 'EMAIL',
+    subject: 'Seats held for {{reference}}: pay by {{payBy}}',
+    body: 'Namaste {{name}},\n\nThe airline is holding your seats.\n\n{{itinerary}}\n\nBooking: {{reference}}\nTotal: {{total}}\nPay by: {{payBy}}\n\nIf payment isn’t completed by then, the airline releases the seats. Pay or check your booking here:\n{{manageUrl}}' + SIGN,
+  },
+  {
+    event: 'PAYMENT_CONFIRMED',
+    channel: 'EMAIL',
+    subject: 'Payment received for {{reference}}',
+    body: 'Namaste {{name}},\n\nWe’ve received your payment of {{total}} for booking {{reference}}. We’re issuing your ticket now and will email it to you shortly.\n\n{{itinerary}}\n\n{{manageUrl}}' + SIGN,
+  },
+  { event: 'PAYMENT_CONFIRMED', channel: 'SMS', body: 'YatraHyve: payment of {{total}} received for {{reference}}. Your e-ticket follows by email.', enabled: false },
+  {
+    event: 'TICKET_ISSUED',
+    channel: 'EMAIL',
+    subject: 'Your YatraHyve e-ticket — PNR {{pnr}} ({{reference}})',
+    body: 'Namaste {{name}},\n\nYour ticket is issued.\n\nPNR: {{pnr}}\nBooking: {{reference}}\n\n{{itinerary}}\n\nYour e-ticket is attached. You can also download it any time from Manage booking:\n{{manageUrl}}' + SIGN,
+  },
+  { event: 'TICKET_ISSUED', channel: 'SMS', body: 'YatraHyve: ticket issued for {{reference}}, PNR {{pnr}}. {{manageUrl}}', enabled: false },
+  {
+    event: 'BOOKING_CANCELLED',
+    channel: 'EMAIL',
+    subject: 'Booking {{reference}} is cancelled',
+    body: 'Namaste {{name}},\n\nYour booking {{reference}} has been cancelled.\n\n{{itinerary}}\n\nIf a refund is due, we’ll email you as soon as it’s approved.\n\n{{manageUrl}}' + SIGN,
+  },
+  {
+    event: 'REFUND_UPDATE',
+    channel: 'EMAIL',
+    subject: 'Refund {{refundStatus}} for {{reference}}',
+    body: 'Namaste {{name}},\n\nYour refund of {{refundAmount}} for booking {{reference}} has been {{refundStatus}}.\n\n{{refundDetail}}\n\n{{manageUrl}}' + SIGN,
+  },
+  {
+    event: 'TRAVEL_REMINDER',
+    channel: 'EMAIL',
+    subject: 'See you tomorrow: {{reference}}',
+    body: 'Namaste {{name}},\n\nA reminder that you fly soon.\n\n{{itinerary}}\n\nPNR: {{pnr}}\nFirst departure: {{departure}}\n\nPlease be at the airport at least an hour before departure with a photo ID. Your e-ticket is in Manage booking:\n{{manageUrl}}' + SIGN,
+  },
+  { event: 'TRAVEL_REMINDER', channel: 'SMS', body: 'YatraHyve: you fly {{departure}}, PNR {{pnr}}. Arrive 1 hour early with photo ID.', enabled: false },
+  {
+    event: 'AGENCY_APPROVED',
+    channel: 'EMAIL',
+    subject: '{{agencyName}} is approved on YatraHyve Business',
+    body: 'Namaste,\n\n{{agencyName}} ({{agencyCode}}) is approved. Your team can now sign in to YatraHyve Business:\n{{portalUrl}}\n\nTo pay for bookings from your wallet, transfer funds to our account and record the deposit in the portal.' + SIGN,
+  },
+  {
+    event: 'AGENCY_REJECTED',
+    channel: 'EMAIL',
+    subject: 'Your YatraHyve Business application',
+    body: 'Namaste,\n\nWe couldn’t approve {{agencyName}} ({{agencyCode}}) for YatraHyve Business.\n\nReason: {{reason}}\n\nReply to this email if you’d like us to review it again.' + SIGN,
+  },
+  {
+    event: 'WALLET_TRANSACTION',
+    channel: 'EMAIL',
+    subject: '{{what}}: {{amount}} ({{agencyCode}})',
+    body: 'Namaste,\n\n{{what}} on the {{agencyName}} wallet.\n\nAmount: {{amount}}\nBalance now: {{balance}}\nReference: {{reference}}\n{{note}}\n\nThe full statement is in YatraHyve Business.' + SIGN,
+  },
+];
+
+const VAR = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/g;
+
+/** Variables used by a template string. */
+export const usedVariables = (text: string) => [...text.matchAll(VAR)].map((m) => m[1]);
+
+/** What's wrong with a template, in plain words, or null when it's fine. */
+export function templateProblem(event: NotificationEvent, channel: NotificationChannel, subject: string | null, body: string): string | null {
+  const allowed = Object.keys(NOTIFICATION_EVENT_INFO[event].variables);
+  const unknown = [...new Set(usedVariables(`${subject ?? ''}\n${body}`))].filter((v) => !allowed.includes(v));
+  if (unknown.length) return `Unknown variable${unknown.length > 1 ? 's' : ''}: ${unknown.map((v) => `{{${v}}}`).join(', ')}. Available: ${allowed.map((v) => `{{${v}}}`).join(', ')}`;
+  if (/\{\{|\}\}/.test(`${subject ?? ''}${body}`.replace(VAR, ''))) return 'A placeholder is not closed: use {{name}}';
+  if (channel === 'EMAIL' && !subject?.trim()) return 'Emails need a subject';
+  return null;
+}
+
+/** Fill placeholders. Missing values render as empty. */
+export const fill = (text: string, vars: Record<string, unknown>) => text.replace(VAR, (_, k: string) => (vars[k] == null ? '' : String(vars[k])));
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const linkify = (escaped: string) => escaped.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#0f6b5c">${u}</a>`);
+
+/** Email HTML from the filled text: escaped, paragraphs on blank lines, links clickable, one layout. */
+export function emailHtml(text: string, subject: string) {
+  const paras = text
+    .trim()
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 14px">${linkify(esc(p)).replace(/\n/g, '<br/>')}</p>`)
+    .join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:#0f6b5c;margin-bottom:16px">YatraHyve</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">You received this because of activity on your YatraHyve booking or account.</div></div></body></html>`;
+}
+
+export function render(t: { channel: string; subject: string | null; body: string }, vars: Record<string, unknown>) {
+  const subject = t.subject ? fill(t.subject, vars).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
+  const text = fill(t.body, vars).replace(/\n{3,}/g, '\n\n').trim();
+  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '') : null };
+}

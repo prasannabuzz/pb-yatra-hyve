@@ -8,6 +8,8 @@ import { ensureCmsSeed } from './modules/cms/cms-seed';
 import { syncRbac } from './modules/identity/rbac.service';
 import { syncSuppliers } from './modules/suppliers/supplier-manager';
 import { syncPricing } from './modules/pricing/pricing.service';
+import { syncNotificationTemplates } from './modules/notifications/notification.service';
+import { syncSchedules } from './modules/jobs/scheduler';
 import { ensureBootstrapStaff } from './modules/identity/staff.service';
 
 async function main() {
@@ -21,6 +23,7 @@ async function main() {
   await syncRbac(handle.db);
   await syncSuppliers(handle.db);
   await syncPricing(env, handle.db);
+  await syncNotificationTemplates(handle.db);
   await ensureCmsSeed(handle.db, env);
   // The embedded dev DB is single-process, so create bootstrap staff here rather than from a second process.
   if (handle.kind === 'pglite') {
@@ -31,6 +34,8 @@ async function main() {
   await ctx.suppliers.load();
   const app = createApp(ctx);
   const stopJobs = startJobs(ctx);
+  // Rows for the recurring tasks, so Operations can list them even on instances that don't run jobs.
+  await syncSchedules(handle.db);
   const server = app.listen(env.PORT, () => {
     logger.info(
       {

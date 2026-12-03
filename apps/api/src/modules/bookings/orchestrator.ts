@@ -5,6 +5,7 @@ import { db, schema, type Tx } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { recordCreated, transition, type Actor } from '../../core/state-machine';
+import { notifyRefund } from '../notifications/booking-events';
 
 /**
  * Product-agnostic booking orchestration: who a booking is for, creating the header idempotently,
@@ -145,6 +146,7 @@ export async function queueRefund(
     .insert(schema.refunds)
     .values({ bookingId: input.bookingId, paymentId: input.payment.id, status: 'PENDING', amount, reason: input.reason })
     .returning();
+  await notifyRefund(tx, refund.id, 'approved');
   return refund;
 }
 

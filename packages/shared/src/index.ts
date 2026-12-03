@@ -6,3 +6,5 @@ export * from './permissions';
 export * from './suppliers';
 export * from './pricing';
 export * from './ledger';
+export * from './notifications';
+export * from './notification-templates';

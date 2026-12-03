@@ -5,6 +5,7 @@ import type { Db, Tx } from '../../db/client';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
+import { notify } from '../notifications/notification.service';
 
 /**
  * Double-entry ledger. The database guarantees the important parts (migration 0008):
@@ -205,6 +206,28 @@ export async function creditWalletForRefund(tx: Tx, input: { agencyId: string; r
   });
 }
 
+/** Email the agency about a wallet movement (in the posting transaction). */
+async function notifyWallet(tx: Tx, agencyId: string, input: { what: string; amount: number; reference: string; note?: string | null; dedupeKey: string }) {
+  const [a] = await tx.select().from(schema.agencies).where(eq(schema.agencies.id, agencyId));
+  if (!a) return;
+  const balance = await walletBalance(agencyId, tx);
+  await notify(tx, {
+    event: 'WALLET_TRANSACTION',
+    to: { email: a.email, phone: a.phone },
+    vars: {
+      agencyName: a.tradeName ?? a.legalName,
+      agencyCode: a.code,
+      what: input.what,
+      amount: `NPR ${input.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
+      balance: `NPR ${balance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
+      reference: input.reference,
+      note: input.note ?? '',
+    },
+    dedupeKey: input.dedupeKey,
+    agencyId,
+  });
+}
+
 export interface AdjustmentPayload {
   /** Generated when requested; makes the adjustment post exactly once. */
   requestId: string;
@@ -219,7 +242,7 @@ export async function postAdjustment(p: AdjustmentPayload, who: { requestedBy: s
   return db().transaction(async (tx) => {
     const wallet = await walletSpec(tx, p.agencyId);
     const signed = p.direction === 'CREDIT' ? -p.amount : p.amount; // credit to the wallet = negative entry
-    return postJournal(tx, {
+    const posted = await postJournal(tx, {
       idempotencyKey: `adjustment:${p.requestId}`,
       kind: 'WALLET_ADJUSTMENT',
       description: `Manual ${p.direction === 'CREDIT' ? 'credit' : 'debit'}: ${p.reason}`,
@@ -232,6 +255,10 @@ export async function postAdjustment(p: AdjustmentPayload, who: { requestedBy: s
         { account: ACCOUNTS.manualAdjustments(), amount: -signed },
       ],
     });
+    if (posted.created) {
+      await notifyWallet(tx, p.agencyId, { what: p.direction === 'CREDIT' ? 'Manual credit' : 'Manual debit', amount: p.amount, reference: posted.journal.reference, note: p.reason, dedupeKey: `journal:${posted.journal.id}` });
+    }
+    return posted;
   });
 }
 
@@ -318,6 +345,13 @@ export async function decideTopup(topupId: string, approve: boolean, staffId: st
       .set({ status: approve ? 'APPROVED' : 'REJECTED', decidedBy: staffId, decidedAt: new Date(), decisionNote: note, journalId, updatedAt: new Date() })
       .where(and(eq(schema.topupRequests.id, topupId), eq(schema.topupRequests.status, 'PENDING')))
       .returning();
+    await notifyWallet(tx, t.agencyId, {
+      what: approve ? 'Top-up credited' : 'Top-up rejected',
+      amount: t.amount,
+      reference: t.reference,
+      note: approve ? `Deposit ${t.bankReference}` : `Deposit ${t.bankReference} was not credited: ${note}`,
+      dedupeKey: `topup:${t.id}:${approve ? 'approved' : 'rejected'}`,
+    });
     return done;
   });
 }

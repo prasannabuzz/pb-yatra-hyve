@@ -16,6 +16,7 @@ import { pricingRoutes } from './pricing.routes';
 import { quotesFor } from '../modules/pricing/pricing.service';
 import { syncBookingLedgerSafe } from '../modules/ledger/ledger.service';
 import { financeRoutes } from './finance.routes';
+import { jobRoutes, notificationRoutes } from './notifications.routes';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { queueRefund } from '../modules/bookings/orchestrator';
@@ -23,6 +24,7 @@ import { verifyPayment } from '../modules/payments/payment.service';
 import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.service';
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
 import { bookingRows, bookingsDaily, emailFromCustomerId, getCustomer, listCustomers, paymentStatusCondition, report, ticketStatusCondition } from '../modules/admin/admin-queries';
+import { notifyRefund } from '../modules/notifications/booking-events';
 
 const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
 
@@ -44,6 +46,7 @@ registerApprovalHandler<RefundProcessPayload>('refund.process', async (p, { req,
     if (b.status === 'REFUND_PENDING') {
       await transition(tx, b.id, 'REFUND_PENDING', 'REFUNDED', { type: 'admin', id: approvedBy }, `Refund processed (${p.gatewayReference})`);
     }
+    await notifyRefund(tx, done.id, 'paid');
     return done.bookingId;
   }).then(syncBookingLedgerSafe);
   await audit(req, 'admin.refund.process', { type: 'refund', id: p.refundId }, { gatewayReference: p.gatewayReference, requestedBy, approvedBy });
@@ -86,6 +89,8 @@ export function adminRoutes(): Router {
   r.use('/suppliers', supplierRoutes());
   r.use('/pricing', pricingRoutes());
   r.use('/finance', financeRoutes());
+  r.use('/notifications', notificationRoutes());
+  r.use('/jobs', jobRoutes());
 
   // ---------------- dashboard
   r.get(
@@ -252,7 +257,7 @@ export function adminRoutes(): Router {
           .where(eq(schema.payments.bookingId, b.id))
           .orderBy(asc(schema.paymentEvents.createdAt)),
         db().select().from(schema.reservations).where(eq(schema.reservations.bookingId, b.id)),
-        db().select().from(schema.notifications).where(eq(schema.notifications.bookingId, b.id)),
+        db().select().from(schema.notificationOutbox).where(eq(schema.notificationOutbox.bookingId, b.id)).orderBy(asc(schema.notificationOutbox.createdAt)),
         db().select().from(schema.cancellations).where(eq(schema.cancellations.bookingId, b.id)),
         db().select().from(schema.refunds).where(eq(schema.refunds.bookingId, b.id)),
       ]);
@@ -278,7 +283,8 @@ export function adminRoutes(): Router {
         payments: payments.map((p) => ({ ...p, events: paymentEvents.filter((x) => x.e.paymentId === p.id).map((x) => x.e) })),
         reservations,
         apiCalls,
-        notifications,
+        // Messages about this booking (1.6 outbox). Recipient is the booking contact, already shown above.
+        notifications: notifications.map((n) => ({ id: n.id, template: n.event, event: n.event, channel: n.channel, status: n.status, recipient: n.recipient, attempts: n.attempts, createdAt: n.createdAt, sentAt: n.sentAt, error: n.lastError, sensitive: n.sensitive })),
         cancellations,
         refunds,
         // Price quotes show margin, so they need pricing access; null means "not allowed", [] means "none".

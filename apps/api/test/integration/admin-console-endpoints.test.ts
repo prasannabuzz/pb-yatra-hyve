@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { schema } from '../../src/db/client';
 import { customerIdFor } from '../../src/modules/admin/admin-queries';
 import { createHarness, futureDate, waitFor, type Harness } from '../support/harness';
@@ -158,9 +159,11 @@ describe('POST /api/bookings/lookup by PNR', () => {
 
 describe('customer password reset', () => {
   const email = 'reset-me@example.com';
-  const codeFromMail = () => {
-    const m = [...h.mailer.sent].reverse().find((x) => x.to === email);
-    return m?.text.match(/\b(\d{6})\b/)?.[1];
+  /** The newest reset code emailed to `email` (delivery is queued, so wait for it). */
+  const codeFromMail = async (after = 0) => {
+    const resetMails = () => h.mailer.sent.slice(after).filter((x) => x.to === email && x.subject.includes('password reset code'));
+    const all = await waitFor(async () => resetMails(), (m) => m.length > 0);
+    return all.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
   };
 
   beforeAll(async () => {
@@ -169,16 +172,18 @@ describe('customer password reset', () => {
   });
 
   it('answers the same for unknown emails and sends nothing', async () => {
-    const before = h.mailer.sent.length;
     const r = await h.post('/api/auth/password/forgot').send({ email: 'ghost@example.com' });
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ ok: true, expiresInMinutes: 15 });
-    expect(h.mailer.sent.length).toBe(before);
+    await new Promise((res) => setTimeout(res, 200)); // give queued delivery a chance
+    expect(h.mailer.sent.filter((m) => m.to === 'ghost@example.com')).toEqual([]);
+    expect(await h.db.select().from(schema.notificationOutbox).where(eq(schema.notificationOutbox.recipient, 'ghost@example.com'))).toEqual([]);
   });
 
   it('emails a code, verifies it, and changes the password once', async () => {
+    const sentBefore = h.mailer.sent.length;
     expect((await h.post('/api/auth/password/forgot').send({ email })).status).toBe(200);
-    const code = codeFromMail();
+    const code = await codeFromMail(sentBefore);
     expect(code).toMatch(/^\d{6}$/);
     const wrong = code === '000000' ? '111111' : '000000';
 
@@ -196,8 +201,9 @@ describe('customer password reset', () => {
 
   it('locks a code after 5 wrong attempts', async () => {
     await h.db.update(schema.passwordResets).set({ createdAt: new Date(Date.now() - 60_000) }); // skip resend throttle
+    const sentBefore = h.mailer.sent.length;
     await h.post('/api/auth/password/forgot').send({ email });
-    const code = codeFromMail()!;
+    const code = (await codeFromMail(sentBefore))!;
     const wrong = code === '000000' ? '111111' : '000000';
     for (let i = 0; i < 5; i++) expect((await h.post('/api/auth/password/verify').send({ email, code: wrong })).status).toBe(400);
     expect((await h.post('/api/auth/password/verify').send({ email, code })).status).toBe(400);

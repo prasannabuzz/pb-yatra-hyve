@@ -146,8 +146,13 @@ describe('one-way booking lifecycle', () => {
     expect(inv.status).toBe(200);
 
     // Confirmation email with attachment
-    const mail = h.mailer.sent.find((m) => m.subject.includes(b.reference));
+    // E-ticket email with the PDF (delivered from the notification outbox). Earlier emails: seats held, payment received.
+    const ticketMail = () => h.mailer.sent.find((m) => m.subject.includes(b.reference) && m.subject.includes('e-ticket'));
+    const mail = await waitFor(async () => ticketMail(), (m) => !!m);
     expect(mail?.attachments?.[0].contentType).toBe('application/pdf');
+    expect(h.mailer.sent.filter((m) => m.subject.includes(b.reference)).map((m) => m.subject.split(':')[0].split(' for')[0])).toEqual(
+      expect.arrayContaining(['Seats held', 'Payment received']),
+    );
 
     // History recorded each step
     const hist = await h.db.select().from(schema.bookingStatusHistory).innerJoin(schema.bookings, eq(schema.bookings.id, schema.bookingStatusHistory.bookingId)).where(eq(schema.bookings.reference, b.reference));

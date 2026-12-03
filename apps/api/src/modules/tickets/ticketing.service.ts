@@ -7,7 +7,7 @@ import { transition, type Actor } from '../../core/state-machine';
 import type { IssueResult } from '../../integrations/airlines/types';
 import { getBookingById, loadBookingParts } from '../bookings/booking-view';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
-import { sendTicketEmail } from '../notifications/notification.service';
+import '../notifications/ticket-attachment';
 
 /**
  * Issue tickets for a paid booking. Safe to call concurrently / repeatedly:
@@ -127,11 +127,7 @@ async function recordIssued(ctx: AppContext, bookingId: string, result: IssueRes
   });
   // Ledger: customer funds → supplier payable + revenue. Never blocks issuance.
   await syncBookingLedgerSafe(bookingId);
-  try {
-    await sendTicketEmail(ctx, bookingId);
-  } catch (e) {
-    logger.error({ err: e, bookingId }, 'Ticket email failed');
-  }
+  // The e-ticket email was queued by the TICKETED transition (notification outbox).
 }
 
 /** Resolve a TICKET_ISSUANCE_PENDING booking via Transaction Lookup. */

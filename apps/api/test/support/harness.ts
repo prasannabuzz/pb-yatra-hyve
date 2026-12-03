@@ -9,6 +9,9 @@ import { startBuddhaAirStub } from './buddha-air-stub';
 import { syncRbac } from '../../src/modules/identity/rbac.service';
 import { syncSuppliers } from '../../src/modules/suppliers/supplier-manager';
 import { syncPricing } from '../../src/modules/pricing/pricing.service';
+import { syncNotificationTemplates } from '../../src/modules/notifications/notification.service';
+import { startJobs } from '../../src/modules/jobs/reconciliation.job';
+import { syncSchedules } from '../../src/modules/jobs/scheduler';
 import { resetGuards } from '../../src/core/supplier-guard';
 
 export async function createHarness(envOverrides: Record<string, string> = {}) {
@@ -40,12 +43,16 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   await syncRbac(handle.db);
   await syncSuppliers(handle.db);
   await syncPricing(env, handle.db);
+  await syncNotificationTemplates(handle.db);
+  await syncSchedules(handle.db);
   resetGuards();
   resetAirportCache();
   const mailer = new MemoryMailer();
   const ctx: AppContext = buildContext(env, { mailer });
   await ctx.suppliers.load();
   const app = createApp(ctx);
+  // JOBS_ENABLED=false here: no pollers or scheduler, but jobs queued by a request are delivered at once.
+  const stopJobs = startJobs(ctx);
   const agent = supertest.agent(app);
   return {
     ctx,
@@ -59,6 +66,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
     post: (url: string) => agent.post(url).set('X-Requested-With', 'yatrahyve'),
     get: (url: string) => agent.get(url),
     close: async () => {
+      stopJobs();
       await stub.close();
       await handle.close();
     },

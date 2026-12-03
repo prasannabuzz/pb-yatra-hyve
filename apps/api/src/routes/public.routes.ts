@@ -23,6 +23,7 @@ import { handleCallback, initiatePayment, verifyLatestForBooking } from '../modu
 import { searchFlights } from '../modules/search/search.service';
 import { renderETicket } from '../modules/tickets/eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
+import { notify } from '../modules/notifications/notification.service';
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
@@ -333,10 +334,18 @@ export function publicRoutes(): Router {
       );
       const [exists] = await db().select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, body.email));
       if (exists) throw new AppError('CONFLICT', 'An account with this email already exists');
-      const [u] = await db()
-        .insert(schema.users)
-        .values({ email: body.email, passwordHash: await hashPassword(body.password), fullName: body.fullName, phone: body.phone ?? null })
-        .returning();
+      const passwordHash = await hashPassword(body.password);
+      const u = await db().transaction(async (tx) => {
+        const [row] = await tx.insert(schema.users).values({ email: body.email, passwordHash, fullName: body.fullName, phone: body.phone ?? null }).returning();
+        await notify(tx, {
+          event: 'REGISTRATION',
+          to: { email: row.email, phone: row.phone },
+          vars: { name: row.fullName, email: row.email, webUrl: req.ctx.env.PUBLIC_WEB_URL },
+          dedupeKey: `user:${row.id}:welcome`,
+          userId: row.id,
+        });
+        return row;
+      });
       issueCustomerSession(res, req.ctx, u);
       res.status(201).json({ user: { id: u.id, email: u.email, fullName: u.fullName } });
     }),

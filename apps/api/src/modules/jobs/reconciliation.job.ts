@@ -1,4 +1,6 @@
+import { and, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
+import { db, schema } from '../../db/client';
 import { logger } from '../../core/logger';
 import { expireHolds } from '../bookings/booking.service';
 import { reconcilePayments } from '../payments/payment.service';
@@ -6,9 +8,13 @@ import { purgeExpiredOffers } from '../search/search.service';
 import { reconcileTicketing } from '../tickets/ticketing.service';
 import { runLedgerCheck } from '../ledger/ledger.service';
 import { promoteScheduled } from '../cms/cms-entries.service';
+import { queueTravelReminders } from '../notifications/booking-events';
+import { attachJobRunner, pruneJobs, runDueJobs } from './jobs.service';
+import { registerSchedule, syncSchedules, tickScheduler } from './scheduler';
 
 let running = false;
 
+/** Booking reconciliation: payments, ticketing, expired holds, stale offers. Also "Run jobs now" in Operations. */
 export async function runJobsOnce(ctx: AppContext) {
   if (running) return { skipped: true };
   running = true;
@@ -25,36 +31,90 @@ export async function runJobsOnce(ctx: AppContext) {
   }
 }
 
+/** Wipe one-time codes from outbox rows that are finished or expired; mark expired pending ones skipped. */
+export async function notificationHousekeeping() {
+  const now = new Date();
+  const expired = await db()
+    .update(schema.notificationOutbox)
+    .set({ status: 'SKIPPED', lastError: 'Expired before it could be delivered', payload: { wiped: true }, updatedAt: now })
+    .where(and(inArray(schema.notificationOutbox.status, ['PENDING', 'FAILED']), isNotNull(schema.notificationOutbox.expiresAt), lt(schema.notificationOutbox.expiresAt, now)))
+    .returning({ id: schema.notificationOutbox.id });
+  const wiped = await db()
+    .update(schema.notificationOutbox)
+    .set({ payload: { wiped: true } })
+    .where(
+      and(
+        eq(schema.notificationOutbox.sensitive, true),
+        sql`${schema.notificationOutbox.payload}->>'wiped' is null`,
+        or(inArray(schema.notificationOutbox.status, ['SENT', 'SKIPPED', 'DEAD', 'CANCELLED']), lt(schema.notificationOutbox.expiresAt, now)),
+      ),
+    )
+    .returning({ id: schema.notificationOutbox.id });
+  return { expired: expired.length, wiped: wiped.length, prunedJobs: await pruneJobs(14) };
+}
+
+// ---------------------------------------------------------------- recurring tasks (one instance runs each)
+
+registerSchedule({
+  name: 'bookings.reconcile',
+  label: 'Booking reconciliation',
+  description: 'Confirms pending payments and ticket issuance with the gateway and airline, expires unpaid holds, clears stale search offers.',
+  intervalSeconds: (ctx) => ctx.env.JOBS_INTERVAL_SECONDS,
+  run: runJobsOnce,
+});
+registerSchedule({
+  name: 'cms.publish-scheduled',
+  label: 'CMS scheduled publishing',
+  description: 'Publishes CMS entries whose scheduled time has come.',
+  intervalSeconds: () => 30,
+  run: () => promoteScheduled(),
+});
+registerSchedule({
+  name: 'ledger.check',
+  label: 'Ledger check',
+  description: 'Posts any missing booking journals, then confirms every balance matches its entries.',
+  intervalSeconds: (ctx) => ctx.env.LEDGER_CHECK_INTERVAL_MINUTES * 60,
+  run: async () => {
+    const c = await runLedgerCheck();
+    if (!c.ok) throw new Error(`Ledger check failed: ${(c.mismatches as unknown[]).length} mismatches, ${c.unbalancedJournals} unbalanced journals`);
+    return { ok: c.ok, posted: c.posted, accounts: c.accountsChecked };
+  },
+});
+registerSchedule({
+  name: 'notifications.travel-reminders',
+  label: 'Travel reminders',
+  description: 'Queues a reminder for ticketed bookings departing in about a day.',
+  intervalSeconds: () => 3600,
+  run: () => queueTravelReminders(),
+});
+registerSchedule({
+  name: 'maintenance.housekeeping',
+  label: 'Housekeeping',
+  description: 'Wipes delivered one-time codes, skips expired messages, deletes finished jobs older than 14 days.',
+  intervalSeconds: () => 3600,
+  run: notificationHousekeeping,
+});
+
+/**
+ * Start background work for this instance (when JOBS_ENABLED):
+ * - the job queue worker (notification delivery and other queued jobs), polled every few seconds;
+ * - the scheduler, which runs each due recurring task on exactly one instance;
+ * - per-instance supplier tasks (cache refresh, health probes): every instance needs its own.
+ * Every instance, jobs enabled or not, delivers the jobs it queues itself straight away.
+ */
 export function startJobs(ctx: AppContext): () => void {
-  if (!ctx.env.JOBS_ENABLED) return () => undefined;
-  const t = setInterval(() => {
-    runJobsOnce(ctx).catch((e) => logger.error({ err: e }, 'Reconciliation job failed'));
-  }, ctx.env.JOBS_INTERVAL_SECONDS * 1000);
-  t.unref();
-  // CMS scheduled publishing runs on its own short tick, independent of booking reconciliation.
-  const cms = setInterval(() => {
-    promoteScheduled().catch((e) => logger.error({ err: e }, 'CMS scheduled publish failed'));
-  }, 30_000);
-  cms.unref();
-  // Supplier changes made on another instance, then periodic health probes.
-  const supRefresh = setInterval(() => {
-    ctx.suppliers.refreshIfChanged().catch((e) => logger.error({ err: e }, 'Supplier refresh failed'));
-  }, 60_000);
-  supRefresh.unref();
-  const health = setInterval(() => {
-    ctx.suppliers.healthCheckAll().catch((e) => logger.error({ err: e }, 'Supplier health check failed'));
-  }, ctx.env.SUPPLIER_HEALTH_INTERVAL_SECONDS * 1000);
-  health.unref();
-  // Ledger: post any booking journals a crash left out, then verify balances.
-  const ledger = setInterval(() => {
-    runLedgerCheck().catch((e) => logger.error({ err: e }, 'Ledger check failed'));
-  }, ctx.env.LEDGER_CHECK_INTERVAL_MINUTES * 60_000);
-  ledger.unref();
+  attachJobRunner(ctx);
+  if (!ctx.env.JOBS_ENABLED) return () => attachJobRunner(null);
+  syncSchedules().catch((e) => logger.error({ err: e }, 'Schedule sync failed'));
+  const timers = [
+    setInterval(() => runDueJobs(ctx).catch((e) => logger.error({ err: e }, 'Job worker failed')), ctx.env.JOB_POLL_SECONDS * 1000),
+    setInterval(() => tickScheduler(ctx).catch((e) => logger.error({ err: e }, 'Scheduler tick failed')), 5_000),
+    setInterval(() => ctx.suppliers.refreshIfChanged().catch((e) => logger.error({ err: e }, 'Supplier refresh failed')), 60_000),
+    setInterval(() => ctx.suppliers.healthCheckAll().catch((e) => logger.error({ err: e }, 'Supplier health check failed')), ctx.env.SUPPLIER_HEALTH_INTERVAL_SECONDS * 1000),
+  ];
+  for (const t of timers) t.unref();
   return () => {
-    clearInterval(ledger);
-    clearInterval(t);
-    clearInterval(cms);
-    clearInterval(supRefresh);
-    clearInterval(health);
+    for (const t of timers) clearInterval(t);
+    attachJobRunner(null);
   };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Armchair, BarChart3, Bell, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { Armchair, BarChart3, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -91,6 +91,8 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       title: 'Platform',
       items: [
         { to: '/suppliers', label: 'Suppliers', Icon: PlugZap, badge: alerts?.apiFailures24h, perm: ['supplier.view', 'integration.logs.view'] },
+        { to: '/notifications', label: 'Notifications', Icon: Mail, perm: ['notification.view', 'notification.manage'] },
+        { to: '/jobs', label: 'Background jobs', Icon: Timer, perm: ['system.view', 'system.operate'] },
         { to: '/reports', label: 'Reports & analytics', Icon: BarChart3, perm: ['report.view'] },
         { to: '/system', label: 'System', Icon: Settings, perm: ['system.view'] },
       ],

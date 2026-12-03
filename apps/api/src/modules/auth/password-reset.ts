@@ -13,6 +13,7 @@ import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { maskValue } from '../../core/mask';
 import { hashPassword } from './auth';
+import { notify } from '../notifications/notification.service';
 
 export const RESET_CODE_TTL_MIN = 15;
 const MAX_ATTEMPTS = 5;
@@ -30,35 +31,24 @@ export async function requestPasswordReset(ctx: AppContext, email: string): Prom
   if (last && Date.now() - last.createdAt.getTime() < RESEND_AFTER_MS) return; // throttle resends silently
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const expiresAt = new Date(Date.now() + RESET_CODE_TTL_MIN * 60_000);
   await db().transaction(async (tx) => {
     await tx
       .update(schema.passwordResets)
       .set({ usedAt: new Date() })
       .where(and(eq(schema.passwordResets.userId, u.id), isNull(schema.passwordResets.usedAt)));
-    await tx.insert(schema.passwordResets).values({
+    const [pr] = await tx.insert(schema.passwordResets).values({ userId: u.id, codeHash: await bcrypt.hash(code, 10), expiresAt }).returning({ id: schema.passwordResets.id });
+    // Sensitive: the outbox payload is wiped once delivered or expired, and never shown in Operations.
+    await notify(tx, {
+      event: 'PASSWORD_RESET_CODE',
+      to: { email: u.email, phone: u.phone },
+      vars: { code, minutes: RESET_CODE_TTL_MIN },
+      dedupeKey: `password-reset:${pr.id}`,
       userId: u.id,
-      codeHash: await bcrypt.hash(code, 10),
-      expiresAt: new Date(Date.now() + RESET_CODE_TTL_MIN * 60_000),
+      expiresAt,
     });
   });
-
-  if (!ctx.mailer.isConfigured()) {
-    // Local development only: there is no way to deliver the code, so make it visible to the developer.
-    if (ctx.env.NODE_ENV !== 'production') logger.warn({ email: maskValue(email), code }, 'SMTP not configured: password reset code (dev only)');
-    else logger.error({ email: maskValue(email) }, 'SMTP not configured: password reset code could not be sent');
-    return;
-  }
-  const text = `Your YatraHyve password reset code is ${code}. It expires in ${RESET_CODE_TTL_MIN} minutes. If you didn't ask for this, you can ignore this email.`;
-  try {
-    await ctx.mailer.send({
-      to: u.email,
-      subject: `${code} is your YatraHyve password reset code`,
-      text,
-      html: `<p>Your YatraHyve password reset code is</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${RESET_CODE_TTL_MIN} minutes. If you didn't ask for this, you can ignore this email.</p>`,
-    });
-  } catch (err) {
-    logger.error({ err, email: maskValue(email) }, 'Failed to send password reset email');
-  }
+  if (!ctx.mailer.isConfigured() && ctx.env.NODE_ENV === 'production') logger.error({ email: maskValue(email) }, 'SMTP not configured: password reset code cannot be delivered');
 }
 
 /** Checks the code; counts wrong attempts. Returns the reset row when valid. */

@@ -11,8 +11,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.3 — Supplier framework | ✅ Done (2026-12-03) |
 | 1.4 — Pricing engine | ✅ Done (2026-12-03) |
 | 1.5 — Ledger & wallet | ✅ Done (2026-12-03) |
-| 1.6 — Notifications & jobs | ⏭ Next |
-| 1.7 — Payments | Pending |
+| 1.6 — Notifications & jobs | ✅ Done (2026-12-03) |
+| 1.7 — Payments | ⏭ Next |
 | Steps 2–7 | Pending |
 
 ---
@@ -454,3 +454,111 @@ Typecheck is clean and the build succeeds. Checked in the browser against a thro
   (they are B2B and not spendable elsewhere).
 
 **Next:** 1.6 Notifications & jobs.
+
+---
+
+## 1.6 — Notifications & jobs (2026-12-03)
+
+Design: [notifications.md](notifications.md).
+
+**Completed**
+- **Transactional outbox.** Business code calls `notify(tx, …)` inside the transaction that makes the change, so
+  a committed change always gets its message and a rolled-back one never does. Each message has a dedupe key
+  (one message per event per channel), and every delivery attempt is logged in the existing `notifications`
+  table, which is now the delivery log.
+- **11 events wired**, covering the spec §10 list except campaigns and verification OTP (see Outstanding):
+  - registration and password reset code;
+  - booking confirmed (seats held, pay by), payment received, e-ticket (PDF attached), cancellation, refund
+    approved and refund paid. These hook into the booking state machine, so every path sends the same message;
+  - travel reminder about a day before departure;
+  - agency approved or rejected;
+  - wallet top-up credited or rejected, and manual adjustment.
+- **Editable templates** (event × channel × locale):
+  - Plain text with `{{variables}}`. Each event lists its variables with sample values.
+  - Validation on save; versioned; audited; optimistic concurrency.
+  - Email HTML is generated from the text in one escaped layout, so staff can't inject HTML.
+- **Channels.** Email is live through SMTP. SMS, push and WhatsApp have the sender interface and SMS templates
+  (off by default), but **no provider**: their messages are marked *skipped*, never reported as sent.
+  Operations shows each channel as *Live* or *Not connected*.
+- **One-time codes:** the subject isn't stored, the code is wiped once delivered or expired, an expired code is
+  never sent late, and codes can't be retried or resent.
+- **Durable job queue** (`jobs`):
+  - claimed with `FOR UPDATE SKIP LOCKED` under a 5-minute lease, so a dead worker's job is picked up again;
+  - exponential backoff (30 s → 1 h), then *dead* with an `onDead` hook;
+  - jobs a request queues are run straight away in that process; the poller retries and catches up.
+- **Scheduler** (`job_schedules`): each recurring task runs on exactly one instance (compare-and-set on
+  `next_run_at`), with its last status, duration and result stored. The 1.0 interval worker and the ledger check
+  are now scheduled tasks, along with CMS scheduled publishing, travel reminders and housekeeping.
+- **Operations UI** (new):
+  - **Notifications:** channel status and a 24-hour summary; a message log with filters, retry and resend;
+    templates with an editor, variable picker and sandboxed preview.
+  - **Background jobs:** recurring tasks with run now and pause/resume; the queue with retry and cancel.
+  - Booking detail shows the booking's messages.
+  - Both pages have demo data in the design preview.
+
+**Database changes:** `0009_notifications_jobs` adds `notification_templates`, `notification_outbox`, `jobs`
+and `job_schedules`, and adds `notifications.outbox_id`. The old one-row-per-template unique index is replaced
+by "one SENT row per outbox message". The migration is additive; existing rows are kept.
+
+Verified on a copy of the real dev database (which was at 1.0):
+- All 10 migrations apply.
+- 15 default templates are created, and a second sync creates none.
+- The 3 existing delivery-log rows are kept.
+- Travel reminders, housekeeping and the ledger check run as scheduled tasks and report OK.
+
+**API changes**
+- New `/api/admin/notifications` endpoints (overview, template edit and preview, message log, retry, resend)
+  and `/api/admin/jobs` endpoints (tasks, queue, run now, pause, retry, cancel); see
+  [notifications.md](notifications.md#api).
+- `GET /api/admin/bookings/:ref` returns the booking's messages from the outbox under `notifications`.
+- New permissions `notification.view` (Operations Manager, Booking Executive, Customer Support) and
+  `notification.manage` (Operations Manager). The jobs pages use the existing `system.view` / `system.operate`.
+- New env `JOB_POLL_SECONDS` (default 5).
+- The template defaults and renderer moved to `@yatrahyve/shared`, so the Operations demo renders the same text.
+
+**Tests:** 175/175 pass (154 existing, 21 new in `notifications-jobs.test.ts`, plus refund-email checks in an
+existing test).
+- Outbox: written with the business change and rolled back with it; dedupe; HTML escaping.
+- Retries: backoff to dead, then retry from Operations.
+- Channels: an unconnected channel is skipped, then delivered once an SMS sender is connected.
+- Templates:
+  - variable, placeholder and subject validation; a stale edit is refused; audited;
+  - preview with sample values;
+  - the password reset email can't be switched off; switching a template off skips queued messages.
+- One-time codes: wiped after sending, never retried or resent, and an expired code is skipped.
+- Message log: recipient masking and search; resend.
+- Job queue: overlapping workers run each job once; an expired lease is recovered and a live one is not;
+  retry and cancel; permissions.
+- Scheduler: a due task runs once and moves to its next slot; pause, resume and run now.
+- Travel reminder sent once; agency approval and wallet top-up emails; refund approved and paid emails.
+
+Existing tests were updated for queued delivery: they wait for the email instead of expecting it before the
+response returns.
+
+Typecheck is clean and the build succeeds. Checked in the design preview:
+- Notifications: message log, templates list, editor drawer and sandboxed email preview.
+- Background jobs: tasks, queue, and retry of a failed job.
+- Booking detail: the *Messages sent* panel.
+- Table cells were not wrapping long descriptions; fixed.
+
+**Outstanding / notes**
+- **No SMS, push or WhatsApp provider.** The interfaces and SMS templates exist; choose a provider (SMS sender
+  IDs in Nepal need NTA registration) and implement `IMessageSender`.
+- **Promotional campaigns** are deferred to Step 4: they need marketing consent and unsubscribe handling.
+- **Email/phone verification OTP** at registration isn't built. The only one-time code is password reset.
+- **B2B booking messages** go to the booking contact the agency entered, not to the agency.
+- **Templates are English only.** The table supports locales, but no Nepali templates have been written.
+- **Bounces and delivery receipts** from the email provider aren't processed.
+- **Existing roles** don't get `notification.view` / `notification.manage` automatically. Add them in
+  Roles & permissions; Super Admin always has them.
+- **Multi-instance:** at least one instance must run with `JOBS_ENABLED=true`, otherwise retries and
+  recurring tasks stop. Instances without it still send what they queue.
+- A job can run twice after a crash between sending and recording success, so a duplicate email is possible
+  in that rare case. A message is never lost.
+- `npm audit` still lists the same 4 moderate dev-only advisories as 1.5; nothing changed.
+
+**External dependencies:**
+- SMTP account with SPF/DKIM on the sending domain.
+- Later: an SMS / WhatsApp provider.
+
+**Next:** 1.7 Payments.

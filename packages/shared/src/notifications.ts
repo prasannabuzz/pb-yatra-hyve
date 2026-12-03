@@ -1,0 +1,144 @@
+/**
+ * Notifications (milestone 1.6).
+ *
+ * Business code records an *event* in the outbox, in the same database transaction as the change it
+ * describes. A worker renders the editable template for each channel and delivers it, with retries.
+ */
+export const NOTIFICATION_CHANNELS = ['EMAIL', 'SMS', 'PUSH', 'WHATSAPP'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = { EMAIL: 'Email', SMS: 'SMS', PUSH: 'Push', WHATSAPP: 'WhatsApp' };
+
+export const NOTIFICATION_EVENTS = [
+  'REGISTRATION',
+  'PASSWORD_RESET_CODE',
+  'BOOKING_CONFIRMED',
+  'PAYMENT_CONFIRMED',
+  'TICKET_ISSUED',
+  'BOOKING_CANCELLED',
+  'REFUND_UPDATE',
+  'TRAVEL_REMINDER',
+  'AGENCY_APPROVED',
+  'AGENCY_REJECTED',
+  'WALLET_TRANSACTION',
+] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+export interface NotificationEventInfo {
+  label: string;
+  /** When it is sent. */
+  trigger: string;
+  audience: 'customer' | 'agency';
+  /** Variables a template may use, with an example value for previews. */
+  variables: Record<string, string>;
+  /** Contains a secret (a one-time code): the payload is wiped once delivered or expired, and never shown. */
+  sensitive?: boolean;
+}
+
+const BOOKING_VARS = {
+  name: 'Sita Rai',
+  reference: 'YHK7Q2WD',
+  pnr: 'B7XK2Q',
+  itinerary: 'Buddha Air U4 601: KTM → PKR, 2026-12-18 07:30',
+  total: 'NPR 7,580',
+  manageUrl: 'https://yatrahyve.com/manage?ref=YHK7Q2WD',
+};
+
+export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEventInfo> = {
+  REGISTRATION: { label: 'Welcome', trigger: 'A customer creates an account', audience: 'customer', variables: { name: 'Sita Rai', email: 'sita@example.com', webUrl: 'https://yatrahyve.com' } },
+  PASSWORD_RESET_CODE: { label: 'Password reset code', trigger: 'A customer asks to reset their password', audience: 'customer', variables: { code: '482913', minutes: '15' }, sensitive: true },
+  BOOKING_CONFIRMED: { label: 'Booking confirmed (seats held)', trigger: 'The airline confirms the reservation; payment is due', audience: 'customer', variables: { ...BOOKING_VARS, payBy: '2026-12-03 14:45 (Nepal time)' } },
+  PAYMENT_CONFIRMED: { label: 'Payment received', trigger: 'A payment is verified with the gateway', audience: 'customer', variables: BOOKING_VARS },
+  TICKET_ISSUED: { label: 'E-ticket', trigger: 'Tickets are issued. The e-ticket PDF is attached to emails.', audience: 'customer', variables: BOOKING_VARS },
+  BOOKING_CANCELLED: { label: 'Booking cancelled', trigger: 'A booking is cancelled', audience: 'customer', variables: BOOKING_VARS },
+  REFUND_UPDATE: {
+    label: 'Refund update',
+    trigger: 'A refund is approved, and again when it is paid out',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, refundAmount: 'NPR 5,000', refundStatus: 'approved', refundDetail: 'We will pay it back to your original payment method within 7 working days.' },
+  },
+  TRAVEL_REMINDER: { label: 'Travel reminder', trigger: 'About 24 hours before the first departure of a ticketed booking', audience: 'customer', variables: { ...BOOKING_VARS, departure: '2026-12-18 07:30 (Nepal time)' } },
+  AGENCY_APPROVED: { label: 'Agency approved', trigger: 'Operations approves an agency', audience: 'agency', variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', portalUrl: 'https://yatrahyve.com/business' } },
+  AGENCY_REJECTED: { label: 'Agency application declined', trigger: 'Operations rejects an agency application', audience: 'agency', variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', reason: 'PAN certificate could not be verified' } },
+  WALLET_TRANSACTION: {
+    label: 'Wallet transaction',
+    trigger: 'A top-up is credited or rejected, or a manual adjustment is posted',
+    audience: 'agency',
+    variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', what: 'Top-up credited', amount: 'NPR 50,000', balance: 'NPR 1,25,000', reference: 'JN7Q2K9WXB', note: 'NIBL-4471902' },
+  },
+};
+
+export const OUTBOX_STATUSES = ['PENDING', 'SENT', 'FAILED', 'DEAD', 'SKIPPED', 'CANCELLED'] as const;
+export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
+
+export interface NotificationTemplateView {
+  id: string;
+  event: NotificationEvent;
+  channel: NotificationChannel;
+  locale: string;
+  subject: string | null;
+  body: string;
+  enabled: boolean;
+  version: number;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+export interface NotificationChannelStatus {
+  channel: NotificationChannel;
+  configured: boolean;
+  provider: string | null;
+  /** Why it isn't live, in plain words. */
+  note: string | null;
+}
+
+export interface OutboxView {
+  id: string;
+  event: NotificationEvent;
+  channel: NotificationChannel;
+  /** Masked unless the viewer can see customer details. */
+  recipient: string;
+  status: OutboxStatus;
+  attempts: number;
+  lastError: string | null;
+  subject: string | null;
+  bookingReference: string | null;
+  agencyCode: string | null;
+  createdAt: string;
+  sentAt: string | null;
+  nextAttemptAt: string | null;
+  /** One-time code: can't be retried or resent. */
+  sensitive: boolean;
+}
+
+// ---------------------------------------------------------------- jobs
+
+export const JOB_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'DEAD', 'CANCELLED'] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+export interface JobView {
+  id: string;
+  kind: string;
+  status: JobStatus;
+  attempts: number;
+  maxAttempts: number;
+  runAt: string;
+  lastError: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  /** Short description of what it is for, e.g. the outbox message it delivers. */
+  label: string | null;
+}
+
+export interface ScheduleView {
+  name: string;
+  label: string;
+  description: string;
+  intervalSeconds: number;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastStatus: 'OK' | 'FAILED' | null;
+  lastDurationMs: number | null;
+  lastError: string | null;
+  lastResult: unknown;
+}
