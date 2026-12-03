@@ -32,7 +32,8 @@ Each journal's entries sum to zero. An account's balance is the sum of its entri
 | `SUPPLIER_PAYABLE:<supplier>` | SUPPLIER_PAYABLE | credit | Net fares owed to the supplier for issued tickets. |
 | `PLATFORM_REVENUE` | PLATFORM_REVENUE | credit | Markup + fees − discounts − agency commission. |
 | `GATEWAY_CLEARING:<gateway>` | GATEWAY_CLEARING | debit | Collected by a gateway, not yet settled to our bank. |
-| `BANK` | BANK | debit | Agency deposits and customer bank transfers received. |
+| `BANK` | BANK | debit | Our bank: deposits, bank transfers and gateway settlements received; supplier payments made. |
+| `GATEWAY_FEES` | GATEWAY_FEES | debit | Fees gateways deducted from settlements (3.5). |
 | `CANCELLATION_SUSPENSE` | CANCELLATION_SUSPENSE | debit | Refunds on issued tickets, to recover from the supplier. |
 | `MANUAL_ADJUSTMENTS` | MANUAL_ADJUSTMENTS | debit | Offset for approved manual wallet corrections. |
 
@@ -44,12 +45,16 @@ Accounts are created on first use.
 | --- | --- | --- | --- | --- |
 | Payment verified (SUCCESS) | `PAYMENT_CAPTURED` | Gateway clearing (bank transfer: Bank) | Customer funds | `payment:<id>:captured` |
 | Booking ticketed | `BOOKING_TICKETED` | Customer funds (total) | Supplier payable (net fare), revenue (total − net − commission), agency wallet (commission, B2B) | `booking:<id>:ticketed` |
-| Refund approved | `REFUND_QUEUED` | Cancellation suspense (refund of the payment the ticket used) **or** customer funds (e.g. a duplicate payment) | Refunds payable | `refund:<id>:queued` |
+| Refund approved (by a finance manager, 3.5) | `REFUND_QUEUED` | Cancellation suspense (refund of the payment the ticket used) **or** customer funds (e.g. a duplicate payment) | Refunds payable | `refund:<id>:queued` |
 | Refund paid out | `REFUND_PAID` | Refunds payable | Gateway clearing | `refund:<id>:paid` |
 | Top-up verified | `WALLET_TOPUP` | Bank | Agency wallet | `topup:<id>` |
 | Manual adjustment | `WALLET_ADJUSTMENT` | Wallet or manual adjustments, by direction | the other | `adjustment:<requestId>` |
 | Booking paid from wallet | `WALLET_BOOKING_DEBIT` | Agency wallet | Customer funds | `booking:<id>:wallet-debit` |
 | Refund to wallet | `WALLET_REFUND_CREDIT` | Refunds payable | Agency wallet | `refund:<id>:paid` |
+| Gateway settlement posted (3.5) | `GATEWAY_SETTLEMENT` | Bank (net), gateway fees (fees) | Gateway clearing (gross) | `settlement:<id>` |
+| Supplier paid (3.5) | `SUPPLIER_PAYMENT` | Supplier payable | Bank | `supplier-payment:<code>:<BANKREF>` |
+
+A refund that is only *requested* or was *rejected* posts nothing ([finance.md](finance.md#refunds-one-workflow-for-every-product)).
 
 Since 1.7 the wallet payment method ([payments.md](payments.md#agency-wallet)) posts the last two. A wallet
 payment gets no `PAYMENT_CAPTURED` journal (the debit already moved the money), and a refund of a wallet payment
@@ -178,7 +183,7 @@ that this stays outside Nepal Rastra Bank's payment-service licensing before off
 ## Not covered yet
 
 - Paying for bookings from the wallet (1.7) and the portal wallet screens (Step 5).
-- Settling supplier payables and gateway clearing against bank statements: the accounts exist, the
-  settlement workflow doesn't.
 - Recovering ticketed refunds from the supplier (cancellation suspense).
-- Invoices and VAT on our fees (see pricing.md).
+- Gateway settlements, supplier payments, receivables and invoices arrived in 3.5: see
+  [finance.md](finance.md).
+- The hourly check also issues any missing invoices (3.5).

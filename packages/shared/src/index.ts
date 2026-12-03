@@ -16,3 +16,4 @@ export * from './booking-ops';
 export * from './reports';
 export * from './customer-admin';
 export * from './supplier-admin';
+export * from './finance';

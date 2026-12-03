@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -16,7 +16,7 @@ interface NavItem {
 }
 
 function useAlerts() {
-  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; openCancellations?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
+  const [a, setA] = useState<{ needsAttention: number; failed: number; pendingPayments: number; pendingTopups?: number; pendingBankTransfers?: number; openSupportTickets?: number; openCancellations?: number; refundsToApprove?: number; apiFailures24h: number; confirmedReservations: number; paidAwaitingTicket: number } | null>(null);
   useEffect(() => {
     const load = () =>
       get('/dashboard')
@@ -80,13 +80,16 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       items: [
         { to: '/payments', label: 'Payments', Icon: CreditCard, badge: alerts?.pendingPayments, perm: ['payment.view'] },
         { to: '/bank-transfers', label: 'Bank transfers', Icon: Building2, badge: alerts?.pendingBankTransfers, perm: ['payment.view', 'payment.bank.verify'] },
-        { to: '/refunds', label: 'Refunds', Icon: Undo2, perm: ['payment.view'] },
+        { to: '/refunds', label: 'Refunds', Icon: Undo2, badge: alerts?.refundsToApprove, perm: ['payment.view'] },
+        { to: '/reconciliation', label: 'Reconciliation', Icon: Scale, perm: ['finance.ledger.view', 'payment.view'] },
+        { to: '/payables', label: 'Payables & receivables', Icon: HandCoins, perm: ['finance.ledger.view'] },
+        { to: '/invoices', label: 'Invoices', Icon: FileText, perm: ['finance.ledger.view'] },
         { to: '/ledger', label: 'Ledger', Icon: BookOpenCheck, perm: ['finance.ledger.view'] },
         { to: '/wallets', label: 'Agency wallets', Icon: Wallet, perm: ['finance.ledger.view'] },
         { to: '/topups', label: 'Top-ups', Icon: Landmark, badge: alerts?.pendingTopups, perm: ['finance.ledger.view', 'finance.topup.verify'] },
         { to: '/payment-methods', label: 'Payment methods', Icon: SlidersHorizontal, perm: ['payment.view', 'payment.config.manage'] },
         { to: '/pricing', label: 'Pricing', Icon: Tags, perm: ['pricing.view', 'pricing.manage'] },
-        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
+        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'refund.approve', 'finance.supplier.pay', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
       ],
     },
     {

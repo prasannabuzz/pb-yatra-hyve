@@ -24,8 +24,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.2 — Dashboard & reporting | ✅ Done |
 | 3.3 — Customer management | ✅ Done |
 | 3.4 — Supplier management | ✅ Done |
-| 3.5 — Finance: payments, refunds & reconciliation | ⏭ Next |
-| 3.6 — Support desk: escalation & SLAs | Pending |
+| 3.5 — Finance: payments, refunds & reconciliation | ✅ Done |
+| 3.6 — Support desk: escalation & SLAs | ⏭ Next |
 | 3.7 — Audit trail & Operations acceptance | Pending |
 | Steps 4–7 | Pending |
 
@@ -1629,3 +1629,138 @@ Checks:
 **External dependencies:** none new.
 
 **Next:** 3.5 — Finance: payments, refunds & reconciliation.
+
+## 3.5 — Finance: payments, refunds & reconciliation (2026-12-03)
+
+Finance staff can approve or reject every refund before it is paid, whatever the product, and see each
+refund's history. They can reconcile gateway payments against the ledger and import gateway settlement files,
+track and pay what we owe suppliers, see how long agencies have owed us, and keep numbered invoices and
+credit notes that can't be edited. Details: [finance.md](finance.md).
+
+**Completed**
+- **One refund workflow:**
+  - every refund (flight, bus, staff, customer or system) starts *To approve*;
+  - a Finance Manager approves it (possibly for less) or rejects it with a reason, and can't decide one they
+    started;
+  - a rejection puts the booking back to its earlier status;
+  - payout is unchanged: refund.process, with the maker-checker policy still on;
+  - an append-only `refund_events` history;
+  - the customer is told at approval, not at request;
+  - the ledger `REFUND_QUEUED` journal is posted only on approval.
+- **Reconciliation page:**
+  - the last 24 hours by gateway, with stuck payments;
+  - each gateway's captured payments and refunds against their journals, settled amounts, clearing balance,
+    unsettled amounts and the difference;
+  - exceptions: not posted, amount differs, refund not posted, stuck pending, not settled.
+- **Gateway settlements:**
+  - CSV import with a preview in the browser;
+  - each line is matched to payments and refunds;
+  - an import is a draft until a second person posts it, which needs every line matched;
+  - posting creates the `GATEWAY_SETTLEMENT` journal (Dr bank, Dr gateway fees, Cr clearing);
+  - a draft can be discarded with a reason;
+  - one settlement per gateway and bank reference.
+- **Supplier payables:**
+  - for each supplier, what we owe (from the ledger), 30-day issued and paid amounts, terms and the last
+    payment;
+  - a statement with CSV;
+  - recording a payment goes through maker-checker and posts `SUPPLIER_PAYMENT` (Dr payable, Cr bank),
+    once per bank reference.
+- **Agency receivables:** what each agency owes and since when, its credit used, an aging bucket and the
+  last top-up.
+- **Invoices:**
+  - a tax invoice when a booking is ticketed and a credit note for each refund paid;
+  - numbered without gaps per fiscal year;
+  - the supplier fare is exempt, and our charges are VAT-inclusive once `COMPANY_PAN` is set;
+  - list, detail and a sales-register CSV;
+  - an invoices panel on booking detail;
+  - the hourly check issues any missing ones.
+- **Admin:**
+  - four new pages under Finance, with a Refunds badge for refunds to approve;
+  - the Approvals nav item now also shows for `refund.approve` and `finance.supplier.pay`;
+  - demo data for every new screen.
+
+**Database changes:** migration `0017_finance`.
+- `refunds` gains requested-by, requested amount, approved by and at, and decision note, plus a status check
+  (`REQUESTED|PENDING|PROCESSED|REJECTED`), amount > 0 and a (status, created) index.
+- New tables:
+  - `refund_events` (append-only);
+  - `gateway_settlements`, guarded by a trigger: no delete, changes only while DRAFT, totals fixed; a check
+    that net = gross − fees; and unique (gateway, bank ref) unless discarded;
+  - `gateway_settlement_lines` (append-only);
+  - `invoices` (append-only), with total and VAT checks, one invoice per booking and one credit note per
+    refund;
+  - `invoice_sequences`, with a `START` marker row.
+- History back-filled for existing refunds.
+- The dev database copy (`.data/pglite`) was already on 0017 from the dev server:
+  - triggers and the guard are present;
+  - its one invoice belongs to a booking ticketed after `START`;
+  - it holds no refunds.
+
+**API changes**
+- New refund routes: `GET /api/admin/refunds/:id`, and `POST /refunds/:id/approve` and `/reject`.
+- Changed refund routes:
+  - `GET /refunds` returns `{total, refunds, counts}` with a flat row shape and status, search and paging;
+  - `POST /refunds/:id/process` gives 409 until the refund is approved.
+- New under `/api/admin/finance`: `reconciliation`, `settlements` (list, detail, import, post, discard),
+  `payables` (list, statement and CSV, payments), `receivables`, and `invoices` (list, detail,
+  `register.csv`).
+- `POST /api/admin/finance/settlements` accepts bodies up to 2 MB; everything else stays at 100 kB.
+- Dashboard `totals.refundsToApprove`. Booking detail `invoices`, which is null without
+  `finance.ledger.view` because it shows the net fare.
+- New permissions `refund.approve`, `finance.settlement.manage` and `finance.supplier.pay`, plus the
+  `finance.supplier.pay` approval policy.
+- New env: `COMPANY_LEGAL_NAME`, `COMPANY_PAN`, `COMPANY_ADDRESS`, `INVOICE_VAT_PERCENT`,
+  `FISCAL_YEAR_START`, `PAYMENT_STUCK_MINUTES`, `GATEWAY_SETTLE_DAYS`.
+- Ledger: the `GATEWAY_FEES` account and the `GATEWAY_SETTLEMENT` and `SUPPLIER_PAYMENT` journal kinds.
+- Shared: `finance.ts` (types, CSV parser, VAT and invoice maths, fiscal year, numbering).
+- Web: the refund tracker and account page show *Being checked* while a refund is requested.
+
+**Tests:** 290/290 pass (269 before, plus 9 in `finance.test.ts` and 12 in `finance-helpers.test.ts`). Eleven
+existing tests were updated for refunds that now start *requested*.
+- **Refund workflow:**
+  - requested → no ledger posting;
+  - an Executive gets 403 approving, the initiator can't approve their own, and over-approval gives 400;
+  - a lowered amount is approved and the journal follows;
+  - pay → `REFUND_PAID`;
+  - rejecting restores the booking;
+  - the history events are checked.
+- **Reconciliation:** the ledger agrees; stuck-pending and not-settled exceptions are flagged.
+- **Settlements:**
+  - a mismatch blocks posting, the importer can't post, and a duplicate bank reference gives 409;
+  - the posted journal balances, and clearing falls by gross;
+  - discard works.
+- **Payables:** what is owed matches the ledger; a payment goes to approval; a second person executes it;
+  a duplicate bank reference gives 409.
+- **Receivables:** aging of an agency on credit.
+- **Invoices:**
+  - the split and VAT are correct, with gapless numbers;
+  - a credit note follows a paid refund;
+  - updating or deleting an invoice, refund event or posted settlement fails at the database.
+- **Unit:** CSV parsing and reading, VAT, invoice and credit-note splits, fiscal year, numbering, buckets.
+
+Checks:
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- preview:
+  - Refunds: approve in the drawer, then the counts and the payout step update;
+  - Reconciliation and the settlement draft drawer (posting blocked by unmatched lines);
+  - Payables & receivables and Invoices;
+  - no horizontal overflow at 375 px.
+
+**Outstanding / notes**
+- **No live gateway APIs:** nothing calls a gateway refund or settlement API. Refunds are paid in the
+  merchant portal, and settlements are imported as CSV.
+- **CSV columns unverified:** the mapping hasn't been checked against real eSewa, Khalti or Fonepay exports.
+  Check the preview first.
+- **No IRD link:** no CBMS/IRD sync, and fiscal years use AD labels (no Bikram Sambat). Have an accountant
+  confirm the VAT treatment before setting `COMPANY_PAN` in production.
+- **Older bookings:** only bookings ticketed after the migration get invoices.
+- **No downloads:** customers and agencies can't download invoices yet.
+- **No rejection message:** a customer isn't notified when a refund is rejected.
+- **No supplier recovery:** refunds on issued tickets aren't recovered from suppliers yet.
+- **No payment runs:** there are no supplier payment runs or bank files.
+
+**External dependencies:** none new. Production needs the company PAN, legal name and address to issue VAT
+invoices.
+
+**Next:** 3.6 — Support desk: escalation & SLAs.

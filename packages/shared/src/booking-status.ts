@@ -40,7 +40,8 @@ export const BOOKING_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]
   // A late payment for an expired hold must still be refunded.
   EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
   FAILED: [],
-  REFUND_PENDING: ['REFUNDED'],
+  // A rejected refund (3.5) puts the booking back where it was.
+  REFUND_PENDING: ['REFUNDED', 'CANCELLED', 'TICKETING_FAILED', 'EXPIRED'],
   REFUNDED: [],
 };
 
@@ -92,7 +93,8 @@ const BUS_TRANSITIONS: Machine = {
   CANCELLED: ['REFUND_PENDING'],
   EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
   FAILED: [],
-  REFUND_PENDING: ['REFUNDED'],
+  // A rejected refund (3.5) puts the booking back where it was.
+  REFUND_PENDING: ['REFUNDED', 'CANCELLED', 'TICKETING_FAILED', 'EXPIRED'],
   REFUNDED: [],
 };
 
@@ -112,7 +114,8 @@ const ESIM_TRANSITIONS: Machine = {
   CANCELLED: ['REFUND_PENDING'],
   EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
   FAILED: [],
-  REFUND_PENDING: ['REFUNDED'],
+  // A rejected refund (3.5) puts the booking back where it was.
+  REFUND_PENDING: ['REFUNDED', 'CANCELLED', 'TICKETING_FAILED', 'EXPIRED'],
   REFUNDED: [],
 };
 

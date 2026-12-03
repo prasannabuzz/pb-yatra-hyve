@@ -161,9 +161,9 @@ describe('Step 2 acceptance: registered customer', () => {
     const quote = (await phone.get(`/api/bookings/${bus.reference}/cancellation`)).body.quote;
     expect(quote.mode).toBe('INSTANT');
     const cancelled = await phone.post(`/api/bookings/${bus.reference}/cancel`, { reason: 'Plans changed' });
-    expect(cancelled.body.booking).toMatchObject({ status: 'REFUND_PENDING', cancellation: { status: 'APPROVED' }, refund: { status: 'PENDING', amount: quote.refundAmount } });
+    expect(cancelled.body.booking).toMatchObject({ status: 'REFUND_PENDING', cancellation: { status: 'APPROVED' }, refund: { status: 'REQUESTED', amount: quote.refundAmount } });
     expect(cancelled.body.booking.cancellation.resolvedAt).toBeTruthy();
-    expect((await phone.get('/api/me/payments')).body.refunds).toEqual([expect.objectContaining({ bookingReference: bus.reference, amount: quote.refundAmount, status: 'PENDING' })]);
+    expect((await phone.get('/api/me/payments')).body.refunds).toEqual([expect.objectContaining({ bookingReference: bus.reference, amount: quote.refundAmount, status: 'REQUESTED' })]);
 
     const ticket = await phone.post('/api/support/tickets', { category: 'REFUND', subject: 'When does my bus refund arrive?', message: 'I cancelled my bus ticket today.', bookingReference: bus.reference });
     expect(ticket.status).toBe(201);

@@ -154,3 +154,9 @@ Credentials only make a method *connectable*. It is offered once it's also switc
 - Sandbox certification of Fonepay and connectIPS (needs merchant accounts).
 - Gateway payments for agencies (topping up by card or wallet app): comes with the Business portal in Step 5.
 - Partial payments, and automatic bank statement import for matching transfers.
+
+
+## Refunds and reconciliation (3.5)
+
+Every refund now waits for a finance manager's approval before it can be paid out, and payments are
+reconciled against the ledger and gateway settlement files. See [finance.md](finance.md).

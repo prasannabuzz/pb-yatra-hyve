@@ -151,6 +151,8 @@ describe('maker-checker', () => {
     const desk = await ops(`desk-${randomUUID()}@staff.test`, 'BOOKING_EXECUTIVE');
     await desk.post(`/api/admin/bookings/${ref}/cancellation`).send({ approve: true, note: 'Cancelled with airline', refundAmount: 1000 });
     const [rf] = await h.db.select().from(schema.refunds).innerJoin(schema.bookings, eq(schema.bookings.id, schema.refunds.bookingId)).where(eq(schema.bookings.reference, ref));
+    const approver = await ops(`approver-${randomUUID()}@staff.test`, 'FINANCE_MANAGER');
+    expect((await approver.post(`/api/admin/refunds/${rf.refunds.id}/approve`).send({})).status).toBe(200);
     return { ref, refundId: rf.refunds.id };
   }
 

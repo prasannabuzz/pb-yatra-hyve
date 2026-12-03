@@ -94,6 +94,20 @@ const EnvSchema = z.object({
   /** How often the ledger is verified (and missed booking journals posted). */
   LEDGER_CHECK_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
 
+  // ---------- Finance (3.5) ----------
+  /** Seller on invoices. Without COMPANY_PAN, invoices are plain invoices with no VAT. */
+  COMPANY_LEGAL_NAME: z.string().default('YatraHyve'),
+  COMPANY_PAN: z.string().regex(/^\d{9}$/, 'COMPANY_PAN is 9 digits').optional(),
+  COMPANY_ADDRESS: z.string().optional(),
+  /** VAT on our own charges (service fee, markup), included in the price. Applies only with COMPANY_PAN. */
+  INVOICE_VAT_PERCENT: z.coerce.number().min(0).max(50).default(13),
+  /** First day of the fiscal year (MM-DD, Nepal time). 1 Shrawan falls on 16 or 17 July. */
+  FISCAL_YEAR_START: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/).default('07-16'),
+  /** A gateway payment still PENDING after this is flagged in reconciliation. */
+  PAYMENT_STUCK_MINUTES: z.coerce.number().int().min(5).default(30),
+  /** A captured gateway payment not on a posted settlement after this many days is flagged. */
+  GATEWAY_SETTLE_DAYS: z.coerce.number().int().min(1).default(3),
+
   // ---------- Pricing ----------
   /** DEPRECATED (1.4): only seeds the first pricing rules when none exist. Commission passed to passenger, per pax, NPR. */
   FARE_COMMISSION_ADULT_NPR: z.coerce.number().min(0).default(0),

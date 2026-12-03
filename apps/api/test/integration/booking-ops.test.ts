@@ -164,7 +164,7 @@ describe('cancellation queue', () => {
       expect((await supportAgent.post(`/api/admin/bookings/${ref}/cancellation`).send({ approve: true, note: 'Operator ref OP-1' })).status).toBe(403);
       const res = await manager.post(`/api/admin/bookings/${ref}/cancellation`).send({ approve: true, note: 'Operator ref OP-1, 10% charge', refundAmount: 500 });
       expect(res.status).toBe(200);
-      expect(res.body.booking).toMatchObject({ status: 'REFUND_PENDING', refund: { status: 'PENDING', amount: 500 } });
+      expect(res.body.booking).toMatchObject({ status: 'REFUND_PENDING', refund: { status: 'REQUESTED', amount: 500 } });
       expect(res.body.booking.bus.seats.every((s: { status: string }) => s.status === 'CANCELLED')).toBe(true);
 
       const detail = (await manager.get(`/api/admin/bookings/${ref}`)).body;

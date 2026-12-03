@@ -224,7 +224,7 @@ describe('cancellation and refund tracking (2.4)', () => {
     expect(after.status).toBe('REFUND_PENDING');
     expect(after.cancellation).toMatchObject({ status: 'APPROVED' });
     expect(after.cancellation!.resolvedAt).toBeTruthy();
-    expect(after.refund).toMatchObject({ status: 'PENDING', processedAt: null });
+    expect(after.refund).toMatchObject({ status: 'REQUESTED', processedAt: null });
     expect(after.refund!.method).toBeTruthy();
   });
 });

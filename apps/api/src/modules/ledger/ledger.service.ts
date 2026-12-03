@@ -6,6 +6,7 @@ import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { notify } from '../notifications/notification.service';
+import { bookingsMissingInvoices, syncBookingInvoicesSafe } from '../finance/invoices.service';
 
 /**
  * Double-entry ledger. The database guarantees the important parts (migration 0008):
@@ -38,6 +39,7 @@ export const ACCOUNTS = {
   bank: (): AccountSpec => ({ code: 'BANK', type: 'BANK', name: 'Bank account (agency deposits, bank transfers)' }),
   supplierPayable: (supplier: string): AccountSpec => ({ code: `SUPPLIER_PAYABLE:${supplier}`, type: 'SUPPLIER_PAYABLE', name: `Supplier payable — ${supplier}` }),
   gatewayClearing: (gateway: string): AccountSpec => ({ code: `GATEWAY_CLEARING:${gateway}`, type: 'GATEWAY_CLEARING', name: `Gateway clearing — ${gateway}` }),
+  gatewayFees: (): AccountSpec => ({ code: 'GATEWAY_FEES', type: 'GATEWAY_FEES', name: 'Payment gateway fees' }),
   agencyWallet: (agencyId: string, label: string): AccountSpec => ({ code: `AGENCY_WALLET:${agencyId}`, type: 'AGENCY_WALLET', name: `Wallet — ${label}`, agencyId }),
 };
 
@@ -373,6 +375,15 @@ export async function walletStatement(agencyId: string, from: Date, to: Date) {
   const [acc] = await db().select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.code, `AGENCY_WALLET:${agencyId}`));
   const empty = { agency: { id: a.id, code: a.code, name: a.name }, from: from.toISOString(), to: to.toISOString(), openingBalance: 0, closingBalance: 0, totalIn: 0, totalOut: 0, lines: [] };
   if (!acc) return empty;
+  return { ...empty, ...(await accountStatement(acc.id, from, to)) };
+}
+
+/**
+ * Lines of a credit-normal account (wallet, supplier payable) between two instants, with running balance:
+ * + money in (the balance grows), − money out.
+ */
+export async function accountStatement(accountId: string, from: Date, to: Date) {
+  const acc = { id: accountId };
   const [{ before }] = await db()
     .select({ before: sql<number>`coalesce(sum(${schema.ledgerEntries.amount}), 0)::float` })
     .from(schema.ledgerEntries)
@@ -394,7 +405,7 @@ export async function walletStatement(agencyId: string, from: Date, to: Date) {
     else tout -= amt;
     return { date: e.createdAt.toISOString(), journalReference: j.reference, kind: j.kind as JournalKind, description: j.description, bookingReference: ref, amount: npr(amt), balance: npr(running) };
   });
-  return { ...empty, openingBalance: npr(paisa(-before)), closingBalance: npr(running), totalIn: npr(tin), totalOut: npr(tout), lines };
+  return { openingBalance: npr(paisa(-before)), closingBalance: npr(running), totalIn: npr(tin), totalOut: npr(tout), lines };
 }
 
 const csvCell = (v: unknown) => {
@@ -413,10 +424,16 @@ export const nepalTime = (iso: string | Date, dateOnly = false) => {
 export const statementDates = (s: { from: string; to: string }) => ({ from: nepalTime(s.from, true), to: nepalTime(new Date(new Date(s.to).getTime() - 1), true) });
 
 export function statementCsv(s: Awaited<ReturnType<typeof walletStatement>>): string {
+  return statementCsvOf(`Wallet statement — ${s.agency.code} ${s.agency.name}`, s);
+}
+
+type StatementLike = { from: string; to: string; openingBalance: number; closingBalance: number; lines: { date: string; journalReference: string; kind: string; description: string; bookingReference: string | null; amount: number; balance: number }[] };
+
+export function statementCsvOf(title: string, s: StatementLike, labels = { in: 'In (NPR)', out: 'Out (NPR)' }): string {
   const p = statementDates(s);
-  const head = ['Date (Nepal time)', 'Reference', 'Type', 'Description', 'Booking', 'In (NPR)', 'Out (NPR)', 'Balance (NPR)'];
+  const head = ['Date (Nepal time)', 'Reference', 'Type', 'Description', 'Booking', labels.in, labels.out, 'Balance (NPR)'];
   const out = [
-    [`Wallet statement — ${s.agency.code} ${s.agency.name}`],
+    [title],
     [`Period`, p.from, p.to],
     [`Opening balance`, s.openingBalance.toFixed(2)],
     [],
@@ -508,7 +525,8 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
   const consumed = ticketed ? pays.find((p) => p.status === 'SUCCESS')?.id : undefined;
   const refunds = await db().select().from(schema.refunds).where(eq(schema.refunds.bookingId, b.id)).orderBy(asc(schema.refunds.createdAt));
   for (const r of refunds) {
-    if (r.status === 'REJECTED') continue;
+    // Only approved refunds reach the ledger (3.5): REQUESTED is still waiting for Finance.
+    if (r.status === 'REJECTED' || r.status === 'REQUESTED') continue;
     const fromTicket = !!consumed && r.paymentId === consumed;
     await post({
       idempotencyKey: `refund:${r.id}:queued`,
@@ -554,6 +572,8 @@ export async function syncBookingLedgerSafe(bookingId: string): Promise<void> {
   } catch (e) {
     logger.error({ err: e, bookingId }, 'Ledger posting failed; the reconciliation job will retry');
   }
+  // Invoices and credit notes follow the same events (3.5).
+  await syncBookingInvoicesSafe(bookingId);
 }
 
 // ---------------------------------------------------------------- reconciliation
@@ -571,7 +591,7 @@ async function bookingsMissingJournals(): Promise<string[]> {
           and not exists (select 1 from ledger_journals j where j.idempotency_key = 'booking:' || h.booking_id || ':ticketed')
       union
       select r.booking_id from refunds r
-        where r.status <> 'REJECTED'
+        where r.status in ('PENDING','PROCESSED')
           and (not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':queued')
                or (r.status = 'PROCESSED' and not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':paid')))
     ) x`);
@@ -591,6 +611,7 @@ export async function runLedgerCheck() {
       logger.error({ err: e, bookingId: id }, 'Ledger backfill failed for booking');
     }
   }
+  for (const id of await bookingsMissingInvoices()) await syncBookingInvoicesSafe(id);
   const accounts = await db()
     .select({
       code: schema.ledgerAccounts.code,

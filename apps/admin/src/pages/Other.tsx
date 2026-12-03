@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAdmin } from '../context';
-import { dt, get, npr, post, api } from '../api';
+import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Panel, Status, Table } from '../ui';
 
 export function PaymentsPage() {
@@ -41,69 +41,6 @@ export function PaymentsPage() {
               <td className="px-3 py-2 font-mono text-xs">{p.gatewayReference ?? '—'}</td>
               <td className="px-3 py-2 text-xs">{dt(p.createdAt)}</td>
               <td className="px-3 py-2 text-xs text-red-700">{p.failureReason}</td>
-            </tr>
-          ))}
-        </Table>
-      </Panel>
-    </div>
-  );
-}
-
-export function RefundsPage() {
-  const { can } = useAdmin();
-  const [rows, setRows] = useState<{ refund: any; reference: string; gateway: string | null; merchantReference: string | null }[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [refs, setRefs] = useState<Record<string, string>>({});
-  const [note, setNote] = useState<string | null>(null);
-  const load = useCallback(() => get('/refunds').then((r) => setRows(r.refunds)).catch((e) => setErr(e.message)), []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const process = async (id: string) => {
-    try {
-      const r = await post<{ status: string }>(`/refunds/${id}/process`, { gatewayReference: refs[id] });
-      setNote(r.status === 'PENDING_APPROVAL' ? 'Sent for approval: a second finance person must confirm this payout in Approvals before the refund is closed.' : 'Refund recorded as paid out.');
-      await load();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
-  return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-extrabold text-ink">Refunds</h1>
-      <p className="text-sm text-ink-soft">Neither Buddha Air nor the payment API exposes an automated refund here. Execute the refund in the gateway's merchant portal, then record its reference.</p>
-      <ErrorNote msg={err} />
-      {note && <p role="status" className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">{note} {note.startsWith('Sent') && <Link to="/approvals" className="font-bold underline">Open approvals</Link>}</p>}
-      <Panel>
-        <Table head={['Booking', 'Status', 'Amount', 'Gateway / payment', 'Reason', 'Created', 'Action']} empty={rows?.length === 0}>
-          {rows?.map(({ refund: r, reference, gateway, merchantReference }) => (
-            <tr key={r.id}>
-              <td className="px-3 py-2 font-bold">
-                <Link to={`/bookings/${reference}`} className="text-brand-700">
-                  {reference}
-                </Link>
-              </td>
-              <td className="px-3 py-2">
-                <Status s={r.status} />
-              </td>
-              <td className="px-3 py-2 tabular">{npr(r.amount)}</td>
-              <td className="px-3 py-2 text-xs">
-                {gateway} <span className="font-mono">{merchantReference}</span>
-              </td>
-              <td className="px-3 py-2 text-xs">{r.reason}</td>
-              <td className="px-3 py-2 text-xs">{dt(r.createdAt)}</td>
-              <td className="px-3 py-2">
-                {r.status === 'PENDING' && can('refund.process') ? (
-                  <div className="flex gap-2">
-                    <input placeholder="Gateway refund ref" value={refs[r.id] ?? ''} onChange={(e) => setRefs({ ...refs, [r.id]: e.target.value })} className="h-9 w-40 rounded-lg border border-line px-2 text-xs" />
-                    <Btn disabled={(refs[r.id] ?? '').length < 3} onClick={() => process(r.id)}>
-                      Mark processed
-                    </Btn>
-                  </div>
-                ) : (
-                  <span className="font-mono text-xs">{r.gatewayReference ?? ''}</span>
-                )}
-              </td>
             </tr>
           ))}
         </Table>

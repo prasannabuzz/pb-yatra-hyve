@@ -10,6 +10,7 @@
 import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity, SUPPLIER_VERIFICATION_LABELS, agreementMismatches, agreementState, type SettlementTerms, type SupplierAgreementInput, type SupplierContactInput, type SupplierManagementView, type SupplierVerificationStatus } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
+import { demoInvoicesFor, financeOpsDemoRoutes } from './finance-ops-mock';
 import { notificationDemoRoutes } from './notifications-mock';
 import { demoPendingBankTransfers, paymentDemoRoutes } from './payments-mock';
 import { supportDemo } from './support-mock';
@@ -122,7 +123,7 @@ interface Rec {
   cancellation: { id: string; status: string; reason: string | null; resolutionNote: string | null; createdAt: string; requestedBy?: string; resolvedAt?: string | null; resolvedByName?: string | null } | null;
   /** Bus bookings (3.1 demo): the trip and seats. Flights have none. Internally a bus keeps one segment for dates. */
   bus?: DemoBus;
-  refund: { id: string; status: 'PENDING' | 'PROCESSED'; amount: number; reason: string; gatewayReference: string | null; createdAt: string } | null;
+  refund: { id: string; status: 'REQUESTED' | 'PENDING' | 'PROCESSED' | 'REJECTED'; decisionNote?: string | null; approvedAt?: string | null; amount: number; reason: string; gatewayReference: string | null; createdAt: string } | null;
 }
 
 interface DemoBus {
@@ -525,6 +526,7 @@ function detail(b: Rec) {
     notifications: b.tickets.length ? [{ id: `${b.id}-N`, template: 'TICKET_ISSUED', event: 'TICKET_ISSUED', channel: 'EMAIL', status: 'SENT', recipient: b.customer.email, attempts: 1, createdAt: b.ticketedAt!, sentAt: b.ticketedAt!, error: null, sensitive: false }] : [],
     cancellations: b.cancellation ? [b.cancellation] : [],
     refunds: b.refund ? [{ ...b.refund }] : [],
+    invoices: demoInvoicesFor(b.reference),
     priceQuotes: b.bus ? [] : [demoQuote(b)],
     notes: notesOf(b),
   };
@@ -724,6 +726,17 @@ const support = supportDemo({
   note(bookings.find((b) => b.status === 'REFUND_PENDING'), 60, 2, 'Refund amount checked against the fare rules. Ready to pay out.');
 }
 
+// Every other seeded unpaid refund still waits for approval (3.5).
+bookings.filter((b) => b.refund?.status === 'PENDING').forEach((b, i) => i % 2 === 0 && (b.refund!.status = 'REQUESTED'));
+function refundRow(b: Rec) {
+  const r = b.refund!;
+  const pay = b.payments.find((p) => p.status !== 'FAILED');
+  const events: any[] = [{ action: 'REQUESTED' as const, amount: r.amount, note: r.reason, actorType: 'system' as const, actorName: null, at: r.createdAt }];
+  if (r.status !== 'REQUESTED') events.push({ action: (r.status === 'REJECTED' ? 'REJECTED' : 'APPROVED') as any, amount: r.amount, note: r.decisionNote ?? null, actorType: 'staff' as any, actorName: 'Rajan Shrestha' as any, at: r.approvedAt ?? r.createdAt });
+  if (r.status === 'PROCESSED') events.push({ action: 'PAID' as any, amount: r.amount, note: r.gatewayReference, actorType: 'staff' as any, actorName: 'Anita Gurung' as any, at: r.approvedAt ?? r.createdAt });
+  return { id: r.id, bookingReference: b.reference, productType: b.bus ? 'BUS' : 'FLIGHT', provider: b.bus ? 'bus' : 'buddha-air', customer: b.customer.name, status: r.status, amount: r.amount, requestedAmount: null, maxAmount: b.totalAmount, reason: r.reason, gateway: pay?.gateway ?? null, merchantReference: pay?.merchantReference ?? null, gatewayReference: r.gatewayReference, requestedBy: { type: 'system' as const, id: null, name: null }, approvedByName: r.status === 'REQUESTED' ? null : 'Rajan Shrestha', approvedAt: r.status === 'REQUESTED' ? null : (r.approvedAt ?? r.createdAt), decisionNote: r.decisionNote ?? null, processedAt: r.status === 'PROCESSED' ? r.createdAt : null, createdAt: r.createdAt, payoutPendingApproval: false, events };
+}
+
 const demoApprovals = [
   { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'PENDING', summary: 'Refund NPR 4,850 (gateway ref KH-RF-20931)', amount: 4850, requestNote: 'Khalti merchant portal shows the refund settled', decisionNote: null, requestedByName: 'Anita Gurung', decidedByName: null, createdAt: new Date(NOW - 40 * 60_000).toISOString(), decidedAt: null, expiresAt: new Date(NOW + 2 * DAY).toISOString(), result: null, mine: false, canDecide: true },
   { id: uuid(), action: 'refund.process', actionLabel: 'Mark refund as paid out', status: 'APPROVED', summary: 'Refund NPR 12,300 (gateway ref ES-88412)', amount: 12300, requestNote: null, decisionNote: 'Matches eSewa statement', requestedByName: 'Anita Gurung', decidedByName: 'Rajan Shrestha', createdAt: new Date(NOW - DAY).toISOString(), decidedAt: new Date(NOW - DAY + 3600_000).toISOString(), expiresAt: new Date(NOW + DAY).toISOString(), result: null, mine: false, canDecide: false },
@@ -775,6 +788,7 @@ function dashboard() {
       pendingBankTransfers: demoPendingBankTransfers(),
       openSupportTickets: support.openCount(),
       openCancellations: bookings.filter((b) => b.cancellation?.status === 'REQUESTED').length,
+      refundsToApprove: bookings.filter((b) => b.refund?.status === 'REQUESTED').length,
       apiFailures24h: logs.filter((l) => l.outcome !== 'SUCCESS' && Date.parse(l.createdAt) > NOW - DAY).length,
       cancelled: sum(['CANCELLED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING', 'REFUNDED']),
     },
@@ -1367,7 +1381,7 @@ const routes: [string, RegExp, H][] = [
       }
       if (m[2] === 'start-refund') {
         b.status = 'REFUND_PENDING';
-        b.refund = { id: uuid(), status: 'PENDING', amount: body.amount ?? b.totalAmount, reason: body.reason, gatewayReference: null, createdAt: new Date().toISOString() };
+        b.refund = { id: uuid(), status: 'REQUESTED', amount: body.amount ?? b.totalAmount, reason: body.reason, gatewayReference: null, createdAt: new Date().toISOString() };
       }
       if (m[2] === 'cancellation' && b.cancellation) {
         b.cancellation.status = body.approve ? 'APPROVED' : 'REJECTED';
@@ -1377,7 +1391,7 @@ const routes: [string, RegExp, H][] = [
         b.cancellation.resolvedByName = demoAdmin.fullName;
         if (body.approve) b.tickets.forEach((t) => (t.status = 'VOID'));
         if (body.approve && b.bus) b.bus.seats.forEach((x) => (x.status = 'CANCELLED'));
-        if (body.approve && body.refundAmount) b.refund = { id: uuid(), status: 'PENDING', amount: body.refundAmount, reason: 'Customer cancellation', gatewayReference: null, createdAt: new Date().toISOString() };
+        if (body.approve && body.refundAmount) b.refund = { id: uuid(), status: 'REQUESTED', amount: body.refundAmount, reason: 'Customer cancellation', gatewayReference: null, createdAt: new Date().toISOString() };
       }
       toast(`Demo: “${m[2].replace('-', ' ')}” applied to this preview copy only. Nothing was sent to ${b.bus ? 'the bus operator' : 'Buddha Air'}.`);
       return { booking: summary(b) };
@@ -1400,7 +1414,44 @@ const routes: [string, RegExp, H][] = [
       return { total: p.total, payments: p.slice };
     },
   ],
-  ['GET', /^\/refunds$/, () => ({ refunds: bookings.filter((b) => b.refund).map((b) => ({ refund: b.refund, reference: b.reference, gateway: b.payments.find((p) => p.status !== 'FAILED')?.gateway ?? null, merchantReference: b.payments[0]?.merchantReference ?? null })) })],
+  [
+    'GET',
+    /^\/refunds$/,
+    (_m, q) => {
+      const all = bookings.filter((b) => b.refund).map(refundRow);
+      const counts = { REQUESTED: 0, PENDING: 0, PROCESSED: 0, REJECTED: 0, toApproveAmount: 0, toPayAmount: 0 };
+      all.forEach((r) => {
+        counts[r.status]++;
+        if (r.status === 'REQUESTED') counts.toApproveAmount = r2(counts.toApproveAmount + r.amount);
+        if (r.status === 'PENDING') counts.toPayAmount = r2(counts.toPayAmount + r.amount);
+      });
+      const st = q.get('status');
+      const term = (q.get('q') ?? '').toLowerCase();
+      const rows = all.filter((r) => (!st || r.status === st) && (!term || r.bookingReference.toLowerCase().includes(term) || r.customer.toLowerCase().includes(term))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const p = paginate(rows, q);
+      return { total: p.total, refunds: p.slice, counts };
+    },
+  ],
+  [
+    'POST',
+    /^\/refunds\/([\w-]+)\/(approve|reject)$/,
+    (m, _q, body) => {
+      const b = bookings.find((x) => x.refund?.id === m[1]);
+      if (!b?.refund || b.refund.status !== 'REQUESTED') throw new ApiError(409, 'CONFLICT', 'Refund is not waiting for approval');
+      b.refund.approvedAt = new Date().toISOString();
+      if (m[2] === 'approve') {
+        if (body.amount) b.refund.amount = body.amount;
+        b.refund.status = 'PENDING';
+        b.refund.decisionNote = body.note ?? null;
+      } else {
+        b.refund.status = 'REJECTED';
+        b.refund.decisionNote = body.reason;
+        b.status = 'CANCELLED';
+      }
+      toast(`Demo: refund ${m[2] === 'approve' ? 'approved' : 'rejected'} in the preview copy only.`);
+      return { refund: refundRow(b) };
+    },
+  ],
   [
     'POST',
     /^\/refunds\/([\w-]+)\/process$/,
@@ -1521,6 +1572,7 @@ const routes: [string, RegExp, H][] = [
       return { csv: reportCsv(r, view), filename: `yatrahyve-${view}-${r.period.from}-to-${r.period.to}.csv` };
     },
   ],
+  ...financeOpsDemoRoutes,
   ...financeDemoRoutes,
   ...notificationDemoRoutes,
   ...paymentDemoRoutes,

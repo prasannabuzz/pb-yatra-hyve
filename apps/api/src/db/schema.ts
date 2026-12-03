@@ -770,9 +770,41 @@ export const refunds = pgTable(
     gatewayReference: varchar('gateway_reference', { length: 100 }),
     processedBy: uuid('processed_by').references(() => staffUsers.id),
     processedAt: timestamp('processed_at', { withTimezone: true }),
+    /** Who started it (3.5): staff | system | customer. Rows before 3.5 read as system. */
+    requestedByType: varchar('requested_by_type', { length: 12 }).notNull().default('system'),
+    requestedBy: uuid('requested_by').references(() => staffUsers.id),
+    /** Set when the approver lowered the amount. */
+    requestedAmount: money('requested_amount'),
+    approvedBy: uuid('approved_by').references(() => staffUsers.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** Approval note or rejection reason. */
+    decisionNote: text('decision_note'),
     createdAt: createdAt(),
   },
-  (t) => [index('refunds_booking_idx').on(t.bookingId)],
+  (t) => [
+    index('refunds_booking_idx').on(t.bookingId),
+    index('refunds_status_idx').on(t.status, t.createdAt),
+    check('refunds_status_chk', sql`${t.status} in ('REQUESTED','PENDING','PROCESSED','REJECTED')`),
+    check('refunds_amount_chk', sql`${t.amount} > 0`),
+  ],
+);
+
+/** Every step of a refund (3.5). Append-only: rows can't be changed or deleted (trigger). */
+export const refundEvents = pgTable(
+  'refund_events',
+  {
+    id: id(),
+    refundId: uuid('refund_id')
+      .notNull()
+      .references(() => refunds.id),
+    action: varchar('action', { length: 12 }).notNull(),
+    amount: money('amount').notNull(),
+    note: text('note'),
+    actorType: varchar('actor_type', { length: 12 }).notNull(),
+    actorId: uuid('actor_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('refund_events_refund_idx').on(t.refundId, t.createdAt), check('refund_events_action_chk', sql`${t.action} in ('REQUESTED','APPROVED','REJECTED','PAID')`)],
 );
 
 export const notifications = pgTable(
@@ -1568,3 +1600,112 @@ export const supplierRoutePauses = pgTable(
   },
   (t) => [uniqueIndex('supplier_route_pauses_uq').on(t.supplierId, t.origin, t.destination)],
 );
+
+// ---------------------------------------------------------------- finance (3.5)
+
+/** A gateway's settlement to our bank, imported from its statement (CSV). Posted settlements can't change. */
+export const gatewaySettlements = pgTable(
+  'gateway_settlements',
+  {
+    id: id(),
+    /** GS + 8 characters. */
+    reference: varchar('reference', { length: 16 }).notNull().unique(),
+    gateway: varchar('gateway', { length: 20 }).notNull(),
+    settlementDate: date('settlement_date').notNull(),
+    bankReference: varchar('bank_reference', { length: 100 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+    gross: money('gross').notNull(),
+    fees: money('fees').notNull(),
+    net: money('net').notNull(),
+    note: text('note'),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => staffUsers.id),
+    postedBy: uuid('posted_by').references(() => staffUsers.id),
+    postedAt: timestamp('posted_at', { withTimezone: true }),
+    journalId: uuid('journal_id').references(() => ledgerJournals.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('gateway_settlements_gateway_idx').on(t.gateway, t.settlementDate),
+    uniqueIndex('gateway_settlements_bank_ref_uq').on(t.gateway, t.bankReference).where(sql`status <> 'DISCARDED'`),
+    check('gateway_settlements_status_chk', sql`${t.status} in ('DRAFT','POSTED','DISCARDED')`),
+    check('gateway_settlements_net_chk', sql`${t.net} = ${t.gross} - ${t.fees}`),
+  ],
+);
+
+/** One row of a settlement file and what it matched. Append-only. */
+export const gatewaySettlementLines = pgTable(
+  'gateway_settlement_lines',
+  {
+    id: id(),
+    settlementId: uuid('settlement_id')
+      .notNull()
+      .references(() => gatewaySettlements.id),
+    rowNumber: integer('row_number').notNull(),
+    merchantReference: varchar('merchant_reference', { length: 100 }),
+    gatewayReference: varchar('gateway_reference', { length: 100 }),
+    amount: money('amount').notNull(),
+    fee: money('fee').notNull().default(0),
+    match: varchar('match', { length: 16 }).notNull(),
+    paymentId: uuid('payment_id').references(() => payments.id),
+    refundId: uuid('refund_id').references(() => refunds.id),
+    expectedAmount: money('expected_amount'),
+  },
+  (t) => [
+    index('gateway_settlement_lines_settlement_idx').on(t.settlementId),
+    index('gateway_settlement_lines_payment_idx').on(t.paymentId),
+    index('gateway_settlement_lines_refund_idx').on(t.refundId),
+    check('gateway_settlement_lines_match_chk', sql`${t.match} in ('MATCHED','AMOUNT_MISMATCH','NOT_FOUND','ALREADY_SETTLED','DUPLICATE')`),
+  ],
+);
+
+/**
+ * Invoices and credit notes (3.5). Append-only (trigger): a mistake is corrected with a credit note,
+ * never by editing. Numbers come from `invoice_sequences`, gapless per fiscal year and kind.
+ */
+export const invoices = pgTable(
+  'invoices',
+  {
+    id: id(),
+    number: varchar('number', { length: 30 }).notNull().unique(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    fiscalYear: varchar('fiscal_year', { length: 7 }).notNull(),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id),
+    refundId: uuid('refund_id').references(() => refunds.id),
+    originalInvoiceId: uuid('original_invoice_id'),
+    sellerName: varchar('seller_name', { length: 200 }).notNull(),
+    sellerPan: varchar('seller_pan', { length: 20 }),
+    sellerAddress: varchar('seller_address', { length: 300 }),
+    buyerName: varchar('buyer_name', { length: 200 }).notNull(),
+    buyerPan: varchar('buyer_pan', { length: 20 }),
+    buyerEmail: varchar('buyer_email', { length: 254 }),
+    supplierAmount: money('supplier_amount').notNull(),
+    serviceAmount: money('service_amount').notNull(),
+    taxableAmount: money('taxable_amount').notNull(),
+    vatAmount: money('vat_amount').notNull(),
+    vatRate: numeric('vat_rate', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    total: money('total').notNull(),
+    lines: jsonb('lines').notNull(),
+  },
+  (t) => [
+    index('invoices_issued_idx').on(t.issuedAt),
+    index('invoices_booking_idx').on(t.bookingId),
+    uniqueIndex('invoices_booking_invoice_uq').on(t.bookingId).where(sql`kind = 'INVOICE'`),
+    uniqueIndex('invoices_refund_uq').on(t.refundId).where(sql`kind = 'CREDIT_NOTE'`),
+    check('invoices_kind_chk', sql`${t.kind} in ('INVOICE','CREDIT_NOTE')`),
+    check('invoices_totals_chk', sql`${t.total} = ${t.supplierAmount} + ${t.serviceAmount} and ${t.serviceAmount} = ${t.taxableAmount} + ${t.vatAmount}`),
+    check('invoices_credit_note_chk', sql`${t.kind} = 'INVOICE' or (${t.refundId} is not null and ${t.originalInvoiceId} is not null)`),
+  ],
+);
+
+export const invoiceSequences = pgTable('invoice_sequences', {
+  /** e.g. INVOICE:2026-27 */
+  series: varchar('series', { length: 24 }).primaryKey(),
+  lastNumber: integer('last_number').notNull(),
+  /** The START row's created_at is when invoicing began: bookings ticketed before it get no invoice. */
+  createdAt: createdAt(),
+});

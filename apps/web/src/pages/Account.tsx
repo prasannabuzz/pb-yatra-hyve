@@ -284,6 +284,7 @@ function Travellers() {
 /* --------------------------------------------------------------- payments */
 
 const REFUND_LABEL: Record<string, { label: string; tone: 'info' | 'success' | 'error' | 'neutral' }> = {
+  REQUESTED: { label: 'Being checked', tone: 'info' },
   PENDING: { label: 'Approved · being paid', tone: 'info' },
   PROCESSED: { label: 'Paid back', tone: 'success' },
   REJECTED: { label: 'Not approved', tone: 'error' },

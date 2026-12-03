@@ -38,7 +38,11 @@ export function createApp(ctx: AppContext) {
   }
   // The CMS management API parses its own (larger) bodies: rich text and image uploads.
   const json = express.json({ limit: '100kb' });
-  app.use((req, res, next) => (req.path.startsWith('/api/cms/admin') ? next() : json(req, res, next)));
+  // Gateway settlement statements (3.5) arrive as CSV text inside JSON: allow up to 2 MB there only.
+  const settlementJson = express.json({ limit: '2mb' });
+  app.use((req, res, next) =>
+    req.path.startsWith('/api/cms/admin') ? next() : req.method === 'POST' && req.path === '/api/admin/finance/settlements' ? settlementJson(req, res, next) : json(req, res, next),
+  );
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(cookieParser());
   app.use((req, _res, next) => {

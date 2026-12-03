@@ -20,7 +20,8 @@ import { LedgerPage, TopupsPage, WalletDetailPage, WalletsPage } from './pages/F
 import { BankTransfersPage, PaymentMethodsPage } from './pages/PaymentMethods';
 import { ReportsPage } from './pages/Reports';
 import { JobsPage, NotificationsPage } from './pages/Notifications';
-import { RefundsPage, SystemPage } from './pages/Other';
+import { SystemPage } from './pages/Other';
+import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './pages/FinanceOps';
 import { SupportQueuePage, SupportTicketPage } from './pages/Support';
 import { CancellationsPage } from './pages/BookingOps';
 
@@ -112,6 +113,9 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/tickets" element={<TicketsPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/refunds" element={<RefundsPage />} />
+          <Route path="/reconciliation" element={<ReconciliationPage />} />
+          <Route path="/payables" element={<PayablesPage />} />
+          <Route path="/invoices" element={<InvoicesPage />} />
           <Route path="/cancellations" element={<CancellationsPage />} />
           <Route path="/support" element={<SupportQueuePage />} />
           <Route path="/support/:ref" element={<SupportTicketPage />} />

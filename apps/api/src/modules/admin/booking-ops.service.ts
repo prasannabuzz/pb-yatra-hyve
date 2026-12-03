@@ -84,6 +84,7 @@ export async function bookingTimeline(src: TimelineSources): Promise<TimelineEve
     ...src.history.filter((h) => h.actorType === 'admin').map((h) => h.actorId),
     ...src.cancellations.map((c) => c.resolvedBy),
     ...src.refunds.map((r) => r.processedBy),
+    ...src.refunds.map((r) => r.approvedBy),
     ...src.payments.map((p) => p.decidedBy),
     ...messages.map((m) => m.staffId),
   ]);
@@ -121,7 +122,8 @@ export async function bookingTimeline(src: TimelineSources): Promise<TimelineEve
     }
   }
   for (const r of src.refunds) {
-    out.push({ id: `r:${r.id}`, at: iso(r.createdAt), kind: 'refund', title: `Refund of ${npr(r.amount)} queued`, detail: r.reason ?? null, actor: null, status: 'PENDING' });
+    out.push({ id: `r:${r.id}`, at: iso(r.createdAt), kind: 'refund', title: `Refund of ${npr(r.amount)} requested`, detail: r.reason ?? null, actor: null, status: 'PENDING' });
+    if (r.approvedAt) out.push({ id: `ra:${r.id}`, at: iso(r.approvedAt), kind: 'refund', title: r.status === 'REJECTED' ? 'Refund rejected' : `Refund of ${npr(r.amount)} approved`, detail: r.decisionNote ?? null, actor: r.approvedBy ? who('admin', r.approvedBy) : null, status: r.status === 'REJECTED' ? 'REJECTED' : 'APPROVED' });
     if (r.processedAt) out.push({ id: `rp:${r.id}`, at: iso(r.processedAt), kind: 'refund', title: r.status === 'PROCESSED' ? `Refund of ${npr(r.amount)} paid` : 'Refund declined', detail: r.gatewayReference ?? null, actor: r.processedBy ? who('admin', r.processedBy) : null, status: r.status });
   }
   for (const t of tickets) {

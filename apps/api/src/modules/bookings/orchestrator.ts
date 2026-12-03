@@ -5,7 +5,6 @@ import { db, schema, type Tx } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { recordCreated, transition, type Actor } from '../../core/state-machine';
-import { notifyRefund } from '../notifications/booking-events';
 
 /**
  * Product-agnostic booking orchestration: who a booking is for, creating the header idempotently,
@@ -153,11 +152,22 @@ export async function queueRefund(
   if (amount <= 0) throw new AppError('VALIDATION_ERROR', 'Refund amount must be positive');
   if (amount > captured) throw new AppError('VALIDATION_ERROR', 'Refund cannot exceed amount paid');
   if (input.from) await transition(tx, input.bookingId, input.from, 'REFUND_PENDING', input.actor, input.transitionReason ?? input.reason);
+  // 3.5: every refund, for every product, starts as REQUESTED. Finance approves it (someone other than the
+  // person who started it), then pays it out. The ledger and the customer hear about it at approval.
+  const by = refundActor(input.actor);
   const [refund] = await tx
     .insert(schema.refunds)
-    .values({ bookingId: input.bookingId, paymentId: input.payment.id, status: 'PENDING', amount, reason: input.reason })
+    .values({ bookingId: input.bookingId, paymentId: input.payment.id, status: 'REQUESTED', amount, reason: input.reason, requestedByType: by.type, requestedBy: by.type === 'staff' ? by.id : null })
     .returning();
-  await notifyRefund(tx, refund.id, 'approved');
+  await tx.insert(schema.refundEvents).values({ refundId: refund.id, action: 'REQUESTED', amount, note: input.reason, actorType: by.type, actorId: by.id });
   return refund;
 }
+
+/** Booking actors as refund actors: staff, customer or system. Agency users count as customers. */
+export function refundActor(a: Actor): { type: 'staff' | 'system' | 'customer'; id: string | null } {
+  if (a.type === 'admin') return { type: 'staff', id: a.id ?? null };
+  if (a.type === 'customer' || a.type === 'agency') return { type: 'customer', id: isUuid(a.id) ? a.id! : null };
+  return { type: 'system', id: null };
+}
+const isUuid = (v: string | null | undefined) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 

@@ -169,7 +169,12 @@ describe('admin', () => {
     expect(res.body.booking.status).toBe('REFUND_PENDING');
 
     const refunds = await fin.get('/api/admin/refunds');
-    const rf = refunds.body.refunds.find((x: { reference: string }) => x.reference === b.reference).refund;
+    const rf = refunds.body.refunds.find((x: { bookingReference: string }) => x.bookingReference === b.reference);
+    expect(rf).toMatchObject({ status: 'REQUESTED', amount: 5000, requestedBy: { type: 'staff' } });
+    // 3.5: approve before paying. Finance Executive can't approve; the person who started it can't either.
+    expect((await fin.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' })).status).toBe(409);
+    expect((await fin.post(`/api/admin/refunds/${rf.id}/approve`).send({})).status).toBe(403);
+    expect((await finLead.post(`/api/admin/refunds/${rf.id}/approve`).send({})).status).toBe(200);
     expect((await ops.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' })).status).toBe(403);
     // Maker: the request is parked, nothing is paid out yet.
     const req1 = await fin.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-1' });

@@ -15,6 +15,7 @@ export const LEDGER_ACCOUNT_TYPES = [
   'BANK',
   'CANCELLATION_SUSPENSE',
   'MANUAL_ADJUSTMENTS',
+  'GATEWAY_FEES',
 ] as const;
 export type LedgerAccountType = (typeof LEDGER_ACCOUNT_TYPES)[number];
 
@@ -25,9 +26,10 @@ export const LEDGER_ACCOUNT_INFO: Record<LedgerAccountType, { label: string; nor
   SUPPLIER_PAYABLE: { label: 'Supplier payable', normal: 'CREDIT', help: 'Net fares owed to a supplier for issued tickets.' },
   PLATFORM_REVENUE: { label: 'YatraHyve revenue', normal: 'CREDIT', help: 'Markup + service fees − discounts − agency commission on issued tickets.' },
   GATEWAY_CLEARING: { label: 'Gateway clearing', normal: 'DEBIT', help: 'Money a payment gateway has collected for us and not yet settled.' },
-  BANK: { label: 'Bank (agency deposits)', normal: 'DEBIT', help: 'Agency top-ups received by bank transfer, cheque or cash.' },
+  BANK: { label: 'Bank', normal: 'DEBIT', help: 'Our bank account: agency deposits, customer bank transfers and gateway settlements in; supplier payments out.' },
   CANCELLATION_SUSPENSE: { label: 'Cancellation suspense', normal: 'DEBIT', help: 'Refunds on issued tickets, to be settled with the supplier.' },
   MANUAL_ADJUSTMENTS: { label: 'Manual adjustments', normal: 'DEBIT', help: 'Approved manual wallet corrections.' },
+  GATEWAY_FEES: { label: 'Gateway fees', normal: 'DEBIT', help: 'Fees a payment gateway kept from a settlement (an expense).' },
 };
 
 export const JOURNAL_KINDS = [
@@ -39,6 +41,8 @@ export const JOURNAL_KINDS = [
   'BOOKING_TICKETED',
   'REFUND_QUEUED',
   'REFUND_PAID',
+  'GATEWAY_SETTLEMENT',
+  'SUPPLIER_PAYMENT',
 ] as const;
 export type JournalKind = (typeof JOURNAL_KINDS)[number];
 
@@ -51,6 +55,8 @@ export const JOURNAL_KIND_LABELS: Record<JournalKind, string> = {
   BOOKING_TICKETED: 'Ticket issued',
   REFUND_QUEUED: 'Refund approved',
   REFUND_PAID: 'Refund paid out',
+  GATEWAY_SETTLEMENT: 'Gateway settled to bank',
+  SUPPLIER_PAYMENT: 'Payment to supplier',
 };
 
 export interface LedgerAccountView {

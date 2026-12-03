@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { JOURNAL_KINDS, TOPUP_METHODS, TOPUP_STATUSES } from '@yatrahyve/shared';
+import { INVOICE_KINDS, JOURNAL_KINDS, SETTLEMENT_STATUSES, TOPUP_METHODS, TOPUP_STATUSES } from '@yatrahyve/shared';
+import { limiter } from '../core/rate-limit';
 import { asyncHandler, audit, parse } from '../core/http';
 import { AppError } from '../core/errors';
 import { requirePermission } from '../modules/identity/staff-auth';
@@ -13,11 +14,15 @@ import {
   runLedgerCheck,
   setCreditLimit,
   statementCsv,
+  statementCsvOf,
   statementDates,
   walletStatement,
   type AdjustmentPayload,
   type CreditLimitPayload,
 } from '../modules/ledger/ledger.service';
+import { createSettlement, discardSettlement, getSettlement, listSettlements, postSettlement, reconciliation } from '../modules/finance/reconciliation.service';
+import { receivables, recordSupplierPayment, supplierPayable, supplierPayables, supplierStatement, type SupplierPaymentPayload } from '../modules/finance/payables.service';
+import { getInvoice, invoiceRegisterCsv, listInvoices } from '../modules/finance/invoices.service';
 import { accountViews, creditLimitHistory, journalViews, latestChecks, listJournals, topupViews, walletSummaries, walletSummary } from '../modules/ledger/ledger-views';
 
 const uuid = z.string().uuid();
@@ -46,6 +51,16 @@ registerApprovalHandler<CreditLimitPayload>('finance.credit.manage', async (p, c
   await audit(ctx.req, 'finance.credit.set', { type: 'agency', id: p.agencyId }, { amount: p.amount, requestedBy: ctx.requestedBy, approvedBy: ctx.approvedBy });
   return { creditLimitId: row.id, amount: row.amount };
 });
+
+registerApprovalHandler<SupplierPaymentPayload>('finance.supplier.pay', async (p, ctx) => {
+  const journal = await recordSupplierPayment(p, ctx);
+  await audit(ctx.req, 'finance.supplier.pay', { type: 'supplier', id: p.code }, { journal: journal.reference, amount: p.amount, bankReference: p.bankReference, paidOn: p.paidOn, requestedBy: ctx.requestedBy, approvedBy: ctx.approvedBy });
+  return { journalReference: journal.reference };
+});
+
+const isoDate = z.iso.date();
+const gatewayCode = z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{2,20}$/);
+const supplierCode = z.string().regex(/^[a-z0-9-]{2,40}$/);
 
 /** Operations → Finance (mounted under /api/admin/finance). */
 export function financeRoutes(): Router {
@@ -188,6 +203,147 @@ export function financeRoutes(): Router {
       }),
     );
   }
+
+  // ---------------------------------------------------------------- 3.5: reconciliation
+  r.get(
+    '/reconciliation',
+    requirePermission('finance.ledger.view', 'payment.view'),
+    asyncHandler(async (req, res) => {
+      const { from, to } = period(req.query);
+      res.json({ reconciliation: await reconciliation(from, to) });
+    }),
+  );
+
+  r.get(
+    '/settlements',
+    requirePermission('finance.ledger.view', 'finance.settlement.manage'),
+    asyncHandler(async (req, res) => {
+      const q = parse(z.object({ gateway: gatewayCode.optional(), status: z.enum(SETTLEMENT_STATUSES).optional() }), req.query);
+      res.json({ settlements: await listSettlements(q) });
+    }),
+  );
+
+  r.get(
+    '/settlements/:id',
+    requirePermission('finance.ledger.view', 'finance.settlement.manage'),
+    asyncHandler(async (req, res) => res.json({ settlement: await getSettlement(parse(uuid, req.params.id)) })),
+  );
+
+  const settlementLimiter = limiter(60_000, 10);
+  /** Import a gateway settlement statement (CSV text). Matched against our payments; nothing is posted yet. */
+  r.post(
+    '/settlements',
+    requirePermission('finance.settlement.manage'),
+    settlementLimiter,
+    asyncHandler(async (req, res) => {
+      const b = parse(
+        z
+          .object({
+            gateway: gatewayCode,
+            settlementDate: isoDate,
+            bankReference: z.string().trim().min(3).max(100),
+            csv: z.string().min(10).max(1_900_000),
+            note: z.string().trim().max(500).optional(),
+          })
+          .strict(),
+        req.body,
+      );
+      if (b.settlementDate > new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)) throw new AppError('VALIDATION_ERROR', 'The settlement date is in the future');
+      const id = await createSettlement({ ...b, note: b.note || null, staffId: req.staff!.id });
+      const settlement = await getSettlement(id);
+      await audit(req, 'finance.settlement.import', { type: 'gateway_settlement', id }, { gateway: b.gateway, bankReference: b.bankReference, lines: settlement.lineCount, exceptions: settlement.exceptionCount, gross: settlement.gross });
+      res.status(201).json({ settlement });
+    }),
+  );
+
+  /** Post to the ledger: someone other than the importer, every line matched. */
+  r.post(
+    '/settlements/:id/post',
+    requirePermission('finance.settlement.manage'),
+    settlementLimiter,
+    asyncHandler(async (req, res) => {
+      const id = parse(uuid, req.params.id);
+      const out = await postSettlement(id, req.staff!.id);
+      await audit(req, 'finance.settlement.post', { type: 'gateway_settlement', id }, out);
+      res.json({ settlement: await getSettlement(id) });
+    }),
+  );
+
+  r.post(
+    '/settlements/:id/discard',
+    requirePermission('finance.settlement.manage'),
+    asyncHandler(async (req, res) => {
+      const id = parse(uuid, req.params.id);
+      const b = parse(z.object({ reason }).strict(), req.body);
+      await discardSettlement(id, req.staff!.id, b.reason);
+      await audit(req, 'finance.settlement.discard', { type: 'gateway_settlement', id }, { reason: b.reason });
+      res.json({ settlement: await getSettlement(id) });
+    }),
+  );
+
+  // ---------------------------------------------------------------- 3.5: payables and receivables
+  r.get('/payables', view, asyncHandler(async (_req, res) => res.json({ suppliers: await supplierPayables() })));
+
+  r.get(
+    '/payables/:code/statement',
+    view,
+    asyncHandler(async (req, res) => {
+      const code = parse(supplierCode, req.params.code);
+      const { from, to } = period(req.query);
+      const s = await supplierStatement(code, from, to);
+      await audit(req, 'finance.statement.view', { type: 'supplier', id: code }, { from, to, format: req.query.format === 'csv' ? 'csv' : 'json' });
+      if (req.query.format === 'csv') {
+        const d = statementDates(s);
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="supplier-${code}-${d.from}-to-${d.to}.csv"`);
+        return res.send(statementCsvOf(`Supplier statement — ${s.supplier.name}`, s, { in: 'Owed (NPR)', out: 'Paid (NPR)' }));
+      }
+      res.json({ statement: s });
+    }),
+  );
+
+  /** Record a payment made to a supplier from our bank. Maker-checker via finance.supplier.pay. */
+  r.post(
+    '/payables/:code/payments',
+    requirePermission('finance.supplier.pay'),
+    asyncHandler(async (req, res) => {
+      const code = parse(supplierCode, req.params.code);
+      const b = parse(z.object({ amount, bankReference: z.string().trim().min(3).max(100), paidOn: isoDate, note: z.string().trim().max(300).optional() }).strict(), req.body);
+      if (b.paidOn > new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)) throw new AppError('VALIDATION_ERROR', 'The payment date is in the future');
+      const s = await supplierPayable(code);
+      const out = await requestOrExecute(req, 'finance.supplier.pay', {
+        payload: { code, amount: b.amount, bankReference: b.bankReference, paidOn: b.paidOn, note: b.note || null } satisfies SupplierPaymentPayload,
+        amount: b.amount,
+        entity: { type: 'supplier', id: code },
+        summary: `Pay ${s.name} NPR ${b.amount.toLocaleString('en-IN')} (bank ref ${b.bankReference}, ${b.paidOn}). Owed now: NPR ${s.payable.toLocaleString('en-IN')}`,
+        note: b.note ?? null,
+      });
+      if (out.status === 'PENDING_APPROVAL') return res.status(202).json({ status: out.status, approval: out.approval });
+      res.json({ status: out.status, result: out.result, supplier: await supplierPayable(code) });
+    }),
+  );
+
+  r.get('/receivables', view, asyncHandler(async (_req, res) => res.json({ receivables: await receivables() })));
+
+  // ---------------------------------------------------------------- 3.5: invoices
+  const invoiceQuery = (q: unknown) => {
+    const p = parse(page.extend({ kind: z.enum(INVOICE_KINDS).optional(), q: z.string().trim().max(80).optional() }), q);
+    return { ...p, ...period(q) };
+  };
+  r.get('/invoices', view, asyncHandler(async (req, res) => res.json(await listInvoices(invoiceQuery(req.query)))));
+  r.get(
+    '/invoices/register.csv',
+    view,
+    asyncHandler(async (req, res) => {
+      const f = invoiceQuery(req.query);
+      const d = statementDates({ from: f.from.toISOString(), to: f.to.toISOString() });
+      await audit(req, 'finance.invoice.export', { type: 'invoice_register', id: `${d.from}..${d.to}` }, { kind: f.kind ?? null });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="sales-register-${d.from}-to-${d.to}.csv"`);
+      res.send(await invoiceRegisterCsv(f));
+    }),
+  );
+  r.get('/invoices/:id', view, asyncHandler(async (req, res) => res.json(await getInvoice(parse(uuid, req.params.id)))));
 
   r.get('/checks', view, asyncHandler(async (_req, res) => res.json({ checks: await latestChecks(20) })));
   r.post(

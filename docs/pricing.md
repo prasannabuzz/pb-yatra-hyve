@@ -149,5 +149,7 @@ ignored, with a warning in the log. Remove them from your env when convenient.
 - **The agency's own markup** (`b2b.markup.manage`) on top of our B2B price comes in Step 5.
 - **The B2B search price.** Agencies don't have a search endpoint yet; B2B bookings are priced with the
   live B2B rules at booking time.
-- **Tax on our own fees.** VAT on YatraHyve's markup/service fee isn't calculated. Confirm the treatment
+- **Tax on our own fees.** Since 3.5, invoices treat YatraHyve's charges (total − net fare) as VAT-inclusive at
+  `INVOICE_VAT_PERCENT` once `COMPANY_PAN` is set ([finance.md](finance.md#invoices-and-credit-notes)). Pricing
+  itself still doesn't add VAT on top. Confirm the treatment
   with your accountant before charging fees in production.

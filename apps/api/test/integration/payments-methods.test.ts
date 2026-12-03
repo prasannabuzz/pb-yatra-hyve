@@ -182,7 +182,7 @@ describe('bank transfer', () => {
     const s = await summary(b.reference);
     expect(s.status).toBe('PAYMENT_FAILED');
     const [refund] = await db().select().from(schema.refunds).where(eq(schema.refunds.paymentId, id));
-    expect(refund).toMatchObject({ status: 'PENDING', amount: 1000 });
+    expect(refund).toMatchObject({ status: 'REQUESTED', amount: 1000 });
     await waitFor(async () => h.mailer.sent.filter((m) => m.to === 'reject@x.test' && m.subject.startsWith('Refund approved')), (x) => x.length === 1);
     // Can pay another way now.
     expect((await h.post(`/api/bookings/${b.reference}/payments`).send({ gateway: 'dev' })).status).toBe(200);
@@ -204,7 +204,7 @@ describe('bank transfer', () => {
     expect(ok.body.status).toBe('REFUNDED');
     expect((await summary(b.reference)).status).toBe('EXPIRED');
     const [refund] = await db().select().from(schema.refunds).where(eq(schema.refunds.paymentId, id));
-    expect(refund).toMatchObject({ status: 'PENDING', amount: b.totalAmount });
+    expect(refund).toMatchObject({ status: 'REQUESTED', amount: b.totalAmount });
     expect((await runLedgerCheck()).ok).toBe(true);
   });
 });

@@ -340,7 +340,7 @@ describe('bus supplier framework (2.2)', () => {
     expect(c.status).toBe('REFUND_PENDING');
     expect((await seatRows(b.id)).every((s) => s.status === 'CANCELLED' && s.cancelledAt)).toBe(true);
     const [refund] = await db().select().from(schema.refunds).where(eq(schema.refunds.bookingId, b.id));
-    expect(refund).toMatchObject({ status: 'PENDING', amount: quote.refundAmount });
+    expect(refund).toMatchObject({ status: 'REQUESTED', amount: quote.refundAmount });
     const [canc] = await db().select().from(schema.cancellations).where(eq(schema.cancellations.bookingId, b.id));
     expect(canc).toMatchObject({ status: 'APPROVED' });
     expect(canc.resolutionNote).toContain('operator charge');

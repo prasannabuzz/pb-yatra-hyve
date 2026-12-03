@@ -134,7 +134,7 @@ describe('booking core', () => {
       .returning();
     await expect(db().transaction((tx) => queueRefund(tx, { bookingId: b.id, payment: pay, amount: 1050, reason: 'x', actor: { type: 'system' } }))).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     const r = await db().transaction((tx) => queueRefund(tx, { bookingId: b.id, payment: pay, reason: 'Supplier failed', actor: { type: 'system' } }));
-    expect(r).toMatchObject({ amount: 1000, status: 'PENDING' });
+    expect(r).toMatchObject({ amount: 1000, status: 'REQUESTED' });
   });
 
   it('agency bookings need an approved agency, then run the normal flight flow', async () => {

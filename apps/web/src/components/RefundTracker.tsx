@@ -37,14 +37,16 @@ export function RefundTracker({ b }: { b: BookingSummary }) {
       r
         ? r.status === 'REJECTED'
           ? { title: 'Refund declined', state: 'failed', detail: 'Ask us below if you’d like to know why.' }
-          : { title: 'Refund approved', state: 'done', detail: `${npr(r.amount)}${r.method ? ` to ${r.method}` : ''} · ${day(r.createdAt)}` }
+          : r.status === 'REQUESTED'
+            ? { title: 'Checking your refund', state: 'active', detail: `${npr(r.amount)}: our finance team checks the amount, usually within 2 working days, then pays it back.` }
+            : { title: 'Refund approved', state: 'done', detail: `${npr(r.amount)}${r.method ? ` to ${r.method}` : ''}` }
         : { title: 'Refund', state: c?.status === 'APPROVED' && b.status === 'CANCELLED' ? 'done' : 'pending', detail: c?.status === 'APPROVED' && b.status === 'CANCELLED' ? 'No refund is due under the cancellation rules.' : 'Once the cancellation is confirmed' },
     );
     if (!r || r.status !== 'REJECTED') {
       steps.push(
         r?.status === 'PROCESSED'
           ? { title: 'Refund paid', state: 'done', detail: `Sent ${day(r.processedAt)}. Banks and wallets can take a few days to show it.` }
-          : r
+          : r && r.status !== 'REQUESTED'
             ? { title: 'Paying it back', state: 'active', detail: `Our finance team pays it back${r.method ? ` to your ${r.method}` : ' to your original payment method'}, usually within 7 working days.` }
             : { title: 'Refund paid', state: 'pending', detail: '' },
       );

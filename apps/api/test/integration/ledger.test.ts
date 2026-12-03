@@ -231,11 +231,15 @@ describe('booking postings', () => {
     const b = await paidTicketedBooking('ledger2@example.com');
     await h.post(`/api/bookings/${b.reference}/cancel`).send({ reason: 'Change of plans' });
     expect((await ops.post(`/api/admin/bookings/${b.reference}/cancellation`).send({ approve: true, note: 'Cancelled with airline', refundAmount: 5000 })).status).toBe(200);
+    const rf = (await maker.get('/api/admin/refunds')).body.refunds.find((x: { bookingReference: string }) => x.bookingReference === b.reference);
+    // Nothing reaches the ledger until Finance approves (3.5).
+    expect((await journalsFor(b.reference)).some((j) => j.kind === 'REFUND_QUEUED')).toBe(false);
+    const fm = await opsAgent(h.app, h.db, 'refund.approver@x.test', 'FINANCE_MANAGER');
+    expect((await fm.post(`/api/admin/refunds/${rf.id}/approve`).send({ note: 'Airline confirmed' })).status).toBe(200);
     const queued = (await waitFor(() => journalsFor(b.reference), (x) => x.some((j) => j.kind === 'REFUND_QUEUED'))).find((j) => j.kind === 'REFUND_QUEUED')!;
     expect(entry(queued, 'CANCELLATION_SUSPENSE')).toBe(5000);
     expect(entry(queued, 'REFUNDS_PAYABLE')).toBe(-5000);
 
-    const rf = (await maker.get('/api/admin/refunds')).body.refunds.find((x: { reference: string }) => x.reference === b.reference).refund;
     const req = await maker.post(`/api/admin/refunds/${rf.id}/process`).send({ gatewayReference: 'RFND-9' });
     await approve(req.body.approval.id);
     const paid = (await waitFor(() => journalsFor(b.reference), (x) => x.some((j) => j.kind === 'REFUND_PAID'))).find((j) => j.kind === 'REFUND_PAID')!;

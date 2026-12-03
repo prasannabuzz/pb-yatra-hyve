@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Bus, Download } from 'lucide-react';
-import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent } from '@yatrahyve/shared';
+import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
@@ -9,6 +9,7 @@ import { paymentOf, ticketOf } from './Bookings';
 import { printTicket } from './Queues';
 import { QuoteBreakdown } from './Pricing';
 import { JournalDrawer, JournalList } from './Finance';
+import { InvoiceDrawer } from './FinanceOps';
 import { BookingSupportPanel } from './Support';
 import { BusItinerary, NotesPanel, TimelinePanel, supplierWord } from './BookingOps';
 
@@ -22,6 +23,8 @@ interface Detail {
   notifications: { id: string; template: string; event?: string; channel?: string; status: string; recipient: string; attempts?: number; createdAt: string; sentAt?: string | null; error: string | null; sensitive?: boolean }[];
   cancellations: { id: string; status: string; reason: string | null; resolutionNote: string | null; createdAt: string }[];
   refunds: { id: string; status: string; amount: number; reason: string | null; gatewayReference: string | null; createdAt: string }[];
+  /** 3.5. null when the viewer has no finance access. */
+  invoices?: InvoiceView[] | null;
   /** null when the viewer has no pricing access. */
   priceQuotes: PriceQuoteView[] | null;
   /** 3.1. Older demo data may not have them. */
@@ -36,6 +39,7 @@ export function BookingDetailPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [openCall, setOpenCall] = useState<string | null>(null);
+  const [invoice, setInvoice] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [refundAmount, setRefundAmount] = useState('');
 
@@ -289,12 +293,36 @@ export function BookingDetailPage() {
           </ul>
         </Panel>
         <Panel title="Cancellations & refunds">
-          {[...d.cancellations.map((c) => `Cancellation ${c.status}: ${c.reason ?? ''} ${c.resolutionNote ? `— ${c.resolutionNote}` : ''}`), ...d.refunds.map((r) => `Refund ${r.status}: ${npr(r.amount)} ${r.gatewayReference ?? ''}`)].map((t) => (
+          {[...d.cancellations.map((c) => `Cancellation ${c.status}: ${c.reason ?? ''} ${c.resolutionNote ? `— ${c.resolutionNote}` : ''}`), ...d.refunds.map((r) => `Refund ${REFUND_STATUS_LABELS[r.status as RefundStatus] ?? r.status}: ${npr(r.amount)} ${r.gatewayReference ?? ''}`)].map((t) => (
             <p key={t} className="text-sm">
               {t}
             </p>
           ))}
+          {d.refunds.length > 0 && (
+            <Link to="/refunds" className="mt-2 inline-block text-xs font-semibold text-brand-700">
+              Open refunds
+            </Link>
+          )}
         </Panel>
+        {d.invoices && (
+          <Panel title="Invoices" subtitle="Issued when the ticket is issued; a credit note for each refund paid">
+            {d.invoices.length === 0 ? (
+              <p className="text-sm text-ink-soft">None issued for this booking.</p>
+            ) : (
+              <ul className="space-y-1 text-sm">
+                {d.invoices.map((i) => (
+                  <li key={i.id}>
+                    <button className="font-mono text-xs font-bold text-brand-700 underline" onClick={() => setInvoice(i.id)}>
+                      {i.number}
+                    </button>{' '}
+                    {i.kind === 'INVOICE' ? 'Invoice' : 'Credit note'} · {npr(i.total)} · {dt(i.issuedAt)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <InvoiceDrawer id={invoice} onClose={() => setInvoice(null)} onOpen={setInvoice} />
+          </Panel>
+        )}
       </div>
 
       <Panel title={`${isBus ? 'Operator' : 'Airline'} & gateway API calls (masked)`}>

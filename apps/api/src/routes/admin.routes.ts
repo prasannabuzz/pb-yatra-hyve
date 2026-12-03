@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
-import { ACCOUNT_REASON_MAX, ACCOUNT_REASON_MIN, BOOKING_STATUSES, CUSTOMER_SEGMENTS, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, type BookingStatus } from '@yatrahyve/shared';
+import { REFUND_STATUSES, ACCOUNT_REASON_MAX, ACCOUNT_REASON_MIN, BOOKING_STATUSES, CUSTOMER_SEGMENTS, CANCELLATION_STATUSES, CHANNELS, PRODUCT_TYPES, REPORT_EXPORTS, REPORT_GRANULARITIES, REPORT_MAX_DAYS, reportCsv, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -31,6 +31,8 @@ import { addDays, dashboardPerformance, nptToday, salesReport, type ReportQuery 
 import { notifyRefund } from '../modules/notifications/booking-events';
 import { addNote, bookingTimeline, cancellationQueue, listNotes } from '../modules/admin/booking-ops.service';
 import { setSeatStatus } from '../modules/buses/bus.service';
+import { invoicesForBooking } from '../modules/finance/invoices.service';
+import { approveRefund, getRefund, listRefunds, recordRefundPaid, rejectRefund } from '../modules/finance/refunds.service';
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), 'Not a date');
 
@@ -72,7 +74,8 @@ registerApprovalHandler<RefundProcessPayload>('refund.process', async (p, { req,
       .set({ status: 'PROCESSED', gatewayReference: p.gatewayReference, processedBy: requestedBy, processedAt: new Date() })
       .where(and(eq(schema.refunds.id, p.refundId), eq(schema.refunds.status, 'PENDING')))
       .returning();
-    if (!done) throw new AppError('CONFLICT', 'Refund is no longer pending');
+    if (!done) throw new AppError('CONFLICT', 'Refund is no longer waiting to be paid');
+    await recordRefundPaid(tx, done.id, done.amount, p.gatewayReference, requestedBy);
     const [b] = await tx.select().from(schema.bookings).where(eq(schema.bookings.id, done.bookingId));
     if (b.status === 'REFUND_PENDING') {
       await transition(tx, b.id, 'REFUND_PENDING', 'REFUNDED', { type: 'admin', id: approvedBy }, `Refund processed (${p.gatewayReference})`);
@@ -169,6 +172,7 @@ export function adminRoutes(): Router {
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.topupRequests)
         .where(eq(schema.topupRequests.status, 'PENDING'));
+      const [refundsToApprove] = await db().select({ count: sql<number>`count(*)::int` }).from(schema.refunds).where(eq(schema.refunds.status, 'REQUESTED'));
       // Support tickets waiting for us (2.4).
       const [openSupport] = await db().select({ count: sql<number>`count(*)::int` }).from(schema.supportTickets).where(eq(schema.supportTickets.status, 'OPEN'));
       // Bank transfers the payer has reported and finance hasn't confirmed yet (1.7).
@@ -203,6 +207,7 @@ export function adminRoutes(): Router {
           needsAttention: sum('TICKETING_FAILED', 'CANCELLATION_REQUESTED', 'REFUND_PENDING'),
           pendingPayments: pendingPayments.count,
           pendingTopups: pendingTopups.count,
+          refundsToApprove: refundsToApprove.count,
           pendingBankTransfers: pendingBankTransfers.count,
           openSupportTickets: openSupport.count,
           openCancellations: sum('CANCELLATION_REQUESTED'),
@@ -336,6 +341,8 @@ export function adminRoutes(): Router {
         notifications: notifications.map((n) => ({ id: n.id, template: n.event, event: n.event, channel: n.channel, status: n.status, recipient: n.recipient, attempts: n.attempts, createdAt: n.createdAt, sentAt: n.sentAt, error: n.lastError, sensitive: n.sensitive })),
         cancellations,
         refunds,
+        // Invoices show the supplier's net fare (margin), so finance only; null means "not allowed".
+        invoices: req.staff!.permissions.has('finance.ledger.view') ? await invoicesForBooking(b.id) : null,
         notes,
         timeline,
         // Price quotes show margin, so they need pricing access; null means "not allowed", [] means "none".
@@ -457,14 +464,42 @@ export function adminRoutes(): Router {
     '/refunds',
     requirePermission('payment.view'),
     asyncHandler(async (req, res) => {
-      const rows = await db()
-        .select({ refund: schema.refunds, reference: schema.bookings.reference, gateway: schema.payments.gateway, merchantReference: schema.payments.merchantReference })
-        .from(schema.refunds)
-        .innerJoin(schema.bookings, eq(schema.bookings.id, schema.refunds.bookingId))
-        .leftJoin(schema.payments, eq(schema.payments.id, schema.refunds.paymentId))
-        .orderBy(desc(schema.refunds.createdAt))
-        .limit(200);
-      res.json({ refunds: rows });
+      const q = parse(page.extend({ status: z.enum(REFUND_STATUSES).optional(), q: z.string().trim().max(80).optional() }), req.query);
+      res.json(await listRefunds(q));
+    }),
+  );
+
+  r.get(
+    '/refunds/:id',
+    requirePermission('payment.view'),
+    asyncHandler(async (req, res) => res.json({ refund: await getRefund(parse(z.string().uuid(), req.params.id)) })),
+  );
+
+  /** Approve a requested refund (3.5). Not the person who started it. May lower the amount. */
+  const refundDecisionLimiter = limiter(60_000, 30);
+  r.post(
+    '/refunds/:id/approve',
+    requirePermission('refund.approve'),
+    refundDecisionLimiter,
+    asyncHandler(async (req, res) => {
+      const id = parse(z.string().uuid(), req.params.id);
+      const body = parse(z.object({ amount: z.number().positive().max(10_000_000).multipleOf(0.01).optional(), note: z.string().trim().max(500).optional() }).strict(), req.body);
+      const out = await approveRefund(id, req.staff!.id, { amount: body.amount, note: body.note || null });
+      await audit(req, 'admin.refund.approve', { type: 'refund', id }, { amount: out.amount, requested: out.requested, note: body.note || null });
+      res.json({ refund: await getRefund(id) });
+    }),
+  );
+
+  r.post(
+    '/refunds/:id/reject',
+    requirePermission('refund.approve'),
+    refundDecisionLimiter,
+    asyncHandler(async (req, res) => {
+      const id = parse(z.string().uuid(), req.params.id);
+      const body = parse(z.object({ reason: z.string().trim().min(5, 'Say why (at least 5 characters)').max(500) }).strict(), req.body);
+      const out = await rejectRefund(id, req.staff!.id, body.reason);
+      await audit(req, 'admin.refund.reject', { type: 'refund', id }, { reason: body.reason, bookingStatus: out.restored });
+      res.json({ refund: await getRefund(id) });
     }),
   );
 
@@ -484,7 +519,9 @@ export function adminRoutes(): Router {
         .from(schema.refunds)
         .innerJoin(schema.bookings, eq(schema.bookings.id, schema.refunds.bookingId))
         .where(eq(schema.refunds.id, id));
-      if (!rf || rf.refund.status !== 'PENDING') throw new AppError('CONFLICT', 'Refund is not pending');
+      if (!rf) throw new AppError('NOT_FOUND', 'Refund not found');
+      if (rf.refund.status === 'REQUESTED') throw new AppError('CONFLICT', 'Approve this refund before paying it out');
+      if (rf.refund.status !== 'PENDING') throw new AppError('CONFLICT', 'Refund is not waiting to be paid');
       const out = await requestOrExecute(req, 'refund.process', {
         payload: { refundId: id, gatewayReference: body.gatewayReference } satisfies RefundProcessPayload,
         amount: rf.refund.amount,

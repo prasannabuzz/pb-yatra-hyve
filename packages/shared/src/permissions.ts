@@ -65,6 +65,7 @@ export const PERMISSIONS = [
 
   { code: 'payment.view', audience: 'STAFF', group: 'Payments & refunds', label: 'View payments and refunds' },
   { code: 'refund.initiate', audience: 'STAFF', group: 'Payments & refunds', label: 'Start a refund for a booking' },
+  { code: 'refund.approve', audience: 'STAFF', group: 'Payments & refunds', label: 'Approve or reject a refund someone else started', sensitive: true },
   { code: 'refund.process', audience: 'STAFF', group: 'Payments & refunds', label: 'Mark a refund as paid out', sensitive: true },
   { code: 'payment.bank.verify', audience: 'STAFF', group: 'Payments & refunds', label: 'Confirm or reject bank transfers against the bank statement', sensitive: true },
   { code: 'payment.config.manage', audience: 'STAFF', group: 'Payments & refunds', label: 'Turn payment methods on or off and set their limits', sensitive: true },
@@ -82,6 +83,8 @@ export const PERMISSIONS = [
   { code: 'finance.wallet.adjust', audience: 'STAFF', group: 'Finance', label: 'Manual wallet adjustment', sensitive: true },
   { code: 'finance.credit.manage', audience: 'STAFF', group: 'Finance', label: 'Change agency credit limits', sensitive: true },
   { code: 'finance.topup.verify', audience: 'STAFF', group: 'Finance', label: 'Record and verify agency wallet top-ups', sensitive: true },
+  { code: 'finance.settlement.manage', audience: 'STAFF', group: 'Finance', label: 'Import and post gateway settlements', sensitive: true },
+  { code: 'finance.supplier.pay', audience: 'STAFF', group: 'Finance', label: 'Record payments to suppliers', sensitive: true },
   { code: 'pricing.view', audience: 'STAFF', group: 'Finance', label: 'View pricing rules and booking price quotes' },
   { code: 'pricing.manage', audience: 'STAFF', group: 'Finance', label: 'Draft, publish and retire pricing, markup and commission rules', sensitive: true },
 
@@ -171,12 +174,12 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'FINANCE_MANAGER', name: 'Finance Manager', audience: 'STAFF', system: true,
     description: 'Owns refunds, settlements, wallets and credit; approves sensitive financial actions.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'payment.bank.verify', 'payment.config.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.approve', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'finance.settlement.manage', 'finance.supplier.pay', 'payment.bank.verify', 'payment.config.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
   },
   {
     code: 'FINANCE_EXECUTIVE', name: 'Finance Executive', audience: 'STAFF', system: true,
     description: 'Prepares refunds and adjustments for a Finance Manager to approve.',
-    permissions: [...OPS_READ, 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.topup.verify', 'payment.bank.verify', 'pricing.view', 'report.view'],
+    permissions: [...OPS_READ, 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.process', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.topup.verify', 'finance.settlement.manage', 'finance.supplier.pay', 'payment.bank.verify', 'pricing.view', 'report.view'],
   },
   {
     code: 'CUSTOMER_SUPPORT', name: 'Customer Support', audience: 'STAFF', system: true,
@@ -247,6 +250,7 @@ export const APPROVAL_ACTIONS = {
   'refund.process': { label: 'Mark refund as paid out', permission: 'refund.process', defaultEnabled: true },
   'finance.wallet.adjust': { label: 'Manual wallet adjustment', permission: 'finance.wallet.adjust', defaultEnabled: true },
   'finance.credit.manage': { label: 'Change agency credit limit', permission: 'finance.credit.manage', defaultEnabled: true },
+  'finance.supplier.pay': { label: 'Record a payment to a supplier', permission: 'finance.supplier.pay', defaultEnabled: true },
   'pricing.rule.publish': { label: 'Publish or retire a pricing rule', permission: 'pricing.manage', defaultEnabled: true },
 } as const satisfies Record<string, { label: string; permission: Permission; defaultEnabled: boolean }>;
 export type ApprovalAction = keyof typeof APPROVAL_ACTIONS;

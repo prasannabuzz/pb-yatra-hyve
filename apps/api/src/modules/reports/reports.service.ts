@@ -212,7 +212,7 @@ export async function dashboardPerformance(): Promise<DashboardPerformance> {
   const pendingRefunds = await db()
     .select({ n: sql<number>`count(*)::int`, amount: sql<number>`coalesce(sum(${schema.refunds.amount}), 0)::float` })
     .from(schema.refunds)
-    .where(eq(schema.refunds.status, 'PENDING'));
+    .where(inArray(schema.refunds.status, ['REQUESTED', 'PENDING']));
   return {
     day: day.totals,
     week: week.totals,
