@@ -9,6 +9,7 @@ import { AppError } from './core/errors';
 import { errorHandler, requireAppHeader } from './core/http';
 import { logger } from './core/logger';
 import { optionalCustomer } from './modules/auth/auth';
+import { accountRoutes } from './routes/account.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { b2bAuthRoutes } from './routes/agencies.routes';
 import { publicRoutes } from './routes/public.routes';
@@ -49,6 +50,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/b2b', b2bAuthRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
+  app.use('/api', accountRoutes());
   app.use('/api', publicRoutes());
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'Not found')));
   app.use(errorHandler);

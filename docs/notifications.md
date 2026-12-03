@@ -34,6 +34,8 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 |---|---|---|---|
 | `REGISTRATION` | A customer creates an account | Customer | Email |
 | `PASSWORD_RESET_CODE` | A customer asks to reset their password | Customer | Email (SMS template present, off) |
+| `EMAIL_VERIFICATION_CODE` | A customer registers or asks to verify their email (2.1) | Customer | Email (can't be switched off) |
+| `PHONE_VERIFICATION_CODE` | A customer asks to verify their mobile number (2.1) | Customer | SMS only, so it waits for an SMS provider |
 | `BOOKING_CONFIRMED` | The airline confirms a hold; payment is due (again after a fare-change re-reservation) | Booking contact | Email |
 | `PAYMENT_CONFIRMED` | A payment is verified | Booking contact | Email (SMS off) |
 | `TICKET_ISSUED` | Tickets are issued; PDF attached | Booking contact | Email (SMS off) |
@@ -82,7 +84,7 @@ can test password reset.
 
 ## Sensitive messages (one-time codes)
 
-`PASSWORD_RESET_CODE` is marked `sensitive`:
+`PASSWORD_RESET_CODE`, `EMAIL_VERIFICATION_CODE` and `PHONE_VERIFICATION_CODE` are marked `sensitive`:
 * the subject isn't stored, and the variables (the code) are replaced with `{"wiped":true}` as soon as the
   message is sent, skipped or dead;
 * it carries `expires_at`, so a code that couldn't be delivered in time is skipped, not sent late;
@@ -164,7 +166,6 @@ intervals: every instance needs its own.
 ## Not built yet
 
 * **Promotional campaigns:** they need marketing consent and unsubscribe handling (Step 4).
-* **Email / phone verification OTP** at registration: the only one-time code today is password reset.
 * **SMS, push and WhatsApp providers:** choose a provider (and register sender IDs with NTA for SMS in Nepal),
   then implement `IMessageSender`.
 * **Locales other than English:** the table supports them; no Nepali templates have been written yet.

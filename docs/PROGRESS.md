@@ -13,8 +13,29 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 1.5 — Ledger & wallet | ✅ Done (2026-12-03) |
 | 1.6 — Notifications & jobs | ✅ Done (2026-12-03) |
 | 1.7 — Payments | ✅ Done (2026-12-03) |
-| Step 2 — Consumer MVP | ⏭ Next |
+| **Step 2 — Consumer MVP** | In progress |
+| 2.1 — Customer accounts | ✅ Done (2026-12-03) |
+| 2.2 — Bus supplier framework & mock operator | ⏭ Next |
+| 2.3 — Bus booking flow (consumer) | Pending |
+| 2.4 — Support tickets, cancellation & refund tracking | Pending |
+| 2.5 — Consumer acceptance & polish | Pending |
 | Steps 3–7 | Pending |
+
+**Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
+supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
+registration and login, the CMS homepage, domestic flight search and booking (Buddha Air), payments,
+confirmation, e-tickets, Manage booking and cancellation requests. Step 2 fills the gaps:
+
+| Milestone | Scope |
+|---|---|
+| 2.1 | Email verification; phone verification (ready, waits for an SMS provider); profile and password change; saved travellers, used at checkout; payment and refund history in the account |
+| 2.2 | `IBusSupplier` behind the supplier framework; bus trip, seat and booking tables; a clearly labelled mock operator (no bus operator API or credentials are available) |
+| 2.3 | Bus search widget, results (operator, departure, bus type), seat map and selection, boarding and dropping points, passengers, payment, bus e-ticket, history, cancellation |
+| 2.4 | Booking-specific support tickets (customer and Operations sides), FAQ and contact, and cancellation and refund progress for customers. Live chat: integration point only |
+| 2.5 | End-to-end acceptance tests for the criterion above, mobile and accessibility pass, and the bus widget on the CMS homepage |
+
+Hotels, eSIM, international flights, rentals and tours stay out of Step 2. The product-agnostic booking core
+from 1.2 is what lets them be added later.
 
 ---
 
@@ -673,3 +694,77 @@ including the confirm drawer.
 - Company bank account details for the bank transfer instructions.
 
 **Next:** Step 2 — Consumer MVP.
+
+---
+
+## 2.1 — Customer accounts (2026-12-03)
+
+Design: [customer-accounts.md](customer-accounts.md).
+
+**Completed**
+- **Email verification:** a 6-digit code is emailed on registration and can be re-sent from the account.
+  - Codes are stored as hashes, expire after 30 minutes and are tied to the address they were sent to.
+  - One resend a minute; five wrong tries burn the code. The code is wiped from the outbox after delivery.
+- **Phone verification, ready but waiting for an SMS provider.** The flow and the SMS template exist, but
+  without a provider the API says so plainly (503) and the page says text messages aren't available. A test
+  attaches an SMS sender and the whole flow works.
+- **Profile:** name and mobile number can be changed; changing the number clears its verification; audited.
+- **Password change:** checks the current password, then signs out every other device and keeps this one.
+- **Session hardening:**
+  - Customer sessions now carry the account's token version and are checked on each request.
+  - A password reset signs out everywhere, and deactivating an account ends its sessions immediately (before,
+    sessions lasted up to 7 days).
+  - Older sessions keep working through the upgrade.
+- **Saved travellers:** up to 20 per customer; add, edit and remove in the account.
+  - At checkout, chips fill a passenger card, offering only travellers who fit the seat (fare nationality
+    group, child or adult age on the travel dates).
+  - "Save these travellers" remembers the passengers after booking, refreshing a match instead of duplicating.
+    Saving never fails the booking.
+- **Payments & refunds** tab: every payment on the customer's bookings, and each refund with its progress.
+- **Account page rebuilt** with Trips, Travellers, Payments & refunds, and Profile & security tabs, plus a
+  verify-email banner. Each tab has its own link (`?tab=`). The design preview demo covers all of it.
+- **Fix found in the browser check:** a signed-in customer opening an account link landed on login, then on the
+  plain account page, because the page treated "session still loading" as "signed out". The app now waits for
+  the first session check.
+
+**Database changes:** `0011_customer_accounts` adds `users.email_verified_at` and `users.phone_verified_at`,
+and the tables `verification_codes` and `customer_travellers`. The migration is additive. Verified on a copy of
+the dev database: all 12 migrations apply, and both new templates are created at boot.
+
+**API changes**
+- `GET /api/auth/me` returns the full profile (adds `emailVerified`, `phoneVerified`, `createdAt`).
+- New:
+  - `GET`/`PATCH /api/me/profile` and `POST /api/me/password`;
+  - `POST /api/me/verify/{email|phone}/send` and `POST /api/me/verify/{email|phone}`;
+  - `GET`/`POST /api/me/travellers`, plus `PUT` and `DELETE /api/me/travellers/:id`;
+  - `GET /api/me/payments`.
+- `POST /api/bookings` accepts `saveTravellers` from signed-in customers.
+- New notification events `EMAIL_VERIFICATION_CODE` and `PHONE_VERIFICATION_CODE` (both sensitive). The email
+  one can't be switched off.
+
+**Tests:** 205/205 pass (192 existing, 13 new in `customer-accounts.test.ts`).
+- Email: code on registration; wrong code; used code; already verified; resend throttle; lock after five wrong
+  tries; the code is wiped once sent.
+- Phone: no number yet; no SMS provider gives 503; works with a provider; a code is refused after the number
+  changes; a new number needs verifying again.
+- Profile: validation and audit.
+- Password change: wrong current password, weak password, this device stays signed in, other devices are
+  signed out, old password refused. Deactivation and reset end sessions.
+- Travellers: CRUD, duplicates, validation, other customers get 404, the limit of 20, saving from a booking
+  (match refreshed, new one added), guests and opt-outs save nothing.
+- Payment and refund history shows the customer's own records only.
+- The notification test that counted events now follows the event list.
+
+Typecheck is clean and the build succeeds. Checked in the design preview: the Trips, Travellers, Payments and
+Profile tabs; tab links on a fresh load; checkout chips (the child traveller isn't offered for an adult seat).
+
+**Outstanding / notes**
+- **No SMS provider**, so phone verification can't be completed in production yet (same dependency as 1.6).
+- **Changing the account email** isn't self-service yet: support does it.
+- Verification doesn't gate anything yet. Support (2.4) can use it to confirm identity.
+- **Wishlist and an in-app notification centre** (spec §3.1) aren't built. They are candidates for 2.5 or Step 4.
+- Operations doesn't show a customer's verification status yet (Step 3, customer management).
+
+**External dependencies:** an SMS provider, for phone verification (NTA sender ID registration in Nepal).
+
+**Next:** 2.2 Bus supplier framework & mock operator.

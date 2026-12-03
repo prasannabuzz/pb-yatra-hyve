@@ -1,3 +1,4 @@
+import { NOTIFICATION_EVENTS } from '@yatrahyve/shared';
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -172,8 +173,12 @@ describe('templates', () => {
   it('lists every event with its variables, and a template per event', async () => {
     const r = await support.get('/api/admin/notifications');
     expect(r.status).toBe(200);
-    expect(r.body.events).toHaveLength(11);
-    for (const e of r.body.events) expect(r.body.templates.some((t: { event: string; channel: string }) => t.event === e.event && t.channel === 'EMAIL')).toBe(true);
+    expect(r.body.events).toHaveLength(NOTIFICATION_EVENTS.length);
+    // Every event has a template; all but the SMS-only phone code have an email one.
+    for (const e of r.body.events) {
+      const channels = r.body.templates.filter((t: { event: string }) => t.event === e.event).map((t: { channel: string }) => t.channel);
+      expect(channels).toContain(e.event === 'PHONE_VERIFICATION_CODE' ? 'SMS' : 'EMAIL');
+    }
     expect((await finance.get('/api/admin/notifications')).status).toBe(403);
   });
 

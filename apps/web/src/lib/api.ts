@@ -1,4 +1,4 @@
-import type { Airport, BookingSummary, PaymentMethodOption, ProviderCapabilities, SearchResponse } from '@yatrahyve/shared';
+import type { Airport, BookingSummary, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -87,7 +87,17 @@ export const api = {
   lookup: (reference: string, email: string) => request<{ booking: BookingSummary }>('POST', '/bookings/lookup', { reference, email }),
   recent: () => request<{ bookings: BookingSummary[] }>('GET', '/me/recent-bookings'),
   myBookings: () => request<{ bookings: BookingSummary[] }>('GET', '/me/bookings'),
-  me: () => request<{ user: { id: string; email: string; fullName: string; phone?: string | null } | null }>('GET', '/auth/me'),
+  me: () => request<{ user: CustomerProfile | null }>('GET', '/auth/me'),
+  profile: () => request<{ profile: CustomerProfile; canVerifyPhone: boolean }>('GET', '/me/profile'),
+  updateProfile: (b: { fullName: string; phone: string | null }) => request<{ profile: CustomerProfile }>('PATCH', '/me/profile', b),
+  changePassword: (currentPassword: string, newPassword: string) => request<{ ok: true }>('POST', '/me/password', { currentPassword, newPassword }),
+  sendVerification: (what: 'email' | 'phone') => request<{ sent: true; expiresInMinutes: number }>('POST', `/me/verify/${what}/send`, {}),
+  verify: (what: 'email' | 'phone', code: string) => request<{ profile: CustomerProfile }>('POST', `/me/verify/${what}`, { code }),
+  travellers: () => request<{ travellers: SavedTraveller[] }>('GET', '/me/travellers'),
+  addTraveller: (t: SavedTravellerInput) => request<{ traveller: SavedTraveller }>('POST', '/me/travellers', t),
+  updateTraveller: (id: string, t: SavedTravellerInput) => request<{ traveller: SavedTraveller }>('PUT', `/me/travellers/${id}`, t),
+  deleteTraveller: (id: string) => request<{ ok: true }>('DELETE', `/me/travellers/${id}`),
+  myPayments: () => request<{ payments: CustomerPaymentRow[]; refunds: CustomerRefundRow[] }>('GET', '/me/payments'),
   login: (email: string, password: string) => request<{ user: { fullName: string } }>('POST', '/auth/login', { email, password }),
   register: (b: { email: string; password: string; fullName: string; phone?: string }) => request<{ user: { fullName: string } }>('POST', '/auth/register', b),
   logout: () => request('POST', '/auth/logout', {}),

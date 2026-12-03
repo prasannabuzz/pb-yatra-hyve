@@ -6,7 +6,7 @@
  */
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -88,7 +88,8 @@ export async function resetPassword(email: string, code: string, password: strin
       .where(and(eq(schema.passwordResets.id, reset.id), isNull(schema.passwordResets.usedAt)))
       .returning({ id: schema.passwordResets.id });
     if (!used.length) throw new AppError('VALIDATION_ERROR', 'That code has already been used. Request a new one.');
-    await tx.update(schema.users).set({ passwordHash: hash, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+    // A reset ends every existing session (someone else may have been signed in).
+    await tx.update(schema.users).set({ passwordHash: hash, tokenVersion: sql`${schema.users.tokenVersion} + 1`, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   });
   return { id: user.id, email: user.email };
 }

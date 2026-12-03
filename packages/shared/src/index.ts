@@ -9,3 +9,4 @@ export * from './ledger';
 export * from './notifications';
 export * from './notification-templates';
 export * from './payments';
+export * from './customer';

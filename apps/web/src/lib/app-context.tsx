@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Airport } from '@yatrahyve/shared';
+import type { Airport, CustomerProfile } from '@yatrahyve/shared';
 import { api, type Meta } from './api';
 
 interface AppState {
   meta: Meta | null;
   airports: Airport[];
   airportsError: string | null;
-  user: { id: string; email: string; fullName: string; phone?: string | null } | null;
+  user: CustomerProfile | null;
+  /** False until the first session check finishes: pages shouldn't treat "no user yet" as "signed out". */
+  userReady: boolean;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -18,12 +20,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [airports, setAirports] = useState<Airport[]>([]);
   const [airportsError, setAirportsError] = useState<string | null>(null);
   const [user, setUser] = useState<AppState['user']>(null);
+  const [userReady, setUserReady] = useState(false);
 
   const refreshUser = useCallback(async () => {
     try {
       setUser((await api.me()).user);
     } catch {
       setUser(null);
+    } finally {
+      setUserReady(true);
     }
   }, []);
 
@@ -44,7 +49,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  return <Ctx.Provider value={{ meta, airports, airportsError, user, refreshUser, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ meta, airports, airportsError, user, userReady, refreshUser, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useApp() {

@@ -30,6 +30,13 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
   },
   { event: 'PASSWORD_RESET_CODE', channel: 'SMS', body: '{{code}} is your YatraHyve password reset code. It expires in {{minutes}} min.', enabled: false },
   {
+    event: 'EMAIL_VERIFICATION_CODE',
+    channel: 'EMAIL',
+    subject: '{{code}} is your YatraHyve verification code',
+    body: 'Namaste {{name}},\n\nEnter this code in YatraHyve to verify your email address:\n\n{{code}}\n\nIt expires in {{minutes}} minutes. If you didn’t create a YatraHyve account, you can ignore this email.' + SIGN,
+  },
+  { event: 'PHONE_VERIFICATION_CODE', channel: 'SMS', body: '{{code}} is your YatraHyve verification code. It expires in {{minutes}} min.' },
+  {
     event: 'BOOKING_CONFIRMED',
     channel: 'EMAIL',
     subject: 'Seats held for {{reference}}: pay by {{payBy}}',

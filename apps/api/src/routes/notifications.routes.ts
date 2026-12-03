@@ -17,7 +17,11 @@ const uuid = z.string().uuid();
 const page = { page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) };
 
 /** Templates that must stay on: without them a customer can't get back into their account. */
-const REQUIRED = new Set(['PASSWORD_RESET_CODE:EMAIL']);
+/** Emails customers can't do without: switching them off would lock people out. */
+const REQUIRED: Record<string, string> = {
+  'PASSWORD_RESET_CODE:EMAIL': 'customers need it to reset their password',
+  'EMAIL_VERIFICATION_CODE:EMAIL': 'customers need it to verify their email',
+};
 
 /** Operations → Notifications (mounted under /api/admin/notifications). */
 export function notificationRoutes(): Router {
@@ -57,7 +61,7 @@ export function notificationRoutes(): Router {
       if (!t) throw new AppError('NOT_FOUND', 'Template not found');
       const subject = t.channel === 'EMAIL' ? (body.subject ?? null) : null;
       validateTemplate(t.event as NotificationEvent, t.channel as NotificationChannel, subject, body.body);
-      if (!body.enabled && REQUIRED.has(`${t.event}:${t.channel}`)) throw new AppError('VALIDATION_ERROR', 'This email can’t be switched off: customers need it to reset their password');
+      if (!body.enabled && REQUIRED[`${t.event}:${t.channel}`]) throw new AppError('VALIDATION_ERROR', `This email can’t be switched off: ${REQUIRED[`${t.event}:${t.channel}`]}`);
       const [saved] = await db()
         .update(schema.notificationTemplates)
         .set({ subject, body: body.body, enabled: body.enabled, version: t.version + 1, updatedBy: req.staff!.id, updatedAt: new Date() })

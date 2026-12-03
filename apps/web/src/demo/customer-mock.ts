@@ -6,7 +6,7 @@
  * flight, fare, PNR and ticket number here is invented. State lives in
  * sessionStorage and is never sent anywhere.
  */
-import type { Airport, BookingSummary, FareBreakdown, PricedOffer, ProviderCapabilities, SearchResponse } from '@yatrahyve/shared';
+import type { Airport, BookingSummary, CustomerProfile, FareBreakdown, PricedOffer, ProviderCapabilities, SavedTraveller, SearchResponse } from '@yatrahyve/shared';
 import { STATUS_LABELS, type BookingStatus } from '@yatrahyve/shared';
 import { ApiError, type Meta, type SearchParams } from '../lib/api';
 import { DESTINATIONS } from '../lib/destinations';
@@ -104,8 +104,18 @@ interface DemoState {
   offers: Record<string, PricedOffer>;
   bookings: Record<string, DemoBooking>;
   recent: string[];
-  user: { id: string; email: string; fullName: string; phone?: string | null } | null;
+  user: CustomerProfile | null;
+  travellers?: SavedTraveller[];
 }
+
+/** The demo's code for every verification: shown on screen, nothing is sent. */
+const DEMO_VERIFY = DEMO_OTP;
+const demoUser = (email: string, fullName: string, phone: string | null, verified: boolean): CustomerProfile => ({ id: 'demo-user', email, fullName, phone, emailVerified: verified, phoneVerified: false, createdAt: new Date().toISOString() });
+const seedTravellers = (): SavedTraveller[] => [
+  { id: 'demo-t1', title: 'Ms', firstName: 'Aasha', lastName: 'Gurung', gender: 'FEMALE', dateOfBirth: '1992-05-14', nationality: 'NP', lastUsedAt: new Date().toISOString(), createdAt: new Date().toISOString() },
+  { id: 'demo-t2', title: 'Mr', firstName: 'Bikram', lastName: 'Gurung', gender: 'MALE', dateOfBirth: null, nationality: 'NP', lastUsedAt: null, createdAt: new Date().toISOString() },
+  { id: 'demo-t3', title: 'Miss', firstName: 'Nima', lastName: 'Gurung', gender: 'FEMALE', dateOfBirth: '2018-09-02', nationality: 'NP', lastUsedAt: null, createdAt: new Date().toISOString() },
+];
 
 function seedBookings(): Record<string, DemoBooking> {
   const today = nepalToday();
@@ -290,6 +300,15 @@ function getBooking(st: DemoState, ref: string) {
 
 type Handler = (st: DemoState, m: RegExpMatchArray, body: any) => unknown;
 
+const METHOD_NAMES: Record<string, string> = { esewa: 'eSewa', khalti: 'Khalti', connectips: 'connectIPS', fonepay: 'Fonepay', bank_transfer: 'Bank transfer' };
+const fail = (status: number, message: string, code = status === 404 ? 'NOT_FOUND' : 'VALIDATION_ERROR'): never => {
+  throw new ApiError(status, code, message);
+};
+function signedIn(st: DemoState) {
+  if (!st.user) throw new ApiError(401, 'UNAUTHORIZED', 'Please sign in');
+  return st.user;
+}
+
 const routes: [string, RegExp, Handler][] = [
   [
     'GET',
@@ -470,6 +489,66 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/me\/recent-bookings$/, (st) => ({ bookings: st.recent.map((r) => st.bookings[r]).filter(Boolean).map((b) => (refreshTimeline(b), b)) })],
   ['GET', /^\/me\/bookings$/, (st) => ({ bookings: Object.values(st.bookings).filter((b) => b.contact.email === st.user?.email || b.reference.startsWith('YHDEMO')) })],
   ['GET', /^\/auth\/me$/, (st) => ({ user: st.user })],
+  ['GET', /^\/me\/profile$/, (st) => ({ profile: signedIn(st), canVerifyPhone: false })],
+  [
+    'PATCH',
+    /^\/me\/profile$/,
+    (st, _m, b: { fullName: string; phone: string | null }) => {
+      const u = signedIn(st);
+      if (b.phone !== u.phone) u.phoneVerified = false;
+      Object.assign(u, { fullName: b.fullName, phone: b.phone });
+      return { profile: u };
+    },
+  ],
+  ['POST', /^\/me\/password$/, (_st, _m, b: { currentPassword: string; newPassword: string }) => (b.newPassword.length < 10 ? fail(400, 'Password must be at least 10 characters') : { ok: true })],
+  ['POST', /^\/me\/verify\/email\/send$/, (st) => (signedIn(st), { sent: true, expiresInMinutes: 30 })],
+  ['POST', /^\/me\/verify\/phone\/send$/, () => fail(503, 'We can’t send text messages yet, so mobile numbers can’t be verified for now', 'PROVIDER_NOT_CONFIGURED')],
+  [
+    'POST',
+    /^\/me\/verify\/email$/,
+    (st, _m, b: { code: string }) => {
+      const u = signedIn(st);
+      if (b.code !== DEMO_VERIFY) return fail(400, `That code is incorrect. In the demo the code is ${DEMO_VERIFY}.`);
+      u.emailVerified = true;
+      return { profile: u };
+    },
+  ],
+  ['GET', /^\/me\/travellers$/, (st) => (signedIn(st), { travellers: st.travellers ?? [] })],
+  [
+    'POST',
+    /^\/me\/travellers$/,
+    (st, _m, b: SavedTraveller) => {
+      signedIn(st);
+      st.travellers ??= [];
+      if (st.travellers.length >= 20) return fail(400, 'You can save up to 20 travellers. Remove one first.');
+      const t: SavedTraveller = { ...b, id: `demo-t${Date.now()}`, dateOfBirth: b.dateOfBirth || null, lastUsedAt: null, createdAt: new Date().toISOString() };
+      st.travellers.push(t);
+      return { traveller: t };
+    },
+  ],
+  [
+    'PUT',
+    /^\/me\/travellers\/([\w-]+)$/,
+    (st, m, b: SavedTraveller) => {
+      const t = (st.travellers ?? []).find((x) => x.id === m[1]);
+      if (!t) return fail(404, 'Traveller not found');
+      Object.assign(t, { ...b, id: t.id, dateOfBirth: b.dateOfBirth || null });
+      return { traveller: t };
+    },
+  ],
+  ['DELETE', /^\/me\/travellers\/([\w-]+)$/, (st, m) => ((st.travellers = (st.travellers ?? []).filter((x) => x.id !== m[1])), { ok: true })],
+  [
+    'GET',
+    /^\/me\/payments$/,
+    (st) => {
+      signedIn(st);
+      const mine = Object.values(st.bookings).filter((b) => b.contact.email === st.user?.email || b.reference.startsWith('YHDEMO'));
+      return {
+        payments: mine.flatMap((b) => b.payments.map((p) => ({ id: p.id, bookingReference: b.reference, productType: 'FLIGHT', method: p.gateway, methodName: METHOD_NAMES[p.gateway] ?? p.gateway, amount: p.amount, status: p.status, createdAt: p.createdAt, verifiedAt: p.verifiedAt }))),
+        refunds: mine.filter((b) => b.refund).map((b) => ({ id: `${b.reference}-R`, bookingReference: b.reference, productType: 'FLIGHT', amount: b.refund!.amount, status: b.refund!.status, reason: 'Cancelled by you', methodName: 'Original payment method', createdAt: new Date().toISOString(), processedAt: null })),
+      };
+    },
+  ],
   // Password reset: no email is sent in the preview; the code is always 246810.
   ['POST', /^\/auth\/password\/forgot$/, () => ({ ok: true, expiresInMinutes: 15 })],
   [
@@ -486,7 +565,8 @@ const routes: [string, RegExp, Handler][] = [
     /^\/auth\/login$/,
     (st, _m, body) => {
       if (!body.email || !body.password) throw new ApiError(400, 'VALIDATION_ERROR', 'Enter your email and password');
-      st.user = { id: 'demo-user', email: body.email, fullName: body.email === 'demo@yatrahyve.test' ? 'Aasha Gurung' : body.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()), phone: '9800000001' };
+      st.user = demoUser(body.email, body.email === 'demo@yatrahyve.test' ? 'Aasha Gurung' : body.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()), '9800000001', true);
+      st.travellers ??= seedTravellers();
       return { user: { fullName: st.user.fullName } };
     },
   ],
@@ -495,7 +575,8 @@ const routes: [string, RegExp, Handler][] = [
     /^\/auth\/register$/,
     (st, _m, body) => {
       if (!body.email || String(body.password ?? '').length < 10) throw new ApiError(400, 'VALIDATION_ERROR', 'Password must be at least 10 characters');
-      st.user = { id: 'demo-user', email: body.email, fullName: body.fullName, phone: body.phone ?? null };
+      st.user = demoUser(body.email, body.fullName, body.phone ?? null, false);
+      st.travellers = [];
       return { user: { fullName: body.fullName } };
     },
   ],

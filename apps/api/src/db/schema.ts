@@ -31,12 +31,62 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   fullName: varchar('full_name', { length: 120 }).notNull(),
   phone: varchar('phone', { length: 20 }),
+  /** Set when the customer enters the code we emailed (2.1). Cleared if the email changes. */
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  /** Set when the customer enters the code we texted. Cleared when the phone number changes. */
+  phoneVerifiedAt: timestamp('phone_verified_at', { withTimezone: true }),
   isActive: boolean('is_active').notNull().default(true),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   tokenVersion: integer('token_version').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * One-time codes that prove a customer controls an email address or phone number (2.1). Only a hash of the
+ * code is stored; `target` is the address the code was sent to, so a code can't verify a different one.
+ */
+export const verificationCodes = pgTable(
+  'verification_codes',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: varchar('purpose', { length: 10 }).notNull(), // EMAIL | PHONE
+    target: varchar('target', { length: 254 }).notNull(),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('verification_codes_user_idx').on(t.userId, t.purpose, t.createdAt), check('verification_codes_purpose_chk', sql`${t.purpose} in ('EMAIL','PHONE')`)],
+);
+
+/** People a customer books for often. Filled into checkout; never shared with other customers. */
+export const customerTravellers = pgTable(
+  'customer_travellers',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: varchar('title', { length: 8 }).notNull(),
+    firstName: varchar('first_name', { length: 40 }).notNull(),
+    lastName: varchar('last_name', { length: 40 }).notNull(),
+    gender: varchar('gender', { length: 6 }).notNull(),
+    dateOfBirth: date('date_of_birth'),
+    nationality: varchar('nationality', { length: 2 }).notNull(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('customer_travellers_user_idx').on(t.userId),
+    check('customer_travellers_gender_chk', sql`${t.gender} in ('MALE','FEMALE')`),
+  ],
+);
 
 /** One-time codes for customer password reset. Only a hash of the code is stored. */
 export const passwordResets = pgTable(

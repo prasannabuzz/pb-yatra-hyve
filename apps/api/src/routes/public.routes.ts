@@ -18,7 +18,9 @@ import { requestPasswordReset, resetPassword, RESET_CODE_TTL_MIN, verifyResetCod
 import { listAirports } from '../modules/airports/airports.service';
 import { cancelBooking, createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
+import { logger } from '../core/logger';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
+import { rememberTravellers, sendVerificationCode, toProfile } from '../modules/customers/account.service';
 import { handleCallback, initiatePayment, reportBankDeposit, verifyLatestForBooking } from '../modules/payments/payment.service';
 import { liveMethods, methodsForBooking } from '../modules/payments/payment-methods.service';
 import { searchFlights } from '../modules/search/search.service';
@@ -58,6 +60,8 @@ const createBookingSchema = z.object({
   inboundOfferId: z.string().uuid().nullish(),
   passengers: z.array(passengerSchema).min(1).max(9),
   contact: contactSchema,
+  /** Signed-in customers: remember these passengers as saved travellers (2.1). */
+  saveTravellers: z.boolean().optional(),
 });
 
 const REF = z.string().trim().toUpperCase().regex(/^(EY|YH)[A-Z0-9]{6}$/, 'Invalid booking reference');
@@ -138,9 +142,14 @@ export function publicRoutes(): Router {
     asyncHandler(async (req, res) => {
       const key = req.get('idempotency-key');
       if (!key || !/^[A-Za-z0-9-]{16,80}$/.test(key)) throw new AppError('VALIDATION_ERROR', 'Idempotency-Key header is required');
-      const body = parse(createBookingSchema, req.body);
+      const { saveTravellers, ...body } = parse(createBookingSchema, req.body);
       const actor = { type: 'customer' as const, id: req.customer?.sub ?? null };
       const booking = await createBooking(req.ctx, { ...body, idempotencyKey: key, userId: req.customer?.sub ?? null }, actor);
+      if (saveTravellers && req.customer) {
+        await rememberTravellers(req.customer.sub, body.passengers.map((p) => ({ title: p.title, firstName: p.firstName, lastName: p.lastName, gender: p.gender, dateOfBirth: p.dateOfBirth ?? null, nationality: p.nationality }))).catch((e) =>
+          logger.warn({ err: e }, 'Could not save travellers after booking'),
+        );
+      }
       grantBookingAccess(req, res, booking.reference);
       // Revalidate & hold straight away (only if still fresh — idempotent replays skip this).
       let reserveError: AppError | null = null;
@@ -385,6 +394,7 @@ export function publicRoutes(): Router {
           dedupeKey: `user:${row.id}:welcome`,
           userId: row.id,
         });
+        await sendVerificationCode(req.ctx, row, 'EMAIL', tx);
         return row;
       });
       issueCustomerSession(res, req.ctx, u);
@@ -456,7 +466,7 @@ export function publicRoutes(): Router {
     asyncHandler(async (req, res) => {
       if (!req.customer) return res.json({ user: null });
       const [u] = await db().select().from(schema.users).where(eq(schema.users.id, req.customer.sub));
-      res.json({ user: u ? { id: u.id, email: u.email, fullName: u.fullName, phone: u.phone } : null });
+      res.json({ user: u ? toProfile(u) : null });
     }),
   );
 

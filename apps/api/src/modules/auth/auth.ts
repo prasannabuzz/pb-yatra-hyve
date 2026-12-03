@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
+import { eq } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { AppError } from '../../core/errors';
+import { db, schema } from '../../db/client';
 
 export const CUSTOMER_COOKIE = 'ey_session';
 export const BOOKING_ACCESS_COOKIE = 'ey_bookings';
@@ -11,6 +13,8 @@ export interface CustomerClaims {
   sub: string;
   email: string;
   kind: 'customer';
+  /** users.token_version when issued; bumping it (password change or reset) ends every other session. */
+  tv?: number;
 }
 
 declare module 'express-serve-static-core' {
@@ -27,8 +31,8 @@ function cookieOpts(ctx: AppContext, maxAgeMs: number, sameSite: 'lax' | 'strict
   return { httpOnly: true, secure: ctx.env.COOKIE_SECURE, sameSite, maxAge: maxAgeMs, path: '/' } as const;
 }
 
-export function issueCustomerSession(res: Response, ctx: AppContext, user: { id: string; email: string }) {
-  const token = jwt.sign({ sub: user.id, email: user.email, kind: 'customer' } satisfies CustomerClaims, ctx.env.JWT_SECRET, { expiresIn: '7d' });
+export function issueCustomerSession(res: Response, ctx: AppContext, user: { id: string; email: string; tokenVersion?: number }) {
+  const token = jwt.sign({ sub: user.id, email: user.email, kind: 'customer', tv: user.tokenVersion ?? 0 } satisfies CustomerClaims, ctx.env.JWT_SECRET, { expiresIn: '7d' });
   res.cookie(CUSTOMER_COOKIE, token, cookieOpts(ctx, 7 * 24 * 3600_000, 'lax'));
 }
 
@@ -52,17 +56,29 @@ export function readBookingAccess(req: Request): string[] {
   }
 }
 
-export function optionalCustomer(req: Request, _res: Response, next: NextFunction) {
+/**
+ * Reads the customer cookie. The session counts only while the account is active and its token version
+ * matches, so a password change, reset or deactivation ends other sessions at once. Tokens from before 2.1
+ * carry no version and are treated as version 0 (the default), so nobody is signed out by the upgrade.
+ */
+export async function optionalCustomer(req: Request, res: Response, next: NextFunction) {
   const t = req.cookies?.[CUSTOMER_COOKIE];
-  if (t) {
-    try {
-      const c = jwt.verify(t, req.ctx.env.JWT_SECRET) as CustomerClaims;
-      if (c.kind === 'customer') req.customer = c;
-    } catch {
-      /* expired / invalid → anonymous */
-    }
+  if (!t) return next();
+  let c: CustomerClaims;
+  try {
+    c = jwt.verify(t, req.ctx.env.JWT_SECRET) as CustomerClaims;
+  } catch {
+    return next(); // expired / invalid → anonymous
   }
-  next();
+  if (c.kind !== 'customer') return next();
+  try {
+    const [u] = await db().select({ isActive: schema.users.isActive, tokenVersion: schema.users.tokenVersion }).from(schema.users).where(eq(schema.users.id, c.sub));
+    if (u?.isActive && u.tokenVersion === (c.tv ?? 0)) req.customer = c;
+    else res.clearCookie(CUSTOMER_COOKIE, { path: '/' });
+    next();
+  } catch (e) {
+    next(e);
+  }
 }
 
 export function requireCustomer(req: Request, _res: Response, next: NextFunction) {

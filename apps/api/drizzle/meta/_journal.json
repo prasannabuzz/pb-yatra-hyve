@@ -78,6 +78,13 @@
       "when": 1796268331876,
       "tag": "0010_payments_methods",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796270993992,
+      "tag": "0011_customer_accounts",
+      "breakpoints": true
     }
   ]
 }

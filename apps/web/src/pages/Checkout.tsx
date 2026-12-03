@@ -1,7 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Baby, Lock, Mail, Pencil, Phone, Plane, ShieldCheck, User, UserRound } from 'lucide-react';
-import { FARE_MONEY_KEYS, type PassengerInput, type PricedOffer } from '@yatrahyve/shared';
+import { FARE_MONEY_KEYS, type PassengerInput, type PricedOffer, type SavedTraveller } from '@yatrahyve/shared';
 import { AirlineMonogram, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Stepper } from '../components/ui';
@@ -26,6 +26,17 @@ function age(dob: string, on: string) {
   const [y, m, d] = dob.split('-').map(Number);
   const [Y, M, D] = on.split('-').map(Number);
   return Y - y - (M < m || (M === m && D < d) ? 1 : 0);
+}
+
+/**
+ * Can this saved traveller fill this seat? The fare was searched for one nationality group (Nepali, Indian or
+ * foreign), and children must be 2–11 on every travel date.
+ */
+function fits(t: SavedTraveller, paxType: 'ADULT' | 'CHILD', fareNationality: string, firstDate: string, lastDate: string) {
+  const group = (n: string) => (n === 'NP' || n === 'IN' ? n : 'FOREIGN');
+  if (group(t.nationality) !== group(fareNationality)) return false;
+  if (paxType === 'CHILD') return !!t.dateOfBirth && age(t.dateOfBirth, firstDate) >= 2 && age(t.dateOfBirth, lastDate) < 12;
+  return !t.dateOfBirth || age(t.dateOfBirth, firstDate) >= 12;
 }
 
 export function SegmentSummary({ o, label }: { o: PricedOffer; label: string }) {
@@ -72,6 +83,15 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<ApiError | null>(null);
   const [agree, setAgree] = useState(false);
+  const [saved, setSaved] = useState<SavedTraveller[]>([]);
+  const [saveTravellers, setSaveTravellers] = useState(true);
+  useEffect(() => {
+    if (!user) return;
+    api
+      .travellers()
+      .then((r) => setSaved(r.travellers))
+      .catch(() => setSaved([]));
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!state) return <Navigate to="/" replace />;
   const { search, outbound, inbound } = state;
@@ -91,6 +111,13 @@ export function CheckoutPage() {
   const total = outbound.totalAmount + (inbound?.totalAmount ?? 0);
 
   const update = (i: number, patch: Partial<PaxForm>) => setPax((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const fill = (i: number, t: SavedTraveller) => {
+    const titles = TITLES[pax[i].paxType] as readonly string[];
+    const title = titles.includes(t.title) ? t.title : pax[i].paxType === 'CHILD' ? (t.gender === 'FEMALE' ? 'Miss' : 'Mstr') : t.gender === 'FEMALE' ? 'Ms' : 'Mr';
+    update(i, { title, firstName: t.firstName, lastName: t.lastName, gender: t.gender, dateOfBirth: t.dateOfBirth ?? '' });
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith(`p${i}.`))));
+  };
+  const usedName = (t: SavedTraveller, except: number) => pax.some((p, j) => j !== except && p.firstName.trim().toLowerCase() === t.firstName.toLowerCase() && p.lastName.trim().toLowerCase() === t.lastName.toLowerCase());
 
   const validateDetails = () => {
     const e: Record<string, string> = {};
@@ -133,6 +160,7 @@ export function CheckoutPage() {
           inboundOfferId: inbound?.offerId ?? null,
           passengers: pax.map(({ key: _k, ...p }) => ({ ...p, firstName: p.firstName.trim(), lastName: p.lastName.trim(), dateOfBirth: p.dateOfBirth || null, royalClubCardNumber: p.royalClubCardNumber || null })),
           contact: { name: contact.name.trim(), email: contact.email.trim(), phone: contact.phone.replace(/[\s-]/g, '') },
+          ...(user ? { saveTravellers } : {}),
         },
         state.idempotencyKey,
       );
@@ -225,6 +253,32 @@ export function CheckoutPage() {
                       <span className="block text-xs font-medium text-ink-faint">{p.paxType === 'ADULT' ? 'Adult (12+ years)' : 'Child (2–11 years)'}</span>
                     </span>
                   </h2>
+                  {(() => {
+                    const options = saved.filter((t) => fits(t, p.paxType, search.nationality, outbound.departureDate, lastDate));
+                    if (!options.length) return null;
+                    return (
+                      <div className="mb-5 flex flex-wrap items-center gap-2" role="group" aria-label={`Fill traveller ${i + 1} from saved travellers`}>
+                        <span className="text-xs font-bold uppercase tracking-wider text-ink-faint">Saved</span>
+                        {options.map((t) => {
+                          const on = p.firstName.trim().toLowerCase() === t.firstName.toLowerCase() && p.lastName.trim().toLowerCase() === t.lastName.toLowerCase();
+                          const taken = usedName(t, i);
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              disabled={taken}
+                              aria-pressed={on}
+                              onClick={() => fill(i, t)}
+                              title={taken ? 'Already added as another traveller' : undefined}
+                              className={cx('rounded-full px-3 py-1.5 text-sm font-semibold ring-1 transition-colors disabled:opacity-40', on ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-ink ring-line hover:ring-brand-300')}
+                            >
+                              {t.firstName} {t.lastName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                   <div className="grid gap-4 sm:grid-cols-[120px_1fr_1fr]">
                     <Field label="Title" htmlFor={k('title')}>
                       <Select id={k('title')} value={p.title} onChange={(e) => update(i, { title: e.target.value, gender: ['Mrs', 'Ms', 'Miss'].includes(e.target.value) ? 'FEMALE' : 'MALE' })}>
@@ -275,7 +329,14 @@ export function CheckoutPage() {
               </div>
             </Card>
 
-            <div className="flex justify-end">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              {user ? (
+                <Checkbox id="save-travellers" checked={saveTravellers} onChange={setSaveTravellers}>
+                  Save these travellers to my account for next time
+                </Checkbox>
+              ) : (
+                <span />
+              )}
               <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto">
                 Review booking <ArrowRight className="h-4 w-4" />
               </Button>

@@ -11,6 +11,8 @@ export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = 
 export const NOTIFICATION_EVENTS = [
   'REGISTRATION',
   'PASSWORD_RESET_CODE',
+  'EMAIL_VERIFICATION_CODE',
+  'PHONE_VERIFICATION_CODE',
   'BOOKING_CONFIRMED',
   'PAYMENT_CONFIRMED',
   'TICKET_ISSUED',
@@ -46,6 +48,8 @@ const BOOKING_VARS = {
 export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEventInfo> = {
   REGISTRATION: { label: 'Welcome', trigger: 'A customer creates an account', audience: 'customer', variables: { name: 'Sita Rai', email: 'sita@example.com', webUrl: 'https://yatrahyve.com' } },
   PASSWORD_RESET_CODE: { label: 'Password reset code', trigger: 'A customer asks to reset their password', audience: 'customer', variables: { code: '482913', minutes: '15' }, sensitive: true },
+  EMAIL_VERIFICATION_CODE: { label: 'Email verification code', trigger: 'A customer registers, or asks to verify their email', audience: 'customer', variables: { name: 'Sita Rai', code: '482913', minutes: '30' }, sensitive: true },
+  PHONE_VERIFICATION_CODE: { label: 'Phone verification code', trigger: 'A customer asks to verify their mobile number (needs an SMS provider)', audience: 'customer', variables: { code: '482913', minutes: '10' }, sensitive: true },
   BOOKING_CONFIRMED: { label: 'Booking confirmed (seats held)', trigger: 'The airline confirms the reservation; payment is due', audience: 'customer', variables: { ...BOOKING_VARS, payBy: '2026-12-03 14:45 (Nepal time)' } },
   PAYMENT_CONFIRMED: { label: 'Payment received', trigger: 'A payment is verified with the gateway', audience: 'customer', variables: BOOKING_VARS },
   TICKET_ISSUED: { label: 'E-ticket', trigger: 'Tickets are issued. The e-ticket PDF is attached to emails.', audience: 'customer', variables: BOOKING_VARS },
