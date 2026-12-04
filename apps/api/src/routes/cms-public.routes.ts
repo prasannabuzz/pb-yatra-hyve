@@ -8,7 +8,7 @@ import { CMS_PREVIEW_COOKIE, isPreviewRequest, verifyPreviewToken } from '../mod
 import { cached } from '../modules/cms/cms-cache';
 import { promoteScheduledIfDue } from '../modules/cms/cms-entries.service';
 import { mediaStorage } from '../modules/cms/cms-media';
-import { publicArticle, publicArticles, publicHomepage, publicList, publicPage, publicPromotions, publicSite, sitemapXml } from '../modules/cms/cms-public';
+import { publicArticle, publicArticles, publicHomepage, publicList, publicOffers, publicPage, publicPromotions, publicSite, sitemapXml } from '../modules/cms/cms-public';
 import { getSiteSettings } from '../modules/cms/cms-entries.service';
 
 const slug = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120);
@@ -51,6 +51,8 @@ export function cmsPublicRoutes(): Router {
       return send(req, res, `promotions:${placement ?? '*'}`, async (p) => ({ promotions: await publicPromotions(p, placement) }));
     }),
   );
+  // Live coupons marketing listed (4.2). Never preview-only working copies: a code is usable or it isn't.
+  r.get('/offers', asyncHandler((req, res) => send(req, res, 'offers', () => publicOffers())));
   r.get(
     '/articles',
     asyncHandler((req, res) => {

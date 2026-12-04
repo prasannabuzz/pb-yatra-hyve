@@ -12,6 +12,7 @@ import {
   type FaqItem,
 } from '@yatrahyve/shared';
 import { ImageField } from './MediaPicker';
+import { CouponForm, CouponLink, NEW_COUPON } from './CouponForm';
 import { Suspense, lazy } from 'react';
 
 // The editor (TipTap/ProseMirror) is the biggest dependency — load it only when a page or article is opened.
@@ -37,11 +38,14 @@ export const NEW_DATA: Partial<Record<CmsType, Data>> = {
   article: { category: 'Travel Guides', author: '', publishDate: null, destinationCode: null, excerpt: '', imageId: null, body: '', seo: { robotsIndex: true, robotsFollow: true } },
   feature: { icon: 'BadgeCheck', description: '' },
   page: { body: '', imageId: null, faqItems: [], seo: { robotsIndex: true, robotsFollow: true } },
-  promotion: { placement: 'HOME_SECTION', priority: 0, description: '', imageId: null, ctaLabel: '', ctaHref: '', pricingClaimConfirmed: false },
+  promotion: { placement: 'HOME_SECTION', priority: 0, description: '', imageId: null, ctaLabel: '', ctaHref: '', couponCode: null, pricingClaimConfirmed: false },
+  coupon: NEW_COUPON,
 };
 
 /** Where on the customer site an item shows up (for preview). */
-export function previewPath(type: CmsType, slug: string | null) {
+export function previewPath(type: CmsType, slug: string | null): string | null {
+  // A coupon has nothing to preview: it is usable at checkout once published, or not at all.
+  if (type === 'coupon') return null;
   if (type === 'article') return slug ? `/inspiration/${slug}` : '/inspiration';
   if (type === 'page') return slug ? `/${slug}` : '/';
   return '/';
@@ -54,6 +58,8 @@ interface Props {
   title: string;
   slug: string | null;
   disabled?: boolean;
+  /** The entry has been live (coupon codes are locked then). */
+  published?: boolean;
 }
 
 export function TypeForm(p: Props) {
@@ -74,6 +80,8 @@ export function TypeForm(p: Props) {
       return <PageForm {...p} />;
     case 'promotion':
       return <PromotionForm {...p} />;
+    case 'coupon':
+      return <CouponForm data={p.data} set={p.set} disabled={p.disabled} locked={p.published} />;
     default:
       return <Notice tone="warning">This content type has its own editor.</Notice>;
   }
@@ -330,7 +338,7 @@ function PageForm({ data, set, title, slug, disabled }: Props) {
 }
 
 function PromotionForm({ data, set, title, disabled }: Props) {
-  const claims = DISCOUNT_TERMS.test(`${title} ${data.description ?? ''} ${data.ctaLabel ?? ''}`);
+  const claims = DISCOUNT_TERMS.test(`${title} ${data.description ?? ''} ${data.ctaLabel ?? ''}`) && !data.couponCode;
   return (
     <div className="space-y-5">
       <Grid>
@@ -353,17 +361,20 @@ function PromotionForm({ data, set, title, disabled }: Props) {
         <TextField label="Button text" value={data.ctaLabel} onChange={(v) => set({ ctaLabel: v })} max={30} disabled={disabled} />
         <LinkInput label="Button destination" value={data.ctaHref} onChange={(v) => set({ ctaHref: v })} disabled={disabled} />
       </Grid>
+      <CouponLink value={data.couponCode} onChange={(v) => set({ couponCode: v })} disabled={disabled} />
       <div className={cx('rounded-xl border p-4', claims ? 'border-marigold-200 bg-marigold-50' : 'border-line bg-cloud')}>
         <p className="flex items-center gap-2 text-sm font-bold text-ink">
-          <AlertTriangle className={cx('h-4 w-4', claims ? 'text-marigold-600' : 'text-ink-faint')} /> Pricing claims
+          <AlertTriangle className={cx('h-4 w-4', claims ? 'text-marigold-600' : 'text-ink-faint')} /> Offers and discounts
         </p>
         <p className="mt-1 text-sm text-ink-soft">
-          YatraHyve has no discount or coupon engine: every fare comes from the airline. Don’t promise discounts, cashback or promo codes unless a real pricing integration honours them.
-          {claims && <b className="text-marigold-700"> This campaign’s wording looks like a discount, so it can’t be published until you confirm.</b>}
+          A promotion can only promise a discount the booking will actually give. Link the coupon above and the code is shown with the campaign; the campaign is hidden whenever the coupon isn’t live.
+          {claims && <b className="text-marigold-700"> This campaign’s wording looks like a discount, so it can’t be approved without a live coupon.</b>}
         </p>
-        <div className="mt-3">
-          <Toggle checked={!!data.pricingClaimConfirmed} onChange={(v) => set({ pricingClaimConfirmed: v })} label="Pricing confirmed" hint="I’ve checked that any offer mentioned is honoured by actual airline pricing at booking." disabled={disabled} />
-        </div>
+        {!data.couponCode && (
+          <div className="mt-3">
+            <Toggle checked={!!data.pricingClaimConfirmed} onChange={(v) => set({ pricingClaimConfirmed: v })} label="Honoured by a discount rule" hint="No code: the offer is an automatic discount rule that Operations has live in pricing." disabled={disabled} />
+          </div>
+        )}
       </div>
     </div>
   );

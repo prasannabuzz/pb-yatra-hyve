@@ -6,6 +6,7 @@ import { AppError } from '../../core/errors';
 import { getSiteSettings, type EntryRow } from './cms-entries.service';
 import { loadImages } from './cms-media';
 import { collectImageIds } from './cms-schemas';
+import { liveOffers, toPublicOffer } from './cms-coupons';
 
 /**
  * Read side of the CMS for the customer app. Without preview only the published
@@ -101,9 +102,28 @@ async function publicSingleton<T extends CmsType>(type: T, preview: boolean): Pr
 
 const byPriority = (a: PublicEntry<'promotion'>, b: PublicEntry<'promotion'>) => (b.data.priority ?? 0) - (a.data.priority ?? 0) || a.displayOrder - b.displayOrder;
 
+/**
+ * Promotions that advertise a coupon (4.2) carry it, resolved. One whose coupon isn't usable right now (paused,
+ * ended, used up) is hidden: its offer would be untrue. A preview shows it without the coupon instead.
+ */
 export async function publicPromotions(preview: boolean, placement?: string) {
-  const all = await publicList('promotion', preview);
-  return all.filter((p) => !placement || p.data.placement === placement).sort(byPriority);
+  const all = (await publicList('promotion', preview)).filter((p) => !placement || p.data.placement === placement);
+  const offers = all.some((p) => p.data.couponCode) ? await liveOffers() : new Map();
+  const out: PublicEntry<'promotion'>[] = [];
+  for (const p of all) {
+    const code = p.data.couponCode;
+    const offer = code ? offers.get(code) : undefined;
+    if (code && !offer && !preview) continue;
+    out.push({ ...p, data: { ...p.data, coupon: offer ? toPublicOffer(offer) : null } });
+  }
+  return out.sort(byPriority);
+}
+
+/** The public Offers page: coupons marketing chose to list, usable right now, soonest-ending first. */
+export async function publicOffers() {
+  const offers = [...(await liveOffers()).values()].filter((o) => o.listed);
+  offers.sort((a, b) => (a.validTo ?? '9999').localeCompare(b.validTo ?? '9999') || a.order - b.order);
+  return { offers: offers.map(toPublicOffer) };
 }
 
 function articleDate(a: PublicEntry<'article'>) {
@@ -201,6 +221,7 @@ export async function sitemapXml(baseUrl: string): Promise<string> {
   const urls: { loc: string; lastmod: string; priority: string }[] = [
     { loc: `${base}/`, lastmod: (home?.updatedAt ?? new Date().toISOString()).slice(0, 10), priority: '1.0' },
     { loc: `${base}/inspiration`, lastmod: new Date().toISOString().slice(0, 10), priority: '0.6' },
+    { loc: `${base}/offers`, lastmod: new Date().toISOString().slice(0, 10), priority: '0.6' },
   ];
   for (const p of pages) if (p.slug && p.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/${p.slug}`, lastmod: (p.publishedAt ?? p.updatedAt).slice(0, 10), priority: '0.5' });
   for (const a of articles) if (a.slug && a.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/inspiration/${a.slug}`, lastmod: (a.publishedAt ?? a.updatedAt).slice(0, 10), priority: '0.7' });

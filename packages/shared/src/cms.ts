@@ -1,3 +1,4 @@
+import type { CouponData, PublicOffer } from './coupons';
 /**
  * YatraHyve CMS contract shared by the API (validation, seed), the CMS app (forms)
  * and the customer app (rendering). Content is marketing copy only: fares,
@@ -20,7 +21,7 @@ export const CMS_ROLE_LABELS: Record<CmsRole | 'SUPER_ADMIN', string> = {
 };
 
 /** Content areas a role may edit. */
-export const CMS_AREAS = ['homepage', 'banners', 'destinations', 'routes', 'articles', 'pages', 'promotions', 'navigation', 'footer', 'seo'] as const;
+export const CMS_AREAS = ['homepage', 'banners', 'destinations', 'routes', 'articles', 'pages', 'promotions', 'coupons', 'navigation', 'footer', 'seo'] as const;
 export type CmsArea = (typeof CMS_AREAS)[number];
 
 /** Actions beyond editing. */
@@ -42,7 +43,7 @@ export type CmsPermissionMatrix = Record<CmsRole, CmsRolePolicy>;
 export const CMS_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED'] as const;
 export type CmsStatus = (typeof CMS_STATUSES)[number];
 
-export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'promotion', 'navigation', 'footer'] as const;
+export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'promotion', 'coupon', 'navigation', 'footer'] as const;
 export type CmsType = (typeof CMS_TYPES)[number];
 
 export const CMS_SINGLETONS: CmsType[] = ['homepage', 'navigation', 'footer'];
@@ -58,6 +59,7 @@ export const CMS_TYPE_AREA: Record<CmsType, CmsArea> = {
   article: 'articles',
   page: 'pages',
   promotion: 'promotions',
+  coupon: 'coupons',
   navigation: 'navigation',
   footer: 'footer',
 };
@@ -72,6 +74,7 @@ export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
   feature: { one: 'Feature', many: 'Why choose YatraHyve' },
   page: { one: 'Page', many: 'Pages' },
   promotion: { one: 'Promotion', many: 'Promotions & campaigns' },
+  coupon: { one: 'Coupon', many: 'Coupons' },
   navigation: { one: 'Navigation', many: 'Navigation' },
   footer: { one: 'Footer', many: 'Footer' },
 };
@@ -82,7 +85,7 @@ export const CMS_SLUG_TYPES: CmsType[] = ['article', 'page'];
 /** Page slugs that would shadow customer-app routes. */
 export const RESERVED_PAGE_SLUGS = [
   'flights', 'checkout', 'booking', 'ticket', 'manage', 'status', 'help', 'login', 'register', 'forgot-password', 'account', 'pay',
-  'inspiration', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
+  'inspiration', 'offers', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
 ];
 
 export const ARTICLE_CATEGORIES = ['Travel Guides', 'Destination Guides', 'Travel Tips', 'Nepal Tourism', 'Travel News'] as const;
@@ -96,7 +99,7 @@ export const PROMOTION_PLACEMENT_LABELS: Record<PromotionPlacement, string> = {
   RESULTS_TOP: 'Flight results — top of list',
 };
 
-/** Words that suggest a fare discount. Promotions using them need an explicit pricing confirmation. */
+/** Words that suggest a fare discount. Promotions using them must link the live coupon that honours the offer (4.2). */
 export const DISCOUNT_TERMS = /\b(\d+\s?%|percent|discount|off\b|coupon|promo ?code|voucher|cashback|cash back|save npr|free flight|half price)/i;
 
 /** Icons allowed for "Why choose YatraHyve" features (lucide names). */
@@ -112,6 +115,7 @@ export const NAV_INTERNAL_ROUTES = [
   { href: '/status', label: 'Flight status' },
   { href: '/help', label: 'Help centre' },
   { href: '/inspiration', label: 'Travel inspiration' },
+  { href: '/offers', label: 'Offers' },
   { href: '/account', label: 'My trips' },
 ] as const;
 
@@ -232,8 +236,15 @@ export interface PromotionData {
   ctaHref?: string;
   placement: PromotionPlacement;
   priority?: number;
-  /** Required when the copy implies a discount: confirms real pricing supports it. */
+  /** The coupon this campaign advertises (4.2). It must be live for the promotion to be published or shown. */
+  couponCode?: string | null;
+  /**
+   * For copy that implies a discount without a coupon: confirms a live Operations discount rule honours it.
+   * Promotions that advertise a code link the coupon instead.
+   */
   pricingClaimConfirmed?: boolean;
+  /** Public output only: the linked coupon, resolved. */
+  coupon?: PublicOffer | null;
 }
 export interface NavItem {
   id: string;
@@ -274,6 +285,7 @@ export interface CmsTypeData {
   feature: FeatureData;
   page: PageData;
   promotion: PromotionData;
+  coupon: CouponData;
   navigation: NavigationData;
   footer: FooterData;
 }

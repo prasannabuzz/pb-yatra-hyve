@@ -20,6 +20,8 @@ import { maskValue } from '../core/mask';
 import { hashPassword, verifyPassword } from '../modules/auth/auth';
 import { listAirports } from '../modules/airports/airports.service';
 import { listBusCities } from '../modules/buses/bus.service';
+import { couponUsageForEntry, linkableCoupons } from '../modules/cms/cms-coupons';
+import { getCouponLimits } from '../modules/pricing/coupons.service';
 import { canEditEntry, getPermissionMatrix, hasArea, hasCap, requireCap, requireCms, savePermissionMatrix, signPreviewToken, toCmsActor, type CmsActor } from '../modules/cms/cms-auth';
 import { clearStaffSession, issueStaffSession, staffLogin } from '../modules/identity/staff-auth';
 import { bumpTokenVersion, createStaff, replaceStaffRoles, roleIdsByCode } from '../modules/identity/staff.service';
@@ -101,6 +103,15 @@ export function cmsAdminRoutes(): Router {
 
   r.use(requireCms());
 
+  /** Coupon entries (4.2) hold codes that may not be public yet: only people who work on coupons, or approve, see them. */
+  const seesType = (req: Request, type: string) => type !== 'coupon' || hasArea(me(req), 'coupons') || hasCap(me(req), 'approve');
+  const visible = <T extends { type: string }>(req: Request, rows: T[]) => rows.filter((e) => seesType(req, e.type));
+  const visibleEntry = async (req: Request, id: string) => {
+    const e = await getEntry(id);
+    if (!seesType(req, e.type)) throw new AppError('NOT_FOUND', 'Content not found');
+    return e;
+  };
+
   r.get('/auth/me', (req, res) => {
     res.json({ user: cmsUserOut(me(req)) });
   });
@@ -127,7 +138,7 @@ export function cmsAdminRoutes(): Router {
   r.get(
     '/dashboard',
     asyncHandler(async (req, res) => {
-      const rows = await listEntries({ limit: 5000 });
+      const rows = visible(req, await listEntries({ limit: 5000 }));
       const now = new Date();
       const live = (t: CmsType) => rows.filter((e) => e.type === t && liveState(e, now) === 'live').length;
       const count = (t: CmsType, ...s: string[]) => rows.filter((e) => e.type === t && s.includes(e.status)).length;
@@ -175,7 +186,7 @@ export function cmsAdminRoutes(): Router {
     '/entries',
     asyncHandler(async (req, res) => {
       const q = parse(z.object({ type: typeSchema.optional(), status: z.string().max(80).optional(), q: z.string().max(80).optional(), mine: z.enum(['1']).optional() }), req.query);
-      const rows = await listEntries({ type: q.type, status: q.status, search: q.q, mine: q.mine ? me(req).sub : undefined });
+      const rows = visible(req, await listEntries({ type: q.type, status: q.status, search: q.q, mine: q.mine ? me(req).sub : undefined }));
       const names = await userNames();
       res.json({ entries: rows.map((e) => entryOut(req, e, names)) });
     }),
@@ -214,7 +225,7 @@ export function cmsAdminRoutes(): Router {
   r.get(
     '/entries/:id',
     asyncHandler(async (req, res) => {
-      const e = await getEntry(parse(uuid, req.params.id));
+      const e = await visibleEntry(req, parse(uuid, req.params.id));
       res.json({ entry: entryOut(req, e, await userNames()) });
     }),
   );
@@ -239,7 +250,7 @@ export function cmsAdminRoutes(): Router {
     '/entries/:id/versions',
     asyncHandler(async (req, res) => {
       const id = parse(uuid, req.params.id);
-      await getEntry(id);
+      await visibleEntry(req, id);
       const names = await userNames();
       const rows = await listVersions(id);
       res.json({ versions: rows.map((v) => ({ ...v, actorName: v.actorId ? names.get(v.actorId) ?? null : 'System' })) });
@@ -262,6 +273,40 @@ export function cmsAdminRoutes(): Router {
       const body = parse(z.object({ note: z.string().max(1000).optional(), scheduledAt: z.string().datetime({ offset: true }).optional() }), req.body ?? {});
       const e = await transitionEntry(req, parse(uuid, req.params.id), action, body);
       res.json({ entry: entryOut(req, e, await userNames()) });
+    }),
+  );
+
+  // ---------------------------------------------------------------- coupons (4.2)
+
+  /** What a coupon has been used for: counts and totals only, no bookings, customers or ledger. */
+  r.get(
+    '/entries/:id/coupon-usage',
+    asyncHandler(async (req, res) => {
+      const e = await visibleEntry(req, parse(uuid, req.params.id));
+      if (e.type !== 'coupon') throw new AppError('NOT_FOUND', 'Not a coupon');
+      res.json({ usage: await couponUsageForEntry(e.id) });
+    }),
+  );
+
+  const couponReader = (req: Request) => {
+    if (!hasArea(me(req), 'coupons') && !hasArea(me(req), 'promotions') && !hasCap(me(req), 'approve')) throw new AppError('FORBIDDEN', 'You do not have permission to see coupons');
+  };
+
+  /** The limits Operations sets, so the editor can show them while marketing writes a coupon. */
+  r.get(
+    '/coupons/limits',
+    asyncHandler(async (req, res) => {
+      couponReader(req);
+      res.json({ limits: await getCouponLimits() });
+    }),
+  );
+
+  /** Coupons a promotion can advertise. */
+  r.get(
+    '/coupons/linkable',
+    asyncHandler(async (req, res) => {
+      couponReader(req);
+      res.json({ coupons: await linkableCoupons() });
     }),
   );
 

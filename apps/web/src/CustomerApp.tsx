@@ -9,6 +9,7 @@ import { ManagePage } from './pages/Manage';
 import { AuthPage, FlightStatusPage, ForgotPasswordPage, HelpPage } from './pages/Misc';
 import { AccountPage } from './pages/Account';
 import { ArticlePage, CmsPageRoute, CmsPreviewEntry, InspirationPage } from './pages/Content';
+import { OffersPage } from './pages/Offers';
 import { SiteProvider } from './lib/cms';
 import { ResultsPage } from './pages/Results';
 import { BusResultsPage } from './pages/Bus';
@@ -54,6 +55,7 @@ export function CustomerApp() {
           {isDemo() && <Route path="/pay/:ref" element={<DemoGatewayPage />} />}
           {/* Website content managed in the CMS. */}
           <Route path="/inspiration" element={<InspirationPage />} />
+          <Route path="/offers" element={<OffersPage />} />
           <Route path="/inspiration/:slug" element={<ArticlePage />} />
           <Route path="/cms-preview" element={<CmsPreviewEntry />} />
           <Route path="*" element={<CmsPageRoute />} />

@@ -15,7 +15,8 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
   return { base, taxes: Math.round((total - base) * 100) / 100 };
 }
 
-export function FareTable({ breakdown, total, product = 'FLIGHT' }: { breakdown: FareBreakdown[]; total: number; product?: string }) {
+/** `total` is what is paid; a coupon (4.2) is shown as its own line, taken off the booking as a whole. */
+export function FareTable({ breakdown, total, product = 'FLIGHT', coupon }: { breakdown: FareBreakdown[]; total: number; product?: string; coupon?: { code: string; discount: number } | null }) {
   const bus = product === 'BUS';
   // Markup is shown with our service fee: to the traveller both are simply YatraHyve's fee.
   // Bookings made before pricing rules (1.4) have no markup/discount fields, hence `?? 0`.
@@ -55,6 +56,14 @@ export function FareTable({ breakdown, total, product = 'FLIGHT' }: { breakdown:
           </dl>
         </div>
       ))}
+      {coupon && coupon.discount > 0 && (
+        <div className="flex justify-between gap-4 border-t border-line pt-3 text-ink-soft">
+          <span>
+            Coupon <code className="font-mono font-bold text-ink">{coupon.code}</code>
+          </span>
+          <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
+        </div>
+      )}
       <div className="flex items-baseline justify-between border-t border-line pt-3 text-ink">
         <span className="font-bold">Total payable</span>
         <span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span>

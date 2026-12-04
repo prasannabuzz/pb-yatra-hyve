@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bus, Lock, MapPin, Navigation, User } from 'lucide-react';
-import { MAX_BUS_SEATS, TRAVELLER_TITLES, type BusDeck, type BusPoint, type BusSeat, type BusSeatLayout, type BusTrip, type SavedTraveller } from '@yatrahyve/shared';
+import { MAX_BUS_SEATS, TRAVELLER_TITLES, type BusDeck, type BusPoint, type BusSeat, type BusSeatLayout, type BusTrip, type CouponCheck, type SavedTraveller } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { TestInventoryNote } from '../components/BusSearchForm';
+import { PromoCodeBox } from '../components/PromoCode';
 import { Alert, BUS_BOOKING_STEPS, Button, Card, Checkbox, Field, Input, Select, Skeleton, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
@@ -309,6 +310,7 @@ export function BusCheckoutPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<ApiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [coupon, setCoupon] = useState<CouponCheck | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -324,6 +326,7 @@ export function BusCheckoutPage() {
   const boarding = t.boardingPoints.find((p) => p.id === state.boardingPointId);
   const dropping = t.droppingPoints.find((p) => p.id === state.droppingPointId);
   const total = state.seats.reduce((n, s) => n + s.fare, 0);
+  const payable = coupon ? coupon.priceAfter : total;
 
   const update = (i: number, patch: Partial<PaxForm>) => {
     setPax((list) => list.map((p, j) => (j === i ? { ...p, ...patch } : p)));
@@ -368,6 +371,7 @@ export function BusCheckoutPage() {
           passengers: pax.map((p, i) => ({ seatNumber: state.seats[i].number, title: p.title, firstName: p.firstName.trim(), lastName: p.lastName.trim(), gender: p.gender, age: Number(p.age), nationality: 'NP' })),
           contact: { name: contact.name.trim(), email: contact.email.trim(), phone: contact.phone.trim() },
           saveTravellers: !!user && saveTravellers,
+          ...(coupon ? { couponCode: coupon.code } : {}),
         },
         state.idempotencyKey,
       );
@@ -399,7 +403,20 @@ export function BusCheckoutPage() {
       <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">Who’s travelling?</h1>
       {t.testInventory && <TestInventoryNote className="mb-4" />}
       {error && (
-        <Alert tone="error" title={error.code === 'OFFER_EXPIRED' ? 'This bus is no longer available' : 'We couldn’t hold your seats'} className="mb-4" action={error.code === 'OFFER_EXPIRED' ? <Link to={searchLink(t)} className="font-semibold underline">Search again</Link> : undefined}>
+        <Alert
+          tone="error"
+          title={error.code === 'OFFER_EXPIRED' ? 'This bus is no longer available' : error.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : 'We couldn’t hold your seats'}
+          className="mb-4"
+          action={
+            error.code === 'OFFER_EXPIRED' ? (
+              <Link to={searchLink(t)} className="font-semibold underline">Search again</Link>
+            ) : error.code === 'COUPON_NOT_VALID' ? (
+              <button type="button" onClick={() => (setCoupon(null), setError(null))} className="font-semibold underline">
+                Remove the code
+              </button>
+            ) : undefined
+          }
+        >
           {error.message}
         </Alert>
       )}
@@ -499,7 +516,7 @@ export function BusCheckoutPage() {
             {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
             <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-ink-faint">
-                Next: we hold your seats with the operator and you pay <b className="text-ink">{npr(total)}</b>. Nothing is charged yet.
+                Next: we hold your seats with the operator and you pay <b className="text-ink">{npr(payable)}</b>. Nothing is charged yet.
               </p>
               <Button type="submit" variant="accent" size="lg" loading={submitting} className="w-full sm:w-auto">
                 <Lock className="h-4 w-4" /> {submitting ? 'Holding your seats…' : 'Hold seats & go to payment'}
@@ -529,11 +546,26 @@ export function BusCheckoutPage() {
                 <dd className="text-ink">{state.seats.map((s) => s.number).join(', ')}</dd>
               </div>
             </dl>
+            {coupon && (
+              <div className="mt-4 space-y-1 border-t border-line pt-3 text-sm text-ink-soft">
+                <div className="flex justify-between">
+                  <span>Seats</span>
+                  <span className="tabular">{npr(total)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>
+                    Coupon <code className="font-mono font-bold text-ink">{coupon.code}</code>
+                  </span>
+                  <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
+                </div>
+              </div>
+            )}
             <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">Total</span>
-              <span className="text-xl font-extrabold text-ink">{npr(total)}</span>
+              <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
             </div>
             <p className="mt-1 text-xs text-ink-faint">Seat fares include the operator’s VAT and our service fee.</p>
+            <PromoCodeBox className="mt-4" trip={{ bus: { tripId: t.tripId, seatNumbers: state.seats.map((s) => s.number) } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>
           <Card className="p-5">
             <h2 className="mb-2 font-bold text-ink">Cancellation policy</h2>

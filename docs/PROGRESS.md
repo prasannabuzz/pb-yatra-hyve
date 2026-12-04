@@ -29,8 +29,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.7 — Audit trail & Operations acceptance | ✅ Done |
 | **Step 4 — CMS** | In progress |
 | 4.1 — Coupons in the pricing engine | ✅ Done |
-| 4.2 — Coupons and offers in the CMS and on the site | ⏭ Next |
-| 4.3 — Remaining content types | Pending |
+| 4.2 — Coupons and offers in the CMS and on the site | ✅ Done |
+| 4.3 — Remaining content types | ⏭ Next |
 | 4.4 — SEO management | Pending |
 | 4.5 — Marketing consent and email campaigns | Pending |
 | 4.6 — CMS users and CMS acceptance | Pending |
@@ -2108,3 +2108,122 @@ read-only Coupons page. A coupon only ever takes off our own charges, never the 
 **External dependencies:** none.
 
 **Next:** 4.2 — Coupons and offers in the CMS and on the site.
+
+## 4.2 — Coupons and offers in the CMS and on the site (2026-12-04)
+
+Marketing now creates coupons in the CMS. Each one is approved by someone else before it goes live, and stays
+within limits Operations sets. Customers can type a code at flight and bus checkout, find listed codes on a new
+Offers page, and see the code on campaigns that advertise it. A promotion can no longer promise a discount
+that no live coupon gives. Details: [coupons.md](coupons.md#creating-a-coupon-in-the-cms-42).
+
+**Completed**
+- **Coupon content type** (`coupon`, new CMS area *Coupons*, given to Marketing Managers): code, offer, where it
+  applies, audience, dates, limits and *List on the Offers page*, validated by a new schema. Codes are stored
+  upper-case, are never reused and can't change once the coupon has been live.
+- **Stricter workflow for coupons**:
+  - always approved before publishing, whatever the site setting or the publisher's rights;
+  - the approver can't be the person who last wrote it or sent it for review;
+  - can't be scheduled (its own "valid from" date starts it later).
+- **Published state drives pricing**, in the same transaction as the workflow step:
+  - publishing creates or updates the live `coupons` row;
+  - turning *Active* off pauses it (and on again resumes it), as does unpublishing;
+  - archiving or deleting retires it;
+  - edits stay in the working copy until approved and published again.
+- **Operations' limits** (`coupon_limits`, edited on Operations → Coupons with `pricing.manage`, audited):
+  - highest percentage (default 20%);
+  - most off one booking (default NPR 1,000; percentage coupons then need a cap within it);
+  - largest budget per coupon (default NPR 1,00,000; every coupon then needs a budget).
+  Approval and publishing check them and name every problem. The CMS editor shows the same problems as
+  marketing types (`couponLimitProblems` in the shared package).
+- **Marketing sees usage without bookings or the ledger:** the coupon editor shows uses (paid, held, given back),
+  discount given and on hold, and budget left. Customers, references and journals stay in Operations.
+- **Coupon entries are hidden** from CMS users without the Coupons area or the approve right (lists, detail,
+  versions, dashboard).
+- **Promotions link a coupon:**
+  - a new *Coupon it advertises* field;
+  - discount wording needs a live linked coupon to be approved or published. The manual tick remains only for
+    offers an Operations discount rule gives without a code;
+  - public promotions carry the coupon's offer, and are hidden while their coupon isn't usable (paused,
+    retired, not started, ended, out of uses or budget);
+  - promotion cards on the site show *Use code …*.
+- **Customer site:**
+  - *Have a promo code?* in the flight and bus checkout summaries: applies the code, shows the coupon line and
+    new total, and sends `couponCode` with the booking;
+  - a refused code at booking can be removed and the booking made again;
+  - new `/offers` page: listed codes with their conditions, *Copy*, and *Use on flights / buses*. A code chosen
+    there or on a campaign is applied automatically at the next checkout;
+  - the booking page shows the coupon in the fare summary.
+- **Demo** (`/preview/customer`, `/preview/admin`):
+  - invented codes DEMO10 and DEMOBUS on the Offers page, with a demo campaign advertising DEMO10;
+  - checkout and booking apply them;
+  - Operations' limits panel.
+
+**Database changes** (migration `0021_coupon_cms`)
+- `coupons.cms_entry_id` (unique, references `cms_entries`).
+- New table `coupon_limits`, one row (`id = 'default'`), with checks on the percentage and positive amounts. With
+  no row the defaults apply.
+- Applied by the dev API on start (dev database). No data is changed. Existing Marketing Manager roles get the
+  new `cms.area.coupons` permission once, through the usual role sync.
+
+**API changes**
+- Public: `GET /api/cms/offers`. Promotions in `/api/cms/promotions`, `/homepage` and `/site` include
+  `data.coupon`, and promotions whose coupon isn't usable are left out. The sitemap lists `/offers`.
+- CMS: entries of type `coupon`; `GET /api/cms/admin/entries/:id/coupon-usage`, `GET /api/cms/admin/coupons/limits`,
+  `GET /api/cms/admin/coupons/linkable`. Coupons refuse publishing until approved, refuse scheduling, and refuse
+  approval by their author or submitter (403).
+- Operations: `GET` and `PUT /api/admin/pricing/coupon-limits`. New audit action `pricing.coupon_limits.update`.
+- Shared:
+  - `CouponData`, `CouponLimits`, `DEFAULT_COUPON_LIMITS`, `couponLimitProblems`, `PublicOffer`,
+    `couponOfferText`, `CouponUsageSummary`, `LinkableCoupon`;
+  - `PromotionData.couponCode` and `.coupon`;
+  - CMS area `coupons`, type `coupon`; `/offers` in `NAV_INTERNAL_ROUTES` and `RESERVED_PAGE_SLUGS`.
+
+**Tests:** 358/358 pass (347 before, plus 2 unit and 9 integration tests).
+- **Unit** (`coupons.test.ts`, +2): the limit checks and the customer wording of an offer.
+- **Integration** (`cms-coupons.test.ts`, 9):
+  - a coupon goes live only when approved and published, and then works at checkout. Before that it is unknown,
+    can't be published by marketing or the administrator, can't be scheduled, and is audited at each step;
+  - the four-eyes rule;
+  - live terms are kept while a change waits for approval, then apply. The code is locked; *Active* off/on
+    pauses and resumes; unpublishing pauses; archiving retires;
+  - codes are never reused (live or in another draft);
+  - term validation, with empty fields meaning no limit;
+  - Operations' limits: defaults, `pricing.manage` only, audited, checked on approval (every problem named) and
+    again on publishing after they tighten;
+  - marketing's usage view (counts and totals only, no customer data). Content editors can't see, open or create
+    coupons;
+  - promotions:
+    - discount wording without a coupon, or with one not yet live, is refused;
+    - a linked live coupon shows in public output;
+    - pausing the coupon hides the promotion and the offer;
+  - the Offers page lists only ticked, started coupons with uses left, soonest-ending first; the sitemap lists
+    `/offers`.
+
+**Checks**
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities. The full `npm audit` now reports 4 moderate advisories in dev-only
+  tooling (esbuild under drizzle-kit and tsup, a dev-server advisory published since 4.1); no dependency changed
+  in this milestone;
+- preview, customer site:
+  - Offers page;
+  - campaign card with its code;
+  - *Use on flights* → search → checkout applied DEMO10 automatically, capped at the NPR 150 service fee;
+  - removing it, and a bus-only code refused on a flight with the customer wording;
+- preview, Operations: limits panel shown and edited.
+
+**Outstanding / notes**
+- **CMS screens not checked in a browser.** The CMS has no demo mode, and signing in needs a real account. The
+  coupon editor, usage panel and promotion coupon picker are covered by typecheck and the API tests only.
+  Worth a look when signed in.
+- **The Offers link isn't in the navigation by default.** Add it in CMS → Navigation (it's in the link picker).
+  Existing sites keep their published menu.
+- **Offers and promotions are cached for 30 s** like other public content. A coupon that runs out of uses can
+  stay listed for up to that long; checkout still refuses it with the reason.
+- **Personal codes** (one per customer) aren't generated; use *uses per customer* on a shared code. Email
+  campaigns are 4.5.
+- Unchanged from 4.1: discounts are capped at our margin; agency bookings can't use coupons; one code per
+  booking.
+
+**External dependencies:** none.
+
+**Next:** 4.3 — Remaining content types.

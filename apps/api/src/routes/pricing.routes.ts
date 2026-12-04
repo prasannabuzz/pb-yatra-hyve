@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { CHANNELS, COUPON_REDEMPTION_STATUSES, COUPON_STATUSES, PRICING_CALCS, PRICING_PAX_TYPES, PRICING_RULE_KINDS, PRICING_RULE_STATUSES, PRODUCT_TYPES } from '@yatrahyve/shared';
 import { asyncHandler, audit, parse } from '../core/http';
-import { couponRedemptions, getCoupon, listCoupons, redemptionsCsv } from '../modules/pricing/coupons.service';
+import { couponRedemptions, getCoupon, getCouponLimits, listCoupons, redemptionsCsv, setCouponLimits } from '../modules/pricing/coupons.service';
 import { AppError } from '../core/errors';
 import { db, schema } from '../db/client';
 import { requirePermission } from '../modules/identity/staff-auth';
@@ -185,6 +185,37 @@ export function pricingRoutes(): Router {
   );
 
   // ---------------- coupons (4.1): read-only here; marketing creates them in the CMS (4.2)
+
+  /** Limits on every coupon marketing creates (4.2). Checked when a coupon is approved or published. */
+  r.get(
+    '/coupon-limits',
+    view,
+    asyncHandler(async (_req, res) => res.json({ limits: await getCouponLimits() })),
+  );
+
+  r.put(
+    '/coupon-limits',
+    manage,
+    asyncHandler(async (req, res) => {
+      const b = parse(
+        z
+          .object({
+            maxPercent: z.number().gt(0).max(100),
+            maxDiscountPerBooking: z.number().positive().max(1_000_000).nullable(),
+            maxBudget: z.number().positive().max(100_000_000).nullable(),
+          })
+          .strict(),
+        req.body,
+      );
+      const before = await getCouponLimits();
+      const limits = await setCouponLimits(b, req.staff!.id);
+      await audit(req, 'pricing.coupon_limits.update', { type: 'coupon_limits', id: 'default' }, {
+        before: { maxPercent: before.maxPercent, maxDiscountPerBooking: before.maxDiscountPerBooking, maxBudget: before.maxBudget },
+        after: b,
+      });
+      res.json({ limits });
+    }),
+  );
 
   r.get(
     '/coupons',

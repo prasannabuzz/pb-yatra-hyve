@@ -1,10 +1,10 @@
 /**
  * DEMO DATA — design preview only (/preview/admin): coupons (4.1).
  *
- * Invented coupons whose uses point at demo bookings. The real list comes from the API; marketing creates
- * coupons in the CMS (4.2).
+ * Invented coupons whose uses point at demo bookings, and the coupon limits. The real list comes from the
+ * API; marketing creates coupons in the CMS (4.2).
  */
-import { toCsv, type BookingStatus, type CouponRedemptionView, type CouponView, type ProductType } from '@yatrahyve/shared';
+import { DEFAULT_COUPON_LIMITS, toCsv, type BookingStatus, type CouponLimitsView, type CouponRedemptionView, type CouponView, type ProductType } from '@yatrahyve/shared';
 
 type H = (m: RegExpMatchArray, q: URLSearchParams, body: any) => unknown;
 
@@ -20,11 +20,12 @@ const UNPAID: BookingStatus[] = ['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PEN
 
 export function couponDemo(ctx: DemoCouponContext): { routes: [string, RegExp, H][] } {
   let data: { coupons: CouponView[]; uses: CouponRedemptionView[] } | null = null;
+  let limits: CouponLimitsView = { ...DEFAULT_COUPON_LIMITS, updatedAt: null, updatedByName: null };
   const all = () => (data ??= seed());
 
   function seed() {
     const now = Date.now();
-    // The content manager stands in for marketing until the CMS creates coupons (4.2).
+    // Marketing creates coupons in the CMS (4.2); the content manager stands in for the marketing user here.
     const who = (ctx.staff[5] ?? ctx.staff[0])?.fullName ?? null;
     const base = { description: null, products: null, supplierCodes: null, origin: null, destination: null, validFrom: null, validTo: null, maxUses: null, maxUsesPerCustomer: 1, budget: null, maxDiscount: null, minSpend: null, createdByName: who, updatedAt: iso(now - 2 * DAY) };
     const coupons: CouponView[] = [
@@ -84,6 +85,15 @@ export function couponDemo(ctx: DemoCouponContext): { routes: [string, RegExp, H
 
   return {
     routes: [
+      ['GET', /^\/pricing\/coupon-limits$/, () => ({ limits })],
+      [
+        'PUT',
+        /^\/pricing\/coupon-limits$/,
+        (_m, _q, b) => {
+          limits = { maxPercent: b.maxPercent, maxDiscountPerBooking: b.maxDiscountPerBooking, maxBudget: b.maxBudget, updatedAt: new Date().toISOString(), updatedByName: ctx.staff[0]?.fullName ?? null };
+          return { limits };
+        },
+      ],
       [
         'GET',
         /^\/pricing\/coupons$/,

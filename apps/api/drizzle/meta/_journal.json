@@ -148,6 +148,13 @@
       "when": 1796353951545,
       "tag": "0020_coupons",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796355056624,
+      "tag": "0021_coupon_cms",
+      "breakpoints": true
     }
   ]
 }

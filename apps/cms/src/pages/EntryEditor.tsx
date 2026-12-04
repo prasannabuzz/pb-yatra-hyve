@@ -6,6 +6,7 @@ import { ApiError, fromLocalInput, get, patch, post, toLocalInput, type Entry } 
 import { useCms } from '../context';
 import { NEW_DATA, TypeForm, previewPath, type Data } from '../components/TypeForms';
 import { VersionHistory, WorkflowPanel } from '../components/Workflow';
+import { CouponUsagePanel } from '../components/CouponForm';
 import { Btn, ErrorNote, Field, Input, Loading, Notice, PageHeader, Panel, Select, Toggle } from '../components/ui';
 
 export const LIST_PATH = (t: CmsType) => (t === 'hero' || t === 'homepage' ? '/homepage' : `/content/${t}`);
@@ -60,6 +61,8 @@ export function useEntryDraft(initial: Entry | null) {
 
 const WINDOW_TYPES: CmsType[] = ['banner', 'promotion', 'hero'];
 
+const titleLabel = (t: CmsType) => (t === 'promotion' ? 'Campaign name' : t === 'coupon' ? 'Coupon name' : t === 'route' ? 'Route title' : t === 'destination' ? 'Destination name' : 'Title');
+
 export function EntryEditorPage() {
   const { type: rawType, id } = useParams();
   const type = (CMS_TYPES as readonly string[]).includes(rawType ?? '') ? (rawType as CmsType) : null;
@@ -108,7 +111,7 @@ function NewEntry({ type }: { type: CmsType }) {
         <ErrorNote msg={err} />
         <Panel>
           <div className="space-y-5">
-            <Field label={type === 'promotion' ? 'Campaign name' : type === 'route' ? 'Route title' : type === 'destination' ? 'Destination name' : 'Title'} required>
+            <Field label={titleLabel(type)} hint={type === 'coupon' ? 'Customers see this name with the code.' : undefined} required>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus className="h-11 text-base font-semibold" />
             </Field>
             {CMS_SLUG_TYPES.includes(type) && (
@@ -178,7 +181,7 @@ function Editor({ initial }: { initial: Entry }) {
           <ErrorNote msg={err} />
           <Panel>
             <div className="space-y-5">
-              <Field label={type === 'promotion' ? 'Campaign name' : 'Title'} required>
+              <Field label={titleLabel(type)} required>
                 <Input value={draft.title} onChange={(e) => set({ title: e.target.value })} className="h-11 text-base font-semibold" disabled={disabled} />
               </Field>
               {CMS_SLUG_TYPES.includes(type) && (
@@ -189,7 +192,7 @@ function Editor({ initial }: { initial: Entry }) {
                   </div>
                 </Field>
               )}
-              <TypeForm type={type} data={draft.data} set={(p) => set({ data: { ...draft.data, ...p } })} title={draft.title} slug={draft.slug} disabled={disabled} />
+              <TypeForm type={type} data={draft.data} set={(p) => set({ data: { ...draft.data, ...p } })} title={draft.title} slug={draft.slug} disabled={disabled} published={!!entry.publishedData} />
             </div>
           </Panel>
         </div>
@@ -202,9 +205,16 @@ function Editor({ initial }: { initial: Entry }) {
             beforeAction={async () => (dirty && entry.canEdit ? doSave() : null)}
             onDeleted={() => navigate(LIST_PATH(type))}
           />
+          {type === 'coupon' && <CouponUsagePanel entryId={entry.id} />}
           <Panel title="Display settings" subtitle="Apply immediately, without re-publishing.">
             <div className="space-y-4">
-              <Toggle checked={draft.isActive} onChange={(v) => set({ isActive: v })} label="Active" hint="Turn off to hide the live version without unpublishing." disabled={disabled} />
+              <Toggle
+                checked={draft.isActive}
+                onChange={(v) => set({ isActive: v })}
+                label="Active"
+                hint={type === 'coupon' ? 'Turn off to pause the code at once; turn on to resume it.' : 'Turn off to hide the live version without unpublishing.'}
+                disabled={disabled}
+              />
               {WINDOW_TYPES.includes(type) && (
                 <>
                   <Field label="Show from" hint="Optional start date.">

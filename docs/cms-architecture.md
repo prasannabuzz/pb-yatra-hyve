@@ -18,14 +18,14 @@
 1. **Third app, same backend.** `apps/cms` is a separate React/Vite SPA (dev :5175, served under `/cms`), with its own login, sidebar, roles and deployment target (nginx :8082). It talks to the existing API — no second server and no second database.
 2. **Separate CMS session, shared staff identity.** Since 1.1, CMS users are ordinary `staff_users`; the `cms.access` permission lets them into the CMS. The CMS keeps its own `ey_cms` cookie and secret, so a CMS session cannot call `/api/admin/*` and an Operations session cannot call `/api/cms/admin/*`. (Originally a separate `cms_users` table; migrated in `0003`/`0004`, see [identity-rbac.md](identity-rbac.md).)
 3. **One generic content model.** Every content item is a row in `cms_entries` (`type`, `slug`, `title`, `status`, `data` = working copy, `published_data` = live snapshot, schedule and display-window columns). Each type has a zod schema in `packages/shared/src/cms.ts`, shared by API validation, CMS forms and the customer renderer. This gives one workflow, one version history and one preview mechanism for all ten types.
-   - Types: `hero`, `banner`, `destination`, `route`, `article`, `feature`, `page`, `promotion`; singletons `homepage`, `navigation`, `footer`.
+   - Types: `hero`, `banner`, `destination`, `route`, `article`, `feature`, `page`, `promotion`, `coupon` (4.2, see [coupons.md](coupons.md#creating-a-coupon-in-the-cms-42)); singletons `homepage`, `navigation`, `footer`.
 4. **Working copy vs live copy.** Editing never touches the live site. Publishing copies `data` → `published_data`. Public endpoints read **only** `published_data`, and only when the entry isn't deleted/archived and is inside its `starts_at`/`ends_at` window.
 5. **Workflow.** `DRAFT → IN_REVIEW → APPROVED → PUBLISHED`, plus `SCHEDULED` and `ARCHIVED`. With "require approval" on (default), publishing needs `APPROVED` unless the user holds the `approve` permission. Scheduled entries are promoted by the job worker and lazily on public reads (throttled), so they appear on time even between job ticks.
-6. **Permissions are data.** CMS capabilities are `cms.*` permissions on the shared roles (the old `cms_settings.permissions` matrix was converted on first boot). CMS → Users & permissions edits the CMS roles' `cms.*` grants; CMS Administrator always has all of them. Defaults follow the brief (Super Admin all; Content Manager homepage/pages/destinations/routes/features/navigation/footer + submit; Content Editor create/edit own or assigned + submit; Marketing Manager banners/promotions/articles/SEO). Publish/approve default to CMS Administrator only.
+6. **Permissions are data.** CMS capabilities are `cms.*` permissions on the shared roles (the old `cms_settings.permissions` matrix was converted on first boot). CMS → Users & permissions edits the CMS roles' `cms.*` grants; CMS Administrator always has all of them. Defaults follow the brief (Super Admin all; Content Manager homepage/pages/destinations/routes/features/navigation/footer + submit; Content Editor create/edit own or assigned + submit; Marketing Manager banners/promotions/coupons/articles/SEO). Publish/approve default to CMS Administrator only.
 7. **Versions and audit.** Each save/transition writes `cms_entry_versions`; any version can be restored as a new draft. Every CMS action writes `audit_logs` with `actor_type='staff'` (`'cms'` on entries written before 1.1).
 8. **Media.** Files on disk (`MEDIA_STORAGE_DIR`, default `.data/media`) behind an `IMediaStorage` interface (S3-compatible driver can be added without touching callers). Metadata in `cms_media`. Uploads are raw binary (no multipart parser), validated by magic bytes (JPEG/PNG/WebP/GIF; SVG refused), max 10 MB, re-encoded by `sharp` (EXIF stripped) into WebP variants at 480/960/1600 px for `srcset`. Delete refuses media that's still referenced.
 9. **Sanitisation.** Rich text is sanitised with `sanitize-html` (allow-list of tags/attributes, `https:`/`mailto:`/`tel:`/relative links only, `rel=noopener` added) on save and again on publish.
-10. **Guardrails.** Routes and destination codes must exist in the synced `airports` table; public output additionally drops any whose airport is no longer active. Fares are never stored in CMS. Promotions mentioning discounts/coupons/cashback can't be published unless the editor confirms a real pricing integration supports it. Navigation links can't target `/api`, auth, checkout, booking or payment routes, `javascript:` or plain `http:`.
+10. **Guardrails.** Routes and destination codes must exist in the synced `airports` table; public output additionally drops any whose airport is no longer active. Fares are never stored in CMS. Promotions mentioning discounts/coupons/cashback can't be approved or published unless they link a live coupon (4.2), or the editor confirms a live Operations discount rule honours the offer; a promotion whose coupon stops being usable disappears from the site. Coupons always need approval by someone other than their author, within limits Operations sets. Navigation links can't target `/api`, auth, checkout, booking or payment routes, `javascript:` or plain `http:`.
 11. **Caching.** Public responses are cached in-process (30 s TTL, busted on every publish/unpublish/promotion) and sent with `Cache-Control: public, max-age=30, stale-while-revalidate=120` + ETag. Preview requests are `no-store`. With several API instances, the TTL bounds staleness to 30 s.
 12. **Preview.** CMS asks the API for a signed preview token (JWT, 30 min, `kind: 'cms-preview'`). The CMS opens the customer site at `/cms-preview?token=…`; the customer app exchanges it for an httpOnly `ey_cms_preview` cookie and drops the token from the URL. While that cookie is valid, `/api/cms/*` serves working copies, marked `preview: true`, never cached. The customer site shows a "Preview mode" bar with Exit. The CMS preview screen frames the customer site at desktop/tablet/mobile widths.
 
@@ -38,14 +38,15 @@ Public (customer app, `GET` only, published content only):
 | `GET /api/cms/site` | navigation, footer, global SEO defaults, active `SITE_BANNER` promotions |
 | `GET /api/cms/homepage` | section config, hero, banners, destinations, routes, latest articles, features, `HOME_*` promotions |
 | `GET /api/cms/banners` · `/destinations` · `/routes` · `/features` · `/promotions?placement=` | lists |
+| `GET /api/cms/offers` | live coupons listed on the Offers page (4.2) |
 | `GET /api/cms/articles?category=&page=` · `/articles/:slug` | travel inspiration |
 | `GET /api/cms/pages/:slug` | static page |
 | `GET /api/cms/navigation` · `/footer` | singletons |
 | `GET /api/cms/media/file/:key` | optimised image bytes (immutable cache) |
-| `GET /sitemap.xml` (via `/api/cms/sitemap.xml`) | published pages and articles |
+| `GET /sitemap.xml` (via `/api/cms/sitemap.xml`) | published pages and articles, `/inspiration` and `/offers` |
 | `POST /api/cms/preview/session` · `DELETE /api/cms/preview/session` | enter/exit preview |
 
-Management (`/api/cms/admin/*`, CMS session + permission checks): auth, dashboard, entries CRUD + `submit/approve/reject/publish/schedule/unpublish/archive/restore`, versions, media, airports lookup, SEO overview, users, permissions, settings, activity, preview token.
+Management (`/api/cms/admin/*`, CMS session + permission checks): auth, dashboard, entries CRUD + `submit/approve/reject/publish/schedule/unpublish/archive/restore`, versions, coupon usage (`entries/:id/coupon-usage`), `coupons/limits`, `coupons/linkable`, media, airports lookup, SEO overview, users, permissions, settings, activity, preview token.
 
 ## 4. Phases delivered
 
@@ -80,7 +81,8 @@ Uploads go to the `media` volume (`MEDIA_STORAGE_DIR`). To use object storage, i
 | Change the homepage headline, images, CTA | Homepage → Hero section |
 | Show/hide or reorder homepage sections, edit their headings | Homepage → Sections (then Publish) |
 | Run a seasonal banner | Banners → New banner, set **Show from / Show until** |
-| Announcement bar or campaign | Promotions (choose where it appears) |
+| Announcement bar or campaign | Promotions (choose where it appears; link the coupon it advertises) |
+| Promo codes | Coupons → New coupon, submit for review; someone else approves and publishes. Tick *List on the Offers page* to show it at `/offers` |
 | Destination and route cards | Popular destinations / Popular routes (airports come from the airline network) |
 | Bus search on the homepage, bus route cards | Hero → Search (offer bus search, tab open first) · Routes → Travel by **Bus** (cities come from the open bus suppliers) · Homepage → Sections → Popular bus routes. See [buses.md](buses.md#homepage-25) |
 | Articles | Travel inspiration (shown at `/inspiration`) |

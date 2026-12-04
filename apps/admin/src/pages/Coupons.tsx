@@ -1,10 +1,11 @@
 /**
  * Coupons (4.1): every coupon code with its terms, how often it has been used and what it has cost, and
- * each booking that used it. Read-only in Operations: marketing creates and runs coupons in the CMS (4.2).
+ * each booking that used it. Marketing creates and runs coupons in the CMS (4.2); Operations sets the limits
+ * every coupon must stay within (pricing.manage) and sees everything here.
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, TicketPercent } from 'lucide-react';
+import { Download, Pencil, ShieldCheck, TicketPercent } from 'lucide-react';
 import {
   COUPON_AUDIENCE_LABELS,
   COUPON_REDEMPTION_LABELS,
@@ -12,10 +13,12 @@ import {
   PRODUCT_LABELS,
   type CouponRedemptionStatus,
   type CouponRedemptionView,
+  type CouponLimitsView,
   type CouponStatus,
   type CouponView,
 } from '@yatrahyve/shared';
-import { download, dt, get, npr } from '../api';
+import { download, dt, get, npr, put } from '../api';
+import { useAdmin } from '../context';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, KV, Loading, PageHeader, Panel, SearchBox, Tabs, Tag, type Column } from '../ui';
 
 const STATUS_TONE: Record<CouponStatus, 'success' | 'warning' | 'neutral' | 'info'> = { ACTIVE: 'success', PAUSED: 'warning', DRAFT: 'info', RETIRED: 'neutral' };
@@ -126,8 +129,102 @@ export function CouponsPage() {
           </>
         )}
       </Panel>
+      <CouponLimitsPanel />
       <CouponDrawer coupon={open} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+const input = 'h-9 w-full rounded-lg border border-line-strong bg-white px-3 text-sm focus:border-brand-500 focus:outline-none';
+const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
+
+/** The limits marketing's coupons must stay within. Checked when a coupon is approved and when it is published. */
+function CouponLimitsPanel() {
+  const { can } = useAdmin();
+  const canManage = can('pricing.manage');
+  const [limits, setLimits] = useState<CouponLimitsView | null>(null);
+  const [form, setForm] = useState<{ maxPercent: string; maxDiscountPerBooking: string; maxBudget: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    get<{ limits: CouponLimitsView }>('/pricing/coupon-limits')
+      .then((r) => setLimits(r.limits))
+      .catch((e) => setErr(e.message));
+  }, []);
+  const save = async () => {
+    if (!form) return;
+    setSaving(true);
+    setErr(null);
+    try {
+      const r = await put<{ limits: CouponLimitsView }>('/pricing/coupon-limits', { maxPercent: Number(form.maxPercent), maxDiscountPerBooking: numOrNull(form.maxDiscountPerBooking), maxBudget: numOrNull(form.maxBudget) });
+      setLimits(r.limits);
+      setForm(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const edit = () => limits && setForm({ maxPercent: String(limits.maxPercent), maxDiscountPerBooking: limits.maxDiscountPerBooking == null ? '' : String(limits.maxDiscountPerBooking), maxBudget: limits.maxBudget == null ? '' : String(limits.maxBudget) });
+  return (
+    <Panel
+      className="mt-5"
+      title={
+        <span className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-brand-600" /> Limits on marketing’s coupons
+        </span>
+      }
+      subtitle="Every coupon created in the CMS must stay within these. They are checked when a coupon is approved and again when it is published; live coupons keep their terms."
+      actions={
+        canManage && limits && !form ? (
+          <Btn variant="secondary" size="sm" onClick={edit}>
+            <Pencil className="h-4 w-4" /> Change
+          </Btn>
+        ) : undefined
+      }
+    >
+      <ErrorNote msg={err} />
+      {!limits ? (
+        err ? null : <Loading rows={2} />
+      ) : form ? (
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold text-ink">Highest percentage off</span>
+              <input className={input} type="number" min={1} max={100} step="0.5" value={form.maxPercent} onChange={(e) => setForm({ ...form, maxPercent: e.target.value })} />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold text-ink">Most off one booking (NPR)</span>
+              <input className={input} type="number" min={1} value={form.maxDiscountPerBooking} placeholder="No limit" onChange={(e) => setForm({ ...form, maxDiscountPerBooking: e.target.value })} />
+              <span className="mt-1 block text-xs text-ink-soft">Percentage coupons then need a maximum discount within it.</span>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold text-ink">Largest budget a coupon (NPR)</span>
+              <input className={input} type="number" min={1} value={form.maxBudget} placeholder="No limit" onChange={(e) => setForm({ ...form, maxBudget: e.target.value })} />
+              <span className="mt-1 block text-xs text-ink-soft">Every coupon then needs a budget.</span>
+            </label>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Btn variant="ghost" onClick={() => setForm(null)}>
+              Cancel
+            </Btn>
+            <Btn onClick={save} loading={saving} disabled={!(Number(form.maxPercent) > 0 && Number(form.maxPercent) <= 100)}>
+              Save limits
+            </Btn>
+          </div>
+        </div>
+      ) : (
+        <KV
+          cols={3}
+          items={[
+            ['Highest percentage off', `${limits.maxPercent}%`],
+            ['Most off one booking', limits.maxDiscountPerBooking == null ? 'No limit' : npr(limits.maxDiscountPerBooking)],
+            ['Largest budget a coupon', limits.maxBudget == null ? 'No limit' : npr(limits.maxBudget)],
+            ['Last changed', limits.updatedAt ? `${dt(limits.updatedAt)}${limits.updatedByName ? ` by ${limits.updatedByName}` : ''}` : 'Defaults (never changed)'],
+          ]}
+        />
+      )}
+    </Panel>
   );
 }
 

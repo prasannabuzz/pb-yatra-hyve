@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarClock, FilePlus2, FileText, GalleryHorizontalEnd, ImagePlus, Inbox, Map, Megaphone, Newspaper, Send } from 'lucide-react';
+import { CalendarClock, FilePlus2, FileText, GalleryHorizontalEnd, ImagePlus, Inbox, Map, Megaphone, TicketPercent, Newspaper, Send } from 'lucide-react';
 import { CMS_TYPE_LABELS, type CmsType } from '@yatrahyve/shared';
 import { ago, dt, get, type Entry } from '../api';
 import { useCms } from '../context';
@@ -81,6 +81,7 @@ export function DashboardPage() {
     { to: '/content/banner/new', label: 'Add homepage banner', Icon: GalleryHorizontalEnd, ok: canType('banner') },
     { to: '/content/destination/new', label: 'Add destination', Icon: Map, ok: canType('destination') },
     { to: '/content/promotion/new', label: 'Create promotion', Icon: Megaphone, ok: canType('promotion') },
+    { to: '/content/coupon/new', label: 'Create coupon', Icon: TicketPercent, ok: canType('coupon') },
     { to: '/content/article/new', label: 'Write article', Icon: Newspaper, ok: canType('article') },
     { to: '/media?upload=1', label: 'Upload media', Icon: ImagePlus, ok: cap('media') },
   ];

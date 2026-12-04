@@ -168,3 +168,98 @@ export function couponAmount(terms: Pick<CouponTerms, 'calc' | 'value' | 'maxDis
 export function retainedServiceFee(b: { serviceFeeTotal: number; totalAmount: number; netFareTotal: number }): number {
   return fromP(Math.min(toP(b.serviceFeeTotal), Math.max(0, toP(b.totalAmount) - toP(b.netFareTotal))));
 }
+
+// ------------------------------------------------------------------ 4.2: coupons in the CMS
+
+/**
+ * A coupon as marketing writes it in the CMS (content type `coupon`). The entry's title is the coupon's name.
+ * Publishing the approved entry makes the coupon live; see docs/coupons.md.
+ */
+export interface CouponData extends Omit<CouponTerms, 'name' | 'description'> {
+  description: string;
+  /** List it on the public Offers page. Codes not listed still work (e.g. for emails). */
+  showOnOffersPage: boolean;
+}
+
+/** Limits Operations (pricing.manage) sets on every coupon. Null means no limit. */
+export interface CouponLimits {
+  /** Highest percentage a coupon may offer. */
+  maxPercent: number;
+  /**
+   * Most one booking may get off, NPR. When set, percentage coupons must have a maximum discount no higher
+   * than this, and fixed coupons can't take more than this off.
+   */
+  maxDiscountPerBooking: number | null;
+  /** Largest budget a coupon may have, NPR. When set, every coupon needs a budget. */
+  maxBudget: number | null;
+}
+
+export interface CouponLimitsView extends CouponLimits {
+  updatedAt: string | null;
+  updatedByName: string | null;
+}
+
+export const DEFAULT_COUPON_LIMITS: CouponLimits = { maxPercent: 20, maxDiscountPerBooking: 1000, maxBudget: 100_000 };
+
+const nprText = (n: number) => `NPR ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/** Why a coupon breaks the limits, in words marketing can act on. Empty when it is within them. */
+export function couponLimitProblems(t: Pick<CouponTerms, 'calc' | 'value' | 'maxDiscount' | 'budget'>, l: CouponLimits): string[] {
+  const out: string[] = [];
+  if (t.calc === 'PERCENT' && t.value > l.maxPercent) out.push(`Percentage coupons can offer at most ${l.maxPercent}% off.`);
+  if (l.maxDiscountPerBooking != null) {
+    if (t.calc === 'PERCENT' && t.maxDiscount == null) out.push(`Percentage coupons need a maximum discount of ${nprText(l.maxDiscountPerBooking)} or less.`);
+    if (t.maxDiscount != null && t.maxDiscount > l.maxDiscountPerBooking) out.push(`The maximum discount can be at most ${nprText(l.maxDiscountPerBooking)} a booking.`);
+    if (t.calc === 'FIXED' && t.value > l.maxDiscountPerBooking) out.push(`A coupon can take at most ${nprText(l.maxDiscountPerBooking)} off a booking.`);
+  }
+  if (l.maxBudget != null) {
+    if (t.budget == null) out.push(`Every coupon needs a budget of ${nprText(l.maxBudget)} or less.`);
+    else if (t.budget > l.maxBudget) out.push(`The budget can be at most ${nprText(l.maxBudget)}.`);
+  }
+  return out;
+}
+
+/** A live coupon as the customer site shows it (Offers page, promotions). No usage figures. */
+export interface PublicOffer {
+  code: string;
+  name: string;
+  description: string;
+  calc: CouponCalc;
+  value: number;
+  maxDiscount: number | null;
+  minSpend: number | null;
+  products: ProductType[] | null;
+  origin: string | null;
+  destination: string | null;
+  audience: CouponAudience;
+  validFrom: string | null;
+  validTo: string | null;
+  maxUsesPerCustomer: number | null;
+}
+
+/** "10% off (up to NPR 500, on NPR 3,000 or more)" */
+export function couponOfferText(c: Pick<CouponTerms, 'calc' | 'value' | 'maxDiscount' | 'minSpend'>): string {
+  const base = c.calc === 'PERCENT' ? `${c.value}% off` : `${nprText(c.value)} off`;
+  const caps = [c.maxDiscount != null && c.calc === 'PERCENT' && `up to ${nprText(c.maxDiscount)}`, c.minSpend != null && `on ${nprText(c.minSpend)} or more`].filter(Boolean).join(', ');
+  return caps ? `${base} (${caps})` : base;
+}
+
+/** What marketing sees of a coupon's use in the CMS: counts and totals, never bookings or customers. */
+export interface CouponUsageSummary {
+  code: string;
+  status: CouponStatus;
+  usage: CouponUsage;
+  maxUses: number | null;
+  budget: number | null;
+  /** Budget not yet given or held, NPR. */
+  budgetLeft: number | null;
+}
+
+/** A coupon a promotion can link to. */
+export interface LinkableCoupon {
+  code: string;
+  name: string;
+  /** Live now (published, active and within its dates). */
+  live: boolean;
+  status: CouponStatus | 'NOT_PUBLISHED';
+}

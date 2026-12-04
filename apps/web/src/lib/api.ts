@@ -1,4 +1,4 @@
-import type { Airport, BookingSummary, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
+import type { Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -62,6 +62,7 @@ export interface BusBookingRequest {
   passengers: { seatNumber: string; title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; age: number; nationality: string }[];
   contact: { name: string; email: string; phone: string };
   saveTravellers?: boolean;
+  couponCode?: string | null;
 }
 
 export interface SearchParams {
@@ -101,6 +102,9 @@ export const api = {
   busSearch: (p: { origin: string; destination: string; date: string }) =>
     request<BusSearchResponse>('GET', `/bus/search?${new URLSearchParams({ origin: p.origin, destination: p.destination, date: p.date })}`),
   busSeats: (tripId: string) => request<BusSeatLayout>('GET', `/bus/trips/${encodeURIComponent(tripId)}/seats`),
+  /** Checks a promo code against the trip about to be booked (4.1/4.2). Holds nothing. */
+  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] } }) =>
+    request<{ coupon: CouponCheck }>('POST', '/coupons/check', body),
   createBusBooking: (body: BusBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/bus/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   cancellationQuote: (ref: string) => request<{ quote: CancellationQuote }>('GET', `/bookings/${ref}/cancellation`),
   booking: (ref: string) => request<{ booking: BookingSummary }>('GET', `/bookings/${ref}`),

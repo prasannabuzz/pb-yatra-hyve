@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { FooterData, PublicEntry, PublicHomepage, PublicSite } from '@yatrahyve/shared';
+import type { FooterData, PublicEntry, PublicHomepage, PublicOffer, PublicSite } from '@yatrahyve/shared';
 import { isDemo } from './mode';
 
 /**
@@ -33,6 +33,7 @@ async function cmsGet<T>(path: string): Promise<T> {
 export const cms = {
   site: () => cmsGet<PublicSite>('/site'),
   homepage: () => cmsGet<PublicHomepage>('/homepage'),
+  offers: () => cmsGet<{ offers: PublicOffer[] }>('/offers'),
   promotions: (placement: string) => cmsGet<{ promotions: PublicEntry<'promotion'>[] }>(`/promotions?placement=${placement}`),
   articles: (q: { category?: string; page?: number } = {}) =>
     cmsGet<{ total: number; page: number; pageSize: number; categories: string[]; articles: PublicEntry<'article'>[] }>(`/articles?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`),

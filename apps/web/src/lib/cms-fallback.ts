@@ -3,7 +3,7 @@
  * design preview (/preview/customer), which never reaches the API, and (2) for
  * navigation/footer only, when the CMS API can't be reached at all.
  */
-import { LAUNCH_CONTENT, type CmsType, type HomepageData, type PublicEntry, type PublicHomepage, type PublicSite } from '@yatrahyve/shared';
+import { LAUNCH_CONTENT, type CmsType, type HomepageData, type PublicEntry, type PublicHomepage, type PublicOffer, type PublicSite } from '@yatrahyve/shared';
 import { CmsError } from './cms';
 
 const now = new Date().toISOString();
@@ -44,12 +44,32 @@ function homepage(): PublicHomepage {
   };
 }
 
+/** DEMO DATA: one invented campaign advertising a demo code, so the preview shows how a linked coupon looks. */
+function demoPromotion(coupon: PublicOffer): PublicEntry<'promotion'> {
+  return {
+    id: 'demo-promo-1',
+    type: 'promotion',
+    slug: null,
+    title: 'Demo: 10% off your next flight',
+    displayOrder: 0,
+    publishedAt: now,
+    updatedAt: now,
+    startsAt: null,
+    endsAt: null,
+    data: { placement: 'HOME_STRIP', priority: 10, description: 'Invented demo campaign. Real campaigns come from the CMS.', ctaLabel: 'See offers', ctaHref: '/offers', couponCode: coupon.code, coupon },
+  } as PublicEntry<'promotion'>;
+}
+
 /** The design preview's stand-in for /api/cms. */
 export async function demoCms<T>(path: string): Promise<T> {
   const p = path.split('?')[0];
   if (p === '/site') return fallbackSite() as T;
-  if (p === '/homepage') return homepage() as T;
+  if (p === '/homepage') {
+    const { DEMO_OFFERS } = await import('../demo/offers-mock');
+    return { ...homepage(), promotions: [demoPromotion(DEMO_OFFERS[0])] } as T;
+  }
   if (p === '/promotions') return { promotions: [] } as T;
+  if (p === '/offers') return { offers: (await import('../demo/offers-mock')).DEMO_OFFERS } as T;
   if (p === '/articles') {
     const articles = homepage().articles;
     return { total: articles.length, page: 1, pageSize: 12, categories: [...new Set(articles.map((a) => a.data.category))], articles } as T;

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Baby, Lock, Mail, Pencil, Phone, Plane, ShieldCheck, User, UserRound } from 'lucide-react';
-import { FARE_MONEY_KEYS, type PassengerInput, type PricedOffer, type SavedTraveller } from '@yatrahyve/shared';
+import { FARE_MONEY_KEYS, type CouponCheck, type PassengerInput, type PricedOffer, type SavedTraveller } from '@yatrahyve/shared';
 import { AirlineMonogram, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
+import { PromoCodeBox } from '../components/PromoCode';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
@@ -85,6 +86,7 @@ export function CheckoutPage() {
   const [agree, setAgree] = useState(false);
   const [saved, setSaved] = useState<SavedTraveller[]>([]);
   const [saveTravellers, setSaveTravellers] = useState(true);
+  const [coupon, setCoupon] = useState<CouponCheck | null>(null);
   useEffect(() => {
     if (!user) return;
     api
@@ -109,6 +111,7 @@ export function CheckoutPage() {
     return [...map.values()];
   })();
   const total = outbound.totalAmount + (inbound?.totalAmount ?? 0);
+  const payable = coupon ? coupon.priceAfter : total;
 
   const update = (i: number, patch: Partial<PaxForm>) => setPax((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const fill = (i: number, t: SavedTraveller) => {
@@ -161,6 +164,7 @@ export function CheckoutPage() {
           passengers: pax.map(({ key: _k, ...p }) => ({ ...p, firstName: p.firstName.trim(), lastName: p.lastName.trim(), dateOfBirth: p.dateOfBirth || null, royalClubCardNumber: p.royalClubCardNumber || null })),
           contact: { name: contact.name.trim(), email: contact.email.trim(), phone: contact.phone.replace(/[\s-]/g, '') },
           ...(user ? { saveTravellers } : {}),
+          ...(coupon ? { couponCode: coupon.code } : {}),
         },
         state.idempotencyKey,
       );
@@ -190,8 +194,9 @@ export function CheckoutPage() {
           <SegmentSummary o={outbound} label="Departure" />
           {inbound && <SegmentSummary o={inbound} label="Return" />}
           <div className="pt-2">
-            <FareTable breakdown={combined} total={total} />
+            <FareTable breakdown={combined} total={payable} coupon={coupon} />
           </div>
+          <PromoCodeBox trip={{ flight: { outboundOfferId: outbound.offerId, inboundOfferId: inbound?.offerId ?? null } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           <p className="flex gap-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-700">
             <ShieldCheck className="h-4 w-4 shrink-0" /> We re-confirm the fare with {outbound.airlineName} before holding your seat. If it changes, you’ll be asked first.
           </p>
@@ -216,9 +221,13 @@ export function CheckoutPage() {
         <Alert
           tone="error"
           className="mb-4"
-          title={apiError.code === 'OFFER_EXPIRED' ? 'Your selected fare has expired' : 'We could not continue'}
+          title={apiError.code === 'OFFER_EXPIRED' ? 'Your selected fare has expired' : apiError.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : 'We could not continue'}
           action={
-            apiError.code === 'OFFER_EXPIRED' || apiError.code === 'CONFLICT' ? (
+            apiError.code === 'COUPON_NOT_VALID' ? (
+              <button type="button" onClick={() => (setCoupon(null), setApiError(null))} className="font-semibold underline">
+                Remove the code
+              </button>
+            ) : apiError.code === 'OFFER_EXPIRED' || apiError.code === 'CONFLICT' ? (
               <Link to={apiError.code === 'CONFLICT' ? '/manage' : '/'} className="font-semibold underline">
                 {apiError.code === 'CONFLICT' ? 'View my booking' : 'Search again'}
               </Link>
@@ -409,7 +418,7 @@ export function CheckoutPage() {
               {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
               <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-ink-faint">
-                  Next: we hold your seat with the airline and you pay <b className="text-ink">{npr(total)}</b>. Nothing is charged yet.
+                  Next: we hold your seat with the airline and you pay <b className="text-ink">{npr(payable)}</b>. Nothing is charged yet.
                 </p>
                 <Button variant="accent" size="lg" loading={submitting} onClick={submit} className={cx('w-full sm:w-auto')}>
                   <Lock className="h-4 w-4" /> {submitting ? 'Holding your seat…' : 'Hold seat & go to payment'}

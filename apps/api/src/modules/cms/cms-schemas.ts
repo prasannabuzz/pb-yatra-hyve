@@ -7,8 +7,13 @@ import {
   FEATURE_ICONS,
   HOME_SEARCH_PRODUCTS,
   HOME_SECTION_KEYS,
+  COUPON_AUDIENCES,
+  COUPON_CALCS,
+  COUPON_CODE_RE,
+  PRODUCT_TYPES,
   PROMOTION_PLACEMENTS,
   RESERVED_PAGE_SLUGS,
+  normalizeCouponCode,
   ROUTE_PRODUCTS,
   type CmsType,
 } from '@yatrahyve/shared';
@@ -119,6 +124,53 @@ const richText = z
   .transform(sanitizeRichText);
 
 // ------------------------------------------------------------------ per-type data
+
+/** Coupon codes: typed in any case, stored upper-case without spaces. */
+const couponCode = z
+  .string()
+  .max(40)
+  .transform(normalizeCouponCode)
+  .pipe(z.string().regex(COUPON_CODE_RE, 'Use 3–24 letters, digits or dashes for the code, starting and ending with a letter or digit'));
+
+/** Form fields send '' for "none". */
+const blank = <T extends z.ZodTypeAny>(t: T) => z.preprocess((v) => (v === '' ? null : v), t);
+const optMoney = blank(z.coerce.number().min(0.01).max(10_000_000).nullish().transform((v) => v ?? null));
+const optCount = blank(z.coerce.number().int().min(1).max(10_000_000).nullish().transform((v) => v ?? null));
+const optDate = blank(z.iso.datetime({ offset: true }).nullish().transform((v) => v || null));
+const list = <T extends z.ZodTypeAny>(t: T, max: number) =>
+  z
+    .array(t)
+    .max(max)
+    .nullish()
+    .transform((v) => (v?.length ? [...new Set(v)] : null));
+
+/** A coupon (4.2). The entry title is its name. Checked again against Operations' limits on approval and publish. */
+const coupon = z
+  .object({
+    code: couponCode,
+    description: optPlain(300),
+    calc: z.enum(COUPON_CALCS),
+    value: z.coerce.number().positive('The discount must be more than zero').max(10_000_000),
+    maxDiscount: optMoney,
+    minSpend: optMoney,
+    products: list(z.enum(PRODUCT_TYPES), PRODUCT_TYPES.length),
+    supplierCodes: list(z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,40}$/, 'Unknown supplier code'), 20),
+    origin: blank(placeCode.nullish().transform((v) => v || null)),
+    destination: blank(placeCode.nullish().transform((v) => v || null)),
+    audience: z.enum(COUPON_AUDIENCES).default('EVERYONE'),
+    validFrom: optDate,
+    validTo: optDate,
+    maxUses: optCount,
+    maxUsesPerCustomer: optCount,
+    budget: optMoney,
+    showOnOffersPage: z.boolean().optional().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.calc === 'PERCENT' && v.value > 100) ctx.addIssue({ code: 'custom', path: ['value'], message: 'A percentage cannot be more than 100' });
+    if (v.calc === 'FIXED' && v.maxDiscount != null && v.maxDiscount < v.value) ctx.addIssue({ code: 'custom', path: ['maxDiscount'], message: 'The maximum discount is below the amount off' });
+    if (v.validFrom && v.validTo && new Date(v.validTo) <= new Date(v.validFrom)) ctx.addIssue({ code: 'custom', path: ['validTo'], message: '"Valid until" must be after "valid from"' });
+    if (v.maxUses != null && v.maxUsesPerCustomer != null && v.maxUsesPerCustomer > v.maxUses) ctx.addIssue({ code: 'custom', path: ['maxUsesPerCustomer'], message: 'Uses per customer is more than uses in total' });
+  });
 
 const navItem: z.ZodType<any> = z.lazy(() =>
   z.object({
@@ -231,8 +283,10 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
     ctaHref: optHref,
     placement: z.enum(PROMOTION_PLACEMENTS),
     priority: z.coerce.number().int().min(0).max(100).optional().default(0),
+    couponCode: blank(couponCode.nullish().transform((v) => v || null)),
     pricingClaimConfirmed: z.boolean().optional().default(false),
   }),
+  coupon,
   navigation: z.object({ items: z.array(navItem).max(12) }),
   footer: z.object({
     description: optPlain(400),

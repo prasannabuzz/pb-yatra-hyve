@@ -8,6 +8,7 @@
  */
 import type { Airport, BookingSummary, CustomerProfile, FareBreakdown, PricedOffer, ProviderCapabilities, SavedTraveller, SearchResponse } from '@yatrahyve/shared';
 import { STATUS_LABELS, SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS, type BookingStatus, type BusBookingDetails, type SupportCategory, type SupportMessageView, type SupportStatus, type SupportTicketView } from '@yatrahyve/shared';
+import { demoCoupon } from './offers-mock';
 import { BUS_POLICY, demoBusBreakdown, demoBusCities, demoBusLayout, demoBusQuote, demoBusSearch } from './bus-mock';
 import { ApiError, type Meta, type SearchParams } from '../lib/api';
 import { DESTINATIONS } from '../lib/destinations';
@@ -448,6 +449,22 @@ const routes: [string, RegExp, Handler][] = [
     }),
   ],
   ['GET', /^\/airports$/, () => ({ airports: AIRPORTS })],
+  [
+    'POST',
+    /^\/coupons\/check$/,
+    (st, _m, body) => {
+      if (body.bus) {
+        const layout = demoBusLayout(body.bus.tripId, busTaken(st, body.bus.tripId));
+        if (!layout) fail(410, 'This bus is no longer on sale. Please search again.', 'OFFER_EXPIRED');
+        const fares = body.bus.seatNumbers.map((n: string) => layout!.seats.find((x) => x.number === n)?.fare ?? 0);
+        const fb = demoBusBreakdown(fares);
+        return { coupon: demoCoupon(body.code, 'BUS', fb, fb.reduce((n, f) => n + f.totalPerPax * f.count, 0)) };
+      }
+      const offers = [st.offers[body.flight?.outboundOfferId], body.flight?.inboundOfferId ? st.offers[body.flight.inboundOfferId] : null].filter(Boolean) as PricedOffer[];
+      if (!offers.length) fail(409, 'This fare has expired. Please search again for current prices.', 'OFFER_EXPIRED');
+      return { coupon: demoCoupon(body.code, 'FLIGHT', offers.flatMap((o) => o.breakdown), round2(offers.reduce((s, o) => s + o.totalAmount, 0))) };
+    },
+  ],
   ['GET', /^\/bus\/cities$/, () => ({ cities: demoBusCities() })],
   [
     'GET',
@@ -496,8 +513,11 @@ const routes: [string, RegExp, Handler][] = [
         statusLabel: STATUS_LABELS.RESERVED,
         tripType: 'ONE_WAY',
         pnr: null,
-        totalAmount: fb.reduce((n, f) => n + f.totalPerPax * f.count, 0),
-        coupon: null,
+        ...(() => {
+          const price = fb.reduce((n, f) => n + f.totalPerPax * f.count, 0);
+          const c = body.couponCode ? demoCoupon(body.couponCode, 'BUS', fb, price) : null;
+          return { totalAmount: c ? c.priceAfter : price, coupon: c ? { code: c.code, discount: c.discount } : null };
+        })(),
         currency: 'NPR',
         holdExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
         createdAt: new Date().toISOString(),
@@ -582,8 +602,11 @@ const routes: [string, RegExp, Handler][] = [
         statusLabel: STATUS_LABELS.RESERVED,
         tripType: inb ? 'ROUND_TRIP' : 'ONE_WAY',
         pnr: code(6),
-        totalAmount: round2(offers.reduce((s, o) => s + o.totalAmount, 0)),
-        coupon: null,
+        ...(() => {
+          const price = round2(offers.reduce((s, o) => s + o.totalAmount, 0));
+          const c = body.couponCode ? demoCoupon(body.couponCode, 'FLIGHT', offers.flatMap((o) => o.breakdown), price) : null;
+          return { totalAmount: c ? c.priceAfter : price, coupon: c ? { code: c.code, discount: c.discount } : null };
+        })(),
         currency: 'NPR',
         holdExpiresAt: new Date(Date.now() + 20 * 60_000).toISOString(),
         createdAt: new Date().toISOString(),

@@ -2,11 +2,14 @@ import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import {
   COUPON_CODE_RE,
   COUPON_REFUSALS,
+  DEFAULT_COUPON_LIMITS,
   couponAmount,
   normalizeCouponCode,
   type BookingStatus,
   type Channel,
   type CouponCheck,
+  type CouponLimits,
+  type CouponLimitsView,
   type CouponRedemptionStatus,
   type CouponRedemptionView,
   type CouponRefusal,
@@ -273,7 +276,7 @@ export function checkCouponInput(i: CouponInput) {
   if (i.calc === 'FIXED' && i.maxDiscount != null && i.maxDiscount < i.value) throw new AppError('VALIDATION_ERROR', 'The maximum discount is below the amount off');
 }
 
-const toColumns = (i: CouponInput) => ({
+export const toColumns = (i: CouponInput) => ({
   ...i,
   code: normalizeCouponCode(i.code),
   products: i.products?.length ? i.products : null,
@@ -298,7 +301,7 @@ export async function setCouponStatus(id: string, status: CouponStatus, staffId:
   return r;
 }
 
-async function usageOf(ids: string[]): Promise<Map<string, CouponUsage>> {
+export async function usageOf(ids: string[]): Promise<Map<string, CouponUsage>> {
   const out = new Map<string, CouponUsage>();
   for (const id of ids) out.set(id, { reserved: 0, redeemed: 0, released: 0, discountGiven: 0, discountReserved: 0 });
   if (!ids.length) return out;
@@ -399,4 +402,25 @@ export function redemptionsCsv(rows: CouponRedemptionView[]): string {
     [r.createdAt, r.code, r.status, r.discount.toFixed(2), r.bookingReference, r.bookingStatus, r.productType, r.bookingTotal.toFixed(2), r.customerName, r.customerEmail, r.redeemedAt ?? '', r.releasedAt ?? ''].map(csvCell).join(','),
   );
   return [head.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
+}
+
+// ------------------------------------------------------------------ limits Operations sets (4.2)
+
+export async function getCouponLimits(d: Db | Tx = db()): Promise<CouponLimitsView> {
+  const [r] = await d
+    .select({ l: schema.couponLimits, by: sql<string | null>`(select full_name from staff_users where id = ${schema.couponLimits.updatedBy})` })
+    .from(schema.couponLimits)
+    .where(eq(schema.couponLimits.id, 'default'));
+  if (!r) return { ...DEFAULT_COUPON_LIMITS, updatedAt: null, updatedByName: null };
+  return { maxPercent: r.l.maxPercent, maxDiscountPerBooking: r.l.maxDiscountPerBooking, maxBudget: r.l.maxBudget, updatedAt: r.l.updatedAt.toISOString(), updatedByName: r.by };
+}
+
+/** New limits apply when a coupon is next approved or published; live coupons keep their terms. */
+export async function setCouponLimits(l: CouponLimits, staffId: string) {
+  const row = { maxPercent: l.maxPercent, maxDiscountPerBooking: l.maxDiscountPerBooking, maxBudget: l.maxBudget, updatedBy: staffId, updatedAt: new Date() };
+  await db()
+    .insert(schema.couponLimits)
+    .values({ id: 'default', ...row })
+    .onConflictDoUpdate({ target: schema.couponLimits.id, set: row });
+  return getCouponLimits();
 }

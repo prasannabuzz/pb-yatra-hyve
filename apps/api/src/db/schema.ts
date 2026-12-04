@@ -1167,6 +1167,10 @@ export const coupons = pgTable(
     maxUses: integer('max_uses'),
     maxUsesPerCustomer: integer('max_uses_per_customer'),
     budget: money('budget'),
+    /** The CMS entry (type `coupon`) that marketing runs this coupon from (4.2). Null for coupons made in code. */
+    cmsEntryId: uuid('cms_entry_id')
+      .unique()
+      .references(() => cmsEntries.id),
     version: integer('version').notNull().default(1),
     createdBy: uuid('created_by').references(() => staffUsers.id),
     updatedBy: uuid('updated_by').references(() => staffUsers.id),
@@ -1181,6 +1185,26 @@ export const coupons = pgTable(
     check('coupons_value_chk', sql`${t.value} > 0 and (${t.calc} = 'FIXED' or ${t.value} <= 100)`),
     check('coupons_limits_chk', sql`coalesce(${t.maxUses}, 1) > 0 and coalesce(${t.maxUsesPerCustomer}, 1) > 0 and coalesce(${t.budget}, 1) > 0 and coalesce(${t.maxDiscount}, 1) > 0 and coalesce(${t.minSpend}, 0) >= 0`),
     check('coupons_window_chk', sql`${t.validFrom} is null or ${t.validTo} is null or ${t.validTo} > ${t.validFrom}`),
+  ],
+);
+
+/**
+ * Limits Operations (pricing.manage) sets on every coupon marketing creates (4.2). One row, id 'default';
+ * when it is missing the defaults in the shared package apply. Null means no limit.
+ */
+export const couponLimits = pgTable(
+  'coupon_limits',
+  {
+    id: varchar('id', { length: 16 }).primaryKey().default('default'),
+    maxPercent: numeric('max_percent', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    maxDiscountPerBooking: money('max_discount_per_booking'),
+    maxBudget: money('max_budget'),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('coupon_limits_percent_chk', sql`${t.maxPercent} > 0 and ${t.maxPercent} <= 100`),
+    check('coupon_limits_amounts_chk', sql`coalesce(${t.maxDiscountPerBooking}, 1) > 0 and coalesce(${t.maxBudget}, 1) > 0`),
   ],
 );
 

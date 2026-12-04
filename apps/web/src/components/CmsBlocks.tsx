@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Clock, CreditCard, Eye, Globe, Headset, Heart, MapPin, Megaphone, Plane, Receipt, ShieldCheck, Smartphone, Star, Ticket, X, Zap } from 'lucide-react';
-import type { CmsImage, FaqItem, PublicEntry } from '@yatrahyve/shared';
+import { couponOfferText, type CmsImage, type FaqItem, type PublicEntry } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { cms, useCms, useSite } from '../lib/cms';
+import { setPendingPromo } from '../lib/promo';
 
 const ICONS = { BadgeCheck, Receipt, ShieldCheck, Smartphone, Headset, Ticket, Clock, CreditCard, Plane, MapPin, Heart, Star, Zap, Globe };
 export function FeatureIcon({ name, className }: { name: string; className?: string }) {
@@ -127,6 +128,7 @@ export function AnnouncementBar() {
 
 export function PromoCard({ p, compact }: { p: PublicEntry<'promotion'>; compact?: boolean }) {
   const d = p.data;
+  const [saved, setSaved] = useState(false);
   return (
     <article className={cx('group relative overflow-hidden rounded-3xl bg-brand-900 text-white', compact ? 'min-h-[120px]' : 'min-h-[220px]')}>
       {d.image ? (
@@ -138,6 +140,17 @@ export function PromoCard({ p, compact }: { p: PublicEntry<'promotion'>; compact
       <div className={cx('relative flex h-full flex-col justify-end', compact ? 'p-5' : 'p-6 sm:p-8')}>
         <h3 className={cx('max-w-lg font-extrabold leading-tight', compact ? 'text-lg' : 'text-2xl sm:text-3xl')}>{p.title}</h3>
         {d.description && <p className="mt-1.5 max-w-lg text-sm text-white/85">{d.description}</p>}
+        {d.coupon && (
+          <button
+            type="button"
+            onClick={() => (setPendingPromo(d.coupon!.code), setSaved(true))}
+            aria-live="polite"
+            className="mt-3 inline-flex w-fit items-center gap-2 rounded-xl border border-dashed border-white/50 bg-white/10 px-3 py-1.5 text-sm text-white backdrop-blur-sm hover:bg-white/20"
+          >
+            {saved ? 'Saved for checkout:' : 'Use code'} <code className="font-mono font-extrabold tracking-wider text-marigold-300">{d.coupon.code}</code>
+            <span className="hidden text-xs text-white/75 sm:inline">· {couponOfferText(d.coupon)}</span>
+          </button>
+        )}
         {d.ctaHref && (
           <CmsLink href={d.ctaHref} className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-xl bg-marigold-400 px-4 py-2 text-sm font-bold text-ink hover:bg-marigold-300">
             {d.ctaLabel || 'Learn more'} <ArrowRight className="h-4 w-4" />

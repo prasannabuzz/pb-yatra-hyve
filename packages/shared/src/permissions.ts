@@ -38,7 +38,7 @@ export interface PermissionDef {
   sensitive?: boolean;
 }
 
-const CMS_AREA_CODES = ['homepage', 'banners', 'destinations', 'routes', 'articles', 'pages', 'promotions', 'navigation', 'footer', 'seo'] as const;
+const CMS_AREA_CODES = ['homepage', 'banners', 'destinations', 'routes', 'articles', 'pages', 'promotions', 'coupons', 'navigation', 'footer', 'seo'] as const;
 const CMS_AREA_LABELS: Record<(typeof CMS_AREA_CODES)[number], string> = {
   homepage: 'Edit homepage layout & hero',
   banners: 'Edit banners',
@@ -47,6 +47,7 @@ const CMS_AREA_LABELS: Record<(typeof CMS_AREA_CODES)[number], string> = {
   articles: 'Edit articles & guides',
   pages: 'Edit static pages & FAQs',
   promotions: 'Edit promotions & campaigns',
+  coupons: 'Create coupon codes (within the limits Operations sets)',
   navigation: 'Edit navigation',
   footer: 'Edit footer',
   seo: 'Edit SEO metadata',
@@ -205,7 +206,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'MARKETING_MANAGER', name: 'Marketing Manager', audience: 'STAFF', system: true,
     description: 'Runs campaigns, banners and promotions in the CMS.',
-    permissions: ['cms.access', 'cms.area.banners', 'cms.area.promotions', 'cms.area.articles', 'cms.area.seo', 'cms.content.edit_any', 'cms.media', 'cms.activity'],
+    permissions: ['cms.access', 'cms.area.banners', 'cms.area.promotions', 'cms.area.coupons', 'cms.area.articles', 'cms.area.seo', 'cms.content.edit_any', 'cms.media', 'cms.activity'],
   },
   {
     code: 'CMS_ADMIN', name: 'CMS Administrator', audience: 'STAFF', system: true,

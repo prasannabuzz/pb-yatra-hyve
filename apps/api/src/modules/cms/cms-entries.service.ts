@@ -4,7 +4,6 @@ import {
   CMS_SINGLETONS,
   CMS_SLUG_TYPES,
   DEFAULT_SITE_SETTINGS,
-  DISCOUNT_TERMS,
   type CmsSiteSettings,
   type CmsStatus,
   type CmsType,
@@ -19,6 +18,7 @@ import { listBusCities } from '../buses/bus.service';
 import { assertCanEdit, hasArea, hasCap, type CmsActor } from './cms-auth';
 import { entryMetaSchema, pageSlugSchema, slugSchema, TYPE_SCHEMAS } from './cms-schemas';
 import { bustCmsCache } from './cms-cache';
+import { assertCouponApprover, assertCouponPublishable, assertPromotionClaims, checkCouponEntry, syncCouponEntry } from './cms-coupons';
 
 export type EntryRow = typeof schema.cmsEntries.$inferSelect;
 type Action = 'CREATE' | 'SAVE' | 'SUBMIT' | 'APPROVE' | 'REJECT' | 'PUBLISH' | 'SCHEDULE' | 'UNPUBLISH' | 'ARCHIVE' | 'RESTORE' | 'DELETE';
@@ -119,15 +119,17 @@ function validateData(type: CmsType, data: unknown) {
   return parse(TYPE_SCHEMAS[type], data) as Record<string, any>;
 }
 
+/** Checks beyond the schema that need the database, run on every save. */
+async function validateTypeRules(type: CmsType, data: Record<string, any>, entryId?: string) {
+  if (type === 'coupon') await checkCouponEntry(data, entryId);
+}
+
 /** Things that must hold before content can go live. */
 async function assertPublishable(ctx: AppContext, e: EntryRow) {
   const data = validateData(e.type as CmsType, e.data);
   await validateAirports(ctx, e.type as CmsType, data);
-  if (e.type === 'promotion') {
-    const text = `${e.title} ${data.description ?? ''} ${data.ctaLabel ?? ''}`;
-    if (DISCOUNT_TERMS.test(text) && !data.pricingClaimConfirmed)
-      throw new AppError('VALIDATION_ERROR', 'This promotion mentions a discount or offer. YatraHyve pricing has no discount engine, so confirm the offer is honoured by real airline pricing (tick “Pricing confirmed”) or reword it.');
-  }
+  if (e.type === 'promotion') await assertPromotionClaims(e.title, data);
+  if (e.type === 'coupon') await assertCouponPublishable(ctx, e, data);
   if (e.endsAt && e.endsAt < new Date()) throw new AppError('VALIDATION_ERROR', 'The end date is in the past — update the display window first');
   return data;
 }
@@ -231,6 +233,7 @@ export async function createEntry(req: Request, type: CmsType, body: { title: st
   const meta = parse(entryMetaSchema, body);
   const data = validateData(type, body.data);
   await validateAirports(req.ctx, type, data);
+  await validateTypeRules(type, data);
   const slug = await validateSlug(type, meta.slug, meta.title);
   checkWindow(meta.startsAt, meta.endsAt);
   let order = meta.displayOrder;
@@ -284,7 +287,10 @@ export async function updateEntry(req: Request, id: string, body: Record<string,
   const meta = parse(entryMetaSchema.partial(), body);
   const type = e.type as CmsType;
   const data = body.data !== undefined ? validateData(type, body.data) : (e.data as Record<string, any>);
-  if (body.data !== undefined) await validateAirports(req.ctx, type, data);
+  if (body.data !== undefined) {
+    await validateAirports(req.ctx, type, data);
+    await validateTypeRules(type, data, e.id);
+  }
   const title = meta.title ?? e.title;
   const slug = meta.slug !== undefined || meta.title !== undefined ? await validateSlug(type, meta.slug ?? e.slug, title, e.id) : e.slug;
   const startsAt = meta.startsAt !== undefined ? (meta.startsAt ? new Date(meta.startsAt) : null) : e.startsAt;
@@ -322,6 +328,8 @@ export async function updateEntry(req: Request, id: string, body: Record<string,
       .returning();
     if (!row) throw new AppError('CONFLICT', 'Someone else saved this content at the same time. Reload and try again.');
     await addVersion(tx, row, 'SAVE', actor.sub);
+    // Turning a live coupon off (or on again) pauses (or resumes) it at once.
+    if (type === 'coupon' && row.isActive !== e.isActive) await syncCouponEntry(tx, row, actor.sub);
     return row;
   });
   // Display settings of live content changed → public output changed.
@@ -365,6 +373,7 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
     case 'approve':
       if (!hasCap(actor, 'approve')) throw new AppError('FORBIDDEN', 'You do not have permission to approve content');
       if (status !== 'IN_REVIEW') throw new AppError('INVALID_STATE_TRANSITION', 'Only content in review can be approved');
+      if (e.type === 'coupon') await assertCouponApprover(e, actor.sub);
       await assertPublishable(req.ctx, e);
       set = { status: 'APPROVED', reviewNote: opts.note ?? null };
       versionAction = 'APPROVE';
@@ -383,6 +392,11 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
       if (status === 'ARCHIVED') throw new AppError('INVALID_STATE_TRANSITION', 'Restore archived content to a draft first');
       if (settings.requireApproval && status !== 'APPROVED' && !hasCap(actor, 'approve'))
         throw new AppError('FORBIDDEN', 'This content must be approved before it is published');
+      if (e.type === 'coupon') {
+        // Coupons give money away: always approved first, whatever the site setting or the publisher's rights.
+        if (status !== 'APPROVED') throw new AppError('FORBIDDEN', 'A coupon must be approved before it is published');
+        if (action === 'schedule') throw new AppError('VALIDATION_ERROR', 'Coupons go live when published. To start one later, set its "valid from" date.');
+      }
       const data = await assertPublishable(req.ctx, e);
       if (action === 'schedule') {
         const at = opts.scheduledAt ? new Date(opts.scheduledAt) : null;
@@ -419,6 +433,7 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
       .returning();
     if (!row) throw new AppError('CONFLICT', 'This content changed while you were working. Reload and try again.');
     await addVersion(tx, row, versionAction, actor.sub, opts.note);
+    if (row.type === 'coupon') await syncCouponEntry(tx, row, actor.sub);
     return row;
   });
   if (['publish', 'unpublish', 'archive'].includes(action)) bustCmsCache();
@@ -451,6 +466,7 @@ export async function restoreEntry(req: Request, id: string, versionId?: string)
     if (!v) throw new AppError('NOT_FOUND', 'Version not found');
     title = v.title;
     data = validateData(e.type as CmsType, v.data);
+    await validateTypeRules(e.type as CmsType, data as Record<string, any>, e.id);
     slug = await validateSlug(e.type as CmsType, v.slug, v.title, e.id);
   } else if (e.status !== 'ARCHIVED') throw new AppError('INVALID_STATE_TRANSITION', 'Only archived content can be restored');
   const updated = await db().transaction(async (tx) => {
@@ -473,10 +489,14 @@ export async function softDeleteEntry(req: Request, id: string) {
   if (CMS_SINGLETONS.includes(e.type as CmsType)) throw new AppError('INVALID_STATE_TRANSITION', 'This item cannot be deleted');
   assertCanEdit(actor, e);
   if ((e.publishedData || e.status === 'SCHEDULED') && !hasCap(actor, 'publish')) throw new AppError('FORBIDDEN', 'Live content can only be deleted by a publisher — ask them to unpublish it first');
-  await db()
-    .update(schema.cmsEntries)
-    .set({ deletedAt: new Date(), publishedData: null, publishedSlug: null, publishedTitle: null, scheduledAt: null, updatedBy: actor.sub, updatedAt: new Date() })
-    .where(eq(schema.cmsEntries.id, id));
+  await db().transaction(async (tx) => {
+    const [row] = await tx
+      .update(schema.cmsEntries)
+      .set({ deletedAt: new Date(), publishedData: null, publishedSlug: null, publishedTitle: null, scheduledAt: null, updatedBy: actor.sub, updatedAt: new Date() })
+      .where(eq(schema.cmsEntries.id, id))
+      .returning();
+    if (row.type === 'coupon') await syncCouponEntry(tx, row, actor.sub);
+  });
   if (e.publishedData) bustCmsCache();
   await cmsAudit(req, 'entry.delete', { type: 'cms_entry', id }, { contentType: e.type, title: e.title });
 }
@@ -505,6 +525,7 @@ export async function promoteScheduled(now = new Date()): Promise<number> {
         .where(and(eq(schema.cmsEntries.id, e.id), eq(schema.cmsEntries.status, 'SCHEDULED'), eq(schema.cmsEntries.version, e.version)))
         .returning();
       if (row) await addVersion(tx, row, 'PUBLISH', null, 'Published on schedule');
+      if (row?.type === 'coupon') await syncCouponEntry(tx, row, null);
       return !!row;
     });
     if (ok) {

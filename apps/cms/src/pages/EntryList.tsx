@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ImageOff, Plus, Star } from 'lucide-react';
-import { CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, type CmsType } from '@yatrahyve/shared';
+import { CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, couponOfferText, type CmsType } from '@yatrahyve/shared';
 import { ApiError, ago, dt, get, post, type Entry } from '../api';
 import { useCms } from '../context';
 import { useMedia } from '../components/MediaPicker';
@@ -9,7 +9,8 @@ import { Btn, DataTable, ErrorNote, LiveBadge, Loading, PageHeader, Panel, Searc
 
 const DESCRIPTIONS: Partial<Record<CmsType, string>> = {
   banner: 'Image banners in the homepage carousel. Use display dates to run them for a season.',
-  promotion: 'Campaigns for the announcement bar, homepage and results page. Promotions never change fares.',
+  promotion: 'Campaigns for the announcement bar, homepage and results page. A campaign that promises a discount advertises a live coupon.',
+  coupon: 'Codes customers type at flight and bus checkout. Each coupon is approved by someone else before it goes live, within the limits Operations sets.',
   destination: 'Destination cards on the homepage. Each links to a live flight search.',
   route: 'Route shortcuts on the homepage. Airports must be in the airline network; fares always come live from the airline.',
   article: 'Travel guides and stories at /inspiration.',
@@ -76,6 +77,12 @@ export function EntryListPage({ fixedType }: { fixedType?: CmsType }) {
     extra.push({ key: 'code', label: 'Airport', render: (e) => (<span className="flex items-center gap-1.5">{e.data.airportCode ? <Tag tone="brand">{e.data.airportCode}</Tag> : '—'}{e.data.featured && <Star className="h-3.5 w-3.5 fill-marigold-400 text-marigold-500" aria-label="Featured" />}</span>) });
   if (type === 'article') extra.push({ key: 'cat', label: 'Category', render: (e) => e.data.category, sort: (e) => e.data.category });
   if (type === 'page' || type === 'article') extra.push({ key: 'slug', label: 'URL', render: (e) => <span className="font-mono text-xs text-ink-soft">/{type === 'article' ? 'inspiration/' : ''}{e.slug}</span> });
+  if (type === 'coupon') {
+    extra.push({ key: 'code', label: 'Code', render: (e) => <code className="font-mono text-xs font-bold">{e.data.code}</code>, sort: (e) => e.data.code });
+    extra.push({ key: 'offer', label: 'Offer', render: (e) => <span className="text-xs">{couponOfferText(e.data as never)}</span> });
+    extra.push({ key: 'valid', label: 'Valid', render: (e) => <span className="text-xs text-ink-soft">{e.data.validFrom || e.data.validTo ? `${e.data.validFrom ? dt(e.data.validFrom) : 'Now'} → ${e.data.validTo ? dt(e.data.validTo) : 'No end'}` : 'Always'}</span> });
+  }
+  if (type === 'promotion') extra.push({ key: 'coupon', label: 'Coupon', render: (e) => (e.data.couponCode ? <code className="font-mono text-xs font-bold">{e.data.couponCode}</code> : <span className="text-xs text-ink-faint">—</span>) });
   if (type === 'promotion') extra.push({ key: 'place', label: 'Placement', render: (e) => <span className="text-xs">{PROMOTION_PLACEMENT_LABELS[e.data.placement as keyof typeof PROMOTION_PLACEMENT_LABELS]}</span> });
   if (type === 'banner' || type === 'promotion' || type === 'hero')
     extra.push({ key: 'window', label: 'Display window', render: (e) => <span className="text-xs text-ink-soft">{e.startsAt || e.endsAt ? `${e.startsAt ? dt(e.startsAt) : 'Now'} → ${e.endsAt ? dt(e.endsAt) : 'No end'}` : 'Always'}</span> });

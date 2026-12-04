@@ -596,7 +596,7 @@ export function BookingPage() {
             <h2 className="mb-3 font-bold text-ink">
               Fare breakdown <span className="text-sm font-normal text-ink-faint">· {paxCount} {bus ? 'seat' : 'traveller'}{paxCount > 1 ? 's' : ''}</span>
             </h2>
-            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} />
+            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} />
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">Payment details</h2>

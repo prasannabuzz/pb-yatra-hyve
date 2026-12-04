@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COUPON_CODE_RE, couponAmount, normalizeCouponCode, retainedServiceFee, type CouponTerms } from '@yatrahyve/shared';
+import { COUPON_CODE_RE, DEFAULT_COUPON_LIMITS, couponAmount, couponLimitProblems, couponOfferText, normalizeCouponCode, retainedServiceFee, type CouponTerms } from '@yatrahyve/shared';
 import { applyCoupon, evaluateCoupon, marginOf, type CouponTarget } from '../../src/modules/pricing/coupons.service';
 import type { PricedResult } from '../../src/modules/pricing/engine';
 
@@ -97,5 +97,22 @@ describe('coupon arithmetic (4.1)', () => {
     expect(retainedServiceFee({ serviceFeeTotal: 100, totalAmount: 1100, netFareTotal: 1000 })).toBe(100);
     expect(retainedServiceFee({ serviceFeeTotal: 100, totalAmount: 1040, netFareTotal: 1000 })).toBe(40);
     expect(retainedServiceFee({ serviceFeeTotal: 100, totalAmount: 1000, netFareTotal: 1000 })).toBe(0);
+  });
+
+  it('checks a coupon against the limits Operations sets (4.2)', () => {
+    const l = { maxPercent: 20, maxDiscountPerBooking: 1000, maxBudget: 50000 };
+    expect(couponLimitProblems({ calc: 'PERCENT', value: 15, maxDiscount: 800, budget: 20000 }, l)).toEqual([]);
+    expect(couponLimitProblems({ calc: 'PERCENT', value: 25, maxDiscount: 800, budget: 20000 }, l)).toHaveLength(1);
+    // A percentage needs a cap when a per-booking limit is set, and a budget when a budget limit is set.
+    expect(couponLimitProblems({ calc: 'PERCENT', value: 10, maxDiscount: null, budget: null }, l)).toHaveLength(2);
+    expect(couponLimitProblems({ calc: 'FIXED', value: 1500, maxDiscount: null, budget: 60000 }, l)).toHaveLength(2);
+    // No limits: only the percentage ceiling applies.
+    expect(couponLimitProblems({ calc: 'FIXED', value: 5000, maxDiscount: null, budget: null }, { maxPercent: 100, maxDiscountPerBooking: null, maxBudget: null })).toEqual([]);
+    expect(DEFAULT_COUPON_LIMITS).toEqual({ maxPercent: 20, maxDiscountPerBooking: 1000, maxBudget: 100000 });
+  });
+
+  it('describes an offer the way customers read it', () => {
+    expect(couponOfferText({ calc: 'PERCENT', value: 10, maxDiscount: 500, minSpend: 3000 })).toBe('10% off (up to NPR 500, on NPR 3,000 or more)');
+    expect(couponOfferText({ calc: 'FIXED', value: 250, maxDiscount: 250, minSpend: null })).toBe('NPR 250 off');
   });
 });

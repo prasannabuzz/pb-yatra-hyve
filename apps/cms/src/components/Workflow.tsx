@@ -21,7 +21,7 @@ const ACTION_LABEL: Record<string, string> = {
  * Status, next steps and publishing controls for one entry. `beforeAction`
  * saves unsaved edits first so the action applies to what the user sees.
  */
-export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPath, onDeleted, singleton }: { entry: Entry; onChange: (e: Entry) => void; beforeAction: () => Promise<Entry | null>; dirty: boolean; previewPath: string; onDeleted?: () => void; singleton?: boolean }) {
+export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPath, onDeleted, singleton }: { entry: Entry; onChange: (e: Entry) => void; beforeAction: () => Promise<Entry | null>; dirty: boolean; previewPath: string | null; onDeleted?: () => void; singleton?: boolean }) {
   const { cap, toast } = useCms();
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<null | 'reject' | 'schedule' | 'submit' | 'delete'>(null);
@@ -60,6 +60,7 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
   };
 
   const preview = async () => {
+    if (!previewPath) return;
     setBusy('preview');
     try {
       await beforeAction();
@@ -72,14 +73,19 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
   };
 
   const s = entry.status;
-  const canPublish = cap('publish') && (!requireApproval || s === 'APPROVED' || cap('approve'));
+  // Coupons (4.2) give money away: always approved first, by someone else, and never scheduled (their own dates do that).
+  const coupon = entry.type === 'coupon';
+  const selfPublish = !coupon && cap('publish') && (cap('approve') || !requireApproval);
+  const canPublish = cap('publish') && (coupon ? s === 'APPROVED' : !requireApproval || s === 'APPROVED' || cap('approve'));
   const isLive = !!entry.publishedData;
   const showPublish = s !== 'ARCHIVED' && s !== 'SCHEDULED' && (s !== 'PUBLISHED' || entry.hasUnpublishedChanges || dirty);
 
   const nextStep =
     s === 'DRAFT'
-      ? cap('publish') && (cap('approve') || !requireApproval)
+      ? selfPublish
         ? 'Publish when ready, or schedule it.'
+        : coupon
+          ? 'Submit for review when ready. Someone else approves a coupon before it can go live.'
         : 'Submit for review when ready. A reviewer will approve and publish it.'
       : s === 'IN_REVIEW'
         ? cap('approve')
@@ -87,7 +93,9 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
           : 'Waiting for a reviewer.'
         : s === 'APPROVED'
           ? cap('publish')
-            ? 'Approved. Publish now or schedule it.'
+            ? coupon
+              ? 'Approved. Publish to make the code usable at checkout.'
+              : 'Approved. Publish now or schedule it.'
             : 'Approved. Waiting for a publisher.'
           : s === 'SCHEDULED'
             ? `Goes live ${dt(entry.scheduledAt)}.`
@@ -113,10 +121,12 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
         {dirty && <Notice tone="warning">You have unsaved changes. They’ll be saved before any action.</Notice>}
 
         <div className="grid gap-2">
-          <Btn variant="secondary" onClick={preview} loading={busy === 'preview'}>
-            <Eye className="h-4 w-4" /> Preview on site
-          </Btn>
-          {(s === 'DRAFT' || (s === 'PUBLISHED' && dirty)) && !(cap('publish') && (cap('approve') || !requireApproval)) && (
+          {previewPath && (
+            <Btn variant="secondary" onClick={preview} loading={busy === 'preview'}>
+              <Eye className="h-4 w-4" /> Preview on site
+            </Btn>
+          )}
+          {(s === 'DRAFT' || (s === 'PUBLISHED' && dirty)) && !selfPublish && (
             <Btn onClick={() => setDialog('submit')} disabled={!entry.canEdit}>
               <Send className="h-4 w-4" /> Submit for review
             </Btn>
@@ -141,7 +151,7 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
               <Btn onClick={() => run('publish')} loading={busy === 'publish'}>
                 <UploadCloud className="h-4 w-4" /> {isLive ? 'Publish changes' : 'Publish now'}
               </Btn>
-              {!singleton && (
+              {!singleton && !coupon && (
                 <Btn variant="secondary" onClick={() => setDialog('schedule')} aria-label="Schedule publication" title="Schedule">
                   <CalendarClock className="h-4 w-4" />
                 </Btn>
