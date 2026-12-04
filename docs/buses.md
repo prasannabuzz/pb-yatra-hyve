@@ -34,7 +34,7 @@ as flights. `issueTickets` and `reconcileIssuance` hand bus bookings to the bus 
 |---|---|
 | `listCities()` | Cities served (code + name) |
 | `search({origin, destination, date})` | Trips with operator, bus type, AC/sleeper, times, seats left, lowest fare, amenities, boarding and dropping points, cancellation policy |
-| `getSeatLayout(tripId)` | Decks, grid positions, seater/sleeper, availability, women-only seats, fare per seat |
+| `getSeatLayout(tripId, owner?)` | Decks, grid positions, seater/sleeper, availability, women-only seats, fare per seat, priced for the caller's channel and agency (5.2, [b2b-booking.md](b2b-booking.md)) |
 | `holdSeats(...)` | Hold seats for named passengers at chosen points. Returns the hold reference, its expiry and the fare of each seat |
 | `releaseHold(ref)` | Give seats back (cancelled before payment) |
 | `confirm({holdReference, transactionId})` | `CONFIRMED` only on explicit confirmation; `PENDING` means unknown |

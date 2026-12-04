@@ -32,9 +32,11 @@ export async function syncPaymentMethods(d: Db = db()) {
   for (const [method, info] of Object.entries(PAYMENT_METHOD_INFO)) {
     const def = DEFAULTS[method] ?? { sortOrder: 100, enabled: false };
     for (const channel of info.channels) {
+      // Gateways for agencies (5.2) start off: Finance switches each on for B2B when it wants agencies to use it.
+      const enabled = channel === 'B2B' && method !== 'wallet' ? false : def.enabled;
       const r = await d
         .insert(schema.paymentGatewayConfigs)
-        .values({ gateway: method, channel, enabled: def.enabled, sortOrder: def.sortOrder, minHoldMinutes: def.minHoldMinutes ?? null })
+        .values({ gateway: method, channel, enabled, sortOrder: def.sortOrder, minHoldMinutes: def.minHoldMinutes ?? null })
         .onConflictDoNothing()
         .returning({ id: schema.paymentGatewayConfigs.id });
       created += r.length;

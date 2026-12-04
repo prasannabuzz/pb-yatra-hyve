@@ -72,6 +72,11 @@ export async function listBusCities(ctx: AppContext): Promise<BusCity[]> {
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The cheapest seat's price and, for an agency, its commission on it. */
+function fromPrice(p: ReturnType<typeof priceSeats>, basis: PricingBasis): Pick<BusTrip, 'fareFrom' | 'agencyCommissionFrom'> {
+  return { fareFrom: p.perSeat[0], ...(basis.channel === 'B2B' ? { agencyCommissionFrom: p.totals.agencyCommission } : {}) };
+}
+
 function toBusTrip(row: TripRow, testInventory: boolean, basis: PricingBasis): BusTrip {
   const t = row.trip as SupplierBusTrip;
   return {
@@ -92,7 +97,7 @@ function toBusTrip(row: TripRow, testInventory: boolean, basis: PricingBasis): B
     arrivalTime: t.arrivalTime,
     durationMinutes: t.durationMinutes,
     seatsAvailable: t.seatsAvailable,
-    fareFrom: priceSeats([t.fareFrom], basis, row.supplier, t).perSeat[0],
+    ...fromPrice(priceSeats([t.fareFrom], basis, row.supplier, t), basis),
     currency: t.currency,
     amenities: t.amenities,
     boardingPoints: t.boardingPoints,
@@ -102,7 +107,7 @@ function toBusTrip(row: TripRow, testInventory: boolean, basis: PricingBasis): B
   };
 }
 
-/** Search every open bus supplier. Consumer (B2C) prices; the agency portal will pass its own owner. */
+/** Search every open bus supplier, priced for the consumer site (B2C) or for an agency (B2B). */
 export async function searchBuses(
   ctx: AppContext,
   q: { origin: string; destination: string; date: string },
@@ -175,16 +180,21 @@ async function seatsWeHold(supplier: string, supplierTripId: string): Promise<Se
   return new Set(rows.map((r) => r.seat));
 }
 
-export async function getSeatLayout(ctx: AppContext, tripId: string): Promise<BusSeatLayout> {
+/**
+ * Seat map with each seat's price for whoever asks: consumer (B2C) or an agency (B2B). The trip row keeps
+ * the basis of its latest search, which may have been another channel's, so it's only reused when it matches.
+ */
+export async function getSeatLayout(ctx: AppContext, tripId: string, owner: BookingOwner = { channel: 'B2C' }): Promise<BusSeatLayout> {
   const row = await tripRow(tripId);
   const supplier = ctx.buses.get(row.supplier);
   if (!ctx.buses.isEnabled(supplier.code)) throw new AppError('PROVIDER_NOT_CONFIGURED', 'This operator is not taking bookings right now. Please search again.');
   const trip = row.trip as SupplierBusTrip;
   const [layout, ours] = await Promise.all([supplier.getSeatLayout(row.supplierTripId), seatsWeHold(row.supplier, row.supplierTripId)]);
-  const priced = priceSeats(layout.seats.map((s) => s.fare), row.pricing as PricingBasis, row.supplier, trip).perSeat;
+  const basis = await basisFor(row, owner);
+  const priced = priceSeats(layout.seats.map((s) => s.fare), basis, row.supplier, trip).perSeat;
   return {
     tripId: row.id,
-    trip: { ...toBusTrip(row, isTest(supplier), row.pricing as PricingBasis), seatsAvailable: layout.seats.filter((x) => x.available && !ours.has(x.number)).length },
+    trip: { ...toBusTrip(row, isTest(supplier), basis), seatsAvailable: layout.seats.filter((x) => x.available && !ours.has(x.number)).length },
     testInventory: isTest(supplier),
     currency: trip.currency,
     decks: layout.decks,

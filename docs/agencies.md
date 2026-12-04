@@ -141,3 +141,6 @@ They go to the agency's email. Links use `PUBLIC_BUSINESS_URL`.
   your password?*).
 - **Creating an agency from Operations** is API only (`POST /api/admin/agencies`); agencies normally register
   themselves.
+
+Booking for customers (search, book, pay, cancel, documents, the booking list) is described in
+[b2b-booking.md](b2b-booking.md) (5.2).

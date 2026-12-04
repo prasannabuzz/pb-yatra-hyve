@@ -52,12 +52,21 @@ export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, of
     direction: offer.direction,
     breakdown: price.breakdown,
     totalAmount: price.totals.sellingPrice,
+    ...(basis.channel === 'B2B' ? { agencyCommission: price.totals.agencyCommission } : {}),
     conditions,
     expiresAt: expiresAt.toISOString(),
   };
 }
 
-export async function searchFlights(ctx: AppContext, q: SearchQuery & { infants?: number }, userId?: string | null): Promise<SearchResponse> {
+/** Who the prices are for: the consumer site (B2C) or an agency on YatraHyve Business (its own rules and commission). */
+export type SearchChannel = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
+
+export async function searchFlights(
+  ctx: AppContext,
+  q: SearchQuery & { infants?: number },
+  userId?: string | null,
+  sale: SearchChannel = { channel: 'B2C', agencyId: null },
+): Promise<SearchResponse> {
   const providers = ctx.airlines.configured();
   if (providers.length === 0) {
     throw new AppError('PROVIDER_NOT_CONFIGURED', 'No airline is connected yet. Flight search is unavailable.');
@@ -95,12 +104,11 @@ export async function searchFlights(ctx: AppContext, q: SearchQuery & { infants?
   const outbound: PricedOffer[] = [];
   const inbound: PricedOffer[] = [];
 
-  // Public search is the consumer (B2C) price. The B2B portal (Step 5) will pass its own channel/agency.
   const pricedAt = new Date().toISOString();
   await Promise.all(
     eligible.map(async (p) => {
       try {
-        const basis: PricingBasis = { channel: 'B2C', agencyId: null, pricedAt, rules: await loadRulesFor({ productType: 'FLIGHT', channel: 'B2C', agencyId: null, supplierCode: p.code }) };
+        const basis: PricingBasis = { ...sale, pricedAt, rules: await loadRulesFor({ productType: 'FLIGHT', ...sale, supplierCode: p.code }) };
         const res = await p.search(q);
         warnings.push(...res.warnings);
         for (const offer of res.offers) {

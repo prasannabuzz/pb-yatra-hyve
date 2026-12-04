@@ -1,7 +1,7 @@
 /** YatraHyve Business frame: navigation built from the signed-in user's permissions and the agency's status. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Building2, ChevronDown, FileCheck2, LayoutDashboard, LogOut, Menu, X, type LucideIcon } from 'lucide-react';
+import { Building2, ChevronDown, FileCheck2, LayoutDashboard, ListChecks, LogOut, Menu, PlusCircle, X, type LucideIcon } from 'lucide-react';
 import type { Permission } from '@yatrahyve/shared';
 import { AGENCY_STATUS_LABELS } from '@yatrahyve/shared';
 import { Logo } from '@yatrahyve/ui';
@@ -24,6 +24,8 @@ interface NavItem {
 export const NAV: NavItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, approvedOnly: true },
   { to: '/', label: 'Application', icon: FileCheck2, applyingOnly: true },
+  { to: '/book', label: 'New booking', icon: PlusCircle, approvedOnly: true, perms: ['b2b.booking.create'] },
+  { to: '/bookings', label: 'Bookings', icon: ListChecks, approvedOnly: true, perms: ['b2b.booking.view'] },
   { to: '/agency', label: 'Agency profile', icon: Building2, approvedOnly: true },
 ];
 

@@ -9,13 +9,13 @@ Every way to pay is a **method**. All of them implement `IPaymentGateway`
 
 | Method | Code | Kind | Status | Channels |
 |---|---|---|---|---|
-| eSewa | `esewa` | gateway (redirect / form) | Live when credentials are set (1.0) | B2C |
-| Khalti | `khalti` | gateway (redirect) | Live when credentials are set (1.0) | B2C |
-| Fonepay | `fonepay` | gateway (redirect) | **Built from the published spec, not certified** on the Fonepay sandbox. Off by default | B2C |
-| connectIPS | `connectips` | gateway (form POST) | **Built from the published spec, not certified** on connectIPS UAT. Off by default | B2C |
+| eSewa | `esewa` | gateway (redirect / form) | Live when credentials are set (1.0) | B2C, B2B (5.2) |
+| Khalti | `khalti` | gateway (redirect) | Live when credentials are set (1.0) | B2C, B2B (5.2) |
+| Fonepay | `fonepay` | gateway (redirect) | **Built from the published spec, not certified** on the Fonepay sandbox. Off by default | B2C, B2B (5.2) |
+| connectIPS | `connectips` | gateway (form POST) | **Built from the published spec, not certified** on connectIPS UAT. Off by default | B2C, B2B (5.2) |
 | Bank transfer | `bank_transfer` | manual; finance confirms | Off until account details are entered | B2C |
 | Agency wallet | `wallet` | instant debit | On | B2B |
-| Test payment | `dev` | simulated | Development only; refused in production | B2C |
+| Test payment | `dev` | simulated | Development only; refused in production | B2C, B2B (5.2) |
 
 `PAYMENT_METHOD_INFO` in `packages/shared/src/payments.ts` lists them with a one-line description that
 Operations shows.
@@ -40,7 +40,9 @@ available, a `reason` in plain words. The booking page greys out unavailable met
 
 Missing settings rows are created at boot (`syncPaymentMethods`). Existing rows are never changed. Defaults:
 eSewa, Khalti and the test gateway on; Fonepay and connectIPS off; bank transfer off with a 240-minute hold
-requirement; wallet on for B2B.
+requirement; wallet on for B2B. The B2B rows of the online gateways (5.2) start **off**: Finance switches
+each on for agencies. A gateway return for an agency booking goes back to YatraHyve Business, not the
+customer site ([b2b-booking.md](b2b-booking.md)).
 
 Settings edits are versioned (a stale edit is refused with 409) and audited as `payment.method.update`. Bank
 transfer can't be switched on without account details, and the test gateway can't be switched on in production.
@@ -152,7 +154,7 @@ Credentials only make a method *connectable*. It is offered once it's also switc
 ## Not built yet
 
 - Sandbox certification of Fonepay and connectIPS (needs merchant accounts).
-- Gateway payments for agencies (topping up by card or wallet app): comes with the Business portal in Step 5.
+- Topping up the agency wallet by gateway (card or wallet app). Since 5.2 agencies can pay a *booking* by gateway once Finance switches one on for B2B; wallet top-ups are still by bank transfer or cash (5.5).
 - Partial payments, and automatic bank statement import for matching transfers.
 
 

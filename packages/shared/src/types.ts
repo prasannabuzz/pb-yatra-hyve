@@ -61,6 +61,8 @@ export interface PricedOffer {
   direction: 'OUTBOUND' | 'INBOUND';
   breakdown: FareBreakdown[];
   totalAmount: number; // all pax
+  /** B2B searches only: what the agency earns on this offer (all pax), credited to its wallet when the ticket is issued. */
+  agencyCommission?: number;
   conditions: string[];
   expiresAt: string;
 }

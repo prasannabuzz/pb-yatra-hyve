@@ -1,0 +1,1 @@
+CREATE INDEX "bookings_agency_user_idx" ON "bookings" USING btree ("agency_user_id","created_at");

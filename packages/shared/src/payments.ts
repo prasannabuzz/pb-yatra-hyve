@@ -22,13 +22,13 @@ export interface PaymentMethodInfo {
 }
 
 export const PAYMENT_METHOD_INFO: Record<string, PaymentMethodInfo> = {
-  esewa: { name: 'eSewa', kind: 'gateway', channels: ['B2C'], about: 'eSewa ePay v2. Needs ESEWA_PRODUCT_CODE and ESEWA_SECRET_KEY.' },
-  khalti: { name: 'Khalti', kind: 'gateway', channels: ['B2C'], about: 'Khalti ePayment (KPG-2). Needs KHALTI_SECRET_KEY.' },
-  fonepay: { name: 'Fonepay', kind: 'gateway', channels: ['B2C'], about: 'Fonepay web payment. Needs FONEPAY_MERCHANT_CODE and FONEPAY_SECRET_KEY. Built from the published spec; not yet certified on the Fonepay sandbox.' },
-  connectips: { name: 'connectIPS', kind: 'gateway', channels: ['B2C'], about: 'connectIPS e-payment (bank account). Needs CONNECTIPS_* and the merchant signing key. Built from the published spec; not yet certified on the connectIPS UAT.' },
+  esewa: { name: 'eSewa', kind: 'gateway', channels: ['B2C', 'B2B'], about: 'eSewa ePay v2. Needs ESEWA_PRODUCT_CODE and ESEWA_SECRET_KEY.' },
+  khalti: { name: 'Khalti', kind: 'gateway', channels: ['B2C', 'B2B'], about: 'Khalti ePayment (KPG-2). Needs KHALTI_SECRET_KEY.' },
+  fonepay: { name: 'Fonepay', kind: 'gateway', channels: ['B2C', 'B2B'], about: 'Fonepay web payment. Needs FONEPAY_MERCHANT_CODE and FONEPAY_SECRET_KEY. Built from the published spec; not yet certified on the Fonepay sandbox.' },
+  connectips: { name: 'connectIPS', kind: 'gateway', channels: ['B2C', 'B2B'], about: 'connectIPS e-payment (bank account). Needs CONNECTIPS_* and the merchant signing key. Built from the published spec; not yet certified on the connectIPS UAT.' },
   bank_transfer: { name: 'Bank transfer', kind: 'bank_transfer', channels: ['B2C'], about: 'The customer transfers to your bank account and reports it; finance confirms against the bank statement.' },
   wallet: { name: 'Agency wallet', kind: 'wallet', channels: ['B2B'], about: 'Paid instantly from the agency’s prepaid wallet and credit limit.' },
-  dev: { name: 'Test payment', kind: 'gateway', channels: ['B2C'], about: 'Simulated gateway for development. Never available in production.' },
+  dev: { name: 'Test payment', kind: 'gateway', channels: ['B2C', 'B2B'], about: 'Simulated gateway for development. Never available in production.' },
 };
 export const paymentMethodName = (code: string) => PAYMENT_METHOD_INFO[code]?.name ?? code;
 

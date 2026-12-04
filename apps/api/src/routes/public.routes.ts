@@ -36,7 +36,7 @@ import { liveChatConfig } from '../modules/support/live-chat';
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
 
-const searchSchema = z
+export const flightSearchSchema = z
   .object({
     origin: CODE,
     destination: CODE,
@@ -60,7 +60,7 @@ const searchSchema = z
     if (v.infants > v.adults) ctx.addIssue({ code: 'custom', path: ['infants'], message: 'Each infant must travel with an adult' });
   });
 
-const createBookingSchema = z.object({
+export const createBookingSchema = z.object({
   outboundOfferId: z.string().uuid(),
   inboundOfferId: z.string().uuid().nullish(),
   passengers: z.array(passengerSchema).min(1).max(9),
@@ -72,6 +72,18 @@ const createBookingSchema = z.object({
 });
 
 const REF = BOOKING_REF;
+
+/**
+ * Where a gateway sends the payer back: the customer site, or YatraHyve Business for an agency booking (5.2).
+ * The reference comes from the callback, so it is only used after it matches a booking.
+ */
+async function bookingPageUrl(req: Request, reference: string, payment: string): Promise<string> {
+  const ref = BOOKING_REF.safeParse(reference);
+  const b = ref.success ? await getBookingByRef(ref.data).catch(() => null) : null;
+  const code = encodeURIComponent(b?.reference ?? reference.replace(/[^A-Za-z0-9]/g, '').slice(0, 12));
+  if (b?.channel === 'B2B') return `${req.ctx.env.PUBLIC_BUSINESS_URL.replace(/\/$/, '')}/bookings/${code}?payment=${payment}`;
+  return `${req.ctx.env.PUBLIC_WEB_URL}/booking/${code}?payment=${payment}`;
+}
 
 export function publicRoutes(): Router {
   const r = Router();
@@ -125,7 +137,7 @@ export function publicRoutes(): Router {
     '/flights/search',
     searchLimiter,
     asyncHandler(async (req, res) => {
-      const q = parse(searchSchema, req.body);
+      const q = parse(flightSearchSchema, req.body);
       const result = await searchFlights(req.ctx, { ...q, returnDate: q.tripType === 'ROUND_TRIP' ? q.returnDate : null }, req.customer?.sub);
       res.json(result);
     }),
@@ -348,11 +360,10 @@ export function publicRoutes(): Router {
       let target: string;
       try {
         const out = await handleCallback(req.ctx, gateway, merchantRef, req.query as Record<string, unknown>);
-        target = `${req.ctx.env.PUBLIC_WEB_URL}/booking/${out.bookingReference}?payment=${out.status.toLowerCase()}`;
+        target = await bookingPageUrl(req, out.bookingReference, out.status.toLowerCase());
       } catch (e) {
-        const ref = merchantRef.split('-')[0];
-        target = `${req.ctx.env.PUBLIC_WEB_URL}/booking/${encodeURIComponent(ref)}?payment=error`;
         if (!(e instanceof AppError)) throw e;
+        target = await bookingPageUrl(req, merchantRef.split('-')[0], 'error');
       }
       res.redirect(303, target);
     }),

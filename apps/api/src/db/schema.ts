@@ -522,6 +522,8 @@ export const bookings = pgTable(
     index('bookings_user_idx').on(t.userId),
     index('bookings_product_status_idx').on(t.productType, t.status),
     index('bookings_agency_idx').on(t.agencyId, t.createdAt),
+    // An agency's bookings by the staff member who made them (5.2).
+    index('bookings_agency_user_idx').on(t.agencyUserId, t.createdAt),
     check('bookings_product_type_chk', sql`${t.productType} in ('FLIGHT','BUS','ESIM')`),
     check(
       'bookings_channel_chk',

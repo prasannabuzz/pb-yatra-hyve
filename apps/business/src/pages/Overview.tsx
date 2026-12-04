@@ -1,7 +1,7 @@
-/** Home for an approved agency. Shows only what is live today: the agency, its wallet, and its agreements' basics. */
+/** Home for an approved agency: shortcuts to book and to its bookings, its wallet, and the agency. */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, Wallet } from 'lucide-react';
+import { Building2, Bus, ListChecks, Plane, Wallet } from 'lucide-react';
 import type { WalletSummary } from '@yatrahyve/shared';
 import { npr } from '@yatrahyve/ui';
 import { get, message } from '../api';
@@ -44,6 +44,25 @@ export function OverviewPage() {
         <p className="text-sm font-semibold text-ink-faint">Namaste, {user.fullName.split(/\s+/)[0]}</p>
         <h1 className="mt-1 text-2xl font-extrabold text-ink">{user.agency.name}</h1>
       </div>
+      {(can('b2b.booking.create') || can('b2b.booking.view')) && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {can('b2b.booking.create') && (
+            <>
+              <Link to="/book/flights" className="flex items-center gap-3 rounded-xl border border-line bg-white p-4 font-semibold text-ink hover:border-brand-300">
+                <Plane className="h-5 w-5 text-brand-700" aria-hidden /> Book a domestic flight
+              </Link>
+              <Link to="/book/bus" className="flex items-center gap-3 rounded-xl border border-line bg-white p-4 font-semibold text-ink hover:border-brand-300">
+                <Bus className="h-5 w-5 text-brand-700" aria-hidden /> Book a bus
+              </Link>
+            </>
+          )}
+          {can('b2b.booking.view') && (
+            <Link to="/bookings" className="flex items-center gap-3 rounded-xl border border-line bg-white p-4 font-semibold text-ink hover:border-brand-300">
+              <ListChecks className="h-5 w-5 text-brand-700" aria-hidden /> Your bookings
+            </Link>
+          )}
+        </div>
+      )}
       <div className="grid gap-6 md:grid-cols-2">
         {can('b2b.wallet.view') && <WalletPanel />}
         <Panel title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-brand-700" aria-hidden /> Your agency</span>}>

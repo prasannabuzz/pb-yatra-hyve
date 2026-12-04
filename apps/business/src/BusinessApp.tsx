@@ -6,16 +6,22 @@ import { Shell } from './Shell';
 import { ForgotPassword, Register, SignIn } from './pages/Auth';
 import { ApplicationPage } from './pages/Application';
 import { OverviewPage } from './pages/Overview';
+import { BookPage } from './pages/book/Book';
+import { BookingsPage } from './pages/Bookings';
+import { BookingDetailPage } from './pages/BookingDetail';
 import { ErrorNote } from './ui';
 
 function SignedIn() {
-  const { approved } = useBusiness();
+  const { approved, can } = useBusiness();
   return (
     <Shell>
       <Routes>
         {/* Until it is approved, the agency sees its application and nothing else. */}
         <Route path="/" element={approved ? <OverviewPage /> : <ApplicationPage />} />
         <Route path="/agency" element={approved ? <ApplicationPage /> : <Navigate to="/" replace />} />
+        {approved && can('b2b.booking.create') && <Route path="/book/:product?" element={<BookPage />} />}
+        {approved && can('b2b.booking.view') && <Route path="/bookings" element={<BookingsPage />} />}
+        {approved && can('b2b.booking.view') && <Route path="/bookings/:reference" element={<BookingDetailPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>

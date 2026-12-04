@@ -15,6 +15,7 @@ import { busRoutes } from './routes/bus.routes';
 import { couponRoutes } from './routes/coupons.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { b2bAuthRoutes } from './routes/agencies.routes';
+import { b2bBookingRoutes } from './routes/b2b-bookings.routes';
 import { publicRoutes } from './routes/public.routes';
 import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
@@ -55,6 +56,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', optionalCustomer);
   app.use('/api/admin', adminRoutes());
   app.use('/api/b2b', b2bAuthRoutes());
+  app.use('/api/b2b', b2bBookingRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());

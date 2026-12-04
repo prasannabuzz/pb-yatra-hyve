@@ -1,0 +1,319 @@
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { B2B_BOOKING_FILTER_STAGES, PRODUCT_TYPES } from '@yatrahyve/shared';
+import { AppError } from '../core/errors';
+import { asyncHandler, audit, parse } from '../core/http';
+import { limiter } from '../core/rate-limit';
+import { requireAgency } from '../modules/identity/agency-auth';
+import type { BookingOwner } from '../modules/bookings/orchestrator';
+import { createBooking, priceFlightSelection, reserveBooking } from '../modules/bookings/booking.service';
+import { cancelAnyBooking, quoteCancellation } from '../modules/bookings/cancellation';
+import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
+import { listAirports } from '../modules/airports/airports.service';
+import { searchFlights } from '../modules/search/search.service';
+import { createBusBooking, getSeatLayout, listBusCities, priceBusSelection, searchBuses } from '../modules/buses/bus.service';
+import { initiatePayment, payFromWallet, verifyLatestForBooking } from '../modules/payments/payment.service';
+import { methodsForBooking } from '../modules/payments/payment-methods.service';
+import { renderETicket } from '../modules/tickets/eticket-pdf';
+import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
+import { getInvoice } from '../modules/finance/invoices.service';
+import { renderInvoicePdf } from '../modules/finance/invoice-pdf';
+import { agencyBookers, agencyBooking, agencyBookingDetail, b2bCatalog, b2bMoney, listAgencyBookings } from '../modules/b2b/b2b-bookings.service';
+import { createBookingSchema, flightSearchSchema } from './public.routes';
+import { busBookingSchema, busSearchSchema } from './bus.routes';
+
+/**
+ * YatraHyve Business booking engine (5.2), mounted under /api/b2b. Approved agencies only (`requireAgency`).
+ * Every call works on the signed-in user's own agency: prices use the B2B rules for that agency, bookings
+ * are owned by it (and record which of its users made them), and another agency's booking is a 404.
+ * The passengers and contact are the agency's customer's.
+ */
+const idempotencyKey = (req: Request) => {
+  const key = req.get('idempotency-key');
+  if (!key || !/^[A-Za-z0-9-]{16,80}$/.test(key)) throw new AppError('VALIDATION_ERROR', 'Idempotency-Key header is required');
+  return key;
+};
+
+const owner = (req: Request): Extract<BookingOwner, { channel: 'B2B' }> => ({ channel: 'B2B', agencyId: req.agencyUser!.agency.id, agencyUserId: req.agencyUser!.id });
+const actor = (req: Request) => ({ type: 'agency' as const, id: req.agencyUser!.id });
+const sale = (req: Request) => ({ channel: 'B2B' as const, agencyId: req.agencyUser!.agency.id });
+
+/** Agencies book for their customers: no saved travellers or consumer coupons. */
+const flightBooking = createBookingSchema.omit({ saveTravellers: true, couponCode: true }).strict();
+const busBooking = busBookingSchema.omit({ saveTravellers: true, couponCode: true }).strict();
+
+const listQuery = z.object({
+  stage: z.enum(B2B_BOOKING_FILTER_STAGES).optional(),
+  product: z.enum(PRODUCT_TYPES).optional(),
+  bookedBy: z.union([z.literal('me'), z.string().uuid()]).optional(),
+  q: z.string().trim().max(80).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+
+/** Nepal-time calendar day → the UTC instant it starts. */
+const nepalDayStart = (d: string) => new Date(new Date(`${d}T00:00:00Z`).getTime() - 5.75 * 3600_000);
+
+export function b2bBookingRoutes(): Router {
+  const r = Router();
+  const searchLimiter = limiter(60_000, 30);
+  const bookingLimiter = limiter(60_000, 20);
+  const book = requireAgency('b2b.booking.create');
+  const view = requireAgency('b2b.booking.view');
+
+  r.get('/catalog', requireAgency(), (req, res) => {
+    res.json({ products: b2bCatalog(req.ctx) });
+  });
+
+  // ---------------- flights
+  r.get(
+    '/airports',
+    book,
+    asyncHandler(async (req, res) => {
+      const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 40) : undefined;
+      res.json({ airports: await listAirports(req.ctx, q) });
+    }),
+  );
+  r.post(
+    '/flights/search',
+    book,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      const q = parse(flightSearchSchema, req.body);
+      res.json(await searchFlights(req.ctx, { ...q, returnDate: q.tripType === 'ROUND_TRIP' ? q.returnDate : null }, null, sale(req)));
+    }),
+  );
+  /** The agency's price for a chosen flight (or pair): total, commission and net, from the same rules booking uses. */
+  r.post(
+    '/flights/quote',
+    book,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      const body = parse(z.object({ outboundOfferId: z.string().uuid(), inboundOfferId: z.string().uuid().nullish() }), req.body);
+      const { priced, currency } = await priceFlightSelection(req.ctx, body, owner(req));
+      res.json({ quote: quoteView(priced.totals, currency), breakdown: priced.breakdown });
+    }),
+  );
+  r.post(
+    '/flights/bookings',
+    book,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const body = parse(flightBooking, req.body);
+      const booking = await createBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req) }, actor(req));
+      let reservationError: AppError | null = null;
+      if (booking.status === 'PASSENGER_DETAILS_SUBMITTED') {
+        try {
+          await reserveBooking(req.ctx, booking.id, actor(req));
+        } catch (e) {
+          if (e instanceof AppError) reservationError = e;
+          else throw e;
+        }
+      }
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'FLIGHT', passengers: body.passengers.length });
+      const fresh = await getBookingByRef(booking.reference);
+      res.status(201).json({
+        ...(await agencyBookingDetail(req.ctx, fresh)),
+        reservationError: reservationError ? { code: reservationError.code, message: reservationError.message, details: reservationError.details } : null,
+      });
+    }),
+  );
+
+  // ---------------- buses
+  r.get(
+    '/bus/cities',
+    book,
+    asyncHandler(async (req, res) => {
+      res.json({ cities: await listBusCities(req.ctx) });
+    }),
+  );
+  r.get(
+    '/bus/search',
+    book,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await searchBuses(req.ctx, parse(busSearchSchema, req.query), sale(req)));
+    }),
+  );
+  r.get(
+    '/bus/trips/:tripId/seats',
+    book,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await getSeatLayout(req.ctx, String(req.params.tripId), owner(req)));
+    }),
+  );
+  r.post(
+    '/bus/quote',
+    book,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      const body = parse(z.object({ tripId: z.string().uuid(), seatNumbers: z.array(z.string().trim().min(1).max(8)).min(1).max(10) }), req.body);
+      const { priced, currency } = await priceBusSelection(req.ctx, body, owner(req));
+      res.json({ quote: quoteView(priced.totals, currency) });
+    }),
+  );
+  r.post(
+    '/bus/bookings',
+    book,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const body = parse(busBooking, req.body);
+      const booking = await createBusBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req) }, actor(req));
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'BUS', seats: body.passengers.length });
+      res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
+    }),
+  );
+
+  // ---------------- the agency's bookings
+  r.get(
+    '/bookings',
+    view,
+    asyncHandler(async (req, res) => {
+      const f = parse(listQuery, req.query);
+      if (f.from && f.to && f.to < f.from) throw new AppError('VALIDATION_ERROR', 'The end date is before the start date');
+      const agencyId = req.agencyUser!.agency.id;
+      const out = await listAgencyBookings({
+        agencyId,
+        stage: f.stage,
+        product: f.product,
+        bookedBy: f.bookedBy === 'me' ? req.agencyUser!.id : f.bookedBy,
+        q: f.q || undefined,
+        from: f.from ? nepalDayStart(f.from) : undefined,
+        to: f.to ? new Date(nepalDayStart(f.to).getTime() + 86_400_000) : undefined,
+        page: f.page,
+        pageSize: 25,
+      });
+      res.json({ ...out, bookers: await agencyBookers(agencyId) });
+    }),
+  );
+  r.get(
+    '/bookings/:ref',
+    view,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      res.json(await agencyBookingDetail(req.ctx, b));
+    }),
+  );
+  /** Hold again after a fare change or a failed hold (accepts the new fare). */
+  r.post(
+    '/bookings/:ref/reserve',
+    book,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      if (b.productType !== 'FLIGHT') throw new AppError('CONFLICT', 'Only a flight booking can be held again. Search and choose seats again.');
+      await reserveBooking(req.ctx, b.id, actor(req));
+      res.json(await agencyBookingDetail(req.ctx, await getBookingByRef(b.reference)));
+    }),
+  );
+
+  // ---------------- paying: wallet (balance plus credit limit) or a gateway enabled for the B2B channel
+  r.get(
+    '/bookings/:ref/payment-methods',
+    view,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      res.json({ methods: await methodsForBooking(req.ctx, b) });
+    }),
+  );
+  r.post(
+    '/bookings/:ref/pay',
+    book,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      const { method } = parse(z.object({ method: z.string().trim().min(2).max(20) }), req.body);
+      if (method === 'wallet') {
+        const p = await payFromWallet(req.ctx, b.reference, { agencyId: b.agencyId!, agencyUserId: req.agencyUser!.id });
+        await audit(req, 'b2b.booking.pay', { type: 'booking', id: b.id }, { method, amount: p.amount });
+        const fresh = await getBookingByRef(b.reference);
+        return res.json({
+          payment: { id: p.id, method, status: p.status, amount: p.amount, walletJournal: p.gatewayReference },
+          booking: await toSummary(req.ctx, fresh),
+          detail: await agencyBookingDetail(req.ctx, fresh),
+          initiation: null,
+        });
+      }
+      const out = await initiatePayment(req.ctx, b.reference, method, actor(req));
+      await audit(req, 'b2b.booking.pay', { type: 'booking', id: b.id }, { method, amount: b.totalAmount });
+      res.json({ payment: { id: out.paymentId, method, status: 'PENDING', amount: b.totalAmount }, initiation: out.initiation, detail: await agencyBookingDetail(req.ctx, await getBookingByRef(b.reference)) });
+    }),
+  );
+  /** Ask the server to re-check a pending gateway payment (never trusts the browser). */
+  r.post(
+    '/bookings/:ref/payments/verify',
+    view,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      await verifyLatestForBooking(req.ctx, b.reference);
+      res.json(await agencyBookingDetail(req.ctx, await getBookingByRef(b.reference)));
+    }),
+  );
+
+  // ---------------- cancelling, under the supplier's rules
+  r.get(
+    '/bookings/:ref/cancellation',
+    requireAgency('b2b.booking.cancel'),
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      res.json({ quote: await quoteCancellation(req.ctx, b) });
+    }),
+  );
+  r.post(
+    '/bookings/:ref/cancel',
+    requireAgency('b2b.booking.cancel'),
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      const { reason } = parse(z.object({ reason: z.string().trim().max(500).nullish() }), req.body ?? {});
+      await cancelAnyBooking(req.ctx, b, reason || null, actor(req));
+      await audit(req, 'b2b.booking.cancel', { type: 'booking', id: b.id }, { status: b.status });
+      res.json(await agencyBookingDetail(req.ctx, await getBookingByRef(b.reference)));
+    }),
+  );
+
+  // ---------------- documents
+  r.get(
+    '/bookings/:ref/eticket.pdf',
+    view,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') {
+        throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed the seats.' : 'The e-ticket is available once the airline has issued the ticket.');
+      }
+      const summary = await toSummary(req.ctx, b);
+      const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(pdf);
+    }),
+  );
+  r.get(
+    '/bookings/:ref/invoices/:id/pdf',
+    view,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      const id = parse(z.string().uuid(), req.params.id);
+      const { invoice } = await getInvoice(id).catch(() => ({ invoice: null }));
+      if (!invoice || invoice.bookingReference !== b.reference) throw new AppError('NOT_FOUND', 'Invoice not found');
+      const pdf = await renderInvoicePdf(invoice);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${invoice.number.replace(/[^A-Za-z0-9-]/g, '-')}.pdf"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(pdf);
+    }),
+  );
+
+  return r;
+}
+
+/** Total, commission and net for a quote (the same shape bookings use). */
+function quoteView(t: { sellingPrice: number; agencyCommission: number }, currency: string) {
+  return b2bMoney({ totalAmount: t.sellingPrice, agencyCommissionTotal: t.agencyCommission, currency });
+}

@@ -176,6 +176,13 @@
       "when": 1796408709324,
       "tag": "0024_agency_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796410221950,
+      "tag": "0025_b2b_bookings",
+      "breakpoints": true
     }
   ]
 }

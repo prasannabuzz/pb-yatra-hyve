@@ -67,6 +67,8 @@ export interface BusTrip {
   seatsAvailable: number | null;
   /** Customer price of the cheapest seat. */
   fareFrom: number;
+  /** B2B searches only: the agency's commission on that seat. */
+  agencyCommissionFrom?: number;
   currency: string;
   amenities: string[];
   boardingPoints: BusPoint[];

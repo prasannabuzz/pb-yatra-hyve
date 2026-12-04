@@ -1,0 +1,184 @@
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
+import {
+  B2B_PRODUCTS,
+  bookingStage,
+  statusLabel,
+  type B2bBookingDetail,
+  type B2bBookingListItem,
+  type B2bMoney,
+  type B2bProductView,
+  type BookingStage,
+  type BookingStatus,
+  type ProductType,
+} from '@yatrahyve/shared';
+import type { AppContext } from '../../context';
+import { db, schema } from '../../db/client';
+import { AppError } from '../../core/errors';
+import { getBookingByRef, toSummary, type BookingRow } from '../bookings/booking-view';
+import { invoicesForBooking } from '../finance/invoices.service';
+
+/**
+ * YatraHyve Business booking engine (5.2). Searching, booking, paying and cancelling reuse the consumer
+ * services with an agency owner (`{ channel: 'B2B', agencyId, agencyUserId }`), so prices come from the
+ * B2B rules for that agency. This module adds what only agencies need: the catalogue, the booking list
+ * with filters, and money views with the agency's commission.
+ */
+
+/** What the portal can sell right now. International flights, hotels and eSIM come in Step 6. */
+export function b2bCatalog(ctx: AppContext): B2bProductView[] {
+  const flights = ctx.airlines.configured().length > 0;
+  const buses = ctx.buses.configured().length > 0;
+  return B2B_PRODUCTS.map((p) => {
+    if (p.availability === 'step6') return { code: p.code, label: p.label, available: false, reason: 'Coming soon.' };
+    const live = p.code === 'BUS' ? buses : flights;
+    return { code: p.code, label: p.label, available: live, reason: live ? null : 'No supplier is connected yet.' };
+  });
+}
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+export function b2bMoney(b: Pick<BookingRow, 'totalAmount' | 'agencyCommissionTotal' | 'currency'>): B2bMoney {
+  return { total: b.totalAmount, commission: b.agencyCommissionTotal, net: round(b.totalAmount - b.agencyCommissionTotal), currency: b.currency };
+}
+
+/** The agency's own booking, or 404 (never reveals another agency's booking). */
+export async function agencyBooking(agencyId: string, reference: string): Promise<BookingRow> {
+  const ref = reference.trim().toUpperCase();
+  if (!/^(EY|YH)[A-Z0-9]{6}$/.test(ref)) throw new AppError('NOT_FOUND', 'Booking not found');
+  const b = await getBookingByRef(ref).catch(() => null);
+  if (!b || b.channel !== 'B2B' || b.agencyId !== agencyId) throw new AppError('NOT_FOUND', 'Booking not found');
+  return b;
+}
+
+async function userNames(ids: (string | null)[]): Promise<Map<string, string>> {
+  const set = [...new Set(ids.filter((v): v is string => !!v))];
+  if (!set.length) return new Map();
+  const rows = await db().select({ id: schema.agencyUsers.id, name: schema.agencyUsers.fullName }).from(schema.agencyUsers).where(inArray(schema.agencyUsers.id, set));
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+export async function agencyBookingDetail(ctx: AppContext, b: BookingRow): Promise<B2bBookingDetail> {
+  const names = await userNames([b.agencyUserId]);
+  const invoices = await invoicesForBooking(b.id);
+  return {
+    booking: await toSummary(ctx, b),
+    money: b2bMoney(b),
+    bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
+    invoices: invoices.map((i) => ({ id: i.id, number: i.number, kind: i.kind, issuedAt: i.issuedAt, total: i.total })),
+  };
+}
+
+/** Statuses in each list stage (the reverse of `bookingStage`). */
+const STAGE_STATUSES: Record<BookingStage, BookingStatus[]> = {
+  selected: ['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING'],
+  reserved: ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  paid: ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'],
+  ticketed: ['TICKETED', 'CANCELLATION_REQUESTED'],
+  attention: ['TICKETING_FAILED', 'REFUND_PENDING'],
+  closed: ['CANCELLED', 'EXPIRED', 'FAILED', 'REFUNDED'],
+};
+
+export interface AgencyBookingFilter {
+  agencyId: string;
+  stage?: BookingStage;
+  product?: ProductType;
+  /** Only bookings made by this agency user. */
+  bookedBy?: string;
+  /** Reference, PNR, customer name, email or phone. */
+  q?: string;
+  /** Booked on or after / before (exclusive) these instants. */
+  from?: Date;
+  to?: Date;
+  page: number;
+  pageSize: number;
+}
+
+export async function listAgencyBookings(f: AgencyBookingFilter) {
+  const where: SQL[] = [eq(schema.bookings.channel, 'B2B'), eq(schema.bookings.agencyId, f.agencyId)];
+  if (f.product) where.push(eq(schema.bookings.productType, f.product));
+  if (f.bookedBy) where.push(eq(schema.bookings.agencyUserId, f.bookedBy));
+  if (f.from) where.push(gte(schema.bookings.createdAt, f.from));
+  if (f.to) where.push(lt(schema.bookings.createdAt, f.to));
+  if (f.q) {
+    const term = f.q.trim();
+    const like = `%${term.replace(/[%_\\]/g, '')}%`;
+    where.push(
+      or(
+        eq(schema.bookings.reference, term.toUpperCase()),
+        eq(schema.bookings.pnr, term.toUpperCase()),
+        ilike(schema.bookings.contactName, like),
+        ilike(schema.bookings.contactEmail, like),
+        ilike(schema.bookings.contactPhone, like),
+      )!,
+    );
+  }
+  // The stage filter is applied last: the per-stage counts for the tabs use every other filter.
+  const cond = and(...where, ...(f.stage ? [inArray(schema.bookings.status, STAGE_STATUSES[f.stage])] : []));
+  const [{ total }] = await db().select({ total: count() }).from(schema.bookings).where(cond);
+  const rows = await db()
+    .select()
+    .from(schema.bookings)
+    .where(cond)
+    .orderBy(desc(schema.bookings.createdAt), desc(schema.bookings.id))
+    .limit(f.pageSize)
+    .offset((f.page - 1) * f.pageSize);
+
+  const byStatus = await db().select({ status: schema.bookings.status, n: count() }).from(schema.bookings).where(and(...where)).groupBy(schema.bookings.status);
+  const stages = Object.fromEntries(Object.keys(STAGE_STATUSES).map((s) => [s, 0])) as Record<BookingStage, number>;
+  for (const r of byStatus) stages[bookingStage(r.status as BookingStatus)] += r.n;
+
+  const ids = rows.map((r) => r.id);
+  const [segments, trips, passengers, names] = ids.length
+    ? await Promise.all([
+        db()
+          .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, date: schema.bookingSegments.departureDate, direction: schema.bookingSegments.direction })
+          .from(schema.bookingSegments)
+          .where(inArray(schema.bookingSegments.bookingId, ids)),
+        db()
+          .select({ bookingId: schema.bookingBusTrips.bookingId, origin: schema.bookingBusTrips.originName, destination: schema.bookingBusTrips.destinationName, date: schema.bookingBusTrips.departureDate })
+          .from(schema.bookingBusTrips)
+          .where(inArray(schema.bookingBusTrips.bookingId, ids)),
+        db()
+          .select({ bookingId: schema.bookingPassengers.bookingId, firstName: schema.bookingPassengers.firstName, lastName: schema.bookingPassengers.lastName })
+          .from(schema.bookingPassengers)
+          .where(inArray(schema.bookingPassengers.bookingId, ids))
+          .orderBy(asc(schema.bookingPassengers.position)),
+        userNames(rows.map((r) => r.agencyUserId)),
+      ])
+    : [[], [], [], new Map<string, string>()];
+  const items: B2bBookingListItem[] = rows.map((b) => {
+    const product = b.productType as ProductType;
+    const status = b.status as BookingStatus;
+    const out = segments.find((s) => s.bookingId === b.id && s.direction === 'OUTBOUND');
+    const trip = trips.find((t) => t.bookingId === b.id);
+    const pax = passengers.filter((p) => p.bookingId === b.id);
+    const route = trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
+    return {
+      reference: b.reference,
+      productType: product,
+      status,
+      statusLabel: statusLabel(status, product),
+      stage: bookingStage(status),
+      pnr: b.pnr,
+      route,
+      travelDate: trip?.date ?? out?.date ?? null,
+      leadPassenger: pax[0] ? `${pax[0].firstName} ${pax[0].lastName}` : null,
+      passengers: pax.length,
+      customer: { name: b.contactName, email: b.contactEmail, phone: b.contactPhone },
+      money: b2bMoney(b),
+      bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
+      holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,
+      createdAt: b.createdAt.toISOString(),
+    };
+  });
+  return { items, total, page: f.page, pageSize: f.pageSize, stages };
+}
+
+/** The agency's users, for the "booked by" filter. */
+export async function agencyBookers(agencyId: string) {
+  return db()
+    .select({ id: schema.agencyUsers.id, name: schema.agencyUsers.fullName })
+    .from(schema.agencyUsers)
+    .where(eq(schema.agencyUsers.agencyId, agencyId))
+    .orderBy(asc(schema.agencyUsers.fullName));
+}

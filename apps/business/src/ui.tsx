@@ -9,7 +9,7 @@ const control =
   'h-11 w-full rounded-xl border border-line-strong bg-white px-3 text-[15px] text-ink placeholder:text-ink-faint focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-mist disabled:text-ink-soft aria-[invalid=true]:border-rhodo-500';
 
 /** A labelled form field. The label is tied to the control, and the hint and error are announced with it. */
-export function Field({ label, hint, error, required, children, className }: { label: string; hint?: ReactNode; error?: string | null; required?: boolean; className?: string; children: (props: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean; required?: boolean }) => ReactNode }) {
+export function Field({ label, hint, error, required, filter, children, className }: { label: string; hint?: ReactNode; error?: string | null; required?: boolean; /** A search filter: never "required", so no "(optional)" marker. */ filter?: boolean; className?: string; children: (props: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean; required?: boolean }) => ReactNode }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errId = error ? `${id}-err` : undefined;
@@ -17,7 +17,7 @@ export function Field({ label, hint, error, required, children, className }: { l
     <div className={className}>
       <label htmlFor={id} className="block text-sm font-semibold text-ink">
         {label}
-        {required ? <span className="sr-only"> (required)</span> : <span className="ml-1 font-normal text-ink-faint">(optional)</span>}
+        {required ? <span className="sr-only"> (required)</span> : filter ? null : <span className="ml-1 font-normal text-ink-faint">(optional)</span>}
       </label>
       <div className="mt-1.5">{children({ id, 'aria-describedby': [hintId, errId].filter(Boolean).join(' ') || undefined, 'aria-invalid': error ? true : undefined, required })}</div>
       {hint && (

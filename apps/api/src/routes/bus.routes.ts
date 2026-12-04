@@ -16,7 +16,7 @@ const CITY = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,8}$/, 'Unknown c
 
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 
-const busBookingSchema = z.object({
+export const busBookingSchema = z.object({
   tripId: z.string().uuid('Choose a bus'),
   boardingPointId: z.string().trim().min(1, 'Choose a boarding point').max(40),
   droppingPointId: z.string().trim().min(1, 'Choose a dropping point').max(40),
@@ -40,7 +40,7 @@ const busBookingSchema = z.object({
   couponCode: z.string().trim().max(40).nullish(),
 });
 
-const searchSchema = z
+export const busSearchSchema = z
   .object({ origin: CITY, destination: CITY, date: ISO_DATE })
   .refine((q) => q.origin !== q.destination, { message: 'Origin and destination must be different', path: ['destination'] });
 
@@ -63,7 +63,7 @@ export function busRoutes(): Router {
     '/bus/search',
     searchLimiter,
     asyncHandler(async (req, res) => {
-      res.json(await searchBuses(req.ctx, parse(searchSchema, req.query)));
+      res.json(await searchBuses(req.ctx, parse(busSearchSchema, req.query)));
     }),
   );
 

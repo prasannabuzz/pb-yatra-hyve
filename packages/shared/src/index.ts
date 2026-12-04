@@ -22,3 +22,4 @@ export * from './coupons';
 export * from './seo';
 export * from './marketing';
 export * from './agencies';
+export * from './b2b';

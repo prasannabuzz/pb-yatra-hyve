@@ -36,8 +36,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 4.6 — CMS users and CMS acceptance | ✅ Done |
 | **Step 5 — YatraHyve Business (B2B portal)** | In progress |
 | 5.1 — Business app, agency registration and verification | ✅ Done |
-| 5.2 — B2B booking engine: flights and buses | ⏭ Next |
-| 5.3 — Agency customers | Pending |
+| 5.2 — B2B booking engine: flights and buses | ✅ Done |
+| 5.3 — Agency customers | ⏭ Next |
 | 5.4 — Agency pricing, own markup and commissions | Pending |
 | 5.5 — Wallet, credit, invoices and statements in the portal | Pending |
 | 5.6 — Sub-agents | Pending |
@@ -2868,3 +2868,105 @@ Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider
 - a backed-up volume for `AGENCY_DOCS_DIR` in production.
 
 **Next:** 5.2 — B2B booking engine: flights and buses.
+
+---
+
+## 5.2 — B2B booking engine: flights and buses
+
+**Completed**
+- **`/api/b2b` booking engine** on the same services as the consumer site (see [b2b-booking.md](b2b-booking.md)).
+  A booking has an agency owner, `{channel: 'B2B', agencyId, agencyUserId}`. Search, holds, payment, ticketing,
+  cancellation and refunds are the existing code paths.
+  - **Priced for the agency:** flight and bus search take the sale channel, so the pricing engine applies B2B
+    rules and that agency's rules only. Each offer carries the agency commission (`agencyCommission`,
+    `agencyCommissionFrom`). Exact quotes before booking return total, commission and net.
+  - **Booking:** flights hold seats with the airline straight away, with a retry route if the hold fails. Buses
+    book and hold seats in one step. Both need an `Idempotency-Key`. Passengers and contact are the agency's
+    customer; consumer coupons are refused.
+  - **Paying:** from the agency wallet (balance plus credit limit, settled at once with a ledger debit), or a
+    gateway Finance has switched on for B2B. Gateway returns go to the Business portal and are verified by the
+    server.
+  - **Documents:** e-ticket PDF, and invoice and credit-note PDFs drawn from the stored invoice rows (new
+    `invoice-pdf.ts`), billed to the agency.
+  - **Cancelling:** a quote by mode (free, instant with the operator's charge, request for flights, none), then
+    cancel. Refunds go through Finance as before.
+  - **Booking list per agency:** stage tabs with counts, product, who booked (including "me"), text search,
+    booking dates, pages. Another agency's booking is always a 404.
+  - **Permissions:** `b2b.booking.create`, `b2b.booking.view`, `b2b.booking.cancel` (accountants view only). A
+    suspended agency gets 403. Bookings, payments and cancellations are audited.
+- **Portal screens** in YatraHyve Business:
+  - **New booking:** product tabs from the catalogue. International flights, hotels and eSIM show as *not yet
+    available* (Step 6).
+  - **Flights:** search (with the passengers' nationality), results with customer fare, commission and net,
+    passengers and customer, review, hold.
+  - **Buses:** search, trips, seat map, boarding and dropping points, passengers, review with the operator's
+    cancellation bands, hold.
+  - **Booking detail:** pay panel (methods, hold countdown), payment result and verify, itinerary, passengers and
+    tickets, customer, payments, cancellation and refund, price breakdown, documents, cancel panel.
+  - **Bookings list:** cards on phones and tablets, a table from 1024px; filters fold away on phones.
+  - **Navigation:** *New booking* and *Bookings*, by permission; shortcut cards on the Overview.
+- **Fixed on the way:** the bus seat map was priced with the stored basis of the trip's latest search,
+  whatever channel made it. A B2B price could reach a consumer (and the other way round). It is now priced for
+  the caller.
+
+**Database changes:** migration `0025_b2b_bookings`: index `bookings_agency_user_idx` on
+`(agency_user_id, created_at)`, for the "booked by" filter. No new tables.
+
+**API changes**
+- **New, `/api/b2b`:** `GET /catalog`, `/airports`; `POST /flights/search`, `/flights/quote`,
+  `/flights/bookings`; `GET /bus/cities`, `/bus/search`, `/bus/trips/:tripId/seats`; `POST /bus/quote`,
+  `/bus/bookings`; `GET /bookings`, `/bookings/:ref`; `POST /bookings/:ref/reserve`;
+  `GET /bookings/:ref/payment-methods`; `POST /bookings/:ref/pay`, `/bookings/:ref/payments/verify`;
+  `GET /bookings/:ref/cancellation`; `POST /bookings/:ref/cancel`; `GET /bookings/:ref/eticket.pdf`,
+  `/bookings/:ref/invoices/:id/pdf`.
+- **Moved:** the agency payment-methods and pay routes from `agencies.routes.ts` to the new router.
+- **Payment methods:** eSewa, Khalti, Fonepay, connectIPS and the dev gateway now have a B2B settings row,
+  created **off** at boot. Bank transfer stays consumer-only; the wallet stays B2B-only and on.
+- **Gateway callback:** an agency booking returns to `PUBLIC_BUSINESS_URL/bookings/<ref>?payment=…`.
+- **Shared types:** `b2b.ts` (catalogue, stages, list and detail views); `PricedOffer.agencyCommission`,
+  `BusTrip.agencyCommissionFrom`.
+
+**Tests:** 437 in 42 files (5.1 had 426): 426 pass. The 11 that fail are the same time-of-day failures as in 5.1 (below), not 5.2. New: `b2b-bookings.test.ts` (11); `payments-methods.test.ts` updated.
+- **`b2b-bookings.test.ts` (11):**
+  - catalogue (live and *not yet available* products);
+  - B2B pricing with markup and commission, not leaking to another agency or to consumers;
+  - quotes; permissions (accountant refused search; signed out refused);
+  - flight: book, wallet pay, ticket, commission credited, e-ticket and invoice PDFs, cancellation request;
+  - gateway pay once Finance enables it for B2B, with the default B2B rows and the return to the Business URL;
+  - idempotency, coupons refused, missing key refused;
+  - free cancellation of an unpaid hold, and isolation between agencies;
+  - no funds, so the wallet shows as unavailable;
+  - bus: search, seat map priced per caller, quote, book, pay, instant cancel;
+  - list filters (stage, product, booked by, text, dates);
+  - a suspended agency gets 403.
+- **`payments-methods.test.ts`:** updated for the B2B gateway rows.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a generated test agency, wallet and B2B rules:
+  - flight search showing customer fare, commission and net; book; pay from the wallet; ticketed;
+  - e-ticket and invoice downloads (PDF, attachment);
+  - bus seat map, book, pay, instant cancellation with the refund requested to the wallet;
+  - the list and detail at 1280px, 800px and 375px, with no sideways scroll; the products not yet available;
+    the phone menu.
+  - **Fixed from the check:** a blank *New booking* page (an effect returned the Promise from
+    `scrollIntoView`), the cramped table at tablet width, wrapping of long emails, raw refund and cancellation
+    statuses, misleading e-ticket text on a cancelled booking, and the invoice title without VAT.
+
+**Outstanding / notes**
+- **Commission isn't reversed when a ticketed booking is cancelled and refunded.** The agency keeps the
+  commission credited at ticketing. Whether to claw it back is a business decision; until then Finance can
+  adjust the wallet by hand.
+- **Operations screens** (Payment methods' agencies tab, bookings) were not checked in a browser, for the same
+  reason as 4.2–5.1: no local staff account I may use.
+- **Not in 5.2:** saved agency customers (5.3), the agency's own markup (5.4), wallet top-up by gateway,
+  sub-agents (5.6), infants online (as on the consumer site).
+- **Time-of-day test failures, as in 5.1:** the full run was made at 00:56 Nepal time. The same 11 date-window
+  tests fail (audit-log ×3, finance ×4, ledger ×1, operations-acceptance ×2, support-sla ×1); they pass outside
+  00:00–05:45 NPT. Fixing their date handling is a separate change.
+
+**External dependencies:** merchant accounts (or the existing ones' agreement) for gateway payments by agencies,
+before Finance switches any gateway on for B2B.
+
+**Next:** 5.3 — Agency customers.
