@@ -4,6 +4,7 @@ import {
   hoursUntilDeparture,
   MAX_BUS_SEATS,
   PRODUCT_LIFECYCLES,
+  retainedServiceFee,
   type BookingStatus,
   type BusBookingDetails,
   type BusCancellationRule,
@@ -22,8 +23,9 @@ import { transition, type Actor } from '../../core/state-machine';
 import type { BusConfirmResult, BusHoldResult, IBusSupplier, SupplierBusTrip } from '../../integrations/buses/types';
 import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
-import { priceBusSeats } from '../pricing/engine';
+import { priceBusSeats, type PricedResult } from '../pricing/engine';
 import { loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
+import { couponColumns, holdCoupon, recordRedemption, type CouponTarget, type HeldCoupon } from '../pricing/coupons.service';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import { claimIssuance } from '../tickets/issuance-claim';
 
@@ -220,6 +222,40 @@ export interface CreateBusBookingInput {
   contact: { name: string; email: string; phone: string };
   idempotencyKey: string;
   owner: BookingOwner;
+  /** A coupon code (4.1); refused with COUPON_NOT_VALID when it can't be used. */
+  couponCode?: string | null;
+}
+
+const busTarget = (owner: BookingOwner, supplierCode: string, trip: Pick<SupplierBusTrip, 'origin' | 'destination'>): CouponTarget => ({
+  productType: 'BUS',
+  channel: owner.channel,
+  supplierCode,
+  origin: trip.origin,
+  destination: trip.destination,
+});
+
+function basisFor(row: TripRow, owner: BookingOwner): Promise<PricingBasis> | PricingBasis {
+  const agencyId = owner.channel === 'B2B' ? owner.agencyId : null;
+  const stored = row.pricing as PricingBasis;
+  return stored.channel === owner.channel && stored.agencyId === agencyId ? stored : rulesBasis({ channel: owner.channel, agencyId }, row.supplier);
+}
+
+/**
+ * The price of some seats before any coupon: for the checkout's coupon preview. Uses the operator's live
+ * seat fares and the same rules `createBusBooking` would.
+ */
+export async function priceBusSelection(ctx: AppContext, input: { tripId: string; seatNumbers: string[] }, owner: BookingOwner) {
+  const row = await tripRow(input.tripId);
+  const supplier = ctx.buses.get(row.supplier);
+  const trip = row.trip as SupplierBusTrip;
+  const layout = await supplier.getSeatLayout(row.supplierTripId);
+  const fares = input.seatNumbers.map((n) => {
+    const s = layout.seats.find((x) => x.number === n);
+    if (!s) throw new AppError('VALIDATION_ERROR', `Seat ${n} doesn't exist on this bus.`);
+    return s.fare;
+  });
+  const priced = priceSeats(fares, await basisFor(row, owner), row.supplier, trip);
+  return { priced, target: busTarget(owner, row.supplier, trip), currency: trip.currency };
 }
 
 function validateBusPassengers(ps: BusSeatPassenger[]): string[] {
@@ -282,15 +318,20 @@ export async function createBusBooking(ctx: AppContext, input: CreateBusBookingI
     .limit(1);
   if (dup) throw new AppError('CONFLICT', `You already have an active booking ${dup.ref} on this bus.`, { reference: dup.ref });
 
-  const agencyId = input.owner.channel === 'B2B' ? input.owner.agencyId : null;
-  const stored = row.pricing as PricingBasis;
-  const basis = stored.channel === input.owner.channel && stored.agencyId === agencyId ? stored : await rulesBasis({ channel: input.owner.channel, agencyId }, row.supplier);
+  const basis = await basisFor(row, input.owner);
   const fares = seats.map((s) => s.fare);
-  const pricing = priceSeats(fares, basis, row.supplier, trip);
+  const unpriced = priceSeats(fares, basis, row.supplier, trip);
+  const userId = input.owner.channel === 'B2C' ? (input.owner.userId ?? null) : null;
 
   let booking: BookingRow;
   try {
     booking = await db().transaction(async (tx) => {
+      let held: HeldCoupon | null = null;
+      let pricing: PricedResult = unpriced;
+      if (input.couponCode) {
+        held = await holdCoupon(tx, input.couponCode, busTarget(input.owner, row.supplier, trip), unpriced, { userId, email: input.contact.email });
+        pricing = held.priced;
+      }
       const b = await insertBookingHeader(
         tx,
         {
@@ -311,10 +352,12 @@ export async function createBusBooking(ctx: AppContext, input: CreateBusBookingI
           agencyCommissionTotal: pricing.totals.agencyCommission,
           totalAmount: pricing.totals.sellingPrice,
           fareBreakdown: pricing.breakdown,
+          ...couponColumns(held),
         },
         actor,
       );
-      await recordQuote(tx, { bookingId: b.id, reason: 'BOOKING', currency: trip.currency, priced: pricing, basis });
+      if (held) await recordRedemption(tx, held, b.id);
+      await recordQuote(tx, { bookingId: b.id, reason: 'BOOKING', currency: trip.currency, priced: pricing, basis, coupon: held });
       await tx.insert(schema.bookingBusTrips).values({
         bookingId: b.id,
         busTripId: row.id,
@@ -357,7 +400,8 @@ export async function createBusBooking(ctx: AppContext, input: CreateBusBookingI
           deck: seats[i].deck,
           age: p.age,
           supplierFare: seats[i].fare,
-          sellingFare: pricing.perSeat[i],
+          // Before any coupon: the coupon is taken off the booking, not a seat.
+          sellingFare: unpriced.perSeat[i],
           status: 'PENDING',
         });
       }
@@ -557,8 +601,10 @@ export async function quoteBusCancellation(ctx: AppContext, booking: BookingRow)
     .from(schema.bookingBusSeats)
     .where(and(eq(schema.bookingBusSeats.bookingId, booking.id), eq(schema.bookingBusSeats.status, 'CONFIRMED')));
   const operatorCharge = Math.round(seats.reduce((n, s) => n + s.supplierFare, 0) * pct) / 100;
-  const refundAmount = Math.max(0, Math.round((booking.totalAmount - booking.serviceFeeTotal - operatorCharge) * 100) / 100);
-  return { cancellable: true, reason: null, chargePercent: pct, operatorCharge, serviceFee: booking.serviceFeeTotal, refundAmount };
+  // Our fee isn't refunded, but never more of it than the customer actually paid after a coupon or discount.
+  const fee = retainedServiceFee(booking);
+  const refundAmount = Math.max(0, Math.round((booking.totalAmount - fee - operatorCharge) * 100) / 100);
+  return { cancellable: true, reason: null, chargePercent: pct, operatorCharge, serviceFee: fee, refundAmount };
 }
 
 /**
@@ -607,7 +653,7 @@ export async function cancelBusBooking(ctx: AppContext, reference: string, reaso
   if (res.outcome !== 'CANCELLED') throw new AppError('PROVIDER_REJECTED', res.message ?? 'The operator could not cancel this ticket. Please contact support.');
 
   // The operator's own figure wins over our estimate.
-  const refundAmount = Math.max(0, Math.round((b.totalAmount - b.serviceFeeTotal - res.charge) * 100) / 100);
+  const refundAmount = Math.max(0, Math.round((b.totalAmount - retainedServiceFee(b) - res.charge) * 100) / 100);
   await db().transaction(async (tx) => {
     const note = `Cancelled with the operator${res.cancellationReference ? ` (${res.cancellationReference})` : ''}: operator charge NPR ${res.charge}, service fee NPR ${b.serviceFeeTotal} kept, refund NPR ${refundAmount}`;
     await tx.insert(schema.cancellations).values({ bookingId: b.id, status: 'APPROVED', reason, requestedBy: actor.type, resolutionNote: note, resolvedAt: new Date() });

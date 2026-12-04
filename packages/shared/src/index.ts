@@ -18,3 +18,4 @@ export * from './customer-admin';
 export * from './supplier-admin';
 export * from './finance';
 export * from './audit';
+export * from './coupons';

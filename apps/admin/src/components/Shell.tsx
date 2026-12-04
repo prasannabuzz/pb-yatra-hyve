@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
+import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -103,6 +103,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { to: '/topups', label: 'Top-ups', Icon: Landmark, badge: alerts?.pendingTopups, perm: ['finance.ledger.view', 'finance.topup.verify'] },
         { to: '/payment-methods', label: 'Payment methods', Icon: SlidersHorizontal, perm: ['payment.view', 'payment.config.manage'] },
         { to: '/pricing', label: 'Pricing', Icon: Tags, perm: ['pricing.view', 'pricing.manage'] },
+        { to: '/coupons', label: 'Coupons', Icon: TicketPercent, perm: ['pricing.view', 'pricing.manage'] },
         { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'refund.approve', 'finance.supplier.pay', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
       ],
     },

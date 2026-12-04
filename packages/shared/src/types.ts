@@ -104,6 +104,8 @@ export interface BookingSummary {
   pnr: string | null;
   totalAmount: number;
   currency: string;
+  /** A coupon used on the booking (4.1): its discount is already taken off `totalAmount`. */
+  coupon: { code: string; discount: number } | null;
   holdExpiresAt: string | null;
   createdAt: string;
   segments: {

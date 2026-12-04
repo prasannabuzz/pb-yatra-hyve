@@ -17,6 +17,7 @@ import { PaymentsPage } from './pages/Payments';
 import { CustomerDetailPage, CustomersPage } from './pages/Customers';
 import { SuppliersPage } from './pages/Suppliers';
 import { PricingPage } from './pages/Pricing';
+import { CouponsPage } from './pages/Coupons';
 import { LedgerPage, TopupsPage, WalletDetailPage, WalletsPage } from './pages/Finance';
 import { BankTransfersPage, PaymentMethodsPage } from './pages/PaymentMethods';
 import { ReportsPage } from './pages/Reports';
@@ -125,6 +126,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/customers/:id" element={<CustomerDetailPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/coupons" element={<CouponsPage />} />
           <Route path="/ledger" element={<LedgerPage />} />
           <Route path="/wallets" element={<WalletsPage />} />
           <Route path="/wallets/:agencyId" element={<WalletDetailPage />} />

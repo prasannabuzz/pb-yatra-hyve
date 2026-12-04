@@ -181,7 +181,18 @@ export function BookingDetailPage() {
             {d.internal.discountTotal > 0 && (
               <>
                 <dt className="text-ink-soft">Discount</dt>
-                <dd className="tabular">−{npr(d.internal.discountTotal)}</dd>
+                <dd className="tabular">
+                  −{npr(d.internal.discountTotal)}
+                  {b.coupon && (
+                    <span className="block text-xs text-ink-soft">
+                      incl. coupon{' '}
+                      <Link to="/coupons" className="font-mono font-bold text-brand-700 hover:underline">
+                        {b.coupon.code}
+                      </Link>{' '}
+                      −{npr(b.coupon.discount)}
+                    </span>
+                  )}
+                </dd>
               </>
             )}
             <dt className="text-ink-soft">Hold expires</dt>

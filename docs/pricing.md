@@ -145,7 +145,7 @@ ignored, with a warning in the log. Remove them from your env when convenient.
 ## Not covered yet
 
 - **Per-booking amounts.** Rules are per passenger only.
-- **Coupons / promo codes.** These come with CMS promotions in Step 4 (`coupons`, `coupon_redemptions`).
+- **Coupons / promo codes** are their own thing since 4.1, applied after the rules: see [coupons.md](coupons.md).
 - **The agency's own markup** (`b2b.markup.manage`) on top of our B2B price comes in Step 5.
 - **The B2B search price.** Agencies don't have a search endpoint yet; B2B bookings are priced with the
   live B2B rules at booking time.

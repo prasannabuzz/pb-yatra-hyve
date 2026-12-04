@@ -66,6 +66,8 @@ const createBookingSchema = z.object({
   contact: contactSchema,
   /** Signed-in customers: remember these passengers as saved travellers (2.1). */
   saveTravellers: z.boolean().optional(),
+  /** A coupon code (4.1). */
+  couponCode: z.string().trim().max(40).nullish(),
 });
 
 const REF = BOOKING_REF;

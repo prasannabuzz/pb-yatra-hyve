@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { CHANNELS, PRICING_CALCS, PRICING_PAX_TYPES, PRICING_RULE_KINDS, PRICING_RULE_STATUSES, PRODUCT_TYPES } from '@yatrahyve/shared';
-import { asyncHandler, parse } from '../core/http';
+import { CHANNELS, COUPON_REDEMPTION_STATUSES, COUPON_STATUSES, PRICING_CALCS, PRICING_PAX_TYPES, PRICING_RULE_KINDS, PRICING_RULE_STATUSES, PRODUCT_TYPES } from '@yatrahyve/shared';
+import { asyncHandler, audit, parse } from '../core/http';
+import { couponRedemptions, getCoupon, listCoupons, redemptionsCsv } from '../modules/pricing/coupons.service';
 import { AppError } from '../core/errors';
 import { db, schema } from '../db/client';
 import { requirePermission } from '../modules/identity/staff-auth';
@@ -180,6 +181,36 @@ export function pricingRoutes(): Router {
         },
       );
       res.json({ preview: priced });
+    }),
+  );
+
+  // ---------------- coupons (4.1): read-only here; marketing creates them in the CMS (4.2)
+
+  r.get(
+    '/coupons',
+    view,
+    asyncHandler(async (req, res) => {
+      const q = parse(z.object({ status: z.enum(COUPON_STATUSES).optional(), q: z.string().trim().max(60).optional() }), req.query);
+      res.json({ coupons: await listCoupons(q) });
+    }),
+  );
+
+  r.get(
+    '/coupons/:id',
+    view,
+    asyncHandler(async (req, res) => {
+      const couponId = parse(id, req.params.id);
+      const { status } = parse(z.object({ status: z.enum(COUPON_REDEMPTION_STATUSES).optional() }), req.query);
+      const coupon = await getCoupon(couponId);
+      const redemptions = await couponRedemptions({ couponId, status });
+      if (req.query.format === 'csv') {
+        const all = await couponRedemptions({ couponId, status }, 50_000);
+        await audit(req, 'pricing.coupon.export', { type: 'coupon', id: couponId }, { code: coupon.code, rows: all.length });
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="coupon-${coupon.code}-uses.csv"`);
+        return res.send(redemptionsCsv(all));
+      }
+      res.json({ coupon, redemptions });
     }),
   );
 

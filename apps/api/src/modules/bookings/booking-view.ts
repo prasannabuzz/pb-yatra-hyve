@@ -71,6 +71,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
     pnr: b.pnr,
     totalAmount: b.totalAmount,
     currency: b.currency,
+    coupon: b.couponCode && b.couponDiscountTotal > 0 ? { code: b.couponCode, discount: b.couponDiscountTotal } : null,
     holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,
     createdAt: b.createdAt.toISOString(),
     segments: parts.segments.map((s) => ({

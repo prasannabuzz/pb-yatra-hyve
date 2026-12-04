@@ -10,6 +10,7 @@ import type { FlightOffer, SearchQuery } from '../../integrations/airlines/types
 import { getStoredOffer, priceWith, type StoredOffer } from '../search/search.service';
 import { combinePriced, type PricedResult } from '../pricing/engine';
 import { currentQuoteBasis, loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
+import { couponColumns, holdCoupon, recordRedemption, repriceCoupon, type CouponTarget, type HeldCoupon } from '../pricing/coupons.service';
 import { getBookingById, getBookingByRef, type BookingRow } from './booking-view';
 import { validatePassengers, type PassengerIn } from './passenger-validation';
 
@@ -24,6 +25,8 @@ export interface CreateBookingInput {
   userId?: string | null;
   /** Defaults to a B2C booking for `userId`. */
   owner?: BookingOwner;
+  /** A coupon code (4.1); refused with COUPON_NOT_VALID when it can't be used. */
+  couponCode?: string | null;
 }
 
 function combinePricing(offers: FlightOffer[], q: SearchQuery, ctx: AppContext, basis: PricingBasis): PricedResult {
@@ -54,6 +57,29 @@ async function basisForBooking(stored: StoredOffer, owner: BookingOwner, supplie
     pricedAt: new Date().toISOString(),
     rules: await loadRulesFor({ productType: 'FLIGHT', channel: owner.channel, agencyId, supplierCode }),
   };
+}
+
+const flightTarget = (owner: BookingOwner, supplierCode: string, q: SearchQuery): CouponTarget => ({
+  productType: 'FLIGHT',
+  channel: owner.channel,
+  supplierCode,
+  origin: q.origin,
+  destination: q.destination,
+});
+
+/**
+ * The price a flight booking would have, before any coupon: for the checkout's coupon preview. Uses the
+ * same offers and rules `createBooking` would.
+ */
+export async function priceFlightSelection(ctx: AppContext, input: { outboundOfferId: string; inboundOfferId?: string | null }, owner: BookingOwner) {
+  const outbound = await getStoredOffer(input.outboundOfferId);
+  const q = outbound.query;
+  const inbound = q.tripType === 'ROUND_TRIP' && input.inboundOfferId ? await getStoredOffer(input.inboundOfferId) : null;
+  if (inbound && (inbound.searchId !== outbound.searchId || inbound.provider !== outbound.provider)) throw new AppError('VALIDATION_ERROR', 'Return flight does not belong to this search.');
+  const provider = ctx.airlines.get(outbound.provider);
+  const basis = await basisForBooking(outbound, owner, provider.code);
+  const priced = combinePricing([outbound.offer, ...(inbound ? [inbound.offer] : [])], q, ctx, basis);
+  return { priced, target: flightTarget(owner, provider.code, q), currency: outbound.offer.currency };
 }
 
 export async function createBooking(ctx: AppContext, input: CreateBookingInput, actor: Actor): Promise<BookingRow> {
@@ -115,7 +141,14 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
   const pricing = combinePricing(offers, q, ctx, basis);
   await ensureAirline(provider.airlineCode, provider.airlineName, provider.code);
 
+  const userId = owner.channel === 'B2C' ? (owner.userId ?? null) : null;
   return db().transaction(async (tx) => {
+    let held: HeldCoupon | null = null;
+    let priced = pricing;
+    if (input.couponCode) {
+      held = await holdCoupon(tx, input.couponCode, flightTarget(owner, provider.code, q), pricing, { userId, email: input.contact.email });
+      priced = held.priced;
+    }
     const b = await insertBookingHeader(
       tx,
       {
@@ -132,11 +165,13 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
         contactEmail: input.contact.email,
         contactPhone: input.contact.phone,
         currency: outbound.offer.currency,
-        ...moneyColumns(pricing),
+        ...moneyColumns(priced),
+        ...couponColumns(held),
       },
       actor,
     );
-    await recordQuote(tx, { bookingId: b.id, reason: 'BOOKING', currency: outbound.offer.currency, priced: pricing, basis });
+    if (held) await recordRedemption(tx, held, b.id);
+    await recordQuote(tx, { bookingId: b.id, reason: 'BOOKING', currency: outbound.offer.currency, priced, basis, coupon: held });
     for (const o of offers) {
       await tx.insert(schema.bookingSegments).values({
         bookingId: b.id,
@@ -224,7 +259,8 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
   const basis =
     (await currentQuoteBasis(bookingId)) ??
     ({ channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null, pricedAt: new Date().toISOString(), rules: await loadRulesFor({ productType: 'FLIGHT', channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null, supplierCode: provider.code }) } satisfies PricingBasis);
-  const pricing = combinePricing(matched, q, ctx, basis);
+  // A coupon stays on the terms it was booked with (4.1).
+  const { priced: pricing } = await repriceCoupon(db(), bookingId, combinePricing(matched, q, ctx, basis), { write: false });
 
   // Refresh offer IDs (and snapshots) — new search returns new flight_search_ids.
   await db().transaction(async (tx) => {
@@ -240,8 +276,13 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
   const newTotal = pricing.totals.sellingPrice;
   if (newTotal !== booking.totalAmount) {
     await db().transaction(async (tx) => {
-      await transition(tx, bookingId, 'RESERVATION_PENDING', 'PASSENGER_DETAILS_SUBMITTED', { type: 'system' }, `Fare changed ${booking.totalAmount} → ${newTotal}`, moneyColumns(pricing));
-      await recordQuote(tx, { bookingId, reason: 'REVALIDATION', currency: booking.currency, priced: pricing, basis });
+      const c = await repriceCoupon(tx, bookingId, combinePricing(matched, q, ctx, basis), { write: true });
+      await transition(tx, bookingId, 'RESERVATION_PENDING', 'PASSENGER_DETAILS_SUBMITTED', { type: 'system' }, `Fare changed ${booking.totalAmount} → ${c.priced.totals.sellingPrice}`, {
+        ...moneyColumns(c.priced),
+        couponCode: c.coupon?.code ?? null,
+        couponDiscountTotal: c.coupon?.discount ?? 0,
+      });
+      await recordQuote(tx, { bookingId, reason: 'REVALIDATION', currency: booking.currency, priced: c.priced, basis, coupon: c.coupon });
     });
     throw new AppError('FARE_CHANGED', 'The airline has changed the fare for this flight.', {
       previousTotal: booking.totalAmount,

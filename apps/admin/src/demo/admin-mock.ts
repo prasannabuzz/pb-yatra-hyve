@@ -8,6 +8,7 @@
  * in-memory copy and are reset on reload.
  */
 import { auditDemo } from './audit-mock';
+import { couponDemo } from './coupons-mock';
 import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity, SUPPLIER_VERIFICATION_LABELS, agreementMismatches, agreementState, type SettlementTerms, type SupplierAgreementInput, type SupplierContactInput, type SupplierManagementView, type SupplierVerificationStatus } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
@@ -463,6 +464,7 @@ function summary(b: Rec): BookingSummary {
     pnr: b.pnr,
     totalAmount: b.totalAmount,
     currency: 'NPR',
+    coupon: null,
     holdExpiresAt: b.holdExpiresAt,
     createdAt: b.createdAt,
     segments: b.bus ? [] : b.segments.map((s) => ({ ...s, airlineName: 'Buddha Air' })),
@@ -716,6 +718,7 @@ const support = supportDemo({
     })),
 });
 const audit = auditDemo({ staff, bookings: () => bookings, tickets: () => support.refs() });
+const coupons = couponDemo({ staff, bookings: () => bookings });
 // A few notes so the booking timeline has something to show (3.1).
 {
   const note = (b: Rec | undefined, hoursAfter: number, staffIdx: number, body: string) => {
@@ -1537,6 +1540,7 @@ const routes: [string, RegExp, H][] = [
   ['POST', /^\/users$/, () => (toast('Demo: staff accounts can’t be created in the preview.'), { ok: true })],
   ['PATCH', /^\/users\/([\w-]+)$/, () => (toast('Demo: staff changes are not saved in the preview.'), { ok: true })],
   ...audit.routes,
+  ...coupons.routes,
   [
     'GET',
     /^\/customers$/,

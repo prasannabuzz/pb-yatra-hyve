@@ -12,6 +12,7 @@ import { optionalCustomer } from './modules/auth/auth';
 import { supportRoutes } from './routes/support.routes';
 import { accountRoutes } from './routes/account.routes';
 import { busRoutes } from './routes/bus.routes';
+import { couponRoutes } from './routes/coupons.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { b2bAuthRoutes } from './routes/agencies.routes';
 import { publicRoutes } from './routes/public.routes';
@@ -58,6 +59,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());
   app.use('/api', busRoutes());
+  app.use('/api', couponRoutes());
   app.use('/api', supportRoutes());
   app.use('/api', publicRoutes());
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'Not found')));

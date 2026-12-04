@@ -36,6 +36,8 @@ const busBookingSchema = z.object({
     .max(MAX_BUS_SEATS, `You can book up to ${MAX_BUS_SEATS} seats at a time`),
   contact: contactSchema,
   saveTravellers: z.boolean().optional(),
+  /** A coupon code (4.1). */
+  couponCode: z.string().trim().max(40).nullish(),
 });
 
 const searchSchema = z
@@ -98,7 +100,7 @@ export function busRoutes(): Router {
           body.passengers.map((p) => ({ title: p.title, firstName: p.firstName, lastName: p.lastName, gender: p.gender, dateOfBirth: null, nationality: p.nationality })),
         ).catch((e) => logger.warn({ err: e }, 'Could not save travellers after bus booking'));
       }
-      await audit(req, 'bus.booking.create', { type: 'booking', id: booking.id }, { seats: body.passengers.length });
+      await audit(req, 'bus.booking.create', { type: 'booking', id: booking.id }, { seats: body.passengers.length, ...(booking.couponCode ? { coupon: booking.couponCode } : {}) });
       res.status(201).json({ booking: await toSummary(req.ctx, await getBookingByRef(booking.reference)) });
     }),
   );

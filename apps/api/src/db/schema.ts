@@ -410,6 +410,9 @@ export const bookings = pgTable(
     discountTotal: money('discount_total').notNull().default(0),
     /** Earned by the agency on B2B bookings; not part of what the customer pays. */
     agencyCommissionTotal: money('agency_commission_total').notNull().default(0),
+    /** Coupon (4.1): the code used and its part of `discountTotal`. */
+    couponCode: varchar('coupon_code', { length: 24 }),
+    couponDiscountTotal: money('coupon_discount_total').notNull().default(0),
     totalAmount: money('total_amount').notNull(), // charged to customer
     fareBreakdown: jsonb('fare_breakdown').notNull(),
     pnr: varchar('pnr', { length: 20 }),
@@ -1104,6 +1107,9 @@ export const priceQuotes = pgTable(
     platformRevenue: money('platform_revenue').notNull(),
     /** Full definitions of the rules that were considered, so revalidation re-prices with the same rules. */
     rules: jsonb('rules').notNull(),
+    /** Coupon (4.1): the code and its part of `discount`. */
+    couponCode: varchar('coupon_code', { length: 24 }),
+    couponDiscount: money('coupon_discount').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1129,6 +1135,86 @@ export const priceQuoteLines = pgTable(
     amountTotal: money('amount_total').notNull(),
   },
   (t) => [index('price_quote_lines_quote_idx').on(t.quoteId)],
+);
+
+// ---------------------------------------------------------------- coupons (4.1)
+
+/** Coupon codes for consumer bookings. Terms are in packages/shared/src/coupons.ts. */
+export const coupons = pgTable(
+  'coupons',
+  {
+    id: id(),
+    /** Upper-case, unique for ever (a retired code is never reused). */
+    code: varchar('code', { length: 24 }).notNull().unique(),
+    name: varchar('name', { length: 120 }).notNull(),
+    description: text('description'),
+    /** DRAFT | ACTIVE | PAUSED | RETIRED */
+    status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+    /** PERCENT | FIXED */
+    calc: varchar('calc', { length: 8 }).notNull(),
+    value: numeric('value', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    maxDiscount: money('max_discount'),
+    minSpend: money('min_spend'),
+    /** ProductType[]; null = any. */
+    products: jsonb('products').$type<string[] | null>(),
+    supplierCodes: jsonb('supplier_codes').$type<string[] | null>(),
+    origin: varchar('origin', { length: 8 }),
+    destination: varchar('destination', { length: 8 }),
+    /** EVERYONE | SIGNED_IN | FIRST_BOOKING */
+    audience: varchar('audience', { length: 16 }).notNull().default('EVERYONE'),
+    validFrom: timestamp('valid_from', { withTimezone: true }),
+    validTo: timestamp('valid_to', { withTimezone: true }),
+    maxUses: integer('max_uses'),
+    maxUsesPerCustomer: integer('max_uses_per_customer'),
+    budget: money('budget'),
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('coupons_status_idx').on(t.status),
+    check('coupons_status_chk', sql`${t.status} in ('DRAFT','ACTIVE','PAUSED','RETIRED')`),
+    check('coupons_calc_chk', sql`${t.calc} in ('FIXED','PERCENT')`),
+    check('coupons_audience_chk', sql`${t.audience} in ('EVERYONE','SIGNED_IN','FIRST_BOOKING')`),
+    check('coupons_value_chk', sql`${t.value} > 0 and (${t.calc} = 'FIXED' or ${t.value} <= 100)`),
+    check('coupons_limits_chk', sql`coalesce(${t.maxUses}, 1) > 0 and coalesce(${t.maxUsesPerCustomer}, 1) > 0 and coalesce(${t.budget}, 1) > 0 and coalesce(${t.maxDiscount}, 1) > 0 and coalesce(${t.minSpend}, 0) >= 0`),
+    check('coupons_window_chk', sql`${t.validFrom} is null or ${t.validTo} is null or ${t.validTo} > ${t.validFrom}`),
+  ],
+);
+
+/** One per booking made with a code. Limits count RESERVED and REDEEMED rows. */
+export const couponRedemptions = pgTable(
+  'coupon_redemptions',
+  {
+    id: id(),
+    couponId: uuid('coupon_id')
+      .notNull()
+      .references(() => coupons.id),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .unique()
+      .references(() => bookings.id),
+    code: varchar('code', { length: 24 }).notNull(),
+    customerId: uuid('customer_id').references(() => users.id),
+    /** Lower-case contact email: the per-customer key for guests. */
+    customerEmail: varchar('customer_email', { length: 254 }).notNull(),
+    /** RESERVED | REDEEMED | RELEASED */
+    status: varchar('status', { length: 10 }).notNull().default('RESERVED'),
+    discount: money('discount').notNull(),
+    /** The coupon's terms when the booking was made: a reprice on fare change uses these. */
+    terms: jsonb('terms').notNull(),
+    createdAt: createdAt(),
+    redeemedAt: timestamp('redeemed_at', { withTimezone: true }),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('coupon_redemptions_coupon_idx').on(t.couponId, t.status),
+    index('coupon_redemptions_customer_idx').on(t.couponId, t.customerEmail),
+    check('coupon_redemptions_status_chk', sql`${t.status} in ('RESERVED','REDEEMED','RELEASED')`),
+    check('coupon_redemptions_discount_chk', sql`${t.discount} > 0`),
+  ],
 );
 
 // ---------------------------------------------------------------- ledger & wallets (1.5)

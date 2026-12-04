@@ -33,7 +33,7 @@ apps/
         airports/            sector sync & autocomplete
         search/              search orchestration, offer cache (TTL)
         fares/               airline Net Fare calculator (VAT/GST, PSC)
-        pricing/             pricing rules engine, quotes, rule lifecycle (see pricing.md)
+        pricing/             pricing rules engine, quotes, rule lifecycle (see pricing.md); coupons (see coupons.md)
         ledger/              double-entry ledger, agency wallets, top-ups, statements, integrity check (see ledger.md)
         bookings/            booking service, state machine transitions, revalidation
         payments/            payment service, callbacks, verification

@@ -16,6 +16,7 @@ export const LEDGER_ACCOUNT_TYPES = [
   'CANCELLATION_SUSPENSE',
   'MANUAL_ADJUSTMENTS',
   'GATEWAY_FEES',
+  'PROMOTIONAL_DISCOUNTS',
 ] as const;
 export type LedgerAccountType = (typeof LEDGER_ACCOUNT_TYPES)[number];
 
@@ -24,12 +25,13 @@ export const LEDGER_ACCOUNT_INFO: Record<LedgerAccountType, { label: string; nor
   CUSTOMER_FUNDS: { label: 'Customer funds held', normal: 'CREDIT', help: 'Paid by customers for bookings not yet ticketed or refunded.' },
   REFUNDS_PAYABLE: { label: 'Refunds payable', normal: 'CREDIT', help: 'Refunds approved but not yet paid out.' },
   SUPPLIER_PAYABLE: { label: 'Supplier payable', normal: 'CREDIT', help: 'Net fares owed to a supplier for issued tickets.' },
-  PLATFORM_REVENUE: { label: 'YatraHyve revenue', normal: 'CREDIT', help: 'Markup + service fees − discounts − agency commission on issued tickets.' },
+  PLATFORM_REVENUE: { label: 'YatraHyve revenue', normal: 'CREDIT', help: 'Markup + service fees − discount rules − agency commission on issued tickets. Coupons are booked separately, under Coupon discounts.' },
   GATEWAY_CLEARING: { label: 'Gateway clearing', normal: 'DEBIT', help: 'Money a payment gateway has collected for us and not yet settled.' },
   BANK: { label: 'Bank', normal: 'DEBIT', help: 'Our bank account: agency deposits, customer bank transfers and gateway settlements in; supplier payments out.' },
   CANCELLATION_SUSPENSE: { label: 'Cancellation suspense', normal: 'DEBIT', help: 'Refunds on issued tickets, to be settled with the supplier.' },
   MANUAL_ADJUSTMENTS: { label: 'Manual adjustments', normal: 'DEBIT', help: 'Approved manual wallet corrections.' },
   GATEWAY_FEES: { label: 'Gateway fees', normal: 'DEBIT', help: 'Fees a payment gateway kept from a settlement (an expense).' },
+  PROMOTIONAL_DISCOUNTS: { label: 'Coupon discounts', normal: 'DEBIT', help: 'What coupon codes took off issued tickets (a marketing cost, set against revenue).' },
 };
 
 export const JOURNAL_KINDS = [

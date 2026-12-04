@@ -107,6 +107,8 @@ export interface PriceQuoteView extends PriceQuoteTotals {
   channel: Channel;
   currency: string;
   createdAt: string;
+  /** A coupon used on the booking (4.1); its discount is included in `discount`. */
+  coupon: { code: string; discount: number } | null;
   lines: PriceQuoteLine[];
 }
 

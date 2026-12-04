@@ -40,6 +40,7 @@ export const ACCOUNTS = {
   supplierPayable: (supplier: string): AccountSpec => ({ code: `SUPPLIER_PAYABLE:${supplier}`, type: 'SUPPLIER_PAYABLE', name: `Supplier payable — ${supplier}` }),
   gatewayClearing: (gateway: string): AccountSpec => ({ code: `GATEWAY_CLEARING:${gateway}`, type: 'GATEWAY_CLEARING', name: `Gateway clearing — ${gateway}` }),
   gatewayFees: (): AccountSpec => ({ code: 'GATEWAY_FEES', type: 'GATEWAY_FEES', name: 'Payment gateway fees' }),
+  promotionalDiscounts: (): AccountSpec => ({ code: 'PROMOTIONAL_DISCOUNTS', type: 'PROMOTIONAL_DISCOUNTS', name: 'Coupon discounts' }),
   agencyWallet: (agencyId: string, label: string): AccountSpec => ({ code: `AGENCY_WALLET:${agencyId}`, type: 'AGENCY_WALLET', name: `Wallet — ${label}`, agencyId }),
 };
 
@@ -454,6 +455,7 @@ export function statementCsvOf(title: string, s: StatementLike, labels = { in: '
  *
  *   payment captured   Dr gateway clearing           Cr customer funds
  *   ticket issued      Dr customer funds (total)     Cr supplier payable (net) · Cr revenue · Cr agency wallet (commission, B2B)
+ *                      Dr coupon discounts (a coupon's part, 4.1; revenue is then credited before the coupon)
  *   refund approved    Dr customer funds, or cancellation suspense when the ticket was already issued · Cr refunds payable
  *   refund paid out    Dr refunds payable            Cr gateway clearing
  */
@@ -502,9 +504,11 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     const totalP = paisa(b.totalAmount);
     const netP = paisa(b.netFareTotal);
     const commissionP = b.channel === 'B2B' && b.agencyId ? paisa(b.agencyCommissionTotal) : 0;
-    const revenueP = totalP - netP - commissionP;
+    const couponP = paisa(b.couponDiscountTotal);
+    const revenueP = totalP + couponP - netP - commissionP;
     const lines: JournalLine[] = [
       { account: ACCOUNTS.customerFunds(), amount: npr(totalP), memo: b.reference },
+      ...(couponP > 0 ? [{ account: ACCOUNTS.promotionalDiscounts(), amount: npr(couponP), memo: `Coupon ${b.couponCode ?? ''} ${b.reference}`.replace('  ', ' ') }] : []),
       { account: ACCOUNTS.supplierPayable(b.provider), amount: -npr(netP), memo: `${b.reference} net fare` },
       { account: ACCOUNTS.platformRevenue(), amount: -npr(revenueP), memo: b.reference },
     ];
@@ -516,7 +520,7 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
       bookingId: b.id,
       agencyId: b.agencyId,
       actor: system,
-      metadata: { netFare: npr(netP), revenue: npr(revenueP), agencyCommission: npr(commissionP) },
+      metadata: { netFare: npr(netP), revenue: npr(revenueP), agencyCommission: npr(commissionP), ...(couponP > 0 ? { coupon: b.couponCode, couponDiscount: npr(couponP) } : {}) },
       lines,
     });
   }

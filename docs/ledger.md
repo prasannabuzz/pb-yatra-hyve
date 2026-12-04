@@ -30,12 +30,13 @@ Each journal's entries sum to zero. An account's balance is the sum of its entri
 | `CUSTOMER_FUNDS` | CUSTOMER_FUNDS | credit | Paid by customers, not yet ticketed or refunded. |
 | `REFUNDS_PAYABLE` | REFUNDS_PAYABLE | credit | Refunds approved, not yet paid out. |
 | `SUPPLIER_PAYABLE:<supplier>` | SUPPLIER_PAYABLE | credit | Net fares owed to the supplier for issued tickets. |
-| `PLATFORM_REVENUE` | PLATFORM_REVENUE | credit | Markup + fees − discounts − agency commission. |
+| `PLATFORM_REVENUE` | PLATFORM_REVENUE | credit | Markup + fees − discount rules − agency commission. Coupons are booked separately (4.1). |
 | `GATEWAY_CLEARING:<gateway>` | GATEWAY_CLEARING | debit | Collected by a gateway, not yet settled to our bank. |
 | `BANK` | BANK | debit | Our bank: deposits, bank transfers and gateway settlements received; supplier payments made. |
 | `GATEWAY_FEES` | GATEWAY_FEES | debit | Fees gateways deducted from settlements (3.5). |
 | `CANCELLATION_SUSPENSE` | CANCELLATION_SUSPENSE | debit | Refunds on issued tickets, to recover from the supplier. |
 | `MANUAL_ADJUSTMENTS` | MANUAL_ADJUSTMENTS | debit | Offset for approved manual wallet corrections. |
+| `PROMOTIONAL_DISCOUNTS` | PROMOTIONAL_DISCOUNTS | debit | Coupon discounts on issued tickets, a marketing cost set against revenue (4.1, [coupons.md](coupons.md)). |
 
 Accounts are created on first use.
 
@@ -44,7 +45,7 @@ Accounts are created on first use.
 | Event | Journal kind | Debit | Credit | Idempotency key |
 | --- | --- | --- | --- | --- |
 | Payment verified (SUCCESS) | `PAYMENT_CAPTURED` | Gateway clearing (bank transfer: Bank) | Customer funds | `payment:<id>:captured` |
-| Booking ticketed | `BOOKING_TICKETED` | Customer funds (total) | Supplier payable (net fare), revenue (total − net − commission), agency wallet (commission, B2B) | `booking:<id>:ticketed` |
+| Booking ticketed | `BOOKING_TICKETED` | Customer funds (total), coupon discounts (the coupon's part, 4.1) | Supplier payable (net fare), revenue (total + coupon − net − commission), agency wallet (commission, B2B) | `booking:<id>:ticketed` |
 | Refund approved (by a finance manager, 3.5) | `REFUND_QUEUED` | Cancellation suspense (refund of the payment the ticket used) **or** customer funds (e.g. a duplicate payment) | Refunds payable | `refund:<id>:queued` |
 | Refund paid out | `REFUND_PAID` | Refunds payable | Gateway clearing | `refund:<id>:paid` |
 | Top-up verified | `WALLET_TOPUP` | Bank | Agency wallet | `topup:<id>` |

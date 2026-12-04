@@ -106,7 +106,7 @@ export async function syncPricing(env: Env, d: Db = db()): Promise<number> {
 
 export async function recordQuote(
   tx: Tx,
-  input: { bookingId: string; reason: 'BOOKING' | 'REVALIDATION'; currency: string; priced: PricedResult; basis: PricingBasis },
+  input: { bookingId: string; reason: 'BOOKING' | 'REVALIDATION'; currency: string; priced: PricedResult; basis: PricingBasis; coupon?: { code: string; discount: number } | null },
 ) {
   const t = input.priced.totals;
   const [q] = await tx
@@ -119,6 +119,8 @@ export async function recordQuote(
       currency: input.currency,
       ...t,
       rules: input.basis,
+      couponCode: input.coupon?.code ?? null,
+      couponDiscount: input.coupon?.discount ?? 0,
     })
     .returning({ id: schema.priceQuotes.id });
   if (input.priced.lines.length) {
@@ -159,6 +161,7 @@ export async function quotesFor(bookingId: string): Promise<PriceQuoteView[]> {
     sellingPrice: q.sellingPrice,
     agencyCommission: q.agencyCommission,
     platformRevenue: q.platformRevenue,
+    coupon: q.couponCode ? { code: q.couponCode, discount: q.couponDiscount } : null,
     lines: lines
       .filter((l) => l.quoteId === q.id)
       .map((l) => ({

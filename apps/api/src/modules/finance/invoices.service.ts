@@ -72,7 +72,15 @@ export async function syncBookingInvoices(bookingId: string): Promise<number> {
     const product = PRODUCT_LABELS[b.productType as ProductType] ?? b.productType;
     const lines: InvoiceLineView[] = [
       ...(split.supplierAmount > 0 ? [{ description: `${product} fare collected on behalf of ${sup?.name ?? b.provider} (booking ${b.reference})`, tax: 'EXEMPT' as const, amount: split.supplierAmount }] : []),
-      ...(split.serviceAmount > 0 ? [{ description: `YatraHyve service charges${cfg.vatRate ? `, VAT ${cfg.vatRate}% included` : ''}`, tax: 'TAXABLE' as const, amount: split.serviceAmount }] : []),
+      ...(split.serviceAmount > 0
+        ? [
+            {
+              description: `YatraHyve service charges${b.couponCode && b.couponDiscountTotal > 0 ? `, after coupon ${b.couponCode} (${b.currency} ${b.couponDiscountTotal.toFixed(2)} off)` : ''}${cfg.vatRate ? `, VAT ${cfg.vatRate}% included` : ''}`,
+              tax: 'TAXABLE' as const,
+              amount: split.serviceAmount,
+            },
+          ]
+        : []),
     ];
     try {
       inv = await db().transaction(async (tx) => {

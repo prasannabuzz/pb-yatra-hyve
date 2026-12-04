@@ -3,6 +3,7 @@ import { canTransition, PRODUCT_LIFECYCLES, type BookingStatus, type ProductType
 import { schema, type Tx } from '../db/client';
 import { AppError } from './errors';
 import { notifyBookingStatus } from '../modules/notifications/booking-events';
+import { couponOnTransition } from '../modules/pricing/coupons.service';
 
 export interface Actor {
   /** 'admin' is any staff member (kept for history compatibility); 'agency' is an agency user. */
@@ -54,6 +55,8 @@ export async function transition(
     reason: reason ?? null,
     createdAt: sql`clock_timestamp()` as unknown as Date,
   });
+  // A coupon's use follows the booking: redeemed when paid, given back if it never gets there (4.1).
+  await couponOnTransition(tx, bookingId, to);
   // Customer messages (booking confirmed, paid, ticketed, cancelled) go in the same transaction.
   await notifyBookingStatus(tx, bookingId, cur, to);
   return { from: cur };

@@ -131,6 +131,8 @@ bucket (0–15, 16–30, 31–60, 61+ days) and the last approved top-up.
 - **Lines:**
   - the fare collected for the supplier (net fare, exempt on our invoice);
   - YatraHyve's charges (total − net fare), VAT-inclusive, at `INVOICE_VAT_PERCENT` (default 13).
+    With a coupon (4.1) the line says so ("after coupon CODE (NPR x off)"); its amount is what the customer
+    actually paid us, since a coupon only ever comes off our charges ([coupons.md](coupons.md)).
 - **VAT needs a PAN:** with no `COMPANY_PAN` set, the VAT rate is 0 and the page shows a warning.
 - **Credit notes:** one for each refund paid from the payment that bought the ticket. It refunds the
   supplier's part first, then our charges. Amounts are stored negative and point to the original invoice.

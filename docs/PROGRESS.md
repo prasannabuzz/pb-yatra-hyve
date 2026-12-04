@@ -28,8 +28,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.6 — Support desk: escalation & SLAs | ✅ Done |
 | 3.7 — Audit trail & Operations acceptance | ✅ Done |
 | **Step 4 — CMS** | In progress |
-| 4.1 — Coupons in the pricing engine | ⏭ Next |
-| 4.2 — Coupons and offers in the CMS and on the site | Pending |
+| 4.1 — Coupons in the pricing engine | ✅ Done |
+| 4.2 — Coupons and offers in the CMS and on the site | ⏭ Next |
 | 4.3 — Remaining content types | Pending |
 | 4.4 — SEO management | Pending |
 | 4.5 — Marketing consent and email campaigns | Pending |
@@ -2014,3 +2014,97 @@ Operations was given a keyboard and mobile pass. Details: [audit.md](audit.md).
 **External dependencies:** none.
 
 **Next:** Step 4 — CMS.
+
+---
+
+## 4.1 — Coupons in the pricing engine (2026-12-04)
+
+Coupon codes now work end to end in the API: a customer's code is checked at checkout, taken off the booking,
+held while the booking is unpaid, used when it's paid and given back if the booking never gets there. The
+discount reaches the price quote, the ledger, the invoice and cancellation refunds, and Operations has a
+read-only Coupons page. A coupon only ever takes off our own charges, never the supplier's fare. Details:
+[coupons.md](coupons.md).
+
+**Completed**
+- **Coupon terms** (shared `coupons.ts`): percent or fixed amount, maximum discount, minimum spend; products,
+  suppliers and route; audience (everyone, signed-in, first paid booking); validity window; total uses, uses per
+  customer (account or contact email) and a discount budget; status draft, live, paused or retired.
+- **The discount:** the offer on the price after pricing rules, capped by the maximum, by what's left of the
+  budget and by our margin (markup + fee − discount rules). One code per booking.
+- **Checkout check:** `POST /api/coupons/check` for a flight selection or bus seats returns the price before
+  and after, or 422 `COUPON_NOT_VALID` with one of 13 reasons and wording for the customer. It holds nothing and
+  is rate limited (20 per 10 minutes) against guessing.
+- **Booking with a code:** `couponCode` on `POST /api/bookings` and `POST /api/bus/bookings`. The coupon is
+  checked again inside the booking transaction with the coupon row locked, so the last use can't go twice. A code
+  that no longer applies refuses the booking and books nothing.
+- **The use follows the booking**, in the same transaction as each status change: held when booked, used when
+  paid, given back when the booking expires, fails, is cancelled unpaid or is refunded without a ticket. A ticket
+  cancelled later keeps its coupon used.
+- **Fare changes** keep the coupon on the terms saved at booking time, never more than first promised.
+- **Where it shows:**
+  - booking: `coupon_code`, `coupon_discount_total` (part of `discount_total`), and `coupon` in the booking
+    summary;
+  - price quote: `coupon_code`, `coupon_discount`;
+  - ledger: the ticketed journal debits a new **Coupon discounts** account (`PROMOTIONAL_DISCOUNTS`) and
+    credits revenue before the coupon, so coupon cost is visible on its own;
+  - invoice: the service-charge line names the coupon;
+  - bus cancellation: the refund keeps our service fee only up to what the customer paid of it after discounts
+    (`retainedServiceFee`). This also corrects bookings with a discount rule, which used to keep the full fee.
+- **Operations:** Finance → Coupons (`/coupons`, `pricing.view`): every coupon with its offer, scope, uses (paid
+  and held) and discount given against the budget; a drawer with the terms, usage and each booking that used it
+  (linked), and an audited CSV export of the uses. Booking detail shows the coupon under *Discount*.
+- Demo data (`/preview/admin`): four coupons (live, first-bus-only, paused route offer, retired) with uses on
+  demo bookings.
+
+**Database changes** (migration `0020_coupons`)
+- New tables `coupons` and `coupon_redemptions` (one per booking), with checks on status, calculation,
+  audience, positive limits and the validity window.
+- New columns `bookings.coupon_code`, `bookings.coupon_discount_total`, `price_quotes.coupon_code`,
+  `price_quotes.coupon_discount`, each checked to be between zero and the row's total discount.
+- Applied to a copy of the dev database: existing bookings get no coupon and a zero coupon discount.
+
+**API changes**
+- New: `POST /api/coupons/check`; `GET /api/admin/pricing/coupons`; `GET /api/admin/pricing/coupons/:id`
+  (`format=csv` for the uses).
+- `couponCode` (optional) on both consumer booking endpoints; new error code `COUPON_NOT_VALID` (422).
+- `BookingSummary.coupon` and `PriceQuoteView.coupon` (new fields).
+- New ledger account type `PROMOTIONAL_DISCOUNTS`; new audit action `pricing.coupon.export`; the bus booking
+  audit entry records the coupon.
+- Bus cancellation quotes may now show a smaller kept service fee (see above).
+
+**Tests:** 347/347 pass (327 before, plus 7 unit and 13 integration tests in the two `coupons.test.ts` files).
+- **Unit** (`coupons.test.ts`, 7): the percent, fixed, maximum and margin caps; applying a coupon keeps the quote
+  balanced; every term check; code normalising; the kept service fee.
+- **Integration** (`coupons.test.ts`, 13):
+  - the checkout check for flights and bus seats, and the refusals: unknown, draft, paused, product, supplier,
+    route, minimum spend, not started, ended and sign-in needed;
+  - booking with a code: the total, quote, booking columns, use held then used on payment, the ticketed journal
+    (coupon discounts debited, revenue before the coupon, balanced) and the invoice line;
+  - a code that no longer applies refuses the booking and holds nothing;
+  - the last use held by an unpaid booking and given back when it is cancelled; two bookings racing for the
+    last use (exactly one wins);
+  - per-customer limit by contact email (any case); the budget giving the last booking what's left; first-booking
+    codes;
+  - a fare change keeping the coupon; a paid bus ticket cancelled keeps its coupon and keeps only the part of the
+    fee the customer paid;
+  - Operations: usage and uses listed, CSV export audited, the coupon on booking detail, and 403 without
+    `pricing.view`.
+
+**Checks**
+- typecheck is clean (api, web, admin, cms); all four build;
+- `npm audit --omit=dev`: 0 vulnerabilities;
+- preview: Finance → Coupons list and details drawer.
+
+**Outstanding / notes**
+- **No screen creates coupons yet.** Marketing creates them in the CMS, with approval and within limits
+  Operations sets, in 4.2. Until then `createCoupon` is only used by tests.
+- **No promo code field on the customer site yet** (4.2). The API is ready for it.
+- **Discounts are capped at our margin.** A trip with no fee or markup can't be discounted. Going below the
+  supplier's fare (marketing-funded) needs a decision on invoicing and VAT first.
+- **Agency bookings** can't use coupons; codes don't stack.
+- **Flight cancellations** are resolved by staff, who set the refund amount themselves; they should keep the
+  coupon in mind (the booking detail shows it).
+
+**External dependencies:** none.
+
+**Next:** 4.2 — Coupons and offers in the CMS and on the site.
