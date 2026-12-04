@@ -15,6 +15,7 @@ import { BookingDetailPage } from './pages/BookingDetail';
 import { ReservationsPage, TicketsPage } from './pages/Queues';
 import { PaymentsPage } from './pages/Payments';
 import { CustomerDetailPage, CustomersPage } from './pages/Customers';
+import { AgenciesPage, AgencyDetailPage } from './pages/Agencies';
 import { SuppliersPage } from './pages/Suppliers';
 import { PricingPage } from './pages/Pricing';
 import { CouponsPage } from './pages/Coupons';
@@ -124,6 +125,8 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/support/:ref" element={<SupportTicketPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<CustomerDetailPage />} />
+          <Route path="/agencies" element={<AgenciesPage />} />
+          <Route path="/agencies/:id" element={<AgencyDetailPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/coupons" element={<CouponsPage />} />

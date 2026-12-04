@@ -88,6 +88,18 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
   },
   { event: 'TRAVEL_REMINDER', channel: 'SMS', body: 'YatraHyve: you fly {{departure}}, PNR {{pnr}}. Arrive 1 hour early with photo ID.', enabled: false },
   {
+    event: 'AGENCY_APPLICATION_RECEIVED',
+    channel: 'EMAIL',
+    subject: 'We’ve received the application for {{agencyName}}',
+    body: 'Namaste,\n\nThank you. We’ve received the YatraHyve Business application for {{agencyName}} ({{agencyCode}}) and will review your documents, usually within two working days.\n\nYou can follow it, or answer any questions we ask, here:\n{{portalUrl}}' + SIGN,
+  },
+  {
+    event: 'AGENCY_CHANGES_REQUESTED',
+    channel: 'EMAIL',
+    subject: 'Your YatraHyve Business application needs a change',
+    body: 'Namaste,\n\nWe’ve looked at the application for {{agencyName}} ({{agencyCode}}) and need something from you before we can approve it:\n\n{{reason}}\n\nSign in, make the change and send the application again:\n{{portalUrl}}' + SIGN,
+  },
+  {
     event: 'AGENCY_APPROVED',
     channel: 'EMAIL',
     subject: '{{agencyName}} is approved on YatraHyve Business',
@@ -97,7 +109,25 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     event: 'AGENCY_REJECTED',
     channel: 'EMAIL',
     subject: 'Your YatraHyve Business application',
-    body: 'Namaste,\n\nWe couldn’t approve {{agencyName}} ({{agencyCode}}) for YatraHyve Business.\n\nReason: {{reason}}\n\nReply to this email if you’d like us to review it again.' + SIGN,
+    body: 'Namaste,\n\nWe couldn’t approve {{agencyName}} ({{agencyCode}}) for YatraHyve Business.\n\nReason: {{reason}}\n\nIf you can fix this, sign in, update the application and send it again:\n{{portalUrl}}' + SIGN,
+  },
+  {
+    event: 'AGENCY_SUSPENDED',
+    channel: 'EMAIL',
+    subject: '{{agencyName}} is suspended on YatraHyve Business',
+    body: 'Namaste,\n\nWe’ve suspended {{agencyName}} ({{agencyCode}}) on YatraHyve Business, so your team can’t make bookings for now.\n\nReason: {{reason}}\n\nReply to this email to sort it out with us.' + SIGN,
+  },
+  {
+    event: 'AGENCY_DEACTIVATED',
+    channel: 'EMAIL',
+    subject: 'Your YatraHyve Business account is closed',
+    body: 'Namaste,\n\nThe YatraHyve Business account for {{agencyName}} ({{agencyCode}}) is now closed.\n\nReason: {{reason}}\n\nReply to this email if you think this is a mistake.' + SIGN,
+  },
+  {
+    event: 'AGENCY_PASSWORD_RESET_CODE',
+    channel: 'EMAIL',
+    subject: 'Your YatraHyve Business password reset code',
+    body: 'Namaste,\n\nYour code to reset your YatraHyve Business password is {{code}}. It expires in {{minutes}} minutes.\n\nIf you didn’t ask for this, you can ignore this email; your password hasn’t changed.' + SIGN,
   },
   {
     event: 'WALLET_TRANSACTION',

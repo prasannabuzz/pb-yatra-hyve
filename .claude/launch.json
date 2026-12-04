@@ -55,6 +55,17 @@
         "@yatrahyve/cms"
       ],
       "port": 5175
+    },
+    {
+      "name": "business",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--workspace",
+        "@yatrahyve/business"
+      ],
+      "port": 5176
     }
   ]
 }

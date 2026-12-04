@@ -204,6 +204,16 @@ export const agencies = pgTable(
     email: varchar('email', { length: 254 }).notNull(),
     phone: varchar('phone', { length: 20 }),
     address: text('address'),
+    city: varchar('city', { length: 80 }),
+    website: varchar('website', { length: 200 }),
+    /** Tourism or IATA licence number, when the agency has one. */
+    licenceNumber: varchar('licence_number', { length: 60 }),
+    contactName: varchar('contact_name', { length: 120 }),
+    contactPhone: varchar('contact_phone', { length: 20 }),
+    /** SELF: registered on YatraHyve Business. OPS: created by Operations. */
+    registeredVia: varchar('registered_via', { length: 8 }).notNull().default('OPS'),
+    /** When the agency last sent its application for review. */
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
     status: varchar('status', { length: 16 }).notNull(), // AgencyStatus
     parentAgencyId: uuid('parent_agency_id').references((): AnyPgColumn => agencies.id),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
@@ -226,6 +236,8 @@ export const agencyStatusHistory = pgTable(
     toStatus: varchar('to_status', { length: 16 }).notNull(),
     reason: text('reason'),
     actorId: uuid('actor_id').references(() => staffUsers.id),
+    /** Set when the agency itself made the change (submitting its application). */
+    agencyUserId: uuid('agency_user_id').references((): AnyPgColumn => agencyUsers.id),
     createdAt: createdAt(),
   },
   (t) => [index('agency_status_history_agency_idx').on(t.agencyId, t.createdAt)],
@@ -267,6 +279,79 @@ export const agencyUserRoles = pgTable(
     grantedAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.agencyUserId, t.roleId] })],
+);
+
+/**
+ * Documents an agency sends with its application (5.1). The bytes live in private storage
+ * (AGENCY_DOCS_DIR), never in the public media library, and are only served to the agency and Operations.
+ */
+export const agencyDocuments = pgTable(
+  'agency_documents',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    kind: varchar('kind', { length: 24 }).notNull(), // AgencyDocumentKind
+    fileName: varchar('file_name', { length: 200 }).notNull(),
+    contentType: varchar('content_type', { length: 60 }).notNull(),
+    size: integer('size').notNull(),
+    storageKey: varchar('storage_key', { length: 200 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('PENDING'), // AgencyDocumentStatus
+    reason: text('reason'),
+    uploadedByUserId: uuid('uploaded_by_user_id').references(() => agencyUsers.id),
+    uploadedByStaffId: uuid('uploaded_by_staff_id').references(() => staffUsers.id),
+    reviewedBy: uuid('reviewed_by').references(() => staffUsers.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('agency_documents_agency_idx').on(t.agencyId, t.createdAt)],
+);
+
+/** Contracts and agreements with an agency (5.1): commission agreement, NDA, and so on, with the signed copy. */
+export const agencyContracts = pgTable(
+  'agency_contracts',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    kind: varchar('kind', { length: 24 }).notNull(), // AgencyContractKind
+    title: varchar('title', { length: 200 }).notNull(),
+    reference: varchar('reference', { length: 80 }),
+    startsOn: date('starts_on').notNull(),
+    endsOn: date('ends_on'),
+    notes: text('notes'),
+    fileName: varchar('file_name', { length: 200 }),
+    contentType: varchar('content_type', { length: 60 }),
+    size: integer('size'),
+    storageKey: varchar('storage_key', { length: 200 }),
+    /** Set when Operations ends the agreement early. */
+    terminatedAt: timestamp('terminated_at', { withTimezone: true }),
+    terminatedReason: text('terminated_reason'),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('agency_contracts_agency_idx').on(t.agencyId, t.startsOn)],
+);
+
+/** One-time codes for agency user password reset (5.1). Only a hash of the code is stored. */
+export const agencyPasswordResets = pgTable(
+  'agency_password_resets',
+  {
+    id: id(),
+    agencyUserId: uuid('agency_user_id')
+      .notNull()
+      .references(() => agencyUsers.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('agency_password_resets_user_idx').on(t.agencyUserId, t.createdAt)],
 );
 
 /** Maker-checker: which sensitive actions need a second person, and above what amount. */

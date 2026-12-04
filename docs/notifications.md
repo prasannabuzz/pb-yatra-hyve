@@ -42,7 +42,11 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 | `BOOKING_CANCELLED` | A booking is cancelled (not for drafts abandoned before reservation) | Booking contact | Email |
 | `REFUND_UPDATE` | A refund is approved, and again when it is paid | Booking contact | Email |
 | `TRAVEL_REMINDER` | 18–30 h before the first departure of a ticketed booking (hourly task) | Booking contact | Email (SMS off) |
-| `AGENCY_APPROVED` / `AGENCY_REJECTED` | Operations decides an agency application | Agency email | Email |
+| `AGENCY_APPLICATION_RECEIVED` | An agency sends its application (5.1) | Agency email | Email |
+| `AGENCY_CHANGES_REQUESTED` | Operations sends an application back with what to fix (5.1) | Agency email | Email |
+| `AGENCY_APPROVED` / `AGENCY_REJECTED` | Operations decides an agency application; *approved* also on reactivation | Agency email | Email |
+| `AGENCY_SUSPENDED` / `AGENCY_DEACTIVATED` | Operations suspends or closes an agency, with the reason (5.1) | Agency email | Email |
+| `AGENCY_PASSWORD_RESET_CODE` | An agency user asks to reset their YatraHyve Business password (5.1). Sensitive: wiped once delivered | Agency user | Email |
 | `WALLET_TRANSACTION` | A top-up is credited or rejected, or a manual adjustment is posted | Agency email | Email |
 | `MARKETING_CAMPAIGN` | A CMS email campaign is sent (4.5). The template must keep `{{unsubscribeUrl}}`; a delivery hook skips customers who unsubscribed and adds `List-Unsubscribe` headers. See [marketing.md](marketing.md) | Consenting customers | Email |
 

@@ -1,0 +1,64 @@
+/** Home for an approved agency. Shows only what is live today: the agency, its wallet, and its agreements' basics. */
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Building2, Wallet } from 'lucide-react';
+import type { WalletSummary } from '@yatrahyve/shared';
+import { npr } from '@yatrahyve/ui';
+import { get, message } from '../api';
+import { useBusiness } from '../context';
+import { ErrorNote, KV, Loading, Panel } from '../ui';
+
+function WalletPanel() {
+  const [w, setW] = useState<WalletSummary | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ wallet: WalletSummary }>('/wallet')
+      .then((r) => setW(r.wallet))
+      .catch((e) => setErr(message(e)));
+  }, []);
+  return (
+    <Panel title={<span className="flex items-center gap-2"><Wallet className="h-4 w-4 text-brand-700" aria-hidden /> Wallet</span>}>
+      <ErrorNote msg={err} />
+      {!w && !err ? (
+        <Loading rows={2} />
+      ) : w ? (
+        <KV
+          cols={2}
+          items={[
+            ['Available to spend', <span className="text-lg font-extrabold tabular-nums">{npr(w.available)}</span>],
+            ['Balance', <span className="tabular-nums">{npr(w.balance)}</span>],
+            ['Credit limit', <span className="tabular-nums">{npr(w.creditLimit)}</span>],
+            ['Top-ups waiting', <span className="tabular-nums">{npr(w.pendingTopups)}</span>],
+          ]}
+        />
+      ) : null}
+    </Panel>
+  );
+}
+
+export function OverviewPage() {
+  const { user, can } = useBusiness();
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-sm font-semibold text-ink-faint">Namaste, {user.fullName.split(/\s+/)[0]}</p>
+        <h1 className="mt-1 text-2xl font-extrabold text-ink">{user.agency.name}</h1>
+      </div>
+      <div className="grid gap-6 md:grid-cols-2">
+        {can('b2b.wallet.view') && <WalletPanel />}
+        <Panel title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-brand-700" aria-hidden /> Your agency</span>}>
+          <KV
+            cols={2}
+            items={[
+              ['Agency code', <span className="font-mono">{user.agency.code}</span>],
+              ['Your role', user.roles.map((r) => r.name).join(', ')],
+            ]}
+          />
+          <Link to="/agency" className="mt-4 inline-block text-sm font-semibold text-brand-700 hover:underline">
+            See your agency profile and documents
+          </Link>
+        </Panel>
+      </div>
+    </div>
+  );
+}

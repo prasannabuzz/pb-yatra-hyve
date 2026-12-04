@@ -64,30 +64,40 @@ async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: num
   };
 }
 
-function assertUsable(l: NonNullable<Awaited<ReturnType<typeof load>>>) {
+/** Statuses whose users can sign in to follow their application, before they can do business. */
+const APPLICATION_STATUSES: readonly AgencyStatus[] = ['PENDING', 'UNDER_REVIEW', 'REJECTED'];
+
+/** Can this person have a session at all? Suspended and closed agencies can't sign in. */
+function assertSession(l: NonNullable<Awaited<ReturnType<typeof load>>>) {
   if (!l.isActive) throw new AppError('UNAUTHORIZED', 'Account disabled');
-  if (l.actor.agency.status !== 'APPROVED') {
-    throw new AppError('FORBIDDEN', l.actor.agency.status === 'SUSPENDED' ? 'Your agency is suspended. Contact YatraHyve.' : 'Your agency is not approved yet.');
-  }
+  const st = l.actor.agency.status;
+  if (st === 'SUSPENDED') throw new AppError('FORBIDDEN', 'Your agency is suspended. Contact YatraHyve.');
+  if (st !== 'APPROVED' && !APPLICATION_STATUSES.includes(st)) throw new AppError('FORBIDDEN', 'Your agency’s YatraHyve Business account is closed. Contact YatraHyve.');
   if (!l.actor.permissions.has('b2b.access')) throw new AppError('FORBIDDEN', 'Your account does not have access to YatraHyve Business');
 }
 
-export function requireAgency(...perms: Permission[]) {
+async function authenticate(req: Request) {
+  const t = req.cookies?.[AGENCY_COOKIE];
+  if (!t) throw new AppError('UNAUTHORIZED', 'Sign-in required');
+  let c: AgencyClaims;
+  try {
+    c = jwt.verify(t, req.ctx.env.AGENCY_JWT_SECRET) as AgencyClaims;
+  } catch {
+    throw new AppError('UNAUTHORIZED', 'Session expired');
+  }
+  if (c.kind !== 'agency') throw new AppError('UNAUTHORIZED', 'Sign-in required');
+  const l = await load(c.sub);
+  if (!l) throw new AppError('UNAUTHORIZED', 'Account disabled');
+  if (l.tokenVersion !== c.tv) throw new AppError('UNAUTHORIZED', 'Session ended. Please sign in again.');
+  assertSession(l);
+  return l;
+}
+
+function guard(approvedOnly: boolean, perms: Permission[]) {
   return async (req: Request, _res: Response, next: NextFunction) => {
     try {
-      const t = req.cookies?.[AGENCY_COOKIE];
-      if (!t) throw new AppError('UNAUTHORIZED', 'Sign-in required');
-      let c: AgencyClaims;
-      try {
-        c = jwt.verify(t, req.ctx.env.AGENCY_JWT_SECRET) as AgencyClaims;
-      } catch {
-        throw new AppError('UNAUTHORIZED', 'Session expired');
-      }
-      if (c.kind !== 'agency') throw new AppError('UNAUTHORIZED', 'Sign-in required');
-      const l = await load(c.sub);
-      if (!l) throw new AppError('UNAUTHORIZED', 'Account disabled');
-      if (l.tokenVersion !== c.tv) throw new AppError('UNAUTHORIZED', 'Session ended. Please sign in again.');
-      assertUsable(l);
+      const l = await authenticate(req);
+      if (approvedOnly && l.actor.agency.status !== 'APPROVED') throw new AppError('FORBIDDEN', 'Your agency is not approved yet.');
       if (perms.length && !perms.some((p) => l.actor.permissions.has(p))) throw new AppError('FORBIDDEN', 'You do not have permission for this action');
       req.agencyUser = l.actor;
       next();
@@ -96,6 +106,11 @@ export function requireAgency(...perms: Permission[]) {
     }
   };
 }
+
+/** Business features: the agency must be APPROVED. */
+export const requireAgency = (...perms: Permission[]) => guard(true, perms);
+/** Any signed-in agency user, approved or still applying (their application, their session). */
+export const requireAgencySession = (...perms: Permission[]) => guard(false, perms);
 
 export function agencyPrincipal(a: AgencyActor): SessionPrincipal & { agency: AgencyActor['agency'] } {
   return { id: a.id, email: a.email, fullName: a.fullName, roles: a.roles.map(({ code, name }) => ({ code, name })), permissions: [...a.permissions].sort(), agency: a.agency };
@@ -115,10 +130,21 @@ export async function agencyLogin(req: Request, res: Response): Promise<AgencyAc
   }
   const l = await load(u.id);
   if (!l) throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
-  assertUsable(l);
+  assertSession(l);
   await db().update(schema.agencyUsers).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(schema.agencyUsers.id, u.id));
   issue(res, req.ctx, { id: u.id, tokenVersion: u.tokenVersion });
   req.agencyUser = l.actor;
   await audit(req, 'b2b.login', { type: 'agency', id: l.actor.agency.id });
+  return l.actor;
+}
+
+/** Sign in a just-registered agency admin (5.1). */
+export async function startAgencySession(req: Request, res: Response, userId: string): Promise<AgencyActor> {
+  const l = await load(userId);
+  if (!l) throw new AppError('UNAUTHORIZED', 'Account disabled');
+  assertSession(l);
+  await db().update(schema.agencyUsers).set({ lastLoginAt: new Date() }).where(eq(schema.agencyUsers.id, userId));
+  issue(res, req.ctx, { id: userId, tokenVersion: l.tokenVersion });
+  req.agencyUser = l.actor;
   return l.actor;
 }

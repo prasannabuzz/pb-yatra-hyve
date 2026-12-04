@@ -9,12 +9,13 @@ Milestone 1.1. Authoritative code: `packages/shared/src/permissions.ts` (catalog
 |---|---|---|---|
 | Customer | `users` | Customer site | `ey_session` / `JWT_SECRET` |
 | Staff (operations, finance, content…) | `staff_users` | Operations and/or CMS | `ey_admin` / `ADMIN_JWT_SECRET`, `ey_cms` / `CMS_JWT_SECRET` |
-| Agency user | `agency_users` | YatraHyve Business (portal arrives in Step 5) | `yh_b2b` / `AGENCY_JWT_SECRET` |
+| Agency user | `agency_users` | YatraHyve Business (`apps/business`, 5.1) | `yh_b2b` / `AGENCY_JWT_SECRET` |
 
 - **One staff account per person.** Which apps they can open follows from their roles: `ops.access` for
   Operations, `cms.access` for the CMS. Each app still has its own cookie and secret, so a CMS session can
   never call `/api/admin/*` and vice versa.
-- Agency users can sign in only while their agency is `APPROVED`.
+- Agency users of an agency that is still applying (`PENDING`, `UNDER_REVIEW`, `REJECTED`) can sign in, but see
+  only their application. Business features need `APPROVED`. Suspended and closed agencies can't sign in (5.1).
 - Production refuses to start unless the four JWT secrets are set and all different.
 
 ## Permissions and roles
@@ -84,12 +85,16 @@ Wallet and credit handlers arrive with the ledger in 1.5.
 approval policy (on by default). Approving a refund is a separate step from paying it, and someone other than
 the person who started the refund does it. See [finance.md](finance.md).
 
-## Agencies (foundation only)
+## Agencies
 
-`agencies` (with optional parent for sub-agents), `agency_status_history`, `agency_users`, `agency_user_roles`.
-Status machine: `PENDING → UNDER_REVIEW → APPROVED`, with `REJECTED`, `SUSPENDED`, `INACTIVE`. Every change is
-logged with actor and reason. Operations API: `/api/admin/agencies` (list, detail, create, status, add user).
-The onboarding screens (documents, KYC review, contracts) come with the Business portal.
+`agencies` (with optional parent for sub-agents), `agency_status_history`, `agency_users`, `agency_user_roles`,
+and since 5.1 `agency_documents`, `agency_contracts` and `agency_password_resets`.
+- **Status machine:** `PENDING → UNDER_REVIEW → APPROVED`, with `REJECTED`, `SUSPENDED`, `INACTIVE`.
+- **Every change is logged** with who made it (staff, or the agency user who sent the application) and the
+  reason.
+- **Registration, documents, review, contracts and the Operations API:** [agencies.md](agencies.md).
+- **Permission `b2b.profile.manage`** (edit the agency's details and documents) was added in 5.1. Agency Admin
+  has it; on an existing database `syncRbac` adds it to the Agency Admin role once.
 
 ## Migration from the eYatra accounts
 

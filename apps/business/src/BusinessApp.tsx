@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { get, post, type AgencyUser } from './api';
+import { BusinessProvider, useBusiness } from './context';
+import { Shell } from './Shell';
+import { ForgotPassword, Register, SignIn } from './pages/Auth';
+import { ApplicationPage } from './pages/Application';
+import { OverviewPage } from './pages/Overview';
+import { ErrorNote } from './ui';
+
+function SignedIn() {
+  const { approved } = useBusiness();
+  return (
+    <Shell>
+      <Routes>
+        {/* Until it is approved, the agency sees its application and nothing else. */}
+        <Route path="/" element={approved ? <OverviewPage /> : <ApplicationPage />} />
+        <Route path="/agency" element={approved ? <ApplicationPage /> : <Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Shell>
+  );
+}
+
+export function BusinessApp() {
+  const [user, setUser] = useState<AgencyUser | null | undefined>(undefined);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      setUser((await get<{ user: AgencyUser }>('/auth/me')).user);
+      setBlocked(null);
+    } catch (e) {
+      // 403: signed in, but the agency is suspended or closed. Show why rather than a sign-in form.
+      setBlocked((e as { status?: number }).status === 403 ? (e as Error).message : null);
+      setUser(null);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    const on = () => setUser(null);
+    window.addEventListener('b2b:unauthorized', on);
+    return () => window.removeEventListener('b2b:unauthorized', on);
+  }, [refresh]);
+  const logout = useCallback(async () => {
+    await post('/auth/logout').catch(() => undefined);
+    setBlocked(null);
+    setUser(null);
+  }, []);
+  if (user === undefined) return null;
+  if (!user)
+    return (
+      <Routes>
+        <Route path="/register" element={<Register onDone={setUser} />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route
+          path="*"
+          element={
+            <>
+              {blocked && (
+                <div className="fixed inset-x-0 top-0 z-50 p-3">
+                  <div className="mx-auto max-w-lg">
+                    <ErrorNote msg={blocked} />
+                  </div>
+                </div>
+              )}
+              <SignIn onDone={(u) => (setBlocked(null), setUser(u))} />
+            </>
+          }
+        />
+      </Routes>
+    );
+  return (
+    <BusinessProvider user={user} logout={logout} refresh={refresh}>
+      <SignedIn />
+    </BusinessProvider>
+  );
+}

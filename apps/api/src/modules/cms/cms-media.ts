@@ -17,7 +17,7 @@ export interface IMediaStorage {
   remove(key: string): Promise<void>;
 }
 
-class LocalDiskStorage implements IMediaStorage {
+export class LocalDiskStorage implements IMediaStorage {
   constructor(private readonly root: string) {}
   private file(key: string) {
     // Keys are generated server-side; still refuse anything that could escape the root.

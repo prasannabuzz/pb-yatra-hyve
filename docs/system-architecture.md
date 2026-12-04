@@ -55,7 +55,8 @@ docs/
  Customer browser ──► apps/web ──┐                      ┌──► Buddha Air API (sandbox/prod)
                                  │  HTTPS /api/*        │
  Staff browser ───► apps/admin ──┼──► apps/api ─────────┼──► eSewa / Khalti / Fonepay
-                                 │   (Express)          │
+   (and apps/cms)                │   (Express)          │
+ Agency browser ─► apps/business ┤                      │
                                  │      │               └──► SMTP
                                  │      ▼
                                  │  PostgreSQL

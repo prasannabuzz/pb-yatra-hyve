@@ -11,13 +11,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "npm run dev --workspace @yatrahyve/api & npm run dev --workspace @yatrahyve/web & npm run dev --workspace @yatrahyve/admin & npm run dev --workspace @yatrahyve/cms & wait",
+    "dev": "npm run dev --workspace @yatrahyve/api & npm run dev --workspace @yatrahyve/web & npm run dev --workspace @yatrahyve/admin & npm run dev --workspace @yatrahyve/cms & npm run dev --workspace @yatrahyve/business & wait",
     "dev:api": "npm run dev --workspace @yatrahyve/api",
     "dev:web": "npm run dev --workspace @yatrahyve/web",
     "dev:admin": "npm run dev --workspace @yatrahyve/admin",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspace @yatrahyve/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:cms": "npm run dev --workspace @yatrahyve/cms"
+    "dev:cms": "npm run dev --workspace @yatrahyve/cms",
+    "dev:business": "npm run dev --workspace @yatrahyve/business"
   }
 }

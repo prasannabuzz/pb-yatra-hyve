@@ -120,6 +120,7 @@ export const PERMISSIONS = [
 
   // ---------------------------------------------------------------- Business portal (agency users)
   { code: 'b2b.access', audience: 'AGENCY', group: 'Business portal', label: 'Sign in to YatraHyve Business' },
+  { code: 'b2b.profile.manage', audience: 'AGENCY', group: 'Business portal', label: "Edit the agency's details and documents" },
   { code: 'b2b.booking.view', audience: 'AGENCY', group: 'Business portal', label: "View the agency's bookings" },
   { code: 'b2b.booking.create', audience: 'AGENCY', group: 'Business portal', label: 'Search and book for customers' },
   { code: 'b2b.booking.cancel', audience: 'AGENCY', group: 'Business portal', label: 'Request cancellations' },
@@ -263,7 +264,11 @@ export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
 export const AGENCY_STATUSES = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED', 'INACTIVE'] as const;
 export type AgencyStatus = (typeof AGENCY_STATUSES)[number];
-/** Allowed agency status changes (spec §4.2). Only APPROVED agencies can sign in. */
+/**
+ * Allowed agency status changes (spec §4.2). UNDER_REVIEW → PENDING is Operations asking for changes.
+ * Agency users can sign in while PENDING, UNDER_REVIEW or REJECTED to see their application; only
+ * APPROVED agencies can use the portal's business features.
+ */
 export const AGENCY_TRANSITIONS: Record<AgencyStatus, readonly AgencyStatus[]> = {
   PENDING: ['UNDER_REVIEW', 'REJECTED'],
   UNDER_REVIEW: ['APPROVED', 'REJECTED', 'PENDING'],

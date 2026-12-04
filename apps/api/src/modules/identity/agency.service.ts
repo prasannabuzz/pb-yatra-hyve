@@ -10,7 +10,7 @@ import { env } from '../../config/env';
 
 /**
  * Agency foundation used by identity: create an agency, move it through its statuses, add users.
- * Full onboarding (documents, contracts, KYC review screens) arrives with the Business portal.
+ * Self-registration, documents and contracts are in agency-onboarding.ts (5.1).
  */
 
 export interface NewAgency {
@@ -20,7 +20,13 @@ export interface NewAgency {
   email: string;
   phone?: string | null;
   address?: string | null;
+  city?: string | null;
+  website?: string | null;
+  licenceNumber?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
   parentAgencyId?: string | null;
+  registeredVia?: 'SELF' | 'OPS';
 }
 
 async function nextAgencyCode(d: Db): Promise<string> {
@@ -43,7 +49,7 @@ export async function createAgency(input: NewAgency, actorId: string | null, d: 
       .insert(schema.agencies)
       .values({ ...input, email: input.email.toLowerCase(), code, status: 'PENDING' })
       .returning();
-    await tx.insert(schema.agencyStatusHistory).values({ agencyId: a.id, fromStatus: null, toStatus: 'PENDING', actorId, reason: 'Created' });
+    await tx.insert(schema.agencyStatusHistory).values({ agencyId: a.id, fromStatus: null, toStatus: 'PENDING', actorId, reason: input.registeredVia === 'SELF' ? 'Registered on YatraHyve Business' : 'Created' });
     return a;
   });
 }
@@ -62,12 +68,13 @@ export async function changeAgencyStatus(agencyId: string, to: AgencyStatus, act
       .returning();
     if (!updated) throw new AppError('CONFLICT', 'Agency status changed meanwhile; reload and retry');
     await tx.insert(schema.agencyStatusHistory).values({ agencyId, fromStatus: from, toStatus: to, actorId, reason });
-    if (to === 'APPROVED' || to === 'REJECTED') {
-      const vars = { agencyName: updated.tradeName ?? updated.legalName, agencyCode: updated.code, portalUrl: `${env().PUBLIC_WEB_URL.replace(/\/$/, '')}/business`, reason };
+    // The agency hears about every decision. Reactivating a suspended or closed agency is announced as an approval.
+    const event = ({ APPROVED: 'AGENCY_APPROVED', REJECTED: 'AGENCY_REJECTED', PENDING: 'AGENCY_CHANGES_REQUESTED', SUSPENDED: 'AGENCY_SUSPENDED', INACTIVE: 'AGENCY_DEACTIVATED' } as const)[to as Exclude<AgencyStatus, 'UNDER_REVIEW'>];
+    if (event) {
       await notify(tx, {
-        event: to === 'APPROVED' ? 'AGENCY_APPROVED' : 'AGENCY_REJECTED',
+        event,
         to: { email: updated.email, phone: updated.phone },
-        vars,
+        vars: { agencyName: updated.tradeName ?? updated.legalName, agencyCode: updated.code, portalUrl: env().PUBLIC_BUSINESS_URL.replace(/\/$/, ''), reason },
         // One per status change, so a re-approval after suspension is announced too.
         dedupeKey: `agency:${agencyId}:${to}:${Date.now()}`,
         agencyId,
@@ -86,7 +93,7 @@ export async function createAgencyUser(
     const [agency] = await tx.select().from(schema.agencies).where(eq(schema.agencies.id, input.agencyId));
     if (!agency || agency.deletedAt) throw new AppError('NOT_FOUND', 'Agency not found');
     const [exists] = await tx.select({ id: schema.agencyUsers.id }).from(schema.agencyUsers).where(eq(schema.agencyUsers.email, email));
-    if (exists) throw new AppError('CONFLICT', 'An agency user with this email already exists');
+    if (exists) throw new AppError('CONFLICT', 'A YatraHyve Business account with this email already exists. Sign in, or use a different email.');
     const roleIds = await roleIdsByCode(tx, input.roleCodes, 'AGENCY');
     const [u] = await tx
       .insert(schema.agencyUsers)

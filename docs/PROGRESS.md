@@ -35,8 +35,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 4.5 — Marketing consent and email campaigns | ✅ Done |
 | 4.6 — CMS users and CMS acceptance | ✅ Done |
 | **Step 5 — YatraHyve Business (B2B portal)** | In progress |
-| 5.1 — Business app, agency registration and verification | ⏭ Next |
-| 5.2 — B2B booking engine: flights and buses | Pending |
+| 5.1 — Business app, agency registration and verification | ✅ Done |
+| 5.2 — B2B booking engine: flights and buses | ⏭ Next |
 | 5.3 — Agency customers | Pending |
 | 5.4 — Agency pricing, own markup and commissions | Pending |
 | 5.5 — Wallet, credit, invoices and statements in the portal | Pending |
@@ -2723,3 +2723,148 @@ DMARC.
 Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider.
 
 **Next:** Step 5 — B2B agency portal (plan first).
+
+---
+
+## 5.1 — Business app, agency registration and verification
+
+**Completed**
+- **YatraHyve Business** (`apps/business`, port 5176 in development, `:8083` in Docker).
+  - **Its own look:** a dark brand sidebar and a split sign-in screen. It reuses the shared buttons, panels and
+    notes, so it behaves like the other YatraHyve apps.
+  - **Signed out:** sign in, *Forgot your password?* (6-digit email code), and a three-step registration (your
+    business, office and contact, your sign-in) that checks each step before moving on.
+  - **Navigation comes from the user's permissions and the agency's status.** An agency that is still applying
+    sees only *Application*. An approved agency sees *Overview* and *Agency profile*. Later milestones add their
+    entries with their permissions.
+  - **Application page:**
+    - progress (details, documents, review, approved);
+    - a banner for the current status, quoting what Operations last asked for;
+    - editable business details;
+    - each required document with its review status and the reason it was turned down;
+    - optional documents;
+    - *Send application*, with a note;
+    - the history.
+
+    Everything locks during review. Users without `b2b.profile.manage` see it read-only.
+  - **Overview** (approved agencies) shows only real data: the agency, the user's role, and the live wallet
+    balance, credit limit and pending top-ups (`b2b.wallet.view`).
+  - **Mobile:** the menu is a drawer, and there is no sideways scroll at 375px.
+  - **Accessibility:** labelled fields with announced errors, a skip link, and step progress with
+    `aria-current`.
+- **Registration and the application, end to end in the API** (see [agencies.md](agencies.md)):
+  - **Public registration** creates a `PENDING` agency and its Agency Admin in one transaction and signs them
+    in. Duplicate PAN/VAT numbers and emails are refused.
+  - **Agencies still applying can sign in but do nothing else.** Every business route stays `APPROVED`-only.
+    Suspended and closed agencies can't sign in.
+  - **Sending the application** needs the PAN/VAT number and both required documents (company registration and
+    PAN/VAT certificate).
+  - **Agency password reset:** hashed 6-digit codes, 5 tries, 15 minutes; a reset ends every session and lifts
+    any lock.
+- **Private document storage.** Documents and signed contracts are stored outside the CMS media library, in
+  `AGENCY_DOCS_DIR`, under server-generated keys.
+  - **Uploads:** PDF, JPEG or PNG, checked by content; 10 MB each; 20 per agency.
+  - **Serving:** only to the agency's own users and staff with `agency.view`. Files go out `no-store`,
+    `nosniff` and sandboxed.
+  - **Audit:** every staff view is audited.
+- **Operations → Agencies** (new nav item under Customers, `agency.view`).
+  - **List:** tabs per status, starting with *To review* (oldest application first). Search by code, name,
+    email, PAN or city; filter by source (registered online or added by Operations); documents waiting; pages.
+  - **Agency page:**
+    - business details, with *Edit*;
+    - documents: open (audited), accept, or *Not accepted* with a reason; Operations can also upload;
+    - the actions allowed from the current status, each asking for a reason the agency sees: *Start review*,
+      *Ask for changes*, *Approve*, *Reject*, *Suspend*, *Close account*, *Reactivate*;
+    - what still blocks approval;
+    - people, with *Add user* (temporary password);
+    - sub-agents;
+    - contracts and agreements: add with an optional signed copy, attach or replace the signed copy, open it,
+      end it early with a reason; the state comes from the dates;
+    - the history, with staff names.
+  - **First approval** is refused until both required documents are accepted. Reactivation skips this check.
+- **The agency is emailed at every step:** application received, changes requested, approved or reactivated,
+  rejected, suspended, closed, and the password reset code. Links use `PUBLIC_BUSINESS_URL`; before, they used
+  the customer site's `/business`, which doesn't exist.
+- **Deploy:**
+  - nginx server block `:8083` for Business: its own CSP, `noindex`, 12 MB uploads, and 404 for the Operations
+    and CMS APIs;
+  - the customer host now returns 404 for `/api/b2b/*`;
+  - the admin host accepts 12 MB uploads;
+  - Dockerfile, compose (port and `agency-docs` volume), `npm run dev` and `dev:business`, and a launch config.
+
+**Database changes:** migration `0024_agency_onboarding`.
+- **New tables:**
+  - `agency_documents`: kind, file, status, reason, who uploaded and reviewed, soft delete;
+  - `agency_contracts`: kind, title, reference, dates, notes, signed copy, ended early with reason, created by;
+  - `agency_password_resets`.
+- **`agencies` gains** `city`, `website`, `licence_number`, `contact_name`, `contact_phone`, `registered_via`
+  (default `OPS`, so existing agencies are unchanged) and `submitted_at`.
+- **`agency_status_history.agency_user_id`:** set when the agency itself sends the application.
+
+**API changes**
+- **New, `/api/b2b`:**
+  - `POST /register`;
+  - `POST /auth/password/forgot`, `/verify`, `/reset`;
+  - `GET`/`PATCH /application`;
+  - `POST /application/documents?kind=`, `GET /application/documents/:id/file`,
+    `DELETE /application/documents/:id`;
+  - `POST /application/submit`.
+- **Changed, `/api/b2b/auth/me` and `/auth/login`:** they now succeed for agencies that are still applying.
+  Business routes are unchanged (`APPROVED` only).
+- **`/api/admin/agencies`:**
+  - **list** gains `q`, `via`, `page`, `counts` and `docsWaiting`;
+  - **detail** adds documents, contracts, `approvalBlockers` and named history;
+  - **new:** `PATCH /:id`, document upload, file and review, and contracts (create, file, view, terminate);
+  - **`POST /:id/status`** refuses a first approval without accepted documents (409, with `blockers`).
+- **New permission:** `b2b.profile.manage` (Agency Admin).
+- **New notification events:** `AGENCY_APPLICATION_RECEIVED`, `AGENCY_CHANGES_REQUESTED`, `AGENCY_SUSPENDED`,
+  `AGENCY_DEACTIVATED`, `AGENCY_PASSWORD_RESET_CODE` (sensitive). Their default templates are created at boot.
+- **New env:** `AGENCY_DOCS_DIR` (default `.data/agency-docs`). Tests use a throwaway temporary directory.
+
+**Tests:** 426 in 41 files (4.6 had 414): 415 pass. The 11 that fail are the time-of-day failures below, not 5.1. New: `agency-onboarding.test.ts` (12); `identity-rbac.test.ts` updated.
+- **`agency-onboarding.test.ts` (12):**
+  - registration and duplicates;
+  - an agency still applying is signed in but blocked from business routes;
+  - details editing;
+  - uploads: checked by content, private storage, safe headers, not reachable through the media route;
+  - sending needs the required documents and locks the application;
+  - Operations list, search, document view (audited), rejection with reason, *ask for changes*;
+  - the agency sees the message, replaces the document and resends;
+  - approval blocked until documents are accepted, then approved with the Business URL in the email;
+  - suspension, reactivation without documents, closure, and the emails for each;
+  - rejection and resending;
+  - Booking Agents can read but not change the application;
+  - agencies can't reach each other's files;
+  - Operations uploads and edits;
+  - contracts (validation, signed copy, download headers, states, end early, audit);
+  - password reset (unknown email, sensitive code, wrong code, reuse, old session ended).
+- **`identity-rbac.test.ts`:** updated for the new sign-in rule and the document gate on approval.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build.
+- **In the browser pane on localhost**, with generated test values in the local dev database:
+  - registered a test agency through the three steps (field errors shown on an empty step);
+  - landed on its application, uploaded both required documents, and sent it; the page locked and showed the
+    review banner;
+  - the document link returned the PDF with `no-store` and a sandbox CSP;
+  - checked the layout at 375px and at 1280px. Fixed the mobile menu's close button, which overlapped the
+    "Business" label.
+
+**Outstanding / notes**
+- **Operations → Agencies has not been checked in a browser.** There's no local staff account I may use (as in
+  4.2–4.6). It is typechecked and its API is covered by the tests. To check it: sign in to Operations locally
+  with the `ADMIN_BOOTSTRAP_*` account. The test agency *Gorkha Test Travels* (AG00001) is waiting in *To
+  review* in the local dev database.
+- **Time-of-day test failures, not caused by 5.1:** the full run was made between 00:00 and 05:45 Nepal time, when the UTC date is still the previous day. Eleven date-window tests fail then: audit-log ×3, finance ×4, ledger ×1 (wallet statement), operations-acceptance ×2, support-sla ×1. They fail the same way on 33e936f with the 5.1 changes stashed, and pass outside that window. Fixing their date handling is a separate change.
+- **No virus scanning of uploads**, and **no PAN/VAT lookup** against the tax office; staff check the
+  certificate.
+- **Operations isn't alerted to new applications** except by the *To review* count.
+- **Creating an agency from Operations** has no screen (API only); agencies register themselves.
+- **Agency staff management in the portal** is 5.7.
+
+**External dependencies:**
+- a public host name and TLS for YatraHyve Business (`PUBLIC_BUSINESS_URL`);
+- SMTP, already needed, for the application and reset emails;
+- a backed-up volume for `AGENCY_DOCS_DIR` in production.
+
+**Next:** 5.2 — B2B booking engine: flights and buses.

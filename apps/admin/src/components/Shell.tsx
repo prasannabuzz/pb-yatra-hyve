@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
+import { Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -112,6 +112,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       items: [
         { to: '/support', label: 'Support', Icon: LifeBuoy, badge: alerts?.openSupportTickets, perm: ['support.ticket.view'] },
         { to: '/customers', label: 'Customers', Icon: Users, perm: ['customer.view'] },
+        { to: '/agencies', label: 'Agencies', Icon: Briefcase, perm: ['agency.view'] },
       ],
     },
     {

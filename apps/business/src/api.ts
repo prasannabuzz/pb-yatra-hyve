@@ -1,0 +1,52 @@
+import type { AgencyApplicationView, AgencyStatus, Permission } from '@yatrahyve/shared';
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string, readonly details?: any) {
+    super(message);
+  }
+}
+
+/** Every YatraHyve Business call goes through here (session cookie + CSRF header). */
+export async function api<T = any>(method: string, url: string, body?: unknown, init: { raw?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+  const res = await fetch(`/api/b2b${url}`, {
+    method,
+    credentials: 'include',
+    headers: {
+      'X-Requested-With': 'yatrahyve',
+      ...(init.raw ? { 'Content-Type': init.raw.type || 'application/octet-stream' } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...init.headers,
+    },
+    body: init.raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
+  });
+  const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+  if (!res.ok) {
+    if (res.status === 401 && !url.startsWith('/auth/')) window.dispatchEvent(new Event('b2b:unauthorized'));
+    throw new ApiError(res.status, json?.error?.code ?? 'ERROR', json?.error?.message ?? 'Something went wrong. Please try again.', json?.error?.details);
+  }
+  return json as T;
+}
+
+export const get = <T = any>(u: string) => api<T>('GET', u);
+export const post = <T = any>(u: string, b: unknown = {}) => api<T>('POST', u, b);
+export const patch = <T = any>(u: string, b: unknown = {}) => api<T>('PATCH', u, b);
+export const del = <T = any>(u: string) => api<T>('DELETE', u);
+
+/** Upload a file's bytes; the name travels in a header. */
+export const upload = <T = any>(u: string, file: File) => api<T>('POST', u, undefined, { raw: file, headers: { 'X-File-Name': encodeURIComponent(file.name) } });
+
+export const message = (e: unknown, fallback = 'Something went wrong. Please try again.') => (e instanceof ApiError ? e.message : fallback);
+
+export interface AgencyUser {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: { code: string; name: string }[];
+  permissions: Permission[];
+  agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };
+}
+
+export type Application = AgencyApplicationView;
+
+export const dt = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '—';
+export const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);

@@ -189,7 +189,7 @@ describe('maker-checker', () => {
 });
 
 describe('agencies & YatraHyve Business sign-in', () => {
-  it('only approved agencies can sign in; suspension ends access', async () => {
+  it('agencies still applying see only their application; approval opens the portal; suspension ends access', async () => {
     const mgr = await ops('agencies@staff.test', 'AGENCY_MANAGER');
     const support = await ops('support-ag@staff.test', 'CUSTOMER_SUPPORT');
     expect((await support.post('/api/admin/agencies').send({ legalName: 'Nope', email: 'x@y.test' })).status).toBe(403);
@@ -199,10 +199,19 @@ describe('agencies & YatraHyve Business sign-in', () => {
 
     const portal = supertest.agent(h.app);
     const login = () => portal.post('/api/b2b/auth/login').set(H).send({ email: 'owner@himalayantreks.test', password: PW });
-    expect((await login()).status).toBe(403); // not approved yet
+    // 5.1: a pending agency can sign in to follow its application, but not do business.
+    expect((await login()).status).toBe(200);
+    expect((await portal.get('/api/b2b/wallet')).status).toBe(403);
     expect((await mgr.post(`/api/admin/agencies/${a.id}/status`).send({ status: 'APPROVED', reason: 'skip review' })).status).toBe(409);
     await mgr.post(`/api/admin/agencies/${a.id}/status`).send({ status: 'UNDER_REVIEW', reason: 'Documents received' });
-    await mgr.post(`/api/admin/agencies/${a.id}/status`).send({ status: 'APPROVED', reason: 'PAN verified' });
+    // Approval needs the required documents on file and accepted.
+    expect((await mgr.post(`/api/admin/agencies/${a.id}/status`).send({ status: 'APPROVED', reason: 'PAN verified' })).status).toBe(409);
+    for (const kind of ['REGISTRATION_CERTIFICATE', 'PAN_VAT_CERTIFICATE']) {
+      const d = await mgr.agent.post(`/api/admin/agencies/${a.id}/documents?kind=${kind}`).set(H).set('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1.4 test'));
+      expect(d.status).toBe(201);
+      await mgr.post(`/api/admin/agencies/${a.id}/documents/${d.body.document.id}/review`).send({ decision: 'ACCEPTED' });
+    }
+    expect((await mgr.post(`/api/admin/agencies/${a.id}/status`).send({ status: 'APPROVED', reason: 'PAN verified' })).status).toBe(200);
     const ok = await login();
     expect(ok.status).toBe(200);
     expect(ok.body.user.agency).toMatchObject({ id: a.id, status: 'APPROVED' });

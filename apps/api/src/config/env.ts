@@ -49,6 +49,8 @@ const EnvSchema = z.object({
   /** Local directory for uploaded media (use a mounted volume in production). */
   MEDIA_STORAGE_DIR: z.string().default('.data/media'),
   MEDIA_MAX_UPLOAD_MB: z.coerce.number().positive().max(50).default(10),
+  /** 5.1: private directory for agency documents and contracts. Never served by the public media route. */
+  AGENCY_DOCS_DIR: z.string().default('.data/agency-docs'),
   /** Seconds public CMS responses may be cached (in-process and by browsers). */
   CMS_CACHE_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
   /** 4.5: marketing campaigns go into the outbox this many at a time, one batch every CAMPAIGN_BATCH_SECONDS. */

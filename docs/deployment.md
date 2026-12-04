@@ -68,7 +68,9 @@ docker compose up -d --build
 ```
 
 * `migrate` runs Drizzle migrations once, then `api` starts.
-* `web` (nginx) serves the customer site on `:8080` and the admin site on `:8081`, both reverse-proxying `/api` to the API. The customer host returns 404 for `/api/admin/*`.
+* `web` (nginx) serves the customer site on `:8080`, the admin site on `:8081`, the CMS on `:8082` and **YatraHyve Business** (the agency portal, 5.1) on `:8083`, all reverse-proxying `/api` to the API. The customer host returns 404 for `/api/admin/*` and `/api/b2b/*`; the Business host returns 404 for `/api/admin/*` and `/api/cms/admin/*`.
+* Set `PUBLIC_BUSINESS_URL` to the Business host's public HTTPS origin (agency emails link there, and it is allowed by CORS). The Business host is public, because agencies register there, but is not indexed.
+* Agency documents and signed contracts are stored in the `agency-docs` volume (`AGENCY_DOCS_DIR=/data/agency-docs`). They are KYC records: **back the volume up** with the database, and keep it off any public path. See [agencies.md](agencies.md).
 * The customer host serves `/sitemap.xml` and `/robots.txt` from the CMS, and fills each page's head tags (title, description, canonical, Open Graph, JSON-LD) from `/api/cms/head` with SSI (4.4). Check after deploying: `curl -s https://<site>/destinations/pokhara | grep canonical`.
 * Put TLS in front (load balancer, Caddy or certbot). Set `PUBLIC_WEB_URL`, `PUBLIC_ADMIN_URL` and `PUBLIC_API_URL` to the public HTTPS origins (`PUBLIC_API_URL` = customer origin, because `/api` is proxied there; eSewa/Khalti call back to it).
 * Restrict the admin host (`:8081`) by VPN or IP allow-list at the edge.
