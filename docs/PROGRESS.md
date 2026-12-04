@@ -27,7 +27,13 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.5 — Finance: payments, refunds & reconciliation | ✅ Done |
 | 3.6 — Support desk: escalation & SLAs | ✅ Done |
 | 3.7 — Audit trail & Operations acceptance | ✅ Done |
-| Step 4 — CMS | ⏭ Next |
+| **Step 4 — CMS** | In progress |
+| 4.1 — Coupons in the pricing engine | ⏭ Next |
+| 4.2 — Coupons and offers in the CMS and on the site | Pending |
+| 4.3 — Remaining content types | Pending |
+| 4.4 — SEO management | Pending |
+| 4.5 — Marketing consent and email campaigns | Pending |
+| 4.6 — CMS users and CMS acceptance | Pending |
 | Steps 5–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -82,6 +88,45 @@ Gaps against the spec's Step 3 list:
 
 Agencies (onboarding, KYC, commissions, wallets as the agency sees them) are Step 5. Operations already has the
 agency status, wallet, credit and top-up controls those will build on.
+
+
+**Step 4 plan.** The spec's acceptance criterion: *an authorized content editor can create, preview, approve and
+publish content that becomes visible on the Consumer application.* Marketing users must be able to change the
+customer-facing experience without code changes and without access to operational financial functions.
+
+Already in place from Steps 1–2 (see [cms-architecture.md](cms-architecture.md)):
+- the separate CMS app on the shared staff identity (1.1), with its own session and a `cms.*` permission matrix
+  for the spec's CMS roles (administrator, content manager, content editor, marketing manager, SEO manager);
+- one content model with draft → review → approve → publish or schedule, versions and restore, signed preview on
+  the real site, media with optimised variants, sanitised rich text, ETag-cached public APIs and a sitemap;
+- homepage sections (order, visibility, headings), hero and search tab, banners, destinations, flight and bus
+  routes, articles, features, static pages with FAQs, display-only promotions, navigation and footer;
+- per-entry SEO fields (title, description, canonical URL, Open Graph, robots); every CMS write audited and
+  covered by the route test (3.7).
+
+The acceptance criterion already holds for today's content types. Gaps against the spec's Step 4 list:
+- **no coupon codes.** Pricing has automatic `DISCOUNT` rules but no codes, usage limits, budgets or target
+  audience, and promotions that mention a discount rely on the editor ticking "pricing supports this";
+- **no discount campaigns or offers page**, and checkout has no promo code field;
+- destinations lack country, city, popularity, travel guides, their own page and SEO; blogs aren't separate from
+  articles; FAQs live only inside pages; seasonal campaigns and recommended products have no homepage section;
+- no structured data (JSON-LD), sitemap covers pages and articles only, no managed robots.txt, and crawlers that
+  don't run JavaScript see no metadata;
+- no marketing consent or unsubscribe, so promotional campaigns (deferred from 1.6) can't be sent;
+- no end-to-end test of the Step 4 acceptance criterion, and no check that marketing roles can't reach
+  Operations or finance.
+
+| Milestone | Scope |
+|---|---|
+| 4.1 | Coupons in the pricing engine: `coupons` and `coupon_redemptions`; percent or fixed, cap per booking, minimum spend; eligible products, suppliers, routes and channel; target audience (everyone, signed-in, first booking); validity window, total uses, per-customer uses and a discount budget. Quote with a code (flight and bus), reserve on booking, confirm on payment, release on expiry or cancellation; the discount posted in the ledger, shown on invoices and handled in refunds. Operations: read-only coupon and redemption report for finance |
+| 4.2 | Coupons and offers in the CMS: marketing managers create coupons through the CMS workflow (approval before going live) within limits Operations sets (`pricing.manage`: maximum percent, budget); usage and discount given shown without ledger access. Promotions link to a coupon, replacing the manual pricing confirmation. Customer site: promo code at flight and bus checkout, an Offers page and campaign promotions |
+| 4.3 | Remaining content types: destinations (country, city, description, gallery, popularity, featured, travel guides, SEO, a `/destinations/:slug` page); blogs alongside travel guides and articles; FAQs as their own type (categories, order) feeding the Help centre; homepage sections for seasonal campaigns and recommended products |
+| 4.4 | SEO management: JSON-LD (Organization, Article, FAQPage, BreadcrumbList, destinations), canonical and Open Graph image on every type, sitemap covering destinations and offers, managed robots.txt, server-side meta tags for crawlers, and an SEO overview of missing fields for the SEO manager |
+| 4.5 | Marketing consent and email campaigns: consent at registration and in the account (with a consent log), signed one-click unsubscribe (`List-Unsubscribe`), a suppression list; campaigns composed in the CMS, approved before sending, sent to consenting customers in batches through the outbox, with sent, failed and unsubscribed counts |
+| 4.6 | CMS user management: fill what the users screen lacks (it already lists users, roles and last sign-in) and add checks that marketing and content roles can't reach Operations or finance; the Step 4 acceptance test (an editor creates, previews, gets approval and publishes; the content appears on the consumer API) across content types and a coupon; a CMS mobile and accessibility pass |
+
+Featured packages need a tours product, which is Step 6; the homepage section is added then. Sending campaigns
+needs a production email provider (SMTP is already supported); SMS campaigns wait for an SMS provider (1.6).
 
 ---
 
