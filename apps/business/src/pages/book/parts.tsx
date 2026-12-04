@@ -34,7 +34,11 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
         <dt className="font-bold text-ink">Your net cost</dt>
         <dd className="text-base font-extrabold tabular-nums text-ink">{npr(money.net)}</dd>
       </div>
-      <p className="text-xs text-ink-faint">You pay the customer fare. The commission is credited to your wallet when the ticket is issued.</p>
+      <p className="text-xs text-ink-faint">
+        {money.commissionReversed
+          ? 'The ticket was refunded, so the commission has been taken back from your wallet.'
+          : 'You pay the customer fare. The commission is credited to your wallet when the ticket is issued, and taken back if the ticket is refunded.'}
+      </p>
     </dl>
   );
 }

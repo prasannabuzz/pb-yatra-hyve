@@ -30,6 +30,12 @@ portal screens in `apps/business/src/pages/book/`, `Bookings.tsx`, `BookingDetai
   - **Your net cost:** fare minus commission.
 - **When the commission is paid:** it is credited to the agency's wallet when the ticket is issued (ledger,
   1.5), not taken off the payment.
+- **When it is taken back:** if the issued ticket is refunded, the whole commission is debited from the wallet
+  (journal `COMMISSION_REVERSED`) when Finance approves the first refund of the ticket's payment. It is taken
+  once, whatever the refund amount: a cancellation with the airline's or operator's charge kept still undoes the
+  sale. A cancellation with no refund leaves the commission with the agency. The debit can take the wallet below
+  zero, as any amount the agency owes; the next booking then needs credit or a top-up. The booking page says
+  when the commission was taken back.
 - **The exact quote** before booking: `POST /flights/quote` `{outboundOfferId, inboundOfferId?}` and
   `POST /bus/quote` `{tripId, seatNumbers}`. Both use the same rules booking will use, and return
   `{total, commission, net, currency}`.
@@ -140,9 +146,6 @@ Every booking, payment and cancellation is audited (`b2b.booking.create`, `b2b.b
 
 ## Not built yet
 
-- **Commission on cancelled bookings is not reversed.** The commission is credited when the ticket is issued.
-  If the booking is then cancelled and refunded, the agency keeps it. Whether to claw it back (or refund net of
-  it) is a business decision. Until then, Finance can adjust the wallet by hand.
 - **The agency's own markup** on top of the B2B price (the fare its customer pays) is 5.4. Today the customer
   fare is YatraHyve's B2B price.
 - **Saved agency customers** to pick passengers and contacts from are 5.3.

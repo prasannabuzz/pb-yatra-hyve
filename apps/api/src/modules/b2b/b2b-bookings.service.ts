@@ -60,9 +60,14 @@ async function userNames(ids: (string | null)[]): Promise<Map<string, string>> {
 export async function agencyBookingDetail(ctx: AppContext, b: BookingRow): Promise<B2bBookingDetail> {
   const names = await userNames([b.agencyUserId]);
   const invoices = await invoicesForBooking(b.id);
+  const [reversed] = await db()
+    .select({ id: schema.ledgerJournals.id })
+    .from(schema.ledgerJournals)
+    .where(eq(schema.ledgerJournals.idempotencyKey, `booking:${b.id}:commission-reversed`))
+    .limit(1);
   return {
     booking: await toSummary(ctx, b),
-    money: b2bMoney(b),
+    money: { ...b2bMoney(b), ...(reversed ? { commissionReversed: true } : {}) },
     bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
     invoices: invoices.map((i) => ({ id: i.id, number: i.number, kind: i.kind, issuedAt: i.issuedAt, total: i.total })),
   };

@@ -43,6 +43,8 @@ export interface B2bMoney {
   /** Total minus commission: the agency's net cost. */
   net: number;
   currency: string;
+  /** The commission was taken back from the wallet because the issued ticket was refunded (detail only). */
+  commissionReversed?: boolean;
 }
 
 export interface B2bBookingListItem {

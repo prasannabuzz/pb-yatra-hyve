@@ -457,6 +457,8 @@ export function statementCsvOf(title: string, s: StatementLike, labels = { in: '
  *   ticket issued      Dr customer funds (total)     Cr supplier payable (net) · Cr revenue · Cr agency wallet (commission, B2B)
  *                      Dr coupon discounts (a coupon's part, 4.1; revenue is then credited before the coupon)
  *   refund approved    Dr customer funds, or cancellation suspense when the ticket was already issued · Cr refunds payable
+ *   commission back    Dr agency wallet (the commission credited at ticketing) · Cr revenue: once, when the first
+ *                      refund of an issued B2B ticket is approved (5.2). The sale is undone, so the commission is too.
  *   refund paid out    Dr refunds payable            Cr gateway clearing
  */
 /** Where money from a payment method lands. */
@@ -500,10 +502,10 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     .from(schema.bookingStatusHistory)
     .where(and(eq(schema.bookingStatusHistory.bookingId, b.id), eq(schema.bookingStatusHistory.toStatus, 'TICKETED')))
     .limit(1);
+  const commissionP = b.channel === 'B2B' && b.agencyId ? paisa(b.agencyCommissionTotal) : 0;
   if (ticketed) {
     const totalP = paisa(b.totalAmount);
     const netP = paisa(b.netFareTotal);
-    const commissionP = b.channel === 'B2B' && b.agencyId ? paisa(b.agencyCommissionTotal) : 0;
     const couponP = paisa(b.couponDiscountTotal);
     const revenueP = totalP + couponP - netP - commissionP;
     const lines: JournalLine[] = [
@@ -546,6 +548,24 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
         { account: ACCOUNTS.refundsPayable(), amount: -r.amount, memo: b.reference },
       ],
     });
+    // Refunding an issued agency ticket takes back the commission it earned, once per booking, whatever the
+    // refund amount: a cancellation with charges still undoes the sale. Posted with the first approved refund.
+    if (fromTicket && commissionP > 0) {
+      await post({
+        idempotencyKey: `booking:${b.id}:commission-reversed`,
+        kind: 'COMMISSION_REVERSED',
+        description: `Commission reversed for ${b.reference} (refunded)`,
+        bookingId: b.id,
+        refundId: r.id,
+        agencyId: b.agencyId,
+        actor: system,
+        metadata: { agencyCommission: npr(commissionP) },
+        lines: [
+          { account: await walletSpec(db(), b.agencyId!), amount: npr(commissionP), memo: `Commission reversed ${b.reference}` },
+          { account: ACCOUNTS.platformRevenue(), amount: -npr(commissionP), memo: b.reference },
+        ],
+      });
+    }
     if (r.status === 'PROCESSED') {
       const gw = pays.find((p) => p.id === r.paymentId)?.gateway ?? 'unknown';
       const toWallet = gw === 'wallet' && !!b.agencyId;
@@ -598,6 +618,14 @@ async function bookingsMissingJournals(): Promise<string[]> {
         where r.status in ('PENDING','PROCESSED')
           and (not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':queued')
                or (r.status = 'PROCESSED' and not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':paid')))
+      union
+      select b.id from bookings b
+        where b.channel = 'B2B' and b.agency_id is not null and b.agency_commission_total > 0
+          and exists (select 1 from ledger_journals j where j.idempotency_key = 'booking:' || b.id || ':ticketed')
+          and exists (select 1 from ledger_journals j where j.kind = 'REFUND_QUEUED' and j.booking_id = b.id
+                        and exists (select 1 from ledger_entries e join ledger_accounts a on a.id = e.account_id
+                                    where e.journal_id = j.id and a.type = 'CANCELLATION_SUSPENSE'))
+          and not exists (select 1 from ledger_journals j where j.idempotency_key = 'booking:' || b.id || ':commission-reversed')
     ) x`);
   return ((rows as unknown as { rows?: { id: string }[] }).rows ?? (rows as unknown as { id: string }[])).map((r) => r.id);
 }

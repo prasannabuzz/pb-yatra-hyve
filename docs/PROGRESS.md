@@ -2905,6 +2905,10 @@ Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider
     tickets, customer, payments, cancellation and refund, price breakdown, documents, cancel panel.
   - **Bookings list:** cards on phones and tablets, a table from 1024px; filters fold away on phones.
   - **Navigation:** *New booking* and *Bookings*, by permission; shortcut cards on the Overview.
+- **Commission clawback** (decided after the first 5.2 commit): when an issued agency ticket is refunded, the
+  whole commission is taken back from the agency's wallet as Finance approves the first refund (journal
+  `COMMISSION_REVERSED`, once per booking; the ledger check backfills it). No refund, no clawback. The booking
+  page says so.
 - **Fixed on the way:** the bus seat map was priced with the stored basis of the trip's latest search,
   whatever channel made it. A B2B price could reach a consumer (and the other way round). It is now priced for
   the caller.
@@ -2938,7 +2942,9 @@ Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider
   - no funds, so the wallet shows as unavailable;
   - bus: search, seat map priced per caller, quote, book, pay, instant cancel;
   - list filters (stage, product, booked by, text, dates);
-  - a suspended agency gets 403.
+  - a suspended agency gets 403;
+  - commission clawback: nothing while the refund waits for Finance, taken once when approved (not again for a
+    second refund), shown on the booking, and the ledger check stays clean.
 - **`payments-methods.test.ts`:** updated for the B2B gateway rows.
 
 **Checks**
@@ -2955,9 +2961,6 @@ Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider
     statuses, misleading e-ticket text on a cancelled booking, and the invoice title without VAT.
 
 **Outstanding / notes**
-- **Commission isn't reversed when a ticketed booking is cancelled and refunded.** The agency keeps the
-  commission credited at ticketing. Whether to claw it back is a business decision; until then Finance can
-  adjust the wallet by hand.
 - **Operations screens** (Payment methods' agencies tab, bookings) were not checked in a browser, for the same
   reason as 4.2–5.1: no local staff account I may use.
 - **Not in 5.2:** saved agency customers (5.3), the agency's own markup (5.4), wallet top-up by gateway,

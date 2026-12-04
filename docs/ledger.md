@@ -47,6 +47,7 @@ Accounts are created on first use.
 | Payment verified (SUCCESS) | `PAYMENT_CAPTURED` | Gateway clearing (bank transfer: Bank) | Customer funds | `payment:<id>:captured` |
 | Booking ticketed | `BOOKING_TICKETED` | Customer funds (total), coupon discounts (the coupon's part, 4.1) | Supplier payable (net fare), revenue (total + coupon − net − commission), agency wallet (commission, B2B) | `booking:<id>:ticketed` |
 | Refund approved (by a finance manager, 3.5) | `REFUND_QUEUED` | Cancellation suspense (refund of the payment the ticket used) **or** customer funds (e.g. a duplicate payment) | Refunds payable | `refund:<id>:queued` |
+| Issued agency ticket refunded (5.2) | `COMMISSION_REVERSED` | Agency wallet (the commission credited at ticketing) | Revenue | `booking:<id>:commission-reversed` (once per booking, with the first approved refund of the ticket's payment) |
 | Refund paid out | `REFUND_PAID` | Refunds payable | Gateway clearing | `refund:<id>:paid` |
 | Top-up verified | `WALLET_TOPUP` | Bank | Agency wallet | `topup:<id>` |
 | Manual adjustment | `WALLET_ADJUSTMENT` | Wallet or manual adjustments, by direction | the other | `adjustment:<requestId>` |

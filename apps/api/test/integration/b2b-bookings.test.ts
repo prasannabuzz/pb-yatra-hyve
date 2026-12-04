@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { BusSeatLayout, BusTrip } from '@yatrahyve/shared';
 import { db, schema } from '../../src/db/client';
 import { changeAgencyStatus, createAgency, createAgencyUser } from '../../src/modules/identity/agency.service';
-import { decideTopup, requestTopup } from '../../src/modules/ledger/ledger.service';
+import { decideTopup, requestTopup, runLedgerCheck, syncBookingLedger } from '../../src/modules/ledger/ledger.service';
 import { MockBusSupplier } from '../../src/integrations/buses/mock/mock-bus.supplier';
 import { createHarness, futureDate, waitFor, type Harness } from '../support/harness';
 import { insertStaff } from '../support/staff';
@@ -173,6 +173,27 @@ describe('B2B flight booking (5.2)', () => {
     const c = await booker.post(`/api/b2b/bookings/${ref}/cancel`).set(H).send({ reason: 'Customer changed plans' });
     expect(c.status).toBe(200);
     expect(c.body.booking.status).toBe('CANCELLATION_REQUESTED');
+
+    // Once Finance approves the refund of the issued ticket, the commission goes back: once, whatever the amount.
+    const [bk] = await db().select().from(schema.bookings).where(eq(schema.bookings.reference, ref));
+    const [pay] = await db().select().from(schema.payments).where(and(eq(schema.payments.bookingId, bk.id), eq(schema.payments.status, 'SUCCESS')));
+    const reversal = () => db().select().from(schema.ledgerJournals).where(eq(schema.ledgerJournals.idempotencyKey, `booking:${bk.id}:commission-reversed`));
+    await db().insert(schema.refunds).values({ bookingId: bk.id, paymentId: pay.id, status: 'REQUESTED', amount: NET + MARKUP - 1000, reason: 'Cancelled, airline charge kept' });
+    await syncBookingLedger(bk.id);
+    expect(await reversal()).toHaveLength(0); // still waiting for Finance
+    await db().update(schema.refunds).set({ status: 'PENDING' }).where(eq(schema.refunds.bookingId, bk.id));
+    await syncBookingLedger(bk.id);
+    await syncBookingLedger(bk.id);
+    const [j] = await reversal();
+    expect(j).toMatchObject({ kind: 'COMMISSION_REVERSED', agencyId: bk.agencyId });
+    expect((await booker.get(`/api/b2b/bookings/${ref}`)).body.money).toMatchObject({ commission: COMMISSION, commissionReversed: true });
+    expect((await admin.get('/api/b2b/wallet')).body.wallet.balance).toBeCloseTo(after - COMMISSION, 2);
+    // A second refund on the same booking doesn't take it again, and the ledger still balances.
+    await db().insert(schema.refunds).values({ bookingId: bk.id, paymentId: pay.id, status: 'PENDING', amount: 500, reason: 'Goodwill' });
+    await syncBookingLedger(bk.id);
+    expect(await reversal()).toHaveLength(1);
+    expect((await admin.get('/api/b2b/wallet')).body.wallet.balance).toBeCloseTo(after - COMMISSION, 2);
+    expect((await runLedgerCheck()).ok).toBe(true);
   });
 
   it('pays through a gateway enabled for agencies, and the gateway sends the user back to YatraHyve Business', async () => {
