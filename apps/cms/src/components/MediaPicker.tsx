@@ -86,7 +86,7 @@ export function MediaPicker({ open, onClose, onPick, folder = 'general' }: { ope
         className="relative mb-4 max-w-sm"
       >
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or alt text" className="h-9 w-full rounded-lg border border-line-strong pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none" />
+        <input type="search" aria-label="Search media" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or alt text" className="h-9 w-full rounded-lg border border-line-strong pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none" />
       </form>
       {!items ? (
         <div className="flex justify-center py-10">

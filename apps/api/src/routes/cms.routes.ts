@@ -60,7 +60,7 @@ const uuid = z.string().uuid();
 const TRANSITIONS = ['submit', 'approve', 'reject', 'publish', 'schedule', 'unpublish', 'archive'] as const;
 
 function cmsUserOut(a: CmsActor) {
-  return { id: a.sub, email: a.email, fullName: a.fullName, role: a.role, roles: a.roles, isCmsAdmin: a.isCmsAdmin, policy: a.policy };
+  return { id: a.sub, email: a.email, fullName: a.fullName, role: a.role, roles: a.roles, isCmsAdmin: a.isCmsAdmin, policy: a.policy, mustChangePassword: a.mustChangePassword };
 }
 
 /** Staff with at least one CMS role, with their CMS role and whether their access is CMS-only. */
@@ -73,13 +73,19 @@ async function cmsStaff() {
   const ids = [...new Set(links.filter((l) => cmsCodes.has(l.code)).map((l) => l.staffUserId))];
   if (!ids.length) return [];
   const users = await db()
-    .select({ id: schema.staffUsers.id, email: schema.staffUsers.email, fullName: schema.staffUsers.fullName, isActive: schema.staffUsers.isActive, lastLoginAt: schema.staffUsers.lastLoginAt, createdAt: schema.staffUsers.createdAt, lockedUntil: schema.staffUsers.lockedUntil })
+    .select({ id: schema.staffUsers.id, email: schema.staffUsers.email, fullName: schema.staffUsers.fullName, isActive: schema.staffUsers.isActive, lastLoginAt: schema.staffUsers.lastLoginAt, createdAt: schema.staffUsers.createdAt, lockedUntil: schema.staffUsers.lockedUntil, mustChangePassword: schema.staffUsers.mustChangePassword })
     .from(schema.staffUsers)
     .where(and(inArray(schema.staffUsers.id, ids), isNull(schema.staffUsers.deletedAt)))
     .orderBy(asc(schema.staffUsers.fullName));
+  // Content assigned to each person (not deleted), so disabling someone shows what needs a new owner.
+  const assigned = await db()
+    .select({ id: schema.cmsEntries.assignedTo, n: sql<number>`count(*)::int` })
+    .from(schema.cmsEntries)
+    .where(and(inArray(schema.cmsEntries.assignedTo, ids), isNull(schema.cmsEntries.deletedAt)))
+    .groupBy(schema.cmsEntries.assignedTo);
   return users.map((u) => {
     const codes = links.filter((l) => l.staffUserId === u.id).map((l) => l.code);
-    return { ...u, role: (CMS_ROLES.find((c) => codes.includes(c)) ?? null) as (typeof CMS_ROLES)[number] | null, cmsOnly: codes.every((c) => cmsCodes.has(c)) };
+    return { ...u, assignedCount: assigned.find((a) => a.id === u.id)?.n ?? 0, role: (CMS_ROLES.find((c) => codes.includes(c)) ?? null) as (typeof CMS_ROLES)[number] | null, cmsOnly: codes.every((c) => cmsCodes.has(c)) };
   });
 }
 
@@ -130,9 +136,10 @@ export function cmsAdminRoutes(): Router {
       const body = parse(z.object({ currentPassword: z.string().min(1).max(128), newPassword: z.string().min(12, 'Use at least 12 characters').max(128) }), req.body);
       const [u] = await db().select().from(schema.staffUsers).where(eq(schema.staffUsers.id, me(req).sub));
       if (!(await verifyPassword(body.currentPassword, u.passwordHash))) throw new AppError('VALIDATION_ERROR', 'Current password is incorrect');
+      if (body.newPassword === body.currentPassword) throw new AppError('VALIDATION_ERROR', 'Choose a password different from the current one');
       // New password signs the person out everywhere (both apps); this session is re-issued.
       await db().transaction(async (tx) => {
-        await tx.update(schema.staffUsers).set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date() }).where(eq(schema.staffUsers.id, u.id));
+        await tx.update(schema.staffUsers).set({ passwordHash: await hashPassword(body.newPassword), mustChangePassword: false, updatedAt: new Date() }).where(eq(schema.staffUsers.id, u.id));
         await bumpTokenVersion(tx, u.id);
       });
       issueStaffSession(res, req.ctx, 'cms', { id: u.id, tokenVersion: u.tokenVersion + 1 });
@@ -649,6 +656,8 @@ export function cmsAdminRoutes(): Router {
       );
       if (body.role === 'CMS_ADMIN' && !me(req).isCmsAdmin) throw new AppError('FORBIDDEN', 'Only a CMS Administrator can create CMS Administrators');
       const u = await createStaff({ email: body.email, fullName: body.fullName, password: body.password, roleCodes: [body.role], grantedBy: me(req).sub });
+      // The administrator chose this password: the person replaces it at first sign-in.
+      await db().update(schema.staffUsers).set({ mustChangePassword: true }).where(eq(schema.staffUsers.id, u.id));
       await cmsAudit(req, 'user.create', { type: 'staff_user', id: u.id }, { role: body.role, email: maskValue(body.email) });
       res.status(201).json({ id: u.id });
     }),
@@ -660,14 +669,31 @@ export function cmsAdminRoutes(): Router {
     asyncHandler(async (req, res) => {
       const id = parse(uuid, req.params.id);
       const body = parse(
-        z.object({ role: z.enum(CMS_ROLES).optional(), isActive: z.boolean().optional(), fullName: z.string().trim().min(2).max(120).optional(), password: z.string().min(12, 'Use at least 12 characters').max(128).optional(), unlock: z.boolean().optional() }),
+        z.object({
+          role: z.enum(CMS_ROLES).optional(),
+          isActive: z.boolean().optional(),
+          fullName: z.string().trim().min(2).max(120).optional(),
+          password: z.string().min(12, 'Use at least 12 characters').max(128).optional(),
+          unlock: z.boolean().optional(),
+          /** End every session of this person now (both apps). */
+          signOut: z.boolean().optional(),
+          /** Hand the content assigned to this person to someone else (usually when disabling them). */
+          reassignTo: uuid.nullable().optional(),
+        }),
         req.body,
       );
-      if (id === me(req).sub && (body.role || body.isActive === false)) throw new AppError('CONFLICT', 'You cannot change your own role or disable yourself');
+      if (id === me(req).sub && (body.role || body.isActive === false || body.signOut)) throw new AppError('CONFLICT', 'You cannot change your own role, disable yourself or end your own sessions here');
+      if (id === me(req).sub && body.password) throw new AppError('CONFLICT', 'Change your own password from My account');
       const target = (await cmsStaff()).find((u) => u.id === id);
       if (!target) throw new AppError('NOT_FOUND', 'User not found');
       if (!target.cmsOnly) throw new AppError('FORBIDDEN', 'This person also works in Operations; manage their account from YatraHyve Operations');
       if ((target.role === 'CMS_ADMIN' || body.role === 'CMS_ADMIN') && !me(req).isCmsAdmin) throw new AppError('FORBIDDEN', 'Only a CMS Administrator can change CMS Administrators');
+      let reassigned = 0;
+      if (body.reassignTo) {
+        if (body.reassignTo === id) throw new AppError('VALIDATION_ERROR', 'Choose someone else to take over the content');
+        const to = (await cmsStaff()).find((u) => u.id === body.reassignTo && u.isActive);
+        if (!to) throw new AppError('VALIDATION_ERROR', 'The person taking over must be an active CMS user');
+      }
       if (body.role) {
         const scope = await roleIdsByCode(db(), CMS_ROLES);
         await replaceStaffRoles(id, await roleIdsByCode(db(), [body.role]), { scope, grantedBy: me(req).sub });
@@ -678,16 +704,25 @@ export function cmsAdminRoutes(): Router {
           .set({
             ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
             ...(body.fullName ? { fullName: body.fullName } : {}),
-            ...(body.password ? { passwordHash: await hashPassword(body.password) } : {}),
+            // An administrator chose this password: the person replaces it at their next sign-in.
+            ...(body.password ? { passwordHash: await hashPassword(body.password), mustChangePassword: true } : {}),
             ...(body.unlock || body.password ? { failedLogins: 0, lockedUntil: null } : {}),
             updatedAt: new Date(),
           })
           .where(eq(schema.staffUsers.id, id));
-        if (body.isActive === false || body.password) await bumpTokenVersion(tx, id);
+        if (body.isActive === false || body.password || body.signOut) await bumpTokenVersion(tx, id);
+        if (body.reassignTo !== undefined) {
+          const moved = await tx
+            .update(schema.cmsEntries)
+            .set({ assignedTo: body.reassignTo })
+            .where(and(eq(schema.cmsEntries.assignedTo, id), isNull(schema.cmsEntries.deletedAt)))
+            .returning({ id: schema.cmsEntries.id });
+          reassigned = moved.length;
+        }
       });
       const { password, ...meta } = body;
-      await cmsAudit(req, 'user.update', { type: 'staff_user', id }, { ...meta, passwordReset: !!password });
-      res.json({ ok: true });
+      await cmsAudit(req, 'user.update', { type: 'staff_user', id }, { ...meta, passwordReset: !!password, ...(body.reassignTo !== undefined ? { reassigned } : {}) });
+      res.json({ ok: true, reassigned });
     }),
   );
 

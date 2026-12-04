@@ -4,7 +4,7 @@ import { ExternalLink, Loader2, Monitor, RefreshCw, Smartphone, Tablet } from 'l
 import { CMS_TYPE_LABELS } from '@yatrahyve/shared';
 import { ApiError, get, previewUrl, type Entry } from '../api';
 import { editPath } from './Dashboard';
-import { Btn, ErrorNote, LiveBadge, Loading, Notice, PageHeader, Panel, Select, StatusBadge, cx } from '../components/ui';
+import { Btn, ErrorNote, LiveBadge, Loading, Notice, PageHeader, Panel, SearchBox, Select, StatusBadge, cx } from '../components/ui';
 
 const DEVICES = {
   desktop: { w: 1280, h: 800, label: 'Desktop', Icon: Monitor },
@@ -92,11 +92,14 @@ export function PreviewPage() {
 
 /** Global content search (top bar). */
 export function SearchPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  const [text, setText] = useState(q);
+  useEffect(() => setText(q), [q]);
   const [rows, setRows] = useState<Entry[] | null>(null);
   useEffect(() => {
     setRows(null);
+    if (!q) return;
     get<{ entries: Entry[] }>(`/entries?q=${encodeURIComponent(q)}`).then((r) => setRows(r.entries)).catch(() => setRows([]));
   }, [q]);
   const grouped = useMemo(() => {
@@ -106,8 +109,11 @@ export function SearchPage() {
   }, [rows]);
   return (
     <div>
-      <PageHeader title={`Search: “${q}”`} subtitle={rows ? `${rows.length} result${rows.length === 1 ? '' : 's'}` : undefined} />
-      {!rows ? <Loading /> : !rows.length ? <Notice>No content matches “{q}”.</Notice> : (
+      <PageHeader title={q ? `Search: “${q}”` : 'Search content'} subtitle={q && rows ? `${rows.length} result${rows.length === 1 ? '' : 's'}` : undefined} />
+      <div className="mb-4 max-w-md">
+        <SearchBox value={text} onChange={setText} placeholder="Search pages, articles, banners…" onSubmit={() => text.trim() && setParams({ q: text.trim() })} />
+      </div>
+      {!q ? null : !rows ? <Loading /> : !rows.length ? <Notice>No content matches “{q}”.</Notice> : (
         <div className="space-y-4">
           {grouped.map(([t, list]) => (
             <Panel key={t} title={CMS_TYPE_LABELS[t as keyof typeof CMS_TYPE_LABELS].many} flush>

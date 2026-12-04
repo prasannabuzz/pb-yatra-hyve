@@ -39,6 +39,7 @@ export interface CmsActor {
   isCmsAdmin: boolean;
   policy: CmsRolePolicy;
   roles: { code: string; name: string }[];
+  mustChangePassword: boolean;
 }
 
 declare module 'express-serve-static-core' {
@@ -66,6 +67,7 @@ export function toCmsActor(s: StaffActor): CmsActor {
     isCmsAdmin: s.isSuperAdmin || codes.includes('CMS_ADMIN'),
     policy: policyFromPermissions(s.permissions),
     roles: s.roles.map(({ code, name }) => ({ code, name })),
+    mustChangePassword: s.mustChangePassword,
   };
 }
 
@@ -104,6 +106,8 @@ export async function savePermissionMatrix(matrix: CmsPermissionMatrix) {
 
 // ------------------------------------------------------------------ middleware
 
+const PASSWORD_CHANGE_PATHS = new Set(['GET /auth/me', 'POST /auth/password']);
+
 /** CMS session required (a staff session for the CMS app). */
 export function requireCms() {
   const staff = requireStaff('cms');
@@ -111,6 +115,8 @@ export function requireCms() {
     staff(req, res, (err?: unknown) => {
       if (err) return next(err);
       req.cms = toCmsActor(req.staff!);
+      // A password an administrator chose must be replaced first: only who-am-I and the password change work.
+      if (req.cms.mustChangePassword && !PASSWORD_CHANGE_PATHS.has(`${req.method} ${req.path}`)) return next(new AppError('FORBIDDEN', 'Choose your own password before you continue'));
       next();
     });
   // App access only; the route-coverage test (3.7) still wants a capability or area check on writes.

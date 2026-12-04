@@ -97,6 +97,8 @@ Uploads go to the `media` volume (`MEDIA_STORAGE_DIR`). To use object storage, i
 | Header menu / footer / contact numbers | Navigation · Footer |
 | Search titles & descriptions, robots.txt, organisation logo | SEO (Site SEO panel: SEO managers and settings admins) |
 
+**People (4.6):** CMS → Users & permissions. Accounts an administrator creates, or whose password they reset, get a temporary password: the person must choose their own at the next sign-in before the CMS does anything else. A person's dialog shows their status, last sign-in, assigned content and latest activity, with **Sign out everywhere**. When disabling someone, hand their assigned content to another active CMS user in the same dialog. People who also work in Operations are managed there. CMS roles never reach Operations or finance: see [identity-rbac.md](identity-rbac.md#cms-roles-and-operations-46).
+
 Workflow: **Save draft** never changes the live site. **Submit for review** → a reviewer **Approves** → a publisher **Publishes now** or **Schedules**. Editing live content keeps the live copy until you publish again. **Preview on site** shows your drafts on the real customer site (desktop, tablet, mobile) without exposing them to visitors. Every change is in **History** and **Activity logs**; any version can be restored as a draft.
 
 Display settings (Active, order, show-from/until) apply immediately because they only show, hide or reorder already-published content.

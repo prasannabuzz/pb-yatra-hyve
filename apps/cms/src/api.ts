@@ -42,6 +42,8 @@ export interface CmsUser {
   isCmsAdmin: boolean;
   /** Effective CMS permissions (already complete for administrators). */
   policy: CmsRolePolicy;
+  /** An administrator set the password: the CMS shows only the password change until it is replaced. */
+  mustChangePassword?: boolean;
 }
 
 export const roleLabel = (u: Pick<CmsUser, 'role' | 'roles'>) => (u.role ? CMS_ROLE_LABELS[u.role] : (u.roles[0]?.name ?? 'Staff'));

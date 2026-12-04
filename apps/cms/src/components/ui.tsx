@@ -1,4 +1,4 @@
-import { useEffect, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, type InputHTMLAttributes, type RefObject, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Pill, cx, type Tone } from '@yatrahyve/ui';
@@ -40,6 +40,48 @@ export function LiveBadge({ state, changes }: { state: LiveState; changes?: bool
   );
 }
 
+/* ------------------------------------------------------------ dialogs: focus */
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Keyboard behaviour every dialog needs (4.6): focus moves into it when it opens (the first field, else the
+ * panel), Tab stays inside it, Escape closes it, and focus goes back to whatever opened it.
+ */
+export function useDialogFocus(open: boolean, panel: RefObject<HTMLElement | null>, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const el = panel.current;
+    const items = () => [...(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((x) => x.offsetParent !== null || x === document.activeElement);
+    // Prefer a form field (or something marked autofocus) over the close button.
+    const first = el?.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? items().find((x) => /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName));
+    (first ?? el)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      // With stacked dialogs (a drawer, then a dialog over it) only the top one reacts.
+      const open = document.querySelectorAll('[aria-modal="true"]');
+      if (el && open.length && open[open.length - 1] !== el) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close.current();
+      } else if (e.key === 'Tab' && el) {
+        const list = items();
+        if (!list.length) return e.preventDefault();
+        const [a, z] = [list[0], list[list.length - 1]];
+        if (e.shiftKey && (document.activeElement === a || document.activeElement === el)) (e.preventDefault(), z.focus());
+        else if (!e.shiftKey && document.activeElement === z) (e.preventDefault(), a.focus());
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [open, panel]);
+}
+
 /* ------------------------------------------------------------ form fields */
 
 export function Field({ label, hint, error, children, count, max, className, required }: { label: ReactNode; hint?: ReactNode; error?: string | null; children: ReactNode; count?: number; max?: number; className?: string; required?: boolean }) {
@@ -48,12 +90,17 @@ export function Field({ label, hint, error, children, count, max, className, req
       <span className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-semibold text-ink">
           {label}
-          {required && <span className="ml-0.5 text-rhodo-600">*</span>}
+          {required && (
+            <>
+              <span aria-hidden className="ml-0.5 text-rhodo-600">*</span>
+              <span className="sr-only"> (required)</span>
+            </>
+          )}
         </span>
         {max != null && <span className={cx('text-[11px] tabular', (count ?? 0) > max ? 'font-bold text-rhodo-600' : 'text-ink-faint')}>{count ?? 0}/{max}</span>}
       </span>
       <span className="mt-1.5 block">{children}</span>
-      {error ? <span className="mt-1 block text-xs font-semibold text-rhodo-600">{error}</span> : hint ? <span className="mt-1 block text-xs text-ink-faint">{hint}</span> : null}
+      {error ? <span role="alert" className="mt-1 block text-xs font-semibold text-rhodo-600">{error}</span> : hint ? <span className="mt-1 block text-xs text-ink-faint">{hint}</span> : null}
     </label>
   );
 }
@@ -92,25 +139,22 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
 }
 
 export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', k);
-    return () => document.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialogFocus(open, panel, onClose);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <button className="absolute inset-0 animate-fade-in bg-ink/45" onClick={onClose} aria-label="Close" tabIndex={-1} />
-      <div className={cx('relative flex max-h-[90vh] w-full animate-slide-up flex-col rounded-2xl bg-white shadow-2xl', wide ? 'max-w-5xl' : 'max-w-lg')}>
-        <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <div className="font-bold text-ink">{title}</div>
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cx('relative flex max-h-[92vh] w-full animate-slide-up flex-col rounded-t-2xl bg-white shadow-2xl focus:outline-none sm:max-h-[90vh] sm:rounded-2xl', wide ? 'sm:max-w-5xl' : 'sm:max-w-lg')}>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+          <h2 id={titleId} className="min-w-0 break-words font-bold text-ink">{title}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 text-ink-faint hover:bg-mist" aria-label="Close dialog">
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>,
     document.body,

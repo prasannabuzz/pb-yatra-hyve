@@ -47,6 +47,22 @@ Milestone 1.1. Authoritative code: `packages/shared/src/permissions.ts` (catalog
 Every staff write is audited, and a test checks that every staff route is permission-checked and every staff
 write writes an audit entry. The log is append-only and has a viewer (`audit.view`). See [audit.md](audit.md).
 
+## CMS roles and Operations (4.6)
+
+Marketing and content roles hold only `cms.*` permissions. Operations refuses them at sign-in, and a CMS
+session opens no Operations route. Each app has its own cookie and signing key, so a CMS cookie presented to
+Operations is rejected. The CMS can only give out CMS roles and CMS permissions, and can't change anyone who
+also works in Operations.
+
+`cms-access.test.ts` checks all of this for every CMS role, walking every Operations route in the router, so a
+new route is covered automatically.
+
+**Temporary passwords:**
+- `staff_users.must_change_password` is set when a CMS administrator creates an account or resets a password.
+- Until the person chooses their own password, the CMS API answers only `GET /auth/me` and
+  `POST /auth/password`.
+- Operations' staff screen doesn't use the flag yet.
+
 ## Maker-checker approvals
 
 Sensitive actions (`APPROVAL_ACTIONS`: `refund.process`, `finance.wallet.adjust`, `finance.credit.manage`, `finance.supplier.pay`)

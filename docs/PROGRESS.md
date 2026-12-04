@@ -27,14 +27,15 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 3.5 — Finance: payments, refunds & reconciliation | ✅ Done |
 | 3.6 — Support desk: escalation & SLAs | ✅ Done |
 | 3.7 — Audit trail & Operations acceptance | ✅ Done |
-| **Step 4 — CMS** | In progress |
+| **Step 4 — CMS** | ✅ Done |
 | 4.1 — Coupons in the pricing engine | ✅ Done |
 | 4.2 — Coupons and offers in the CMS and on the site | ✅ Done |
 | 4.3 — Remaining content types | ✅ Done |
 | 4.4 — SEO management | ✅ Done |
 | 4.5 — Marketing consent and email campaigns | ✅ Done |
-| 4.6 — CMS users and CMS acceptance | ⏭ Next |
-| Steps 5–7 | Pending |
+| 4.6 — CMS users and CMS acceptance | ✅ Done |
+| Step 5 — B2B agency portal | ⏭ Next (plan first) |
+| Steps 6–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -2529,3 +2530,120 @@ by whoever owns the domain.)
 DMARC.
 
 **Next:** 4.6 — CMS users and CMS acceptance.
+
+## 4.6 — CMS users and CMS acceptance
+
+**Completed**
+- **Users screen** (CMS → Users & permissions):
+  - search by name or email, and filter by role and status (active, password not yet changed, locked,
+    disabled), with a count of each;
+  - columns for assigned content and the exact last sign-in on hover;
+  - each person's dialog shows status, when they were added, last sign-in, lock expiry, assigned content and
+    their latest activity, linked to *All their activity*;
+  - Activity logs accept `?actor=` and show a removable "Only <name>" filter.
+- **Administrator-chosen passwords are temporary.** A new account, or a password reset from the users screen,
+  must be replaced at the next sign-in:
+  - until then the CMS answers only who-am-I and the password change (enforced by the API, not just the screen);
+  - the CMS shows a *Choose your own password* screen;
+  - the new password must differ from the temporary one;
+  - a reset also ends the person's sessions;
+  - administrators change their own password from My account, not the users screen.
+- **Sign out everywhere** for a person (ends their sessions in both apps; audited).
+- **Hand over assigned content when disabling someone.** The dialog offers the active CMS users; the API refuses
+  the person themself, inactive or non-CMS people; the number moved is audited.
+- **Role separation, tested end to end.**
+  - Every default CMS role holds only `cms.*` permissions, in the definitions and in the database.
+  - For each CMS role:
+    - Operations refuses the sign-in (audited `admin.login_denied`);
+    - the CMS session gets 401 from **every** Operations route, found by walking the real router (bookings,
+      customers, payments, refunds, ledger, finance, staff…);
+    - the CMS cookie presented as an Operations cookie is rejected.
+  - The CMS can't hand out anything outside the CMS: no non-CMS role on the users screen, no unknown area or
+    action in the permission matrix. Even granting every CMS permission to every role adds nothing outside `cms.*`.
+  - People who also work in Operations (or Super Admins) can't be changed from the CMS.
+- **Step 4 acceptance test** (`cms-acceptance.test.ts`). For each journey:
+  1. The author creates it; it isn't public.
+  2. They preview it on the real site; only they see it.
+  3. They can't publish or approve it; they submit it.
+  4. Someone else approves and publishes it.
+  5. It appears on the consumer API, and every step is audited.
+
+  The journeys:
+  - destinations, flight routes, guides, blog posts, pages and FAQs (content editor);
+  - features and the hero (content manager);
+  - banners and promotions (marketing);
+  - a coupon (marketing). It is refused at checkout until it is published, then gives its discount on a real
+    flight quote and is listed on the Offers page.
+
+  Email campaigns are covered by their own suite (4.5).
+- **CMS mobile and accessibility pass** (from the code):
+  - **Dialogs:** they move focus in, keep Tab inside, close on Escape (only the top one when stacked) and return
+    focus to what opened them. They are labelled by their title and sit as a bottom sheet on phones. Footer
+    buttons wrap.
+  - **Mobile menu:** it is a proper dialog with the same focus handling.
+  - **Header and search:**
+    - a *Skip to content* link;
+    - a labelled search, plus a search button on phones, where the header search was hidden;
+    - the search page has its own search box;
+    - the account menu has a label and closes on Escape.
+  - **Forms and labels:**
+    - required fields say "required" to screen readers instead of "star";
+    - field errors are announced;
+    - the role-permission checkboxes have names, and their rows and columns are table headers;
+    - the media search is labelled.
+
+**Database changes:** migration `0023_staff_must_change_password`, which adds `staff_users.must_change_password`
+(default false; existing accounts are unaffected).
+
+**API changes**
+- **CMS:**
+  - `GET /auth/me` and the sign-in return `mustChangePassword`;
+  - while it is set, every other CMS route returns 403;
+  - `POST /auth/password` clears it and refuses an unchanged password.
+- **CMS users:**
+  - `GET /users` adds `mustChangePassword` and `assignedCount`;
+  - `POST /users` and a password set through `PATCH /users/:id` make the password temporary;
+  - `PATCH /users/:id` accepts `signOut` and `reassignTo` and returns `reassigned`;
+  - your own password, role, status or sessions can't be changed there (409).
+- **Shared staff auth:** `StaffActor.mustChangePassword`.
+
+**Tests:** 414/414 pass in 40 files (392 before, plus 22 integration tests).
+- **`cms-acceptance.test.ts` (11):** the ten content journeys above and the coupon.
+- **`cms-access.test.ts` (11):**
+  - default roles are CMS-only;
+  - per CMS role: Operations sign-in, every Operations route, and a cookie swap;
+  - the CMS can't grant outside the CMS;
+  - mixed accounts are managed only from Operations;
+  - temporary passwords;
+  - sign out everywhere and hand-over on disable;
+  - users-screen permissions.
+
+**Checks**
+- typecheck clean (api, web, admin, cms); all four build.
+- The CMS sign-in page at phone width in the browser pane: labelled fields, no sideways scroll.
+
+**Outstanding / notes**
+- **The signed-in CMS screens have still not been checked in a browser** (as in 4.2–4.5): there's no local test
+  account. Adding a throwaway CMS administrator to the local dev database was blocked by this session's
+  permissions, so the mobile and accessibility pass was done by reading the code.
+  - To check them: sign in locally with the `CMS_BOOTSTRAP_*` account.
+  - Or allow a local test account, and they can be checked here (users screen, campaign editor, suppression
+    list, the forced password screen, dialogs at phone width).
+- **Temporary passwords apply to CMS-managed accounts.** Operations' own staff screen doesn't set the flag yet.
+  An account created there gets no forced change, and Operations doesn't enforce it.
+- **Bootstrap accounts** (`*_BOOTSTRAP_*`) aren't marked temporary, since the deployer chose the password.
+
+**External dependencies:** none.
+
+**Step 4 complete.** Against the spec's Step 4 list:
+- coupons with limits, budgets and audiences;
+- offers and campaigns;
+- all content types;
+- SEO;
+- marketing consent and email campaigns;
+- CMS users;
+- the acceptance criterion, now tested.
+
+Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider.
+
+**Next:** Step 5 — B2B agency portal (plan first).

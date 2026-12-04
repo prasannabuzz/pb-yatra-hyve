@@ -125,6 +125,8 @@ export const staffUsers = pgTable('staff_users', {
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   /** Bumped on password change, disable or role change: every existing session token stops working. */
   tokenVersion: integer('token_version').notNull().default(0),
+  /** Set when an administrator chose the password (new account or reset): the person must pick their own before doing anything else (4.6). */
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),

@@ -33,6 +33,8 @@ export interface StaffActor {
   roles: { id: string; code: string; name: string }[];
   permissions: Set<Permission>;
   isSuperAdmin: boolean;
+  /** An administrator set the password; the CMS lets the person do nothing but change it (4.6). */
+  mustChangePassword: boolean;
 }
 
 declare module 'express-serve-static-core' {
@@ -62,7 +64,7 @@ async function loadActor(id: string, app: StaffApp): Promise<{ actor: StaffActor
   const r = await resolveStaff(u.id);
   return {
     tokenVersion: u.tokenVersion,
-    actor: { id: u.id, email: u.email, fullName: u.fullName, app, roles: r.roles, permissions: r.permissions, isSuperAdmin: r.roles.some((x) => x.code === SUPER_ADMIN) },
+    actor: { id: u.id, email: u.email, fullName: u.fullName, app, roles: r.roles, permissions: r.permissions, isSuperAdmin: r.roles.some((x) => x.code === SUPER_ADMIN), mustChangePassword: u.mustChangePassword },
   };
 }
 
