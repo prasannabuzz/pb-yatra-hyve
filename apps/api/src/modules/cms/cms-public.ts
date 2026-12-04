@@ -3,7 +3,7 @@ import type { ArticleFormat, CmsImage, CmsType, FaqCategory, FooterData, Homepag
 import { FAQ_CATEGORIES, HOME_SECTION_KEYS, articleFormat, articlePath } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
-import { getSiteSettings, type EntryRow } from './cms-entries.service';
+import { getSeoSettings, getSiteSettings, type EntryRow } from './cms-entries.service';
 import { loadImages } from './cms-media';
 import { collectImageIds } from './cms-schemas';
 import { liveOffers, toPublicOffer } from './cms-coupons';
@@ -252,17 +252,18 @@ export async function publicHomepage(preview: boolean): Promise<PublicHomepage> 
 const enabledNav = (items: NavItem[]): NavItem[] => items.filter((i) => i.enabled).map((i) => ({ ...i, children: enabledNav(i.children ?? []) }));
 
 export async function publicSite(preview: boolean): Promise<PublicSite> {
-  const [nav, footer, settings, announcements] = await Promise.all([
+  const [nav, footer, settings, seo, announcements] = await Promise.all([
     publicSingleton('navigation', preview),
     publicSingleton('footer', preview),
     getSiteSettings(),
+    getSeoSettings(),
     publicPromotions(preview, 'SITE_BANNER'),
   ]);
   const og = settings.defaultOgImageId ? (await loadImages([settings.defaultOgImageId])).get(settings.defaultOgImageId) ?? null : null;
   return {
     navigation: enabledNav((nav?.data.items as NavItem[]) ?? []),
     footer: (footer?.data as FooterData) ?? null,
-    settings: { siteName: settings.siteName, titleTemplate: settings.titleTemplate, defaultDescription: settings.defaultDescription, defaultOgImage: og },
+    settings: { siteName: settings.siteName, titleTemplate: settings.titleTemplate, defaultDescription: settings.defaultDescription, defaultOgImage: og, allowIndexing: seo.allowIndexing, twitterSite: seo.twitterSite },
     announcements: announcements.slice(0, 1),
     preview,
   };
@@ -270,22 +271,50 @@ export async function publicSite(preview: boolean): Promise<PublicSite> {
 
 const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
 
-/** sitemap.xml from published, indexable pages and articles. */
+type SitemapUrl = { loc: string; lastmod: string; priority: string; images?: string[] };
+
+/** Indexable, and not pointing search engines at another address. */
+function listable(e: PublicEntry<CmsType>, path: string, base: string) {
+  const seo = (e.data as { seo?: { robotsIndex?: boolean; canonicalUrl?: string } }).seo;
+  if (!e.slug || seo?.robotsIndex === false) return false;
+  const c = seo?.canonicalUrl;
+  return !c || c === path || c === `${base}${path}`;
+}
+
+const imagesOf = (base: string, ...imgs: (CmsImage | null | undefined)[]) => imgs.filter((i): i is CmsImage => !!i).map((i) => (/^https?:/.test(i.url) ? i.url : `${base}${i.url}`));
+
+/**
+ * sitemap.xml (4.4): the homepage, listing pages, and every published, indexable destination, page and article
+ * with its images. Empty while the site is closed to search engines (SEO management → Site SEO).
+ */
 export async function sitemapXml(baseUrl: string): Promise<string> {
   const base = baseUrl.replace(/\/$/, '');
-  const [pages, articles, destinations, home] = await Promise.all([publicList('page', false), publicList('article', false), publicList('destination', false), publicSingleton('homepage', false)]);
+  const [pages, articles, destinations, home, offers, seo] = await Promise.all([
+    publicList('page', false),
+    publicList('article', false),
+    publicList('destination', false),
+    publicSingleton('homepage', false),
+    publicOffers(),
+    getSeoSettings(),
+  ]);
   const today = new Date().toISOString().slice(0, 10);
-  const urls: { loc: string; lastmod: string; priority: string }[] = [
-    { loc: `${base}/`, lastmod: (home?.updatedAt ?? new Date().toISOString()).slice(0, 10), priority: '1.0' },
-    { loc: `${base}/inspiration`, lastmod: today, priority: '0.6' },
-    { loc: `${base}/destinations`, lastmod: today, priority: '0.7' },
-    { loc: `${base}/offers`, lastmod: today, priority: '0.6' },
-  ];
-  if (articles.some((a) => articleFormat(a.data) === 'BLOG')) urls.push({ loc: `${base}/blog`, lastmod: today, priority: '0.6' });
-  for (const d of destinations) if (d.slug && d.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/destinations/${d.slug}`, lastmod: (d.publishedAt ?? d.updatedAt).slice(0, 10), priority: '0.7' });
-  for (const p of pages) if (p.slug && p.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/${p.slug}`, lastmod: (p.publishedAt ?? p.updatedAt).slice(0, 10), priority: '0.5' });
-  for (const a of articles) if (a.slug && a.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}${articlePath(a)}`, lastmod: (a.publishedAt ?? a.updatedAt).slice(0, 10), priority: '0.7' });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-    .map((u) => `  <url><loc>${xml(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><priority>${u.priority}</priority></url>`)
-    .join('\n')}\n</urlset>\n`;
+  const day = (e: PublicEntry<CmsType>) => (e.publishedAt ?? e.updatedAt).slice(0, 10);
+  const urls: SitemapUrl[] = [];
+  if (seo.allowIndexing) {
+    urls.push({ loc: `${base}/`, lastmod: (home?.updatedAt ?? new Date().toISOString()).slice(0, 10), priority: '1.0' });
+    urls.push({ loc: `${base}/destinations`, lastmod: today, priority: '0.7' });
+    urls.push({ loc: `${base}/inspiration`, lastmod: today, priority: '0.6' });
+    if (articles.some((a) => articleFormat(a.data) === 'BLOG')) urls.push({ loc: `${base}/blog`, lastmod: today, priority: '0.6' });
+    if (offers.offers.length) urls.push({ loc: `${base}/offers`, lastmod: today, priority: '0.6' });
+    urls.push({ loc: `${base}/help`, lastmod: today, priority: '0.4' });
+    for (const d of destinations) {
+      const path = `/destinations/${d.slug}`;
+      if (listable(d, path, base)) urls.push({ loc: `${base}${path}`, lastmod: day(d), priority: '0.7', images: imagesOf(base, d.data.image, ...((d.data.gallery ?? []) as { image?: CmsImage | null }[]).map((g) => g.image)) });
+    }
+    for (const p of pages) if (listable(p, `/${p.slug}`, base)) urls.push({ loc: `${base}/${p.slug}`, lastmod: day(p), priority: '0.5', images: imagesOf(base, p.data.image) });
+    for (const a of articles) if (listable(a, articlePath(a), base)) urls.push({ loc: `${base}${articlePath(a)}`, lastmod: day(a), priority: '0.7', images: imagesOf(base, a.data.image) });
+  }
+  const entry = (u: SitemapUrl) =>
+    `  <url><loc>${xml(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><priority>${u.priority}</priority>${(u.images ?? []).slice(0, 20).map((i) => `<image:image><image:loc>${xml(i)}</image:loc></image:image>`).join('')}</url>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.map(entry).join('\n')}\n</urlset>\n`;
 }

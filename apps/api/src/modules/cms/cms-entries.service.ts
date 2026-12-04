@@ -3,8 +3,10 @@ import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, lte, ne, or, sql
 import {
   CMS_SINGLETONS,
   CMS_SLUG_TYPES,
+  DEFAULT_SEO_SETTINGS,
   DEFAULT_SITE_SETTINGS,
   type CmsSiteSettings,
+  type SeoSettings,
   type CmsStatus,
   type CmsType,
 } from '@yatrahyve/shared';
@@ -48,6 +50,12 @@ export async function cmsAudit(req: Request | null, action: string, entity?: { t
 export async function getSiteSettings(): Promise<CmsSiteSettings> {
   const [row] = await db().select().from(schema.cmsSettings).where(eq(schema.cmsSettings.key, 'general'));
   return { ...DEFAULT_SITE_SETTINGS, ...((row?.value as Partial<CmsSiteSettings>) ?? {}) };
+}
+
+/** Site SEO settings (4.4), kept apart from the CMS settings so SEO managers can change them. */
+export async function getSeoSettings(): Promise<SeoSettings> {
+  const [row] = await db().select().from(schema.cmsSettings).where(eq(schema.cmsSettings.key, 'seo'));
+  return { ...DEFAULT_SEO_SETTINGS, ...((row?.value as Partial<SeoSettings>) ?? {}) };
 }
 
 // ------------------------------------------------------------------ helpers

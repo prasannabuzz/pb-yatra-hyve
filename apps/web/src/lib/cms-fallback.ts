@@ -23,7 +23,7 @@ export function fallbackSite(): PublicSite {
   return {
     navigation: (entries('navigation')[0]?.data.items ?? []) as PublicSite['navigation'],
     footer: (entries('footer')[0]?.data ?? null) as PublicSite['footer'],
-    settings: { siteName: 'YatraHyve', titleTemplate: '%s · YatraHyve', defaultDescription: 'Book domestic flights in Nepal with transparent fares.', defaultOgImage: null },
+    settings: { siteName: 'YatraHyve', titleTemplate: '%s · YatraHyve', defaultDescription: 'Book domestic flights in Nepal with transparent fares.', defaultOgImage: null, allowIndexing: true, twitterSite: '' },
     announcements: [],
     preview: false,
   };

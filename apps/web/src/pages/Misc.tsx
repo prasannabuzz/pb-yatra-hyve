@@ -7,7 +7,7 @@ import { Alert, Button, Card, EmptyState, Field, Input, Segmented, Select, Skele
 import { HeroBackdrop } from '../components/Artwork';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
-import { cms, useCms, useContact, useSeo } from '../lib/cms';
+import { cms, staticSeo, useCms, useContact, useSeo } from '../lib/cms';
 import { FaqList } from '../components/CmsBlocks';
 import { isDemo } from '../lib/mode';
 import { BookingRow } from './Manage';
@@ -412,7 +412,7 @@ export function HelpPage() {
   // 4.3: FAQs are their own content type; the ones marked for the Help centre show here, the rest on /faqs.
   const { data } = useCms(() => cms.faqs({ help: true }), []);
   const faq = (data?.groups ?? []).flatMap((g) => g.items);
-  useSeo({ title: 'Help centre', description: 'Answers about baggage, tickets, ID, check-in, cancellations and refunds, plus how to reach YatraHyve support.' });
+  useSeo(staticSeo('/help'));
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Help centre</p>

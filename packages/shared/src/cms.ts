@@ -87,7 +87,7 @@ export const CMS_SLUG_TYPES: CmsType[] = ['article', 'page', 'destination'];
 /** Page slugs that would shadow customer-app routes. */
 export const RESERVED_PAGE_SLUGS = [
   'flights', 'checkout', 'booking', 'ticket', 'manage', 'status', 'help', 'login', 'register', 'forgot-password', 'account', 'pay',
-  'inspiration', 'offers', 'destinations', 'blog', 'faq', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
+  'inspiration', 'offers', 'destinations', 'blog', 'faq', 'bus', 'support', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
 ];
 
 export const ARTICLE_CATEGORIES = ['Travel Guides', 'Destination Guides', 'Travel Tips', 'Nepal Tourism', 'Travel News'] as const;
@@ -400,7 +400,7 @@ export const DEFAULT_SITE_SETTINGS: CmsSiteSettings = {
 export interface PublicSite {
   navigation: NavItem[];
   footer: FooterData | null;
-  settings: Pick<CmsSiteSettings, 'siteName' | 'titleTemplate' | 'defaultDescription'> & { defaultOgImage: CmsImage | null };
+  settings: Pick<CmsSiteSettings, 'siteName' | 'titleTemplate' | 'defaultDescription'> & { defaultOgImage: CmsImage | null; allowIndexing: boolean; twitterSite: string };
   announcements: PublicEntry<'promotion'>[];
   preview: boolean;
 }

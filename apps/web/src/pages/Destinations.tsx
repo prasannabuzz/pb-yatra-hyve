@@ -4,7 +4,7 @@ import type { CmsImage, PublicEntry } from '@yatrahyve/shared';
 import { Button } from '../components/ui';
 import { CmsImg, RichContent } from '../components/CmsBlocks';
 import { DestinationArt } from '../components/Artwork';
-import { cms, seoOf, useCms, useSeo } from '../lib/cms';
+import { cms, seoOf, staticSeo, useCms, useSeo } from '../lib/cms';
 import { destinationOf } from '../lib/destinations';
 import { addDays, nepalToday } from '../lib/format';
 import { searchToQuery } from '../lib/store';
@@ -40,7 +40,7 @@ function DestinationCard({ d }: { d: PublicEntry<'destination'> }) {
 /** /destinations (4.3): every published destination, featured and most popular first. */
 export function DestinationsPage() {
   const { data, loading, error } = useCms(() => cms.destinations(), []);
-  useSeo({ title: 'Destinations', description: 'Places to fly to across Nepal: lakes, temples, national parks and mountain gateways.' });
+  useSeo(staticSeo('/destinations'));
   const list = (data?.destinations ?? []).filter((d) => d.slug);
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bus, Check, Copy, Loader2, Plane, TicketPercent } from 'lucide-react';
 import { COUPON_AUDIENCE_LABELS, couponOfferText, type PublicOffer } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
-import { cms, useCms, useSeo } from '../lib/cms';
+import { cms, staticSeo, useCms, useSeo } from '../lib/cms';
 import { setPendingPromo } from '../lib/promo';
 
 const until = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -79,7 +79,7 @@ function OfferCard({ o }: { o: PublicOffer }) {
 /** /offers (4.2): live coupons marketing chose to list. The code is applied at checkout. */
 export function OffersPage() {
   const { data, loading, error } = useCms(() => cms.offers(), []);
-  useSeo({ title: 'Offers', description: 'Current YatraHyve promo codes for flights and buses in Nepal.' });
+  useSeo(staticSeo('/offers'));
   const offers = data?.offers ?? [];
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">

@@ -31,8 +31,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 4.1 — Coupons in the pricing engine | ✅ Done |
 | 4.2 — Coupons and offers in the CMS and on the site | ✅ Done |
 | 4.3 — Remaining content types | ✅ Done |
-| 4.4 — SEO management | ⏭ Next |
-| 4.5 — Marketing consent and email campaigns | Pending |
+| 4.4 — SEO management | ✅ Done |
+| 4.5 — Marketing consent and email campaigns | ⏭ Next |
 | 4.6 — CMS users and CMS acceptance | Pending |
 | Steps 5–7 | Pending |
 
@@ -2329,3 +2329,88 @@ once and records the marker `upgrade:4.3` in `cms_settings`.
 **External dependencies:** none.
 
 **Next:** 4.4 — SEO management.
+
+---
+
+## 4.4 — SEO management
+
+**Completed**
+- **Server-side meta tags.** Every HTML page of the customer site now arrives with its own head tags, so crawlers
+  and link previews that don't run JavaScript see them:
+  - title, description, canonical URL, Open Graph (title, description, type, URL, image), Twitter card and
+    handle, and robots;
+  - the API builds them (`GET /api/cms/head?path=`) from published content only; nginx includes them into
+    `index.html` with SSI (internal `/_seo_head` location, cookies stripped so a preview never leaks in);
+  - if the API can't answer, `index.html`'s default title and description are used;
+  - the Vite dev server does the same with a small plugin;
+  - in the browser, `useSeo` keeps updating the same tags as visitors move around (no duplicates).
+- **Structured data (JSON-LD):**
+  - homepage: Organization (as `TravelAgency`: name, logo, contact, address and social links from the footer)
+    and WebSite;
+  - destination pages: `TouristDestination` with place and images;
+  - articles: `Article`, or `BlogPosting` for blog posts, with dates, author and publisher;
+  - the FAQs page (FAQ library and per-page Q&A) and the Help centre: `FAQPage`;
+  - `BreadcrumbList` on destinations, articles, CMS pages and the listing pages;
+  - values are escaped so no content can close the script element.
+- **Canonical URL and sharing image on every type.** The canonical is the entry's own setting, else its real
+  address (an article opened under the wrong section still points at the right one). The sharing image is the
+  SEO image, else the entry's image, else the site default.
+- **Private and unknown pages** (checkout, account, bookings, tickets, sign-in, previews, support requests) are
+  `noindex, nofollow`; search results `noindex, follow`; unknown or unpublished addresses get "Page not found"
+  with `noindex`.
+- **Managed robots.txt** (`/robots.txt`): keeps crawlers out of the private pages above, adds the SEO manager's
+  extra rules (each line checked), names the sitemap, and becomes `Disallow: /` when indexing is off.
+- **Site SEO** (CMS → SEO, for SEO managers and settings admins; live on save, audited):
+  - *Allow search engines* switch for staging or before launch (robots.txt, every page and the sitemap follow it);
+  - extra robots.txt rules, with the robots.txt as served shown beside them;
+  - organisation logo for search results; Twitter / X handle.
+- **Sitemap:** adds `/help`, image entries for destinations, pages and articles, lists `/offers` only while an
+  offer is listed, leaves out entries whose canonical points elsewhere, and is empty while indexing is off.
+- **SEO overview:** destinations filter; new checks *No URL*, *Duplicate title*, *Duplicate description*,
+  *Canonical points elsewhere*; descriptions and sharing images count the fallbacks the site uses; site-wide
+  checks (indexing off, no default sharing image, no organisation logo, site address not https); links to
+  sitemap.xml and robots.txt.
+- **nginx:** besides the SSI include, locations that set their own `add_header` were dropping the server's
+  security headers (pre-existing: the customer site's pages went out without their Content-Security-Policy, and
+  the CMS's pages without `X-Frame-Options`, CSP and `X-Robots-Tag`). Caching now uses `expires`, so the headers
+  apply everywhere.
+
+**Database changes:** none. Site SEO is a new `cms_settings` row (`seo`).
+
+**API changes**
+- Public: new `GET /api/cms/head?path=` (`format=json` for the data) and `GET /api/cms/robots.txt`; sitemap as
+  above; `GET /api/cms/site` settings gain `allowIndexing` and `twitterSite`.
+- CMS: new `GET/PATCH /api/cms/admin/seo/settings` (audit `cms.seo.settings.update`); `GET /seo` returns each
+  item's `path` and a `site` report.
+- Shared (`seo.ts`): `SeoSettings`, `DEFAULT_SEO_SETTINGS`, `ROBOTS_LINE`, `STATIC_PAGE_SEO` (the fixed pages'
+  titles and descriptions, used by both the server and the app), `PRIVATE_PAGE_PREFIXES`, `isPrivatePath()`,
+  `fullTitle()`, `entryPath()`; `bus` and `support` reserved as page URLs.
+
+**Tests:** 380/380 pass in 37 files (368 before, plus 12 integration tests).
+- **Integration** (`cms-seo.test.ts`, 12): homepage tags and Organization/WebSite data; destination and
+  breadcrumbs; article canonical under the right section; FAQPage on the FAQs page and Help centre; private,
+  search, unknown and unpublished addresses; an entry's own SEO fields, sharing image and escaping; robots.txt
+  rules; Site SEO permissions, validation and audit; indexing off across robots.txt, tags, sitemap and site
+  settings; sitemap images and canonical-elsewhere exclusion; overview checks and duplicates.
+
+**Checks**
+- typecheck clean (api, web, admin, cms); all four build; the SSI directives survive the Vite build.
+- Against the local API in the browser pane: the raw HTML of `/`, `/destinations/pokhara`, a guide opened under
+  `/blog/`, `/checkout` and an unknown page carries the right tags and JSON-LD; `/robots.txt` is served; moving
+  from Pokhara to `/destinations` in the app updates the tags, removes Pokhara's JSON-LD and leaves one of each
+  tag; no console errors.
+
+**Outstanding / notes**
+- **nginx not run here** (no Docker daemon). The SSI include and the header change need a check once deployed:
+  `curl -s https://<site>/destinations/pokhara | grep canonical`, and that the CSP header is on HTML pages.
+- **CMS screens not checked in a browser**, as in 4.2 and 4.3 (the Site SEO panel and overview).
+- **Set the customer site address to https://** in CMS settings before launch; canonical URLs and the sitemap
+  use it.
+- **Local dev data still says "eYatra"** (site name, footer, homepage SEO title were seeded before the rename).
+  Production seeds say YatraHyve.
+- Page content is still rendered in the browser; only the head is server-rendered.
+
+**External dependencies:** none. (Search Console / Bing Webmaster verification and sitemap submission are done
+by whoever owns the domain.)
+
+**Next:** 4.5 — Marketing consent and email campaigns.

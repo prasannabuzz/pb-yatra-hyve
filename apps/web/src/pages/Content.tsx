@@ -6,7 +6,7 @@ import { cx } from '@yatrahyve/ui';
 import { Button } from '../components/ui';
 import { CmsImg, FaqLibrary, FaqList, RichContent } from '../components/CmsBlocks';
 import { DestinationArt } from '../components/Artwork';
-import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
+import { cms, seoOf, staticSeo, useCms, useContact, useSeo } from '../lib/cms';
 import { destinationOf } from '../lib/destinations';
 import { addDays, nepalToday } from '../lib/format';
 import { searchToQuery } from '../lib/store';
@@ -49,7 +49,7 @@ export function InspirationPage() {
   const flights = useFlights();
   // Blog posts have their own page (/blog, 4.3).
   const { data, loading } = useCms(() => cms.articles({ category, page, excludeBlog: true }), [category, page]);
-  useSeo({ title: category ? `${category} — Travel inspiration` : 'Travel inspiration', description: 'Guides, tips and stories for flying around Nepal.' });
+  useSeo(category ? { ...staticSeo('/inspiration'), title: `${category} — Travel inspiration` } : staticSeo('/inspiration'));
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -101,7 +101,7 @@ export function BlogPage() {
   const page = Number(params.get('page') ?? 1);
   const flights = useFlights();
   const { data, loading } = useCms(() => cms.articles({ format: 'BLOG', page }), [page]);
-  useSeo({ title: 'Blog', description: 'Stories, news and notes from the YatraHyve team.' });
+  useSeo(staticSeo('/blog'));
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -138,7 +138,7 @@ export function ArticlePage() {
   const flights = useFlights();
   const { data, error, loading } = useCms(() => cms.article(slug), [slug]);
   const a = data?.article;
-  useSeo(a ? { ...seoOf(a.title, a.data), canonical: a.data.seo?.canonicalUrl || articlePath(a) } : error ? { title: 'Article not found', index: false } : null);
+  useSeo(a ? { ...seoOf(a.title, a.data), canonical: a.data.seo?.canonicalUrl || articlePath(a), ogType: 'article' } : error ? { title: 'Article not found', index: false } : null);
   if (loading && !data) return <Spinner />;
   if (error?.status === 404 || !a) return <NotFoundPage />;
   // Blog posts live under /blog, guides and articles under /inspiration (4.3); old links are sent to the right one.

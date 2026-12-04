@@ -9,6 +9,9 @@ import {
   CMS_TYPES,
   CMS_TYPE_AREA,
   DEFAULT_SITE_SETTINGS,
+  SEO_DESCRIPTION_MIN,
+  SEO_TITLE_MAX,
+  entryPath as seoPath,
   type CmsType,
 } from '@yatrahyve/shared';
 import { limiter } from '../core/rate-limit';
@@ -46,6 +49,7 @@ import {
 } from '../modules/cms/cms-entries.service';
 import { deleteMedia, listMedia, mediaUsage, replaceMedia, toAdminMedia, uploadMedia } from '../modules/cms/cms-media';
 import { bustCmsCache } from '../modules/cms/cms-cache';
+import { getSeoSettings, invalidRobotsLines, robotsTxt, saveSeoSettings, siteBaseUrl } from '../modules/cms/cms-seo';
 
 const typeSchema = z.enum(CMS_TYPES);
 const uuid = z.string().uuid();
@@ -314,24 +318,88 @@ export function cmsAdminRoutes(): Router {
 
   const SEO_TYPES = ['page', 'article', 'destination', 'homepage'];
 
+  /**
+   * SEO overview (4.4): every page, article, destination and the homepage with what's missing or wrong, plus
+   * site-wide checks. Descriptions and sharing images count the fallbacks the site actually uses (an article's
+   * excerpt, a destination's card line, the entry's own image, the site's default sharing image).
+   */
   r.get(
     '/seo',
     asyncHandler(async (req, res) => {
       const rows = (await listEntries({ limit: 2000 })).filter((e) => SEO_TYPES.includes(e.type) && e.status !== 'ARCHIVED');
-      const names = await userNames();
-      res.json({
-        items: rows.map((e) => {
-          const seo = ((e.data as Record<string, any>).seo ?? {}) as Record<string, any>;
-          const issues: string[] = [];
-          if (!seo.title) issues.push('No SEO title');
-          else if (seo.title.length > 60) issues.push('Title over 60 characters');
-          if (!seo.description) issues.push('No meta description');
-          else if (seo.description.length < 70) issues.push('Description is short');
-          if (!seo.ogImageId && !(e.data as Record<string, any>).imageId) issues.push('No social image');
-          if (seo.robotsIndex === false) issues.push('Hidden from search engines');
-          return { ...entryOut(req, e, names), seo, issues, canEditSeo: hasArea(me(req), 'seo') || canEditEntry(me(req), e) };
-        }),
+      const [names, site, seoSettings] = await Promise.all([userNames(), getSiteSettings(), getSeoSettings()]);
+      const base = (site.customerSiteUrl || req.ctx.env.PUBLIC_WEB_URL).replace(/\/$/, '');
+      const prepared = rows.map((e) => {
+        const data = e.data as Record<string, any>;
+        const seo = (data.seo ?? {}) as Record<string, any>;
+        const path = e.type === 'homepage' ? '/' : e.slug ? seoPath(e.type, e.slug, data) : null;
+        return { e, data, seo, path, title: (seo.title || e.title).trim().toLowerCase(), description: String(seo.description || data.excerpt || data.description || '').trim().toLowerCase() };
       });
+      const count = (k: 'title' | 'description', v: string) => (v ? prepared.filter((p) => p[k] === v).length : 0);
+      const items = prepared.map(({ e, data, seo, path, title, description }) => {
+        const issues: string[] = [];
+        if (!path) issues.push('No URL');
+        if (!seo.title) issues.push('No SEO title');
+        else if (seo.title.length > SEO_TITLE_MAX) issues.push(`Title over ${SEO_TITLE_MAX} characters`);
+        if (count('title', title) > 1) issues.push('Duplicate title');
+        if (!description) issues.push('No meta description');
+        else if (description.length < SEO_DESCRIPTION_MIN) issues.push('Description is short');
+        if (count('description', description) > 1) issues.push('Duplicate description');
+        if (!seo.ogImageId && !data.imageId && !site.defaultOgImageId) issues.push('No social image');
+        if (seo.robotsIndex === false) issues.push('Hidden from search engines');
+        const c = seo.canonicalUrl as string | undefined;
+        if (c && path && c !== path && c !== `${base}${path}`) issues.push('Canonical points elsewhere');
+        return { ...entryOut(req, e, names), seo, path, issues, canEditSeo: hasArea(me(req), 'seo') || canEditEntry(me(req), e) };
+      });
+      const siteChecks: string[] = [];
+      if (!seoSettings.allowIndexing) siteChecks.push('The whole site is closed to search engines (Site SEO).');
+      if (!site.defaultOgImageId) siteChecks.push('No default social sharing image (CMS settings).');
+      if (!seoSettings.organizationLogoId) siteChecks.push('No organisation logo for search results (Site SEO).');
+      if (!/^https:\/\//.test(base)) siteChecks.push(`The customer site address (${base}) isn't https:// — canonical URLs and the sitemap use it (CMS settings).`);
+      res.json({ items, site: { checks: siteChecks, baseUrl: base, allowIndexing: seoSettings.allowIndexing } });
+    }),
+  );
+
+  // Site SEO (4.4): robots.txt, indexing, organisation logo, Twitter handle. SEO managers and settings admins.
+  r.get(
+    '/seo/settings',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'seo') && !hasCap(me(req), 'settings')) throw new AppError('FORBIDDEN', 'You do not have permission to manage SEO');
+      const settings = await getSeoSettings();
+      res.json({ settings, robotsTxt: robotsTxt(await siteBaseUrl(), settings) });
+    }),
+  );
+
+  r.patch(
+    '/seo/settings',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'seo') && !hasCap(me(req), 'settings')) throw new AppError('FORBIDDEN', 'You do not have permission to manage SEO');
+      const body = parse(
+        z.object({
+          allowIndexing: z.boolean().optional(),
+          robotsExtra: z
+            .string()
+            .max(4000)
+            .optional()
+            .superRefine((v, ctx) => {
+              const bad = v ? invalidRobotsLines(v) : [];
+              if (bad.length) ctx.addIssue({ code: 'custom', message: `Not a robots.txt rule: “${bad[0]!.slice(0, 60)}”. Use User-agent, Allow, Disallow, Crawl-delay or # comments.` });
+            }),
+          organizationLogoId: uuid.nullable().optional(),
+          twitterSite: z
+            .string()
+            .trim()
+            .regex(/^$|^@[A-Za-z0-9_]{1,15}$/, 'Use the @handle, e.g. @yatrahyve')
+            .optional(),
+        }),
+        req.body,
+      );
+      const before = await getSeoSettings();
+      const value = { ...before, ...body };
+      await saveSeoSettings(value, me(req).sub);
+      bustCmsCache();
+      await cmsAudit(req, 'seo.settings.update', { type: 'cms_settings', id: 'seo' }, { changed: Object.keys(body).filter((k) => JSON.stringify((before as any)[k]) !== JSON.stringify((body as any)[k])) });
+      res.json({ settings: value, robotsTxt: robotsTxt(await siteBaseUrl(), value) });
     }),
   );
 

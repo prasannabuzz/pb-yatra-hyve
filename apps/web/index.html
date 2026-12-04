@@ -4,12 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0B5D5B" />
-    <meta name="description" content="YatraHyve — book domestic flights in Nepal with transparent fares." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <title>YatraHyve — Flights across Nepal</title>
+    <!--
+      SEO (4.4): nginx replaces the include below with the page's own title, description, canonical URL,
+      Open Graph tags and JSON-LD from /api/cms/head (SSI), so crawlers that don't run JavaScript see them.
+      The block is the fallback when the API can't answer (and what the Vite dev server shows without an API).
+    -->
+    <!--# block name="seo_default" --><title>YatraHyve — Flights across Nepal</title>
+    <meta name="description" content="Book domestic flights across Nepal with live airline fares, every tax shown up front, and e-tickets in minutes." /><!--# endblock -->
+    <!--# include virtual="/_seo_head?path=$request_uri" stub="seo_default" -->
   </head>
   <body>
     <div id="root"></div>

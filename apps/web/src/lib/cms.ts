@@ -1,5 +1,6 @@
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ArticleFormat, FaqCategory, FooterData, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicOffer, PublicSite } from '@yatrahyve/shared';
+import { STATIC_PAGE_SEO, fullTitle } from '@yatrahyve/shared';
 import { isDemo } from './mode';
 
 /**
@@ -116,6 +117,7 @@ interface SeoInput {
   ogImage?: string | null;
   index?: boolean;
   follow?: boolean;
+  ogType?: 'website' | 'article';
 }
 
 function setMeta(attr: 'name' | 'property', key: string, value: string | null) {
@@ -143,30 +145,47 @@ function setCanonical(href: string | null) {
   el.href = new URL(href, window.location.origin).toString();
 }
 
-/** Apply CMS SEO metadata to the document (title, description, Open Graph, robots, canonical). */
+/** The page the server rendered the head for (4.4). Its JSON-LD describes that page only. */
+const servedPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+
+/**
+ * Apply CMS SEO metadata to the document (title, description, Open Graph, robots, canonical). The server puts the
+ * same tags in the HTML (4.4); this keeps them right as visitors move around without reloading.
+ */
 export function useSeo(seo: SeoInput | null) {
   const { site } = useSite();
   const key = JSON.stringify(seo);
   useEffect(() => {
     if (!seo) return;
     const s = site?.settings;
-    const template = s?.titleTemplate || '%s · YatraHyve';
-    const title = seo.title ? (seo.title.includes(s?.siteName ?? 'YatraHyve') ? seo.title : template.replace('%s', seo.title)) : 'YatraHyve — Flights across Nepal';
+    const title = fullTitle(seo.title, s);
     document.title = title;
     const desc = seo.description || s?.defaultDescription || null;
+    const canonical = new URL(seo.canonical || window.location.pathname, window.location.origin).toString();
     setMeta('name', 'description', desc);
     setMeta('property', 'og:title', seo.ogTitle || title);
     setMeta('property', 'og:description', seo.ogDescription || desc);
     const img = seo.ogImage || s?.defaultOgImage?.url || null;
     setMeta('property', 'og:image', img ? new URL(img, window.location.origin).toString() : null);
-    setMeta('property', 'og:type', 'website');
+    setMeta('property', 'og:type', seo.ogType ?? 'website');
+    setMeta('property', 'og:url', canonical);
     setMeta('name', 'twitter:card', img ? 'summary_large_image' : 'summary');
-    const robots = [seo.index === false ? 'noindex' : 'index', seo.follow === false ? 'nofollow' : 'follow'].join(', ');
+    setMeta('name', 'twitter:site', s?.twitterSite || null);
+    const open = s?.allowIndexing !== false;
+    const robots = [seo.index === false || !open ? 'noindex' : 'index', seo.follow === false || !open ? 'nofollow' : 'follow'].join(', ');
     setMeta('name', 'robots', robots === 'index, follow' ? null : robots);
-    setCanonical(seo.canonical || window.location.pathname);
+    setCanonical(canonical);
+    // Structured data from the server describes the page it served, not the one shown now.
+    if (window.location.pathname !== servedPath) document.head.querySelectorAll('script[data-seo-ld]').forEach((el) => el.remove());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, site]);
 }
+
+/** A fixed page's SEO from the table the server shares (4.4). */
+export const staticSeo = (path: keyof typeof STATIC_PAGE_SEO | string) => {
+  const p = STATIC_PAGE_SEO[path];
+  return p ? { title: p.title, description: p.description ?? null, index: p.index !== false } : null;
+};
 
 /** Map an entry's CMS SEO fields onto useSeo input. */
 export const seoOf = (title: string, data: { seo?: any; excerpt?: string; image?: { url: string } | null }) => ({

@@ -45,10 +45,12 @@ Public (customer app, `GET` only, published content only):
 | `GET /api/cms/pages/:slug` | static page |
 | `GET /api/cms/navigation` · `/footer` | singletons |
 | `GET /api/cms/media/file/:key` | optimised image bytes (immutable cache) |
-| `GET /sitemap.xml` (via `/api/cms/sitemap.xml`) | published pages, articles (blog posts under `/blog/`), destinations, `/inspiration`, `/destinations`, `/offers`, and `/blog` once there is a post |
+| `GET /sitemap.xml` (via `/api/cms/sitemap.xml`) | published, indexable pages, articles (blog posts under `/blog/`) and destinations with their images (4.4), `/destinations`, `/inspiration`, `/help`, `/offers` while an offer is listed, and `/blog` once there is a post. Entries whose canonical URL points elsewhere are left out; empty while Site SEO has indexing off |
+| `GET /robots.txt` (via `/api/cms/robots.txt`) | 4.4: managed in SEO → Site SEO. Keeps crawlers out of checkout, accounts, bookings, tickets and previews; extra rules from the CMS; `Disallow: /` while indexing is off; the sitemap address |
+| `GET /api/cms/head?path=` | 4.4: the `<head>` tags for a customer-site path: title, description, canonical, Open Graph and Twitter tags, robots, and JSON-LD (Organization + WebSite on the homepage, TouristDestination, Article/BlogPosting, FAQPage on the FAQs page and Help centre, BreadcrumbList). nginx includes it into every HTML page via SSI; `format=json` returns the data |
 | `POST /api/cms/preview/session` · `DELETE /api/cms/preview/session` | enter/exit preview |
 
-Management (`/api/cms/admin/*`, CMS session + permission checks): auth, dashboard, entries CRUD + `submit/approve/reject/publish/schedule/unpublish/archive/restore`, versions, coupon usage (`entries/:id/coupon-usage`), `coupons/limits`, `coupons/linkable`, media, airports lookup, SEO overview, users, permissions, settings, activity, preview token.
+Management (`/api/cms/admin/*`, CMS session + permission checks): auth, dashboard, entries CRUD + `submit/approve/reject/publish/schedule/unpublish/archive/restore`, versions, coupon usage (`entries/:id/coupon-usage`), `coupons/limits`, `coupons/linkable`, media, airports lookup, SEO overview and Site SEO (`seo/settings`), users, permissions, settings, activity, preview token.
 
 ## 4. Phases delivered
 
@@ -93,7 +95,7 @@ Uploads go to the `media` volume (`MEDIA_STORAGE_DIR`). To use object storage, i
 | FAQs | Pages → FAQs. Question, answer, category; drag order sets the order within a category. Tick **Show on the Help centre** for the front page of `/help`; every FAQ is on `/faqs` |
 | About, Contact, policies | Pages (questions that belong to one page only can still go in that page's own Q&A) |
 | Header menu / footer / contact numbers | Navigation · Footer |
-| Search titles & descriptions | SEO |
+| Search titles & descriptions, robots.txt, organisation logo | SEO (Site SEO panel: SEO managers and settings admins) |
 
 Workflow: **Save draft** never changes the live site. **Submit for review** → a reviewer **Approves** → a publisher **Publishes now** or **Schedules**. Editing live content keeps the live copy until you publish again. **Preview on site** shows your drafts on the real customer site (desktop, tablet, mobile) without exposing them to visitors. Every change is in **History** and **Activity logs**; any version can be restored as a draft.
 
@@ -106,7 +108,8 @@ Display settings (Active, order, show-from/until) apply immediately because they
 
 - **Legal copy:** the Terms, Privacy, Cancellation and Refund pages were seeded from the one-line statements the site already made. Have them reviewed before launch.
 - **Contact details** are still the placeholders the site used before (`01-5970000`, `support@yatrahyve.com.np`); update them in CMS → Footer.
-- **SEO for crawlers that don't run JavaScript:** metadata is applied client-side (the customer app is a SPA). Google renders JS; for social-card scrapers, add server-side rendering or a prerender step.
+- **Server-side meta tags (4.4)** rely on nginx SSI (`deploy/nginx.conf`): `index.html` carries an `include` of `/_seo_head`, an internal location proxied to `/api/cms/head`. Any other host for the customer site must do the same include, or crawlers that don't run JavaScript see only the default title. The Vite dev server does it with a plugin. Page content itself is still rendered in the browser.
+- **Structured data** describes the page the server rendered. After moving around in the app, the server's JSON-LD is removed rather than rebuilt in the browser; crawlers load each URL fresh, so they always get it.
 - **Multi-instance caching:** each API instance caches public content for `CMS_CACHE_SECONDS` (30 s); publishing clears it instantly on the instance that handled the request.
 - **Media URLs** are random and unguessable but not access-controlled, so an image uploaded for a draft is reachable if someone has its URL (same as most CMSs).
 - **Dashboard counts** include live destinations/routes whose airport later left the airline network; the public site hides those automatically.

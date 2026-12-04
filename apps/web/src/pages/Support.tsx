@@ -7,7 +7,7 @@ import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton } from 
 import { useApp } from '../lib/app-context';
 import { destinationOf } from '../lib/destinations';
 import { api, ApiError } from '../lib/api';
-import { useContact, useSeo } from '../lib/cms';
+import { staticSeo, useContact, useSeo } from '../lib/cms';
 
 const TONE: Record<SupportStatus, string> = {
   OPEN: 'bg-marigold-50 text-marigold-700 ring-marigold-200',
@@ -54,7 +54,7 @@ export function SupportHomePage() {
   const [email, setEmail] = useState('');
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useSeo({ title: 'Support requests', description: 'Ask YatraHyve support about a booking, a cancellation or a refund, and follow the replies.' });
+  useSeo(staticSeo('/support'));
 
   useEffect(() => {
     api

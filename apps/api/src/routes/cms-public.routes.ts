@@ -9,7 +9,8 @@ import { cached } from '../modules/cms/cms-cache';
 import { promoteScheduledIfDue } from '../modules/cms/cms-entries.service';
 import { mediaStorage } from '../modules/cms/cms-media';
 import { publicArticle, publicArticles, publicDestination, publicDestinations, publicFaqs, publicHomepage, publicList, publicOffers, publicPage, publicPromotions, publicSite, sitemapXml } from '../modules/cms/cms-public';
-import { getSiteSettings } from '../modules/cms/cms-entries.service';
+import { getSeoSettings, getSiteSettings } from '../modules/cms/cms-entries.service';
+import { cachedPageMeta, renderHead, robotsTxt, siteBaseUrl } from '../modules/cms/cms-seo';
 
 const slug = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120);
 
@@ -105,6 +106,31 @@ export function cmsPublicRoutes(): Router {
       const base = (await getSiteSettings()).customerSiteUrl || req.ctx.env.PUBLIC_WEB_URL;
       const { body } = await cached('sitemap', () => sitemapXml(base));
       res.type('application/xml').set('Cache-Control', 'public, max-age=300').send(body);
+    }),
+  );
+
+  // 4.4: robots.txt, managed in the CMS (SEO management → Site SEO). The web server serves it at /robots.txt.
+  r.get(
+    '/robots.txt',
+    asyncHandler(async (_req, res) => {
+      const { body } = await cached('robots', async () => robotsTxt(await siteBaseUrl(), await getSeoSettings()));
+      res.type('text/plain').set('Cache-Control', 'public, max-age=300').send(body);
+    }),
+  );
+
+  /**
+   * 4.4: the <head> tags for a customer-site path (title, description, canonical, Open Graph, robots, JSON-LD).
+   * The web server includes this in every HTML page it serves (nginx SSI), so crawlers that don't run JavaScript
+   * see each page's metadata. Published content only; previews never change it.
+   */
+  r.get(
+    '/head',
+    asyncHandler(async (req, res) => {
+      const path = parse(z.string().max(2000).default('/'), req.query.path);
+      const meta = await cachedPageMeta(path);
+      res.set('Cache-Control', 'no-cache');
+      if (req.query.format === 'json') return res.json({ meta });
+      res.type('text/html').send(renderHead(meta));
     }),
   );
 

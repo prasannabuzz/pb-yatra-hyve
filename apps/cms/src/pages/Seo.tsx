@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ExternalLink, AlertTriangle } from 'lucide-react';
-import { CMS_TYPE_LABELS, type SeoFields as Seo } from '@yatrahyve/shared';
+import { CheckCircle2, ExternalLink, AlertTriangle, Globe2 } from 'lucide-react';
+import { CMS_TYPE_LABELS, ROBOTS_LINE, type SeoFields as Seo, type SeoSettings } from '@yatrahyve/shared';
 import { ApiError, get, patch, type Entry } from '../api';
 import { useCms } from '../context';
 import { SeoFields } from '../components/fields';
 import { slugPrefix } from '../components/TypeForms';
-import { Btn, DataTable, Drawer, ErrorNote, Field, Input, LiveBadge, Loading, Notice, PageHeader, Panel, SearchBox, SelectSm, Tag, type Column } from '../components/ui';
+import { ImageField } from '../components/MediaPicker';
+import { Btn, DataTable, Drawer, ErrorNote, Field, Input, LiveBadge, Loading, Notice, PageHeader, Panel, SearchBox, SelectSm, Tag, Textarea, Toggle, type Column } from '../components/ui';
 
-type Item = Entry & { seo: Seo; issues: string[]; canEditSeo: boolean };
-const pathOf = (e: Entry, slug = e.slug) => (e.type === 'homepage' ? '/' : `${slugPrefix(e.type, e.data)}${slug}`);
+type Item = Entry & { seo: Seo; path: string | null; issues: string[]; canEditSeo: boolean };
+interface SiteReport {
+  checks: string[];
+  baseUrl: string;
+  allowIndexing: boolean;
+}
+const pathOf = (e: Entry, slug = e.slug) => (e.type === 'homepage' ? '/' : `${slugPrefix(e.type, e.data)}${slug ?? ''}`);
 
 export function SeoPage() {
   const [items, setItems] = useState<Item[] | null>(null);
@@ -17,13 +23,19 @@ export function SeoPage() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
   const [sel, setSel] = useState<Item | null>(null);
-  const [siteUrl, setSiteUrl] = useState('');
+  const [site, setSite] = useState<SiteReport | null>(null);
+  const { area, cap } = useCms();
+  const manager = area('seo') || cap('settings');
   const load = useCallback(() => {
-    get<{ items: Item[] }>('/seo').then((r) => setItems(r.items)).catch((e) => setErr(e.message));
+    get<{ items: Item[]; site: SiteReport }>('/seo')
+      .then((r) => {
+        setItems(r.items);
+        setSite(r.site);
+      })
+      .catch((e) => setErr(e.message));
   }, []);
   useEffect(() => {
     load();
-    get('/settings').then((r) => setSiteUrl(r.settings.customerSiteUrl)).catch(() => undefined);
   }, [load]);
   const rows = useMemo(() => (items ?? []).filter((i) => (!filter || (filter === 'issues' ? i.issues.length : i.type === filter)) && (!q || `${i.title} ${i.slug}`.toLowerCase().includes(q.toLowerCase()))), [items, q, filter]);
   const ok = (items ?? []).filter((i) => !i.issues.length).length;
@@ -38,18 +50,32 @@ export function SeoPage() {
     <div className="space-y-5">
       <PageHeader
         title="SEO management"
-        subtitle="Titles, descriptions and sharing images for every page and article. Changes are saved as drafts and go live when published."
-        actions={siteUrl && <a href="/api/cms/sitemap.xml" target="_blank" rel="noreferrer"><Btn variant="secondary"><ExternalLink className="h-4 w-4" /> View sitemap.xml</Btn></a>}
+        subtitle="Titles, descriptions and sharing images for every page, article and destination. Changes are saved as drafts and go live when published."
+        actions={
+          <span className="flex gap-2">
+            <a href="/api/cms/sitemap.xml" target="_blank" rel="noreferrer"><Btn variant="secondary"><ExternalLink className="h-4 w-4" /> sitemap.xml</Btn></a>
+            <a href="/api/cms/robots.txt" target="_blank" rel="noreferrer"><Btn variant="secondary"><ExternalLink className="h-4 w-4" /> robots.txt</Btn></a>
+          </span>
+        }
       />
       <ErrorNote msg={err} />
       {items && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <Panel><p className="text-xs font-semibold text-ink-soft">Pages & articles</p><p className="text-2xl font-extrabold text-ink">{items.length}</p></Panel>
+          <Panel><p className="text-xs font-semibold text-ink-soft">Pages, articles & destinations</p><p className="text-2xl font-extrabold text-ink">{items.length}</p></Panel>
           <Panel><p className="text-xs font-semibold text-ink-soft">All checks passing</p><p className="text-2xl font-extrabold text-emerald-700">{ok}</p></Panel>
           <Panel><p className="text-xs font-semibold text-ink-soft">Need attention</p><p className="flex items-center gap-2 text-2xl font-extrabold text-marigold-700"><AlertTriangle className="h-5 w-5" /> {items.length - ok}</p></Panel>
         </div>
       )}
-      <Notice>The sitemap at <b>/sitemap.xml</b> is generated automatically from published pages and articles that are allowed in search engines.</Notice>
+      {site && site.checks.length > 0 && (
+        <Notice tone={site.allowIndexing ? 'warning' : 'danger'}>
+          <p className="font-bold">Site-wide</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">{site.checks.map((c) => <li key={c}>{c}</li>)}</ul>
+        </Notice>
+      )}
+      <Notice>
+        Every page of the customer site is served with its title, description, canonical URL, sharing image and structured data (JSON-LD) already in the HTML, so search engines and link previews see them without running JavaScript. The sitemap at <b>/sitemap.xml</b> lists published pages, articles and destinations that are allowed in search engines and don’t point their canonical URL elsewhere.
+      </Notice>
+      {manager && <SiteSeoPanel onSaved={load} />}
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <SearchBox value={q} onChange={setQ} placeholder="Search titles and URLs" />
@@ -58,6 +84,7 @@ export function SeoPage() {
             <option value="issues">Needs attention</option>
             <option value="page">Pages</option>
             <option value="article">Articles</option>
+            <option value="destination">Destinations</option>
             <option value="homepage">Homepage</option>
           </SelectSm>
         </div>
@@ -113,5 +140,60 @@ function SeoDrawer({ item, onClose, onSaved }: { item: Item; onClose: () => void
         <SeoFields value={seo} onChange={setSeo} fallbackTitle={item.title} fallbackDescription={item.data.excerpt} path={pathOf(item, slug)} disabled={!item.canEditSeo} />
       </div>
     </Drawer>
+  );
+}
+
+/** Site SEO (4.4): indexing, robots.txt rules, organisation logo and Twitter handle. */
+function SiteSeoPanel({ onSaved }: { onSaved: () => void }) {
+  const { toast } = useCms();
+  const [s, setS] = useState<SeoSettings | null>(null);
+  const [robots, setRobots] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ settings: SeoSettings; robotsTxt: string }>('/seo/settings')
+      .then((r) => {
+        setS(r.settings);
+        setRobots(r.robotsTxt);
+      })
+      .catch((e) => setErr(e.message));
+  }, []);
+  if (!s) return err ? <ErrorNote msg={err} /> : null;
+  const up = (p: Partial<SeoSettings>) => setS({ ...s, ...p });
+  const bad = s.robotsExtra.split(/\r?\n/).filter((l) => !ROBOTS_LINE.test(l));
+  const save = async () => {
+    if (!s.allowIndexing && !window.confirm('Close the whole site to search engines? Pages drop out of search results until you turn this back on.')) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await patch<{ settings: SeoSettings; robotsTxt: string }>('/seo/settings', { allowIndexing: s.allowIndexing, robotsExtra: s.robotsExtra, organizationLogoId: s.organizationLogoId ?? null, twitterSite: s.twitterSite });
+      setS(r.settings);
+      setRobots(r.robotsTxt);
+      toast('Site SEO saved — live now');
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Save failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title={<span className="flex items-center gap-1.5"><Globe2 className="h-4 w-4" /> Site SEO</span>} subtitle="Applies to the whole customer site as soon as you save; no publishing step.">
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-4">
+          <ErrorNote msg={err} />
+          <Toggle checked={s.allowIndexing} onChange={(v) => up({ allowIndexing: v })} label="Allow search engines" hint="Turn off for a staging site or before launch: robots.txt blocks everything and every page says noindex." />
+          <Field label="Extra robots.txt rules" hint="Added after the built-in rules, which keep crawlers out of checkout, accounts, bookings and tickets." error={bad.length ? `Not a robots.txt rule: “${bad[0]}”` : null}>
+            <Textarea rows={5} value={s.robotsExtra} onChange={(e) => up({ robotsExtra: e.target.value })} placeholder={'User-agent: ExampleBot\nDisallow: /'} className="font-mono text-xs" disabled={!s.allowIndexing} />
+          </Field>
+          <ImageField label="Organisation logo" value={s.organizationLogoId ?? null} onChange={(v) => up({ organizationLogoId: v })} aspect="aspect-square" />
+          <Field label="Twitter / X handle" hint="Shown on link previews, e.g. @yatrahyve."><Input value={s.twitterSite} onChange={(e) => up({ twitterSite: e.target.value.trim() })} placeholder="@handle" /></Field>
+          <Btn onClick={save} loading={busy} disabled={bad.length > 0}>Save site SEO</Btn>
+        </div>
+        <Field label="robots.txt as served now">
+          <pre className="max-h-80 overflow-auto rounded-lg border border-line bg-cloud p-3 font-mono text-[11px] leading-relaxed text-ink-soft">{robots}</pre>
+        </Field>
+      </div>
+    </Panel>
   );
 }
