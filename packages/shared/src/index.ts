@@ -20,3 +20,4 @@ export * from './finance';
 export * from './audit';
 export * from './coupons';
 export * from './seo';
+export * from './marketing';

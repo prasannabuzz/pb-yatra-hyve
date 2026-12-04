@@ -160,7 +160,16 @@ async function accountInfo(userId: string): Promise<CustomerAccountInfo> {
     .innerJoin(schema.staffUsers, eq(schema.staffUsers.id, schema.customerAccountEvents.staffId))
     .where(eq(schema.customerAccountEvents.userId, userId))
     .orderBy(desc(schema.customerAccountEvents.createdAt));
+  const [consentLog, suppression] = await Promise.all([
+    db().select().from(schema.marketingConsentLog).where(eq(schema.marketingConsentLog.userId, userId)).orderBy(desc(schema.marketingConsentLog.createdAt)).limit(50),
+    db().select({ reason: schema.marketingSuppressions.reason }).from(schema.marketingSuppressions).where(eq(schema.marketingSuppressions.email, u.email.toLowerCase())),
+  ]);
   return {
+    marketing: {
+      consent: u.marketingConsent,
+      suppressed: suppression[0]?.reason ?? null,
+      log: consentLog.map((l) => ({ granted: l.granted, source: l.source, wording: l.wording, createdAt: iso(l.createdAt)! })),
+    },
     userId: u.id,
     isActive: u.isActive,
     emailVerifiedAt: iso(u.emailVerifiedAt),

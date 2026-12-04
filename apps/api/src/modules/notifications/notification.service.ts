@@ -97,6 +97,19 @@ export function registerAttachments(event: NotificationEvent, fn: AttachmentBuil
   attachmentBuilders.set(event, fn);
 }
 
+/**
+ * Per-event delivery hooks (4.5). `guard` runs just before sending and returns a reason to skip the message
+ * (e.g. the customer unsubscribed after it was queued); `headers` adds email headers (List-Unsubscribe).
+ */
+interface DeliveryHooks {
+  guard?: (o: OutboxRow) => Promise<string | null>;
+  headers?: (ctx: AppContext, o: OutboxRow) => Record<string, string>;
+}
+const deliveryHooks = new Map<NotificationEvent, DeliveryHooks>();
+export function registerDeliveryHooks(event: NotificationEvent, hooks: DeliveryHooks) {
+  deliveryHooks.set(event, hooks);
+}
+
 type OutboxRow = typeof schema.notificationOutbox.$inferSelect;
 const WIPED = { wiped: true };
 
@@ -130,6 +143,12 @@ export async function deliverOutbox(ctx: AppContext, outboxId: string, attempt =
     await finish(o, { status: 'SKIPPED', lastError: 'Template is switched off' });
     return { status: 'SKIPPED' };
   }
+  const hooks = deliveryHooks.get(o.event as NotificationEvent);
+  const skip = await hooks?.guard?.(o);
+  if (skip) {
+    await finish(o, { status: 'SKIPPED', lastError: skip });
+    return { status: 'SKIPPED' };
+  }
   const msg = render(t, o.payload as Record<string, unknown>);
   const send = senderFor(ctx, o.channel as NotificationChannel);
   if (!send) {
@@ -142,7 +161,8 @@ export async function deliverOutbox(ctx: AppContext, outboxId: string, attempt =
   }
   try {
     const attachments = o.channel === 'EMAIL' ? await attachmentBuilders.get(o.event as NotificationEvent)?.(ctx, o) : undefined;
-    await send({ to: o.recipient, subject: msg.subject, text: msg.text, html: msg.html, attachments });
+    const headers = o.channel === 'EMAIL' ? hooks?.headers?.(ctx, o) : undefined;
+    await send({ to: o.recipient, subject: msg.subject, text: msg.text, html: msg.html, attachments, headers });
   } catch (e) {
     const err = ((e as Error).message ?? String(e)).slice(0, 1000);
     const dead = attempt.attempts >= attempt.maxAttempts;

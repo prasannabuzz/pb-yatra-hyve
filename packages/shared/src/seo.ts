@@ -54,7 +54,7 @@ export const STATIC_PAGE_SEO: Record<string, StaticPageSeo> = {
  * Search result pages aren't here: crawlers may fetch them to read their noindex tag. A trailing slash matches
  * everything under it.
  */
-export const PRIVATE_PAGE_PREFIXES = ['/checkout', '/bus/checkout', '/bus/trip/', '/account', '/booking/', '/ticket/', '/manage', '/pay/', '/cms-preview', '/support/', '/login', '/register', '/forgot-password'];
+export const PRIVATE_PAGE_PREFIXES = ['/checkout', '/bus/checkout', '/bus/trip/', '/account', '/booking/', '/ticket/', '/manage', '/pay/', '/cms-preview', '/support/', '/login', '/register', '/forgot-password', '/unsubscribe'];
 
 export const isPrivatePath = (path: string) => PRIVATE_PAGE_PREFIXES.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p || path.startsWith(`${p}/`)));
 

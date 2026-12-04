@@ -17,6 +17,7 @@ import {
 } from '@yatrahyve/shared';
 import { ImageField } from './MediaPicker';
 import { CouponForm, CouponLink, NEW_COUPON } from './CouponForm';
+import { CampaignForm, NEW_CAMPAIGN } from './CampaignForm';
 import { Suspense, lazy } from 'react';
 
 // The editor (TipTap/ProseMirror) is the biggest dependency — load it only when a page or article is opened.
@@ -45,6 +46,7 @@ export const NEW_DATA: Partial<Record<CmsType, Data>> = {
   faq: { answer: '', category: 'General', showInHelp: false },
   promotion: { placement: 'HOME_SECTION', priority: 0, description: '', imageId: null, ctaLabel: '', ctaHref: '', couponCode: null, pricingClaimConfirmed: false },
   coupon: NEW_COUPON,
+  campaign: NEW_CAMPAIGN,
 };
 
 /** The part of a public URL before the slug: /inspiration/ or /blog/ for articles (by format), /destinations/, or /. */
@@ -58,6 +60,8 @@ export function slugPrefix(type: CmsType, data?: Data): string {
 export function previewPath(type: CmsType, slug: string | null, data?: Data): string | null {
   // A coupon has nothing to preview: it is usable at checkout once published, or not at all.
   if (type === 'coupon') return null;
+  // A campaign is an email, not a page: the editor has its own email preview.
+  if (type === 'campaign') return null;
   if (type === 'article' || type === 'destination') return slug ? `${slugPrefix(type, data)}${slug}` : slugPrefix(type, data).replace(/\/$/, '');
   if (type === 'page') return slug ? `/${slug}` : '/';
   if (type === 'faq') return data?.showInHelp ? '/help' : '/faqs';
@@ -97,6 +101,8 @@ export function TypeForm(p: Props) {
       return <PromotionForm {...p} />;
     case 'coupon':
       return <CouponForm data={p.data} set={p.set} disabled={p.disabled} locked={p.published} />;
+    case 'campaign':
+      return <CampaignForm data={p.data} set={p.set} disabled={p.disabled || p.published} sent={p.published} />;
     default:
       return <Notice tone="warning">This content type has its own editor.</Notice>;
   }

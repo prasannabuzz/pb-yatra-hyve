@@ -12,6 +12,7 @@ import { EntryListPage, PageBySlug } from './pages/EntryList';
 import { FooterPage, HomepagePage, NavigationPage } from './pages/Singletons';
 import { MediaPage } from './pages/Media';
 import { SeoPage } from './pages/Seo';
+import { SuppressionsPage } from './pages/Marketing';
 import { AccountPage, ActivityPage, SettingsPage, UsersPage } from './pages/Admin';
 import { PreviewPage, SearchPage } from './pages/Preview';
 
@@ -92,6 +93,7 @@ function AppRoutes() {
         <Route path="/media" element={<MediaPage />} />
         <Route path="/navigation" element={<Guard ok={area('navigation')}><NavigationPage /></Guard>} />
         <Route path="/footer" element={<Guard ok={area('footer')}><FooterPage /></Guard>} />
+        <Route path="/marketing/suppressions" element={<Guard ok={area('promotions') || cap('approve')}><SuppressionsPage /></Guard>} />
         <Route path="/seo" element={<Guard ok={area('seo')}><SeoPage /></Guard>} />
         <Route path="/users" element={<Guard ok={cap('users')}><UsersPage /></Guard>} />
         <Route path="/activity" element={<Guard ok={cap('activity')}><ActivityPage /></Guard>} />

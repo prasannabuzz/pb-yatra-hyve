@@ -2,6 +2,7 @@ import sanitizeHtml from 'sanitize-html';
 import { z } from 'zod';
 import {
   ARTICLE_CATEGORIES,
+  CAMPAIGN_AUDIENCES,
   ARTICLE_FORMATS,
   FAQ_CATEGORIES,
   CMS_MAX_HTML,
@@ -309,6 +310,24 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
     pricingClaimConfirmed: z.boolean().optional().default(false),
   }),
   coupon,
+  // 4.5: plain text, so every campaign email uses the same escaped layout as the rest of our email.
+  campaign: z.object({
+    subject: plain(150).pipe(z.string().min(3, 'Write a subject line')),
+    body: z
+      .string()
+      .max(10_000)
+      .transform((s) => sanitizeHtml(s, { allowedTags: [], allowedAttributes: {} }).replace(/&amp;/g, '&').replace(/\r\n/g, '\n').trim())
+      .pipe(z.string().min(10, 'Write the email').max(5000, 'Keep the email under 5,000 characters')),
+    ctaLabel: optPlain(40),
+    ctaUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => !v || /^https:\/\/[^\s]+$/.test(v) || /^\/[^\s]*$/.test(v), 'Use https:// or a site path like /offers')
+      .optional()
+      .default(''),
+    audience: z.enum(CAMPAIGN_AUDIENCES).optional().default('ALL'),
+  }),
   navigation: z.object({ items: z.array(navItem).max(12) }),
   footer: z.object({
     description: optPlain(400),

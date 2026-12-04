@@ -20,6 +20,10 @@ import {
   type ProductType,
   type SupportCategory,
   type SupportStatus,
+  CONSENT_SOURCE_LABELS,
+  SUPPRESSION_REASON_LABELS,
+  type ConsentSource,
+  type SuppressionReason,
 } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { ago, d, get, npr, post } from '../api';
@@ -400,6 +404,29 @@ function AccountTab({ c, a }: { c: AdminCustomerRow; a: CustomerAccountInfo | nu
           ]}
         />
       </Panel>
+      {a.marketing && (
+        <Panel title="Marketing emails" subtitle="Consent is the customer's own choice; they change it in their account or from any campaign email.">
+          <KV
+            items={[
+              ['Consent', a.marketing.consent ? <Tag tone="success">Agreed</Tag> : <Tag>Not agreed</Tag>],
+              ['Suppression list', a.marketing.suppressed ? SUPPRESSION_REASON_LABELS[a.marketing.suppressed as SuppressionReason] ?? a.marketing.suppressed : 'Not listed'],
+            ]}
+          />
+          {a.marketing.log.length > 0 && (
+            <ol className="mt-3 space-y-1.5 border-t border-line pt-3 text-sm">
+              {a.marketing.log.map((l, i) => (
+                <li key={i} className="flex flex-wrap justify-between gap-2">
+                  <span className="text-ink">
+                    {l.granted ? 'Agreed' : 'Withdrew'} · {CONSENT_SOURCE_LABELS[l.source as ConsentSource] ?? l.source}
+                    {l.wording && <span className="ml-1 text-xs text-ink-faint">(wording {l.wording})</span>}
+                  </span>
+                  <span className="text-xs text-ink-faint">{d(l.createdAt)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+      )}
       <Panel title="Account history" subtitle="Deactivations and reactivations, newest first">
         {a.events.length === 0 ? (
           <p className="text-sm text-ink-faint">No changes to this account.</p>

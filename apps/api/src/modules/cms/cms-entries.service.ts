@@ -21,6 +21,7 @@ import { assertCanEdit, hasArea, hasCap, type CmsActor } from './cms-auth';
 import { entryMetaSchema, pageSlugSchema, slugSchema, TYPE_SCHEMAS } from './cms-schemas';
 import { bustCmsCache } from './cms-cache';
 import { assertCouponApprover, assertCouponPublishable, assertPromotionClaims, checkCouponEntry, syncCouponEntry } from './cms-coupons';
+import { assertCampaignEditable, assertCampaignSendable, cancelCampaign, queueCampaign } from '../marketing/campaigns.service';
 
 export type EntryRow = typeof schema.cmsEntries.$inferSelect;
 type Action = 'CREATE' | 'SAVE' | 'SUBMIT' | 'APPROVE' | 'REJECT' | 'PUBLISH' | 'SCHEDULE' | 'UNPUBLISH' | 'ARCHIVE' | 'RESTORE' | 'DELETE';
@@ -291,6 +292,7 @@ export async function updateEntry(req: Request, id: string, body: Record<string,
     const allowed = new Set(['data', 'slug', 'version']);
     if (Object.keys(body).some((k) => !allowed.has(k)) || strip(body.data) !== strip(e.data)) throw new AppError('FORBIDDEN', 'SEO editors can change SEO fields only');
   } else assertCanEdit(actor, e);
+  if (e.type === 'campaign') await assertCampaignEditable(e.id);
   if (body.version !== undefined && Number(body.version) !== e.version) throw new AppError('CONFLICT', 'Someone else saved this content after you opened it. Reload to see their changes.');
   const meta = parse(entryMetaSchema.partial(), body);
   const type = e.type as CmsType;
@@ -381,7 +383,8 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
     case 'approve':
       if (!hasCap(actor, 'approve')) throw new AppError('FORBIDDEN', 'You do not have permission to approve content');
       if (status !== 'IN_REVIEW') throw new AppError('INVALID_STATE_TRANSITION', 'Only content in review can be approved');
-      if (e.type === 'coupon') await assertCouponApprover(e, actor.sub);
+      // Coupons give money away and campaigns go to every consenting customer: someone else approves both.
+      if (e.type === 'coupon' || e.type === 'campaign') await assertCouponApprover(e, actor.sub);
       await assertPublishable(req.ctx, e);
       set = { status: 'APPROVED', reviewNote: opts.note ?? null };
       versionAction = 'APPROVE';
@@ -400,6 +403,8 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
       if (status === 'ARCHIVED') throw new AppError('INVALID_STATE_TRANSITION', 'Restore archived content to a draft first');
       if (settings.requireApproval && status !== 'APPROVED' && !hasCap(actor, 'approve'))
         throw new AppError('FORBIDDEN', 'This content must be approved before it is published');
+      // Campaigns: publishing sends the email, so it is always approved first and happens once (4.5).
+      if (e.type === 'campaign') await assertCampaignSendable(req.ctx, e, action === 'schedule');
       if (e.type === 'coupon') {
         // Coupons give money away: always approved first, whatever the site setting or the publisher's rights.
         if (status !== 'APPROVED') throw new AppError('FORBIDDEN', 'A coupon must be approved before it is published');
@@ -442,6 +447,10 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
     if (!row) throw new AppError('CONFLICT', 'This content changed while you were working. Reload and try again.');
     await addVersion(tx, row, versionAction, actor.sub, opts.note);
     if (row.type === 'coupon') await syncCouponEntry(tx, row, actor.sub);
+    if (row.type === 'campaign') {
+      if (action === 'publish') await queueCampaign(tx, row, actor.sub);
+      if (action === 'unpublish' || action === 'archive') await cancelCampaign(tx, row.id);
+    }
     return row;
   });
   if (['publish', 'unpublish', 'archive'].includes(action)) bustCmsCache();
@@ -463,6 +472,7 @@ export async function restoreEntry(req: Request, id: string, versionId?: string)
   const actor = req.cms!;
   const e = await getEntry(id);
   assertCanEdit(actor, e);
+  if (e.type === 'campaign') await assertCampaignEditable(e.id);
   let title = e.title;
   let slug = e.slug;
   let data = e.data;
@@ -504,6 +514,7 @@ export async function softDeleteEntry(req: Request, id: string) {
       .where(eq(schema.cmsEntries.id, id))
       .returning();
     if (row.type === 'coupon') await syncCouponEntry(tx, row, actor.sub);
+    if (row.type === 'campaign') await cancelCampaign(tx, row.id);
   });
   if (e.publishedData) bustCmsCache();
   await cmsAudit(req, 'entry.delete', { type: 'cms_entry', id }, { contentType: e.type, title: e.title });
@@ -534,6 +545,7 @@ export async function promoteScheduled(now = new Date()): Promise<number> {
         .returning();
       if (row) await addVersion(tx, row, 'PUBLISH', null, 'Published on schedule');
       if (row?.type === 'coupon') await syncCouponEntry(tx, row, null);
+      if (row?.type === 'campaign') await queueCampaign(tx, row, e.updatedBy);
       return !!row;
     });
     if (ok) {

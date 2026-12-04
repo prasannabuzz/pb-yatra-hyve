@@ -95,7 +95,7 @@ export async function assertCouponApprover(e: EntryRow, actorId: string) {
   const lastEdit = rows.find((r) => r.action !== 'SUBMIT');
   const lastSubmit = rows.find((r) => r.action === 'SUBMIT');
   if (lastEdit?.actorId === actorId || lastSubmit?.actorId === actorId)
-    throw new AppError('FORBIDDEN', 'A coupon must be approved by someone other than the person who wrote it or sent it for review.');
+    throw new AppError('FORBIDDEN', `${e.type === 'campaign' ? 'An email campaign' : 'A coupon'} must be approved by someone other than the person who wrote it or sent it for review.`);
 }
 
 /** Keep the pricing coupon in step with the entry. Call inside the transaction that changes the entry. */

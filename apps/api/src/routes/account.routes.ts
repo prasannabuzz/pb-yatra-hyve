@@ -20,6 +20,8 @@ import {
   updateProfile,
   updateTraveller,
 } from '../modules/customers/account.service';
+import { preferences, setMarketingConsent } from '../modules/marketing/consent.service';
+import { db } from '../db/client';
 
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 const OTP = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
@@ -51,6 +53,25 @@ export function accountRoutes(): Router {
     asyncHandler(async (req, res) => {
       const u = await loadUser(req.customer!.sub);
       res.json({ profile: toProfile(u), canVerifyPhone: canSend(req.ctx, 'PHONE') });
+    }),
+  );
+
+  // 4.5: marketing email preferences, logged with every change.
+  r.get(
+    '/me/marketing',
+    requireCustomer,
+    asyncHandler(async (req, res) => {
+      res.json(await preferences(req.customer!.sub));
+    }),
+  );
+  r.put(
+    '/me/marketing',
+    requireCustomer,
+    asyncHandler(async (req, res) => {
+      const { marketingConsent } = parse(z.object({ marketingConsent: z.boolean() }), req.body);
+      const changed = await db().transaction((tx) => setMarketingConsent(tx, req.customer!.sub, marketingConsent, { source: 'ACCOUNT', req }));
+      if (changed) await audit(req, marketingConsent ? 'customer.marketing.opt_in' : 'customer.marketing.opt_out', { type: 'user', id: req.customer!.sub });
+      res.json(await preferences(req.customer!.sub));
     }),
   );
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { BadgeCheck, CreditCard, KeyRound, Mail, MailCheck, Pencil, Phone, Plane, Plus, Trash2, Undo2, UserRound, Users } from 'lucide-react';
-import { MAX_SAVED_TRAVELLERS, TRAVELLER_TITLES, type BookingSummary, type CustomerPaymentRow, type CustomerRefundRow, type SavedTraveller, type SavedTravellerInput } from '@yatrahyve/shared';
+import { MAX_SAVED_TRAVELLERS, TRAVELLER_TITLES, type BookingSummary, type CustomerPaymentRow, type CustomerRefundRow, type SavedTraveller, type SavedTravellerInput, type MarketingPreferences } from '@yatrahyve/shared';
 import { StatusPill, cx } from '@yatrahyve/ui';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton } from '../components/ui';
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
 import { fmtDate, nepalToday, npr, bookingDepartureDate } from '../lib/format';
@@ -430,6 +430,7 @@ function Profile() {
 
   return (
     <div className="space-y-4">
+      <EmailPreferences />
       <Card className="p-6">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
           <UserRound className="h-4 w-4 text-brand-600" /> Personal details
@@ -628,5 +629,53 @@ function SupportTab() {
       {tickets?.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-ink-faint ring-1 ring-line">No support requests yet.</p>}
       {tickets?.map((t) => <TicketRow key={t.reference} t={t} />)}
     </section>
+  );
+}
+
+/** 4.5: marketing email consent. Saved at once; every change is logged. Booking emails are never affected. */
+function EmailPreferences() {
+  const [prefs, setPrefs] = useState<MarketingPreferences | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    api.marketing().then(setPrefs).catch((e) => setError(e instanceof ApiError ? e.message : 'Couldn’t load your email preferences'));
+  }, []);
+  const change = async (v: boolean) => {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      setPrefs(await api.setMarketing(v));
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Couldn’t save. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="p-6">
+      <h2 className="mb-3 flex items-center gap-2 font-bold text-ink">
+        <Mail className="h-4 w-4 text-brand-600" /> Email preferences
+      </h2>
+      {!prefs ? (
+        error ? <Alert tone="error">{error}</Alert> : <Skeleton className="h-10" />
+      ) : (
+        <div className="space-y-2">
+          <div className={cx(busy && 'pointer-events-none opacity-60')}>
+            <Checkbox id="pref-marketing" checked={prefs.marketingConsent} onChange={change}>
+              <span className="text-sm text-ink">{prefs.wording}</span>
+            </Checkbox>
+          </div>
+          <p className="text-xs text-ink-faint">
+            {prefs.marketingConsent && prefs.consentedAt ? `On since ${fmtDate(prefs.consentedAt.slice(0, 10))}. ` : ''}
+            Emails about your bookings (tickets, changes, refunds) are always sent.
+          </p>
+          {saved && <p className="text-xs font-semibold text-emerald-700" role="status">Saved</p>}
+          {error && <Alert tone="error">{error}</Alert>}
+        </div>
+      )}
+    </Card>
   );
 }

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BadgeCheck, MessageSquare, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
-import type { Airport, BookingSummary } from '@yatrahyve/shared';
+import { MARKETING_CONSENT_WORDING, type Airport, type BookingSummary } from '@yatrahyve/shared';
 import { DemoTag, Logo, StatusPill, cx } from '@yatrahyve/ui';
-import { Alert, Button, Card, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
+import { Alert, Button, Card, Checkbox, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
 import { HeroBackdrop } from '../components/Artwork';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
@@ -210,7 +210,7 @@ function OtpInput({ value, onChange }: { value: string; onChange: (v: string) =>
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user, refreshUser } = useApp();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: '', password: '', fullName: '', phone: '' });
+  const [form, setForm] = useState({ email: '', password: '', fullName: '', phone: '', marketingConsent: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (user) return <Navigate to="/account" replace />;
@@ -221,7 +221,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setError(null);
     try {
       if (mode === 'login') await api.login(form.email, form.password);
-      else await api.register({ email: form.email, password: form.password, fullName: form.fullName, phone: form.phone || undefined });
+      else await api.register({ email: form.email, password: form.password, fullName: form.fullName, phone: form.phone || undefined, marketingConsent: form.marketingConsent });
       await refreshUser();
       navigate('/account');
     } catch (err) {
@@ -276,6 +276,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <Field label="Mobile (optional)" htmlFor="a-phone" hint="For flight-change alerts by SMS">
             <Input id="a-phone" type="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </Field>
+        )}
+        {mode === 'register' && (
+          // 4.5: off by default; booking emails are sent either way.
+          <Checkbox id="a-marketing" checked={form.marketingConsent} onChange={(v) => setForm({ ...form, marketingConsent: v })}>
+            <span className="text-sm text-ink-soft">{MARKETING_CONSENT_WORDING.text}</span>
+          </Checkbox>
         )}
         {error && <Alert tone="error">{error}</Alert>}
         <Button type="submit" size="lg" className="w-full" loading={busy}>
@@ -480,3 +486,59 @@ export function HelpPage() {
 }
 
 export { NotFoundPage } from './Content';
+
+/**
+ * /unsubscribe?t=… (4.5): the link at the foot of every marketing email. Opening it changes nothing (mail
+ * scanners open links); the button unsubscribes. Email apps' own Unsubscribe button posts to the API directly.
+ */
+export function UnsubscribePage() {
+  const [params] = useSearchParams();
+  const t = params.get('t') ?? '';
+  const [state, setState] = useState<{ email: string; subscribed: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  useSeo({ title: 'Unsubscribe', index: false, follow: false });
+  useEffect(() => {
+    if (!t) return setError('This unsubscribe link is incomplete. Sign in to change your email preferences.');
+    api
+      .unsubscribeStatus(t)
+      .then(setState)
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'We couldn’t check this link. Please try again.'));
+  }, [t]);
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.unsubscribe(t);
+      setDone(true);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mx-auto max-w-lg px-4 py-16 sm:px-6">
+      <Card className="p-6 sm:p-8">
+        <Mail className="h-8 w-8 text-brand-700" aria-hidden />
+        <h1 className="mt-3 text-2xl font-extrabold text-ink">Unsubscribe from offers</h1>
+        {error ? (
+          <Alert tone="error" className="mt-4">{error}</Alert>
+        ) : !state ? (
+          <Skeleton className="mt-4 h-16" />
+        ) : done || !state.subscribed ? (
+          <div className="mt-4 space-y-3 text-ink-soft">
+            <p className="flex items-center gap-2 font-semibold text-emerald-700"><CheckCircle2 className="h-5 w-5" /> {state.email} won’t get offers or news from us any more.</p>
+            <p className="text-sm">You’ll still get emails about your bookings: tickets, changes and refunds. Changed your mind? Turn offers back on in <Link to="/account" className="font-semibold text-brand-700">your account</Link>.</p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <p className="text-ink-soft">Stop sending offers, travel ideas and news to <b className="text-ink">{state.email}</b>? Emails about your bookings aren’t affected.</p>
+            <Button size="lg" className="w-full" loading={busy} onClick={confirm}>Unsubscribe</Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

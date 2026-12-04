@@ -70,6 +70,7 @@ const READ_ONLY_WRITES: Record<string, string> = {
   'POST /api/cms/admin/auth/logout': 'clears the session cookie only',
   'POST /api/admin/pricing/preview': 'prices a sample search; stores nothing',
   'POST /api/admin/notifications/templates/:id/preview': 'renders a template; stores nothing',
+  'POST /api/cms/admin/campaigns/preview': 'renders a campaign email; stores nothing',
 };
 
 /** App access alone (signed in to that app) is not a permission check for a write. */

@@ -1,4 +1,5 @@
-import type { Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
+import type {
+  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -136,8 +137,13 @@ export const api = {
   resolveSupportTicket: (ref: string) => request<{ ticket: SupportTicketView }>('POST', `/support/tickets/${ref}/resolve`, {}),
   lookupSupportTicket: (reference: string, email: string) => request<{ ticket: SupportTicketView }>('POST', '/support/tickets/lookup', { reference, email }),
   login: (email: string, password: string) => request<{ user: { fullName: string } }>('POST', '/auth/login', { email, password }),
-  register: (b: { email: string; password: string; fullName: string; phone?: string }) => request<{ user: { fullName: string } }>('POST', '/auth/register', b),
+  register: (b: { email: string; password: string; fullName: string; phone?: string; marketingConsent?: boolean }) => request<{ user: { fullName: string } }>('POST', '/auth/register', b),
   logout: () => request('POST', '/auth/logout', {}),
+  // 4.5: marketing email preferences and the unsubscribe link.
+  marketing: () => request<MarketingPreferences>('GET', '/me/marketing'),
+  setMarketing: (marketingConsent: boolean) => request<MarketingPreferences>('PUT', '/me/marketing', { marketingConsent }),
+  unsubscribeStatus: (t: string) => request<{ email: string; subscribed: boolean }>('GET', `/marketing/unsubscribe?t=${encodeURIComponent(t)}`),
+  unsubscribe: (t: string) => request<{ unsubscribed: true }>('POST', '/marketing/unsubscribe', { t }),
   forgotPassword: (email: string) => request<{ ok: true; expiresInMinutes: number }>('POST', '/auth/password/forgot', { email }),
   verifyResetCode: (email: string, code: string) => request<{ ok: true }>('POST', '/auth/password/verify', { email, code }),
   resetPassword: (email: string, code: string, password: string) => request<{ ok: true }>('POST', '/auth/password/reset', { email, code, password }),

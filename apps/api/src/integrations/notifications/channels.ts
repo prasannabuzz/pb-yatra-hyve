@@ -32,13 +32,13 @@ export function channelStatus(s: ChannelSenders): NotificationChannelStatus[] {
   ];
 }
 
-export type OutgoingMessage = { to: string; subject: string | null; text: string; html: string | null; attachments?: MailMessage['attachments'] };
+export type OutgoingMessage = { to: string; subject: string | null; text: string; html: string | null; attachments?: MailMessage['attachments']; headers?: Record<string, string> };
 
 /** Send through the channel. Returns null when the channel has no working provider (caller skips). */
 export function senderFor(s: ChannelSenders, channel: NotificationChannel): ((m: OutgoingMessage) => Promise<void>) | null {
   if (channel === 'EMAIL') {
     if (!s.mailer.isConfigured()) return null;
-    return (m) => s.mailer.send({ to: m.to, subject: m.subject ?? '', text: m.text, html: m.html ?? m.text, attachments: m.attachments });
+    return (m) => s.mailer.send({ to: m.to, subject: m.subject ?? '', text: m.text, html: m.html ?? m.text, attachments: m.attachments, headers: m.headers });
   }
   const x = channel === 'SMS' ? s.sms : channel === 'PUSH' ? s.push : s.whatsapp;
   if (!x?.isConfigured()) return null;

@@ -51,6 +51,9 @@ const EnvSchema = z.object({
   MEDIA_MAX_UPLOAD_MB: z.coerce.number().positive().max(50).default(10),
   /** Seconds public CMS responses may be cached (in-process and by browsers). */
   CMS_CACHE_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
+  /** 4.5: marketing campaigns go into the outbox this many at a time, one batch every CAMPAIGN_BATCH_SECONDS. */
+  CAMPAIGN_BATCH_SIZE: z.coerce.number().int().min(1).max(5000).default(200),
+  CAMPAIGN_BATCH_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
   /** Insert the launch content (what the site showed before the CMS) on first boot. */
   CMS_SEED_CONTENT: bool(true),
   CMS_BOOTSTRAP_EMAIL: z.string().email().optional(),

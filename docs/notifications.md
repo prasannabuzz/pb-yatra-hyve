@@ -44,6 +44,7 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 | `TRAVEL_REMINDER` | 18–30 h before the first departure of a ticketed booking (hourly task) | Booking contact | Email (SMS off) |
 | `AGENCY_APPROVED` / `AGENCY_REJECTED` | Operations decides an agency application | Agency email | Email |
 | `WALLET_TRANSACTION` | A top-up is credited or rejected, or a manual adjustment is posted | Agency email | Email |
+| `MARKETING_CAMPAIGN` | A CMS email campaign is sent (4.5). The template must keep `{{unsubscribeUrl}}`; a delivery hook skips customers who unsubscribed and adds `List-Unsubscribe` headers. See [marketing.md](marketing.md) | Consenting customers | Email |
 
 Booking messages hook into `transition()` in `core/state-machine.ts`, so every path that changes a booking's
 status (customer, Operations, reconciliation) sends the same message. B2B booking messages go to the booking
@@ -166,7 +167,6 @@ intervals: every instance needs its own.
 
 ## Not built yet
 
-* **Promotional campaigns:** they need marketing consent and unsubscribe handling (Step 4).
 * **SMS, push and WhatsApp providers:** choose a provider (and register sender IDs with NTA for SMS in Nepal),
   then implement `IMessageSender`.
 * **Locales other than English:** the table supports them; no Nepali templates have been written yet.

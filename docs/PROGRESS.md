@@ -32,8 +32,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 4.2 — Coupons and offers in the CMS and on the site | ✅ Done |
 | 4.3 — Remaining content types | ✅ Done |
 | 4.4 — SEO management | ✅ Done |
-| 4.5 — Marketing consent and email campaigns | ⏭ Next |
-| 4.6 — CMS users and CMS acceptance | Pending |
+| 4.5 — Marketing consent and email campaigns | ✅ Done |
+| 4.6 — CMS users and CMS acceptance | ⏭ Next |
 | Steps 5–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -2414,3 +2414,118 @@ once and records the marker `upgrade:4.3` in `cms_settings`.
 by whoever owns the domain.)
 
 **Next:** 4.5 — Marketing consent and email campaigns.
+
+## 4.5 — Marketing consent and email campaigns
+
+**Completed**
+- **Consent.**
+  - Registration has an unticked checkbox with the consent wording.
+  - Account → Profile & security has *Email preferences* to opt in or out. Booking and account emails are
+    unaffected.
+  - Every change is logged with:
+    - its source (registration, account, unsubscribe page, one-click, staff);
+    - the wording version;
+    - the campaign whose link was used;
+    - IP and user agent.
+  - Registering without ticking the box logs nothing.
+- **Suppression list.** Addresses on it never get marketing email, whatever their consent says.
+  - Opting out adds the address automatically, and only the customer can lift that by opting in again.
+  - Staff add bounces, complaints and manual blocks in CMS → Email marketing → Suppression list (audited).
+  - A customer opting in never lifts those.
+- **Unsubscribe.**
+  - Each campaign email carries a signed, non-expiring per-customer link to `/unsubscribe`.
+    - The page shows the masked address and a button; opening it changes nothing.
+    - It is `noindex` and kept out of robots.txt.
+  - RFC 8058 one-click: `List-Unsubscribe` and `List-Unsubscribe-Post` headers point at
+    `POST /api/marketing/unsubscribe`, so mail clients' unsubscribe buttons work.
+  - A tampered link is refused.
+- **Campaigns in the CMS** (new type `campaign`, area *promotions*: Email marketing → Email campaigns). The
+  editor has:
+  - subject, plain-text message, optional button and link;
+  - an audience (everyone who agreed / with a ticketed booking / never booked) with a live count of who it reaches;
+  - an email preview rendered from the stored template;
+  - a *Sending* panel with recipients, waiting, sent, failed, skipped and unsubscribed counts, which refreshes
+    while sending.
+- **Approval and sending.**
+  - Campaigns always need approval, by someone other than the author, as for coupons.
+  - Publishing sends ("Send now"), or it can be scheduled. A campaign is sent once and can't be edited afterwards.
+  - Unpublishing ("Stop sending"), archiving or deleting cancels what hasn't gone, including emails waiting for a
+    retry.
+  - Sending is refused when SMTP isn't configured or the audience is empty.
+- **Delivery.**
+  - A `campaign.prepare` job fixes the recipient list.
+  - `campaign.batch` jobs then hand `CAMPAIGN_BATCH_SIZE` recipients every `CAMPAIGN_BATCH_SECONDS` to the
+    existing outbox, so retries, backoff and the outbox screen all apply.
+  - A new per-event delivery hook in the outbox re-checks each recipient just before sending and adds the
+    unsubscribe headers. It skips:
+    - cancelled campaigns;
+    - closed accounts;
+    - customers who unsubscribed or were suppressed in the meantime.
+- **Template.** The new `MARKETING_CAMPAIGN` template is editable in Operations → Notifications.
+  - It must keep `{{unsubscribeUrl}}`.
+  - Marketing emails get a footer saying why the customer receives them.
+- **Operations:** the customer page shows marketing consent, suppression and the consent log.
+
+**Database changes:** migration `0022_marketing_campaigns`:
+- `users.marketing_consent` (default false) and `marketing_consent_at`;
+- new tables `marketing_consent_log`, `marketing_suppressions` (email primary key), `email_campaigns` (one per
+  CMS entry) and `campaign_recipients` (unique per campaign and email, linked to the outbox row).
+
+**API changes**
+- **Customer:**
+  - `POST /api/auth/register` accepts `marketingConsent`;
+  - new `GET/PUT /api/me/marketing` (audit `customer.marketing.opt_in` / `opt_out`);
+  - new `GET/POST /api/marketing/unsubscribe` (CSRF-header exempt, for one-click).
+- **CMS:**
+  - new `GET /entries/:id/campaign`, `GET /campaigns/audience`, `POST /campaigns/preview`;
+  - `GET/POST/DELETE /marketing/suppressions` (audit `marketing.suppression.add` / `remove`);
+  - the entry workflow sends, cancels and refuses edits for campaigns.
+- **Operations:** the customer detail gains `marketing`.
+- **Notifications:**
+  - event `MARKETING_CAMPAIGN`;
+  - `registerDeliveryHooks(event, {guard, headers})`;
+  - outgoing messages can carry headers (passed to nodemailer).
+- **Shared:** `marketing.ts` (consent wording, sources, suppression reasons, audiences, `CampaignData`,
+  `CampaignSendView`, `MarketingPreferences`); `campaign` CMS type; `unsubscribe` reserved as a page URL and
+  private for SEO.
+- **Env:** `CAMPAIGN_BATCH_SIZE` (200), `CAMPAIGN_BATCH_SECONDS` (60).
+
+**Tests:** 392/392 pass in 38 files (380 before, plus 12 integration tests).
+- **Integration** (`marketing-campaigns.test.ts`, 12):
+  - consent at registration and in the account, with log and suppression;
+  - a bounce stays suppressed after the customer opts in;
+  - suppression list permissions and audit;
+  - campaign permissions, validation and preview;
+  - approval required, and the author can't approve their own campaign;
+  - sent once, to the right customers, in batches, with the unsubscribe headers;
+  - one-click unsubscribe with masked status, counts, and a tampered token refused;
+  - the delivery hook skips a customer who unsubscribed after the list was fixed;
+  - unpublishing cancels the rest;
+  - the template must keep the unsubscribe link;
+  - Operations consent view.
+
+**Checks**
+- typecheck clean (api, web, admin, cms); all four build.
+- In the browser pane, against the local API, with a test customer created there:
+  - the registration checkbox records consent, and the account's *Email preferences* shows it on;
+  - `/unsubscribe` with a real signed link shows the masked address, and its button turns consent off;
+  - a tampered link shows "isn’t valid".
+
+**Outstanding / notes**
+- **CMS screens not checked in a browser** (campaign editor, sending panel, suppression list), as in 4.2–4.4.
+- **No bounce or complaint processing** from the mail provider: add them to the suppression list by hand until a
+  provider with webhooks is chosen.
+- **Provider limits and sender reputation:**
+  - set the batch size and interval to the SMTP provider's quota;
+  - set up SPF, DKIM and DMARC on the sending domain before the first campaign (Gmail and Yahoo require them
+    for bulk senders).
+- **Unsubscribe links in sent emails stop working if `JWT_SECRET` is rotated.** Customers can still opt out in
+  their account.
+- **Consent wording:** if it changes, bump `MARKETING_CONSENT_WORDING.version` so the log shows who agreed to
+  which text.
+- Details in [marketing.md](marketing.md).
+
+**External dependencies:** an SMTP provider that allows bulk marketing email, and DNS access for SPF, DKIM and
+DMARC.
+
+**Next:** 4.6 — CMS users and CMS acceptance.

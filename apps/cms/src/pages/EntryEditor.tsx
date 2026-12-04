@@ -7,6 +7,7 @@ import { useCms } from '../context';
 import { NEW_DATA, TypeForm, previewPath, slugPrefix, type Data } from '../components/TypeForms';
 import { VersionHistory, WorkflowPanel } from '../components/Workflow';
 import { CouponUsagePanel } from '../components/CouponForm';
+import { CampaignSendPanel } from '../components/CampaignForm';
 import { Btn, ErrorNote, Field, Input, Loading, Notice, PageHeader, Panel, Select, Toggle } from '../components/ui';
 
 export const LIST_PATH = (t: CmsType) => (t === 'hero' || t === 'homepage' ? '/homepage' : `/content/${t}`);
@@ -206,8 +207,10 @@ function Editor({ initial }: { initial: Entry }) {
             onDeleted={() => navigate(LIST_PATH(type))}
           />
           {type === 'coupon' && <CouponUsagePanel entryId={entry.id} />}
+          {type === 'campaign' && <CampaignSendPanel entryId={entry.id} />}
           <Panel title="Display settings" subtitle="Apply immediately, without re-publishing.">
             <div className="space-y-4">
+              {type !== 'campaign' && (
               <Toggle
                 checked={draft.isActive}
                 onChange={(v) => set({ isActive: v })}
@@ -215,6 +218,7 @@ function Editor({ initial }: { initial: Entry }) {
                 hint={type === 'coupon' ? 'Turn off to pause the code at once; turn on to resume it.' : 'Turn off to hide the live version without unpublishing.'}
                 disabled={disabled}
               />
+              )}
               {WINDOW_TYPES.includes(type) && (
                 <>
                   <Field label="Show from" hint="Optional start date.">

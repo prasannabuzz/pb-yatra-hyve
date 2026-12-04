@@ -1,4 +1,5 @@
 import type { CouponData, PublicOffer } from './coupons';
+import type { CampaignData } from './marketing';
 /**
  * YatraHyve CMS contract shared by the API (validation, seed), the CMS app (forms)
  * and the customer app (rendering). Content is marketing copy only: fares,
@@ -43,7 +44,7 @@ export type CmsPermissionMatrix = Record<CmsRole, CmsRolePolicy>;
 export const CMS_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED'] as const;
 export type CmsStatus = (typeof CMS_STATUSES)[number];
 
-export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'faq', 'promotion', 'coupon', 'navigation', 'footer'] as const;
+export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'faq', 'promotion', 'coupon', 'campaign', 'navigation', 'footer'] as const;
 export type CmsType = (typeof CMS_TYPES)[number];
 
 export const CMS_SINGLETONS: CmsType[] = ['homepage', 'navigation', 'footer'];
@@ -61,6 +62,7 @@ export const CMS_TYPE_AREA: Record<CmsType, CmsArea> = {
   faq: 'pages',
   promotion: 'promotions',
   coupon: 'coupons',
+  campaign: 'promotions',
   navigation: 'navigation',
   footer: 'footer',
 };
@@ -75,8 +77,9 @@ export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
   feature: { one: 'Feature', many: 'Why choose YatraHyve' },
   page: { one: 'Page', many: 'Pages' },
   faq: { one: 'FAQ', many: 'FAQs' },
-  promotion: { one: 'Promotion', many: 'Promotions & campaigns' },
+  promotion: { one: 'Promotion', many: 'Promotions' },
   coupon: { one: 'Coupon', many: 'Coupons' },
+  campaign: { one: 'Email campaign', many: 'Email campaigns' },
   navigation: { one: 'Navigation', many: 'Navigation' },
   footer: { one: 'Footer', many: 'Footer' },
 };
@@ -87,7 +90,7 @@ export const CMS_SLUG_TYPES: CmsType[] = ['article', 'page', 'destination'];
 /** Page slugs that would shadow customer-app routes. */
 export const RESERVED_PAGE_SLUGS = [
   'flights', 'checkout', 'booking', 'ticket', 'manage', 'status', 'help', 'login', 'register', 'forgot-password', 'account', 'pay',
-  'inspiration', 'offers', 'destinations', 'blog', 'faq', 'bus', 'support', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
+  'inspiration', 'offers', 'destinations', 'blog', 'faq', 'bus', 'support', 'unsubscribe', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
 ];
 
 export const ARTICLE_CATEGORIES = ['Travel Guides', 'Destination Guides', 'Travel Tips', 'Nepal Tourism', 'Travel News'] as const;
@@ -351,6 +354,7 @@ export interface CmsTypeData {
   faq: FaqData;
   promotion: PromotionData;
   coupon: CouponData;
+  campaign: CampaignData;
   navigation: NavigationData;
   footer: FooterData;
 }

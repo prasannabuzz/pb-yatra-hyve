@@ -7,6 +7,8 @@ export interface MailMessage {
   html: string;
   text: string;
   attachments?: { filename: string; content: Buffer; contentType: string }[];
+  /** Extra headers, e.g. List-Unsubscribe on marketing email (4.5). */
+  headers?: Record<string, string>;
 }
 
 export interface IMailer {

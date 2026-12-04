@@ -24,6 +24,7 @@ export const NOTIFICATION_EVENTS = [
   'WALLET_TRANSACTION',
   'SUPPORT_TICKET_RECEIVED',
   'SUPPORT_TICKET_REPLY',
+  'MARKETING_CAMPAIGN',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -32,6 +33,8 @@ export interface NotificationEventInfo {
   /** When it is sent. */
   trigger: string;
   audience: 'customer' | 'agency';
+  /** Marketing (4.5): only to customers who consented; every message carries an unsubscribe link. */
+  marketing?: boolean;
   /** Variables a template may use, with an example value for previews. */
   variables: Record<string, string>;
   /** Contains a secret (a one-time code): the payload is wiped once delivered or expired, and never shown. */
@@ -82,6 +85,18 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'Our support team replies to a ticket (internal notes are never sent)',
     audience: 'customer',
     variables: { name: 'Sita Rai', ticketReference: 'SP7Q2KWX', subject: 'Refund for YHK7Q2WD', message: 'We have approved your refund. It will reach your eSewa wallet within 7 working days.', ticketUrl: 'https://yatrahyve.com/support/SP7Q2KWX' },
+  },
+  MARKETING_CAMPAIGN: {
+    label: 'Marketing campaign',
+    trigger: 'An approved email campaign is sent from the CMS. Switching this off stops every campaign email.',
+    audience: 'customer',
+    marketing: true,
+    variables: {
+      name: 'Sita Rai',
+      subject: 'Dashain fares to Pokhara',
+      content: 'Fly home for Dashain: seats to Pokhara from NPR 4,500.\n\nBook by 20 October: https://yatrahyve.com/offers',
+      unsubscribeUrl: 'https://yatrahyve.com/unsubscribe?t=…',
+    },
   },
 };
 

@@ -105,6 +105,12 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     subject: '{{what}}: {{amount}} ({{agencyCode}})',
     body: 'Namaste,\n\n{{what}} on the {{agencyName}} wallet.\n\nAmount: {{amount}}\nBalance now: {{balance}}\nReference: {{reference}}\n{{note}}\n\nThe full statement is in YatraHyve Business.' + SIGN,
   },
+  {
+    event: 'MARKETING_CAMPAIGN',
+    channel: 'EMAIL',
+    subject: '{{subject}}',
+    body: 'Namaste {{name}},\n\n{{content}}' + SIGN + '\n\nYou’re getting this because you agreed to offers and news from YatraHyve. Unsubscribe: {{unsubscribeUrl}}',
+  },
 ];
 
 const VAR = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/g;
@@ -119,6 +125,8 @@ export function templateProblem(event: NotificationEvent, channel: NotificationC
   if (unknown.length) return `Unknown variable${unknown.length > 1 ? 's' : ''}: ${unknown.map((v) => `{{${v}}}`).join(', ')}. Available: ${allowed.map((v) => `{{${v}}}`).join(', ')}`;
   if (/\{\{|\}\}/.test(`${subject ?? ''}${body}`.replace(VAR, ''))) return 'A placeholder is not closed: use {{name}}';
   if (channel === 'EMAIL' && !subject?.trim()) return 'Emails need a subject';
+  // Marketing email must always offer a way out (4.5).
+  if (NOTIFICATION_EVENT_INFO[event].marketing && !usedVariables(body).includes('unsubscribeUrl')) return 'Marketing emails must include {{unsubscribeUrl}}';
   return null;
 }
 
@@ -129,17 +137,20 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const linkify = (escaped: string) => escaped.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#0f6b5c">${u}</a>`);
 
 /** Email HTML from the filled text: escaped, paragraphs on blank lines, links clickable, one layout. */
-export function emailHtml(text: string, subject: string) {
+const MARKETING_FOOTER = 'You received this because you agreed to offers and news from YatraHyve.';
+
+export function emailHtml(text: string, subject: string, footer = 'You received this because of activity on your YatraHyve booking or account.') {
   const paras = text
     .trim()
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 14px">${linkify(esc(p)).replace(/\n/g, '<br/>')}</p>`)
     .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:#0f6b5c;margin-bottom:16px">YatraHyve</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">You received this because of activity on your YatraHyve booking or account.</div></div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:#0f6b5c;margin-bottom:16px">YatraHyve</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">${esc(footer)}</div></div></body></html>`;
 }
 
-export function render(t: { channel: string; subject: string | null; body: string }, vars: Record<string, unknown>) {
+export function render(t: { channel: string; subject: string | null; body: string; event?: string }, vars: Record<string, unknown>) {
   const subject = t.subject ? fill(t.subject, vars).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
   const text = fill(t.body, vars).replace(/\n{3,}/g, '\n\n').trim();
-  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '') : null };
+  const marketing = !!NOTIFICATION_EVENT_INFO[t.event as NotificationEvent]?.marketing;
+  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '', marketing ? MARKETING_FOOTER : undefined) : null };
 }

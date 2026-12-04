@@ -51,7 +51,7 @@ export function createApp(ctx: AppContext) {
     next();
   });
   app.use('/api', limiter(60_000, 300));
-  app.use('/api', requireAppHeader([/^\/payments\/dev\//]));
+  app.use('/api', requireAppHeader([/^\/payments\/dev\//, /^\/marketing\/unsubscribe$/]));
   app.use('/api', optionalCustomer);
   app.use('/api/admin', adminRoutes());
   app.use('/api/b2b', b2bAuthRoutes());

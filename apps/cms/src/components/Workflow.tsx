@@ -44,9 +44,9 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
           submit: 'Submitted for review',
           approve: 'Approved — ready to publish',
           reject: 'Sent back to the author',
-          publish: 'Published — live on the site now',
+          publish: entry.type === 'campaign' ? 'Sending — the numbers update as emails go' : 'Published — live on the site now',
           schedule: `Scheduled for ${dt(r.entry.scheduledAt)}`,
-          unpublish: 'Unpublished — removed from the site',
+          unpublish: entry.type === 'campaign' ? 'Stopped — emails not yet sent won’t go' : 'Unpublished — removed from the site',
           archive: 'Archived',
         }[action] ?? 'Done',
       );
@@ -74,7 +74,9 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
 
   const s = entry.status;
   // Coupons (4.2) give money away: always approved first, by someone else, and never scheduled (their own dates do that).
-  const coupon = entry.type === 'coupon';
+  // Campaigns (4.5) send email when published: the same rules as coupons, except they can be scheduled.
+  const campaign = entry.type === 'campaign';
+  const coupon = entry.type === 'coupon' || campaign;
   const selfPublish = !coupon && cap('publish') && (cap('approve') || !requireApproval);
   const canPublish = cap('publish') && (coupon ? s === 'APPROVED' : !requireApproval || s === 'APPROVED' || cap('approve'));
   const isLive = !!entry.publishedData;
@@ -84,6 +86,8 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
     s === 'DRAFT'
       ? selfPublish
         ? 'Publish when ready, or schedule it.'
+        : campaign
+          ? 'Submit for review when ready. Someone else approves a campaign before it can be sent.'
         : coupon
           ? 'Submit for review when ready. Someone else approves a coupon before it can go live.'
         : 'Submit for review when ready. A reviewer will approve and publish it.'
@@ -93,14 +97,18 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
           : 'Waiting for a reviewer.'
         : s === 'APPROVED'
           ? cap('publish')
-            ? coupon
+            ? campaign
+              ? 'Approved. Send it now or schedule it. It can only be sent once.'
+              : coupon
               ? 'Approved. Publish to make the code usable at checkout.'
               : 'Approved. Publish now or schedule it.'
             : 'Approved. Waiting for a publisher.'
           : s === 'SCHEDULED'
-            ? `Goes live ${dt(entry.scheduledAt)}.`
+            ? campaign ? `Sends ${dt(entry.scheduledAt)}.` : `Goes live ${dt(entry.scheduledAt)}.`
             : s === 'ARCHIVED'
               ? 'Archived content is hidden from the site. Restore it to edit.'
+              : campaign
+                ? 'Sent. Unpublish or archive it to stop emails that haven’t gone yet.'
               : entry.hasUnpublishedChanges
                 ? 'Live, with saved changes that are not published yet.'
                 : 'Live on the site.';
@@ -149,9 +157,9 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
           {showPublish && canPublish && (
             <div className="grid grid-cols-[1fr_auto] gap-2">
               <Btn onClick={() => run('publish')} loading={busy === 'publish'}>
-                <UploadCloud className="h-4 w-4" /> {isLive ? 'Publish changes' : 'Publish now'}
+                <UploadCloud className="h-4 w-4" /> {campaign ? 'Send now' : isLive ? 'Publish changes' : 'Publish now'}
               </Btn>
-              {!singleton && !coupon && (
+              {!singleton && (!coupon || campaign) && (
                 <Btn variant="secondary" onClick={() => setDialog('schedule')} aria-label="Schedule publication" title="Schedule">
                   <CalendarClock className="h-4 w-4" />
                 </Btn>
@@ -165,7 +173,7 @@ export function WorkflowPanel({ entry, onChange, beforeAction, dirty, previewPat
           )}
           {isLive && !singleton && cap('publish') && (
             <Btn variant="secondary" onClick={() => run('unpublish')} loading={busy === 'unpublish'}>
-              <EyeOff className="h-4 w-4" /> Unpublish
+              <EyeOff className="h-4 w-4" /> {campaign ? 'Stop sending' : 'Unpublish'}
             </Btn>
           )}
           {!singleton && s !== 'ARCHIVED' && (isLive || s === 'SCHEDULED' ? cap('publish') : entry.canEdit) && (

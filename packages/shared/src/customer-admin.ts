@@ -54,6 +54,12 @@ export interface CustomerAccountInfo {
   registeredAt: string;
   /** Newest first. */
   events: CustomerAccountEvent[];
+  /** 4.5: marketing email consent, the suppression list entry if any, and every consent change (newest first). */
+  marketing?: {
+    consent: boolean;
+    suppressed: string | null;
+    log: { granted: boolean; source: string; wording: string | null; createdAt: string }[];
+  };
 }
 
 export interface AdminCustomerPayment {

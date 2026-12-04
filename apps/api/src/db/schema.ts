@@ -38,6 +38,9 @@ export const users = pgTable('users', {
   isActive: boolean('is_active').notNull().default(true),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   tokenVersion: integer('token_version').notNull().default(0),
+  /** 4.5: agreed to marketing emails (offers and news). Every change is in marketing_consent_log. */
+  marketingConsent: boolean('marketing_consent').notNull().default(false),
+  marketingConsentAt: timestamp('marketing_consent_at', { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -1891,3 +1894,90 @@ export const invoiceSequences = pgTable('invoice_sequences', {
   /** The START row's created_at is when invoicing began: bookings ticketed before it get no invoice. */
   createdAt: createdAt(),
 });
+
+// ---------------------------------------------------------------- marketing (4.5)
+
+/** Every grant or withdrawal of marketing consent, with where it came from. Append-only. */
+export const marketingConsentLog = pgTable(
+  'marketing_consent_log',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    granted: boolean('granted').notNull(),
+    /** REGISTRATION | ACCOUNT | UNSUBSCRIBE_PAGE | ONE_CLICK | STAFF */
+    source: varchar('source', { length: 20 }).notNull(),
+    /** The consent wording the customer saw (version), for proof. */
+    wording: varchar('wording', { length: 20 }),
+    /** The campaign whose unsubscribe link was used. */
+    campaignId: uuid('campaign_id'),
+    ip: varchar('ip', { length: 64 }),
+    userAgent: varchar('user_agent', { length: 200 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('marketing_consent_log_user_idx').on(t.userId, t.createdAt), index('marketing_consent_log_campaign_idx').on(t.campaignId), check('marketing_consent_log_source_chk', sql`${t.source} in ('REGISTRATION','ACCOUNT','UNSUBSCRIBE_PAGE','ONE_CLICK','STAFF')`)],
+);
+
+/** Addresses never sent marketing email, whatever their consent says. Lower-case email. */
+export const marketingSuppressions = pgTable(
+  'marketing_suppressions',
+  {
+    email: varchar('email', { length: 254 }).primaryKey(),
+    /** UNSUBSCRIBED | MANUAL | BOUNCED | COMPLAINT */
+    reason: varchar('reason', { length: 12 }).notNull(),
+    note: varchar('note', { length: 300 }),
+    campaignId: uuid('campaign_id'),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [check('marketing_suppressions_reason_chk', sql`${t.reason} in ('UNSUBSCRIBED','MANUAL','BOUNCED','COMPLAINT')`)],
+);
+
+/** A send of an approved CMS campaign entry. One per entry: a campaign is sent once. */
+export const emailCampaigns = pgTable(
+  'email_campaigns',
+  {
+    id: id(),
+    entryId: uuid('entry_id')
+      .notNull()
+      .unique()
+      .references(() => cmsEntries.id),
+    title: varchar('title', { length: 200 }).notNull(),
+    subject: varchar('subject', { length: 200 }).notNull(),
+    /** The content as approved, rendered into every message. */
+    content: jsonb('content').notNull(),
+    audience: varchar('audience', { length: 12 }).notNull(),
+    /** PREPARING → SENDING → DONE (every message handed to the outbox), or CANCELLED. */
+    status: varchar('status', { length: 10 }).notNull().default('PREPARING'),
+    recipientCount: integer('recipient_count'),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [check('email_campaigns_status_chk', sql`${t.status} in ('PREPARING','SENDING','DONE','CANCELLED')`)],
+);
+
+export const campaignRecipients = pgTable(
+  'campaign_recipients',
+  {
+    id: id(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => emailCampaigns.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    email: varchar('email', { length: 254 }).notNull(),
+    /** PENDING → QUEUED (in the outbox), or SKIPPED. */
+    status: varchar('status', { length: 8 }).notNull().default('PENDING'),
+    skipReason: varchar('skip_reason', { length: 120 }),
+    outboxId: uuid('outbox_id').references(() => notificationOutbox.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('campaign_recipients_uq').on(t.campaignId, t.email),
+    index('campaign_recipients_pending_idx').on(t.campaignId, t.status),
+    check('campaign_recipients_status_chk', sql`${t.status} in ('PENDING','QUEUED','SKIPPED')`),
+  ],
+);

@@ -6,7 +6,7 @@ import { BookingPage } from './pages/Booking';
 import { CheckoutPage } from './pages/Checkout';
 import { HomePage } from './pages/Home';
 import { ManagePage } from './pages/Manage';
-import { AuthPage, FlightStatusPage, ForgotPasswordPage, HelpPage } from './pages/Misc';
+import { AuthPage, FlightStatusPage, ForgotPasswordPage, HelpPage, UnsubscribePage } from './pages/Misc';
 import { AccountPage } from './pages/Account';
 import { ArticlePage, BlogPage, CmsPageRoute, CmsPreviewEntry, InspirationPage } from './pages/Content';
 import { DestinationPage, DestinationsPage } from './pages/Destinations';
@@ -46,6 +46,7 @@ export function CustomerApp() {
           <Route path="/manage" element={<ManagePage />} />
           <Route path="/status" element={<FlightStatusPage />} />
           <Route path="/help" element={<HelpPage />} />
+          <Route path="/unsubscribe" element={<UnsubscribePage />} />
           <Route path="/support" element={<SupportHomePage />} />
           <Route path="/support/new" element={<NewSupportPage />} />
           <Route path="/support/:ref" element={<SupportTicketPage />} />

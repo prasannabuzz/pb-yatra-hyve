@@ -8,7 +8,9 @@ import {
   CMS_SINGLETONS,
   CMS_TYPES,
   CMS_TYPE_AREA,
+  CAMPAIGN_AUDIENCES,
   DEFAULT_SITE_SETTINGS,
+  type CampaignData,
   SEO_DESCRIPTION_MIN,
   SEO_TITLE_MAX,
   entryPath as seoPath,
@@ -49,6 +51,8 @@ import {
 } from '../modules/cms/cms-entries.service';
 import { deleteMedia, listMedia, mediaUsage, replaceMedia, toAdminMedia, uploadMedia } from '../modules/cms/cms-media';
 import { bustCmsCache } from '../modules/cms/cms-cache';
+import { audienceSize, campaignSend, previewCampaign } from '../modules/marketing/campaigns.service';
+import { TYPE_SCHEMAS } from '../modules/cms/cms-schemas';
 import { getSeoSettings, invalidRobotsLines, robotsTxt, saveSeoSettings, siteBaseUrl } from '../modules/cms/cms-seo';
 
 const typeSchema = z.enum(CMS_TYPES);
@@ -311,6 +315,83 @@ export function cmsAdminRoutes(): Router {
     asyncHandler(async (req, res) => {
       couponReader(req);
       res.json({ coupons: await linkableCoupons() });
+    }),
+  );
+
+  // ---------------------------------------------------------------- email campaigns (4.5)
+
+  const noCampaigns = () => new AppError('FORBIDDEN', 'You do not have permission to manage email campaigns');
+
+  /** How a campaign went: recipients, sent, failed, skipped, unsubscribed. Counts only, never addresses. */
+  r.get(
+    '/entries/:id/campaign',
+    asyncHandler(async (req, res) => {
+      const e = await visibleEntry(req, parse(uuid, req.params.id));
+      if (e.type !== 'campaign') throw new AppError('NOT_FOUND', 'Not a campaign');
+      res.json({ send: await campaignSend(e.id) });
+    }),
+  );
+
+  /** How many customers an audience reaches right now (consented, active, not suppressed). */
+  r.get(
+    '/campaigns/audience',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'promotions') && !hasCap(me(req), 'approve')) throw noCampaigns();
+      const audience = parse(z.enum(CAMPAIGN_AUDIENCES).default('ALL'), req.query.audience);
+      res.json({ audience, count: await audienceSize(audience) });
+    }),
+  );
+
+  /** The email as a customer will get it, from the draft being edited. */
+  r.post(
+    '/campaigns/preview',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'promotions') && !hasCap(me(req), 'approve')) throw noCampaigns();
+      const data = parse(TYPE_SCHEMAS.campaign, req.body?.data) as CampaignData;
+      res.json(await previewCampaign(data));
+    }),
+  );
+
+  // Suppression list: addresses never sent marketing email.
+  r.get(
+    '/marketing/suppressions',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'promotions') && !hasCap(me(req), 'approve')) throw noCampaigns();
+      const q = parse(z.object({ q: z.string().trim().toLowerCase().max(120).optional(), page: z.coerce.number().int().min(1).max(1000).default(1) }), req.query);
+      const S = schema.marketingSuppressions;
+      const where = q.q ? ilike(S.email, `%${q.q.replace(/[%_\\]/g, '\\$&')}%`) : undefined;
+      const [rows, total] = await Promise.all([
+        db().select({ s: S, by: schema.staffUsers.fullName }).from(S).leftJoin(schema.staffUsers, eq(schema.staffUsers.id, S.createdBy)).where(where).orderBy(desc(S.createdAt)).limit(50).offset((q.page - 1) * 50),
+        db().$count(S, where),
+      ]);
+      res.json({ total, items: rows.map(({ s, by }) => ({ email: s.email, reason: s.reason, note: s.note, createdAt: s.createdAt.toISOString(), createdByName: by })) });
+    }),
+  );
+
+  r.post(
+    '/marketing/suppressions',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'promotions') && !hasCap(me(req), 'approve')) throw noCampaigns();
+      const body = parse(z.object({ email: z.string().trim().toLowerCase().email().max(254), reason: z.enum(['MANUAL', 'BOUNCED', 'COMPLAINT']).default('MANUAL'), note: z.string().trim().max(300).optional() }), req.body);
+      const [row] = await db().insert(schema.marketingSuppressions).values({ email: body.email, reason: body.reason, note: body.note || null, createdBy: me(req).sub }).onConflictDoNothing().returning();
+      if (!row) throw new AppError('CONFLICT', 'That address is already on the suppression list');
+      await cmsAudit(req, 'marketing.suppression.add', { type: 'marketing_suppression', id: body.email }, { reason: body.reason });
+      res.status(201).json({ ok: true });
+    }),
+  );
+
+  r.delete(
+    '/marketing/suppressions/:email',
+    asyncHandler(async (req, res) => {
+      if (!hasArea(me(req), 'promotions') && !hasCap(me(req), 'approve')) throw noCampaigns();
+      const email = parse(z.string().trim().toLowerCase().email().max(254), req.params.email);
+      const [s] = await db().select().from(schema.marketingSuppressions).where(eq(schema.marketingSuppressions.email, email));
+      if (!s) throw new AppError('NOT_FOUND', 'That address isn’t on the suppression list');
+      // An unsubscribe is the customer's own choice: only they can undo it, by opting in again.
+      if (s.reason === 'UNSUBSCRIBED') throw new AppError('FORBIDDEN', 'This customer unsubscribed. Only they can opt in again, from their account.');
+      await db().delete(schema.marketingSuppressions).where(eq(schema.marketingSuppressions.email, email));
+      await cmsAudit(req, 'marketing.suppression.remove', { type: 'marketing_suppression', id: email }, { reason: s.reason });
+      res.json({ ok: true });
     }),
   );
 

@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
+import { setMarketingConsent, unsubscribeStatus, unsubscribeWithToken } from '../modules/marketing/consent.service';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -388,6 +389,32 @@ export function publicRoutes(): Router {
     }),
   );
 
+  // ---------------- marketing unsubscribe (4.5)
+  // The token is the authority: it can unsubscribe one customer and nothing else. GET only reads, so link
+  // scanners that open the link change nothing; the page's button and mail apps' one-click POST unsubscribe.
+  const unsubLimiter = limiter(15 * 60_000, 60);
+  const TOKEN = z.string().trim().min(40).max(200);
+  r.get(
+    '/marketing/unsubscribe',
+    unsubLimiter,
+    asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.json(await unsubscribeStatus(parse(TOKEN, req.query.t)));
+    }),
+  );
+  r.post(
+    '/marketing/unsubscribe',
+    unsubLimiter,
+    asyncHandler(async (req, res) => {
+      const token = parse(TOKEN, req.query.t ?? req.body?.t);
+      // RFC 8058: mail apps POST "List-Unsubscribe=One-Click" (form-encoded) to the List-Unsubscribe URL.
+      const oneClick = req.body?.['List-Unsubscribe'] === 'One-Click';
+      await unsubscribeWithToken(token, oneClick ? 'ONE_CLICK' : 'UNSUBSCRIBE_PAGE', req);
+      res.set('Cache-Control', 'no-store');
+      res.json({ unsubscribed: true });
+    }),
+  );
+
   // ---------------- customer accounts
   r.post(
     '/auth/register',
@@ -399,6 +426,8 @@ export function publicRoutes(): Router {
           password: z.string().min(10, 'Password must be at least 10 characters').max(128),
           fullName: z.string().trim().min(2).max(120),
           phone: z.string().trim().max(20).nullish(),
+          /** 4.5: the unticked-by-default box under the form. */
+          marketingConsent: z.boolean().optional().default(false),
         }),
         req.body,
       );
@@ -415,6 +444,7 @@ export function publicRoutes(): Router {
           userId: row.id,
         });
         await sendVerificationCode(req.ctx, row, 'EMAIL', tx);
+        if (body.marketingConsent) await setMarketingConsent(tx, row.id, true, { source: 'REGISTRATION', req });
         return row;
       });
       issueCustomerSession(res, req.ctx, u);

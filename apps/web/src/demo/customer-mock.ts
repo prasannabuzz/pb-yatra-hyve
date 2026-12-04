@@ -7,7 +7,7 @@
  * sessionStorage and is never sent anywhere.
  */
 import type { Airport, BookingSummary, CustomerProfile, FareBreakdown, PricedOffer, ProviderCapabilities, SavedTraveller, SearchResponse } from '@yatrahyve/shared';
-import { STATUS_LABELS, SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS, type BookingStatus, type BusBookingDetails, type SupportCategory, type SupportMessageView, type SupportStatus, type SupportTicketView } from '@yatrahyve/shared';
+import { MARKETING_CONSENT_WORDING, STATUS_LABELS, SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS, type BookingStatus, type BusBookingDetails, type SupportCategory, type SupportMessageView, type SupportStatus, type SupportTicketView } from '@yatrahyve/shared';
 import { demoCoupon } from './offers-mock';
 import { BUS_POLICY, demoBusBreakdown, demoBusCities, demoBusLayout, demoBusQuote, demoBusSearch } from './bus-mock';
 import { ApiError, type Meta, type SearchParams } from '../lib/api';
@@ -115,6 +115,8 @@ interface DemoState {
   tickets?: Record<string, DemoTicket>;
   /** Tickets opened or looked up in this browser (the API's support-access cookie). */
   ticketAccess?: string[];
+  /** 4.5: marketing email consent of the signed-in demo user. */
+  marketing?: { consent: boolean; at: string | null };
 }
 
 interface DemoTicket {
@@ -753,6 +755,19 @@ const routes: [string, RegExp, Handler][] = [
       return { profile: u };
     },
   ],
+  ['GET', /^\/me\/marketing$/, (st) => (signedIn(st), demoMarketing(st))],
+  [
+    'PUT',
+    /^\/me\/marketing$/,
+    (st, _m, b: { marketingConsent: boolean }) => {
+      signedIn(st);
+      st.marketing = { consent: b.marketingConsent, at: b.marketingConsent ? new Date().toISOString() : null };
+      return demoMarketing(st);
+    },
+  ],
+  // The demo has no real unsubscribe links; any token shows a sample address.
+  ['GET', /^\/marketing\/unsubscribe$/, (st) => ({ email: 'de•••@yatrahyve.test', subscribed: st.marketing?.consent !== false })],
+  ['POST', /^\/marketing\/unsubscribe$/, (st) => ((st.marketing = { consent: false, at: null }), { unsubscribed: true })],
   ['GET', /^\/me\/travellers$/, (st) => (signedIn(st), { travellers: st.travellers ?? [] })],
   [
     'POST',
@@ -859,6 +874,7 @@ const routes: [string, RegExp, Handler][] = [
       if (!body.email || String(body.password ?? '').length < 10) throw new ApiError(400, 'VALIDATION_ERROR', 'Password must be at least 10 characters');
       st.user = demoUser(body.email, body.fullName, body.phone ?? null, false);
       st.travellers = [];
+      st.marketing = { consent: !!body.marketingConsent, at: body.marketingConsent ? new Date().toISOString() : null };
       return { user: { fullName: body.fullName } };
     },
   ],
@@ -871,6 +887,8 @@ const routes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+const demoMarketing = (st: DemoState) => ({ marketingConsent: !!st.marketing?.consent, consentedAt: st.marketing?.at ?? null, wording: MARKETING_CONSENT_WORDING.text });
 
 export async function handleDemoRequest<T>(method: string, url: string, body?: unknown): Promise<T> {
   await sleep(url.startsWith('/flights/search') ? LATENCY * 2 : LATENCY / 3);

@@ -26,6 +26,8 @@ import {
   X,
   GalleryHorizontalEnd,
   CircleHelp,
+  Mail,
+  MailX,
 } from 'lucide-react';
 import { CMS_ROLE_LABELS, type CmsArea, type CmsCapability } from '@yatrahyve/shared';
 import { LogoMark } from '@yatrahyve/ui';
@@ -65,6 +67,13 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: '/content/route', label: 'Popular routes', Icon: Plane, area: 'routes' },
       { to: '/content/article', label: 'Guides, articles & blog', Icon: Newspaper, area: 'articles' },
       { to: '/content/feature', label: 'Why choose YatraHyve', Icon: Sparkles, area: 'homepage' },
+    ],
+  },
+  {
+    title: 'Email marketing',
+    items: [
+      { to: '/content/campaign', label: 'Email campaigns', Icon: Mail, area: 'promotions' },
+      { to: '/marketing/suppressions', label: 'Suppression list', Icon: MailX, area: 'promotions' },
     ],
   },
   {

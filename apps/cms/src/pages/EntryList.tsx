@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ImageOff, Plus, Star } from 'lucide-react';
-import { ARTICLE_FORMAT_LABELS, CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, articleFormat, couponOfferText, type CmsType } from '@yatrahyve/shared';
+import { ARTICLE_FORMAT_LABELS, CAMPAIGN_AUDIENCE_LABELS, CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, articleFormat, couponOfferText, type CmsType } from '@yatrahyve/shared';
 import { slugPrefix } from '../components/TypeForms';
 import { ApiError, ago, dt, get, post, type Entry } from '../api';
 import { useCms } from '../context';
@@ -10,7 +10,8 @@ import { Btn, DataTable, ErrorNote, LiveBadge, Loading, PageHeader, Panel, Searc
 
 const DESCRIPTIONS: Partial<Record<CmsType, string>> = {
   banner: 'Image banners in the homepage carousel. Use display dates to run them for a season.',
-  promotion: 'Campaigns for the announcement bar, homepage and results page. A campaign that promises a discount advertises a live coupon.',
+  promotion: 'Promotions for the announcement bar, homepage and results page. A promotion that promises a discount advertises a live coupon.',
+  campaign: 'Marketing emails to customers who agreed to them. Each one is approved by someone else; publishing sends it, once. Unpublishing stops what hasn’t gone yet.',
   coupon: 'Codes customers type at flight and bus checkout. Each coupon is approved by someone else before it goes live, within the limits Operations sets.',
   destination: 'Destinations: cards on the homepage and /destinations, each with its own page, gallery and travel guides.',
   route: 'Route shortcuts on the homepage. Airports must be in the airline network; fares always come live from the airline.',
@@ -87,6 +88,10 @@ export function EntryListPage({ fixedType }: { fixedType?: CmsType }) {
     extra.push({ key: 'code', label: 'Code', render: (e) => <code className="font-mono text-xs font-bold">{e.data.code}</code>, sort: (e) => e.data.code });
     extra.push({ key: 'offer', label: 'Offer', render: (e) => <span className="text-xs">{couponOfferText(e.data as never)}</span> });
     extra.push({ key: 'valid', label: 'Valid', render: (e) => <span className="text-xs text-ink-soft">{e.data.validFrom || e.data.validTo ? `${e.data.validFrom ? dt(e.data.validFrom) : 'Now'} → ${e.data.validTo ? dt(e.data.validTo) : 'No end'}` : 'Always'}</span> });
+  }
+  if (type === 'campaign') {
+    extra.push({ key: 'subject', label: 'Subject', render: (e) => <span className="text-xs">{e.data.subject}</span>, sort: (e) => e.data.subject });
+    extra.push({ key: 'aud', label: 'Audience', render: (e) => <span className="text-xs text-ink-soft">{CAMPAIGN_AUDIENCE_LABELS[e.data.audience as keyof typeof CAMPAIGN_AUDIENCE_LABELS] ?? '—'}</span> });
   }
   if (type === 'promotion') extra.push({ key: 'coupon', label: 'Coupon', render: (e) => (e.data.couponCode ? <code className="font-mono text-xs font-bold">{e.data.couponCode}</code> : <span className="text-xs text-ink-faint">—</span>) });
   if (type === 'promotion') extra.push({ key: 'place', label: 'Placement', render: (e) => <span className="text-xs">{PROMOTION_PLACEMENT_LABELS[e.data.placement as keyof typeof PROMOTION_PLACEMENT_LABELS]}</span> });

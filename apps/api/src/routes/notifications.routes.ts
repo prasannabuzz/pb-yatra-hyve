@@ -90,7 +90,7 @@ export function notificationRoutes(): Router {
       const subject = t.channel === 'EMAIL' ? (draft.subject !== undefined ? draft.subject : t.subject) : null;
       const text = draft.body ?? t.body;
       validateTemplate(t.event as NotificationEvent, t.channel as NotificationChannel, subject, text);
-      res.json(render({ channel: t.channel, subject, body: text }, NOTIFICATION_EVENT_INFO[t.event as NotificationEvent].variables));
+      res.json(render({ channel: t.channel, subject, body: text, event: t.event }, NOTIFICATION_EVENT_INFO[t.event as NotificationEvent].variables));
     }),
   );
 
