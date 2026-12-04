@@ -25,6 +25,7 @@ import {
   UserCog,
   X,
   GalleryHorizontalEnd,
+  CircleHelp,
 } from 'lucide-react';
 import { CMS_ROLE_LABELS, type CmsArea, type CmsCapability } from '@yatrahyve/shared';
 import { LogoMark } from '@yatrahyve/ui';
@@ -60,13 +61,19 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: '/content/banner', label: 'Banners', Icon: GalleryHorizontalEnd, area: 'banners' },
       { to: '/content/promotion', label: 'Promotions', Icon: Megaphone, area: 'promotions' },
       { to: '/content/coupon', label: 'Coupons', Icon: TicketPercent, area: 'coupons' },
-      { to: '/content/destination', label: 'Popular destinations', Icon: Map, area: 'destinations' },
+      { to: '/content/destination', label: 'Destinations', Icon: Map, area: 'destinations' },
       { to: '/content/route', label: 'Popular routes', Icon: Plane, area: 'routes' },
-      { to: '/content/article', label: 'Travel inspiration', Icon: Newspaper, area: 'articles' },
+      { to: '/content/article', label: 'Guides, articles & blog', Icon: Newspaper, area: 'articles' },
       { to: '/content/feature', label: 'Why choose YatraHyve', Icon: Sparkles, area: 'homepage' },
     ],
   },
-  { title: 'Pages', items: [{ to: '/content/page', label: 'All pages', Icon: FileText, area: 'pages' }] },
+  {
+    title: 'Pages',
+    items: [
+      { to: '/content/page', label: 'All pages', Icon: FileText, area: 'pages' },
+      { to: '/content/faq', label: 'FAQs', Icon: CircleHelp, area: 'pages' },
+    ],
+  },
   {
     title: 'Site',
     items: [

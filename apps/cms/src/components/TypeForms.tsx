@@ -3,6 +3,10 @@ import { AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, Clock, CreditCard, Globe
 const ICON_LIB = { BadgeCheck, Receipt, ShieldCheck, Smartphone, Headset, Ticket, Clock, CreditCard, Plane, MapPin, Heart, Star, Zap, Globe };
 import {
   ARTICLE_CATEGORIES,
+  ARTICLE_FORMATS,
+  ARTICLE_FORMAT_LABELS,
+  FAQ_CATEGORIES,
+  articleFormat,
   DESTINATION_MOTIFS,
   DISCOUNT_TERMS,
   FEATURE_ICONS,
@@ -33,21 +37,30 @@ export type Data = Record<string, any>;
 export const NEW_DATA: Partial<Record<CmsType, Data>> = {
   hero: { heading: '', highlight: '', subheading: '', eyebrow: '', ctaLabel: '', ctaHref: '', showPopularRoutes: true, busSearch: true, defaultProduct: 'flight', backgroundImageId: null, desktopImageId: null, mobileImageId: null },
   banner: { description: '', ctaLabel: '', ctaHref: '', theme: 'dark', desktopImageId: null, mobileImageId: null },
-  destination: { airportCode: null, region: '', description: '', imageId: null, featured: false, colors: ['#0B5D5B', '#6DBDB6'], motif: 'hills' },
-  route: { product: 'FLIGHT', origin: 'KTM', destination: '', description: '', imageId: null, durationMinutes: null },
-  article: { category: 'Travel Guides', author: '', publishDate: null, destinationCode: null, excerpt: '', imageId: null, body: '', seo: { robotsIndex: true, robotsFollow: true } },
+  destination: { airportCode: null, country: 'Nepal', city: '', region: '', description: '', body: '', imageId: null, gallery: [], popularity: 0, featured: false, colors: ['#0B5D5B', '#6DBDB6'], motif: 'hills', seo: { robotsIndex: true, robotsFollow: true } },
+  route: { product: 'FLIGHT', origin: 'KTM', destination: '', description: '', imageId: null, durationMinutes: null, recommended: false, badge: '' },
+  article: { format: 'GUIDE', category: 'Travel Guides', author: '', publishDate: null, destinationCode: null, excerpt: '', imageId: null, body: '', seo: { robotsIndex: true, robotsFollow: true } },
   feature: { icon: 'BadgeCheck', description: '' },
-  page: { body: '', imageId: null, faqItems: [], seo: { robotsIndex: true, robotsFollow: true } },
+  page: { body: '', imageId: null, faqItems: [], showFaqLibrary: false, seo: { robotsIndex: true, robotsFollow: true } },
+  faq: { answer: '', category: 'General', showInHelp: false },
   promotion: { placement: 'HOME_SECTION', priority: 0, description: '', imageId: null, ctaLabel: '', ctaHref: '', couponCode: null, pricingClaimConfirmed: false },
   coupon: NEW_COUPON,
 };
 
+/** The part of a public URL before the slug: /inspiration/ or /blog/ for articles (by format), /destinations/, or /. */
+export function slugPrefix(type: CmsType, data?: Data): string {
+  if (type === 'article') return articleFormat(data ?? {}) === 'BLOG' ? '/blog/' : '/inspiration/';
+  if (type === 'destination') return '/destinations/';
+  return '/';
+}
+
 /** Where on the customer site an item shows up (for preview). */
-export function previewPath(type: CmsType, slug: string | null): string | null {
+export function previewPath(type: CmsType, slug: string | null, data?: Data): string | null {
   // A coupon has nothing to preview: it is usable at checkout once published, or not at all.
   if (type === 'coupon') return null;
-  if (type === 'article') return slug ? `/inspiration/${slug}` : '/inspiration';
+  if (type === 'article' || type === 'destination') return slug ? `${slugPrefix(type, data)}${slug}` : slugPrefix(type, data).replace(/\/$/, '');
   if (type === 'page') return slug ? `/${slug}` : '/';
+  if (type === 'faq') return data?.showInHelp ? '/help' : '/faqs';
   return '/';
 }
 
@@ -78,6 +91,8 @@ export function TypeForm(p: Props) {
       return <FeatureForm {...p} />;
     case 'page':
       return <PageForm {...p} />;
+    case 'faq':
+      return <FaqForm {...p} />;
     case 'promotion':
       return <PromotionForm {...p} />;
     case 'coupon':
@@ -153,17 +168,66 @@ function BannerForm({ data, set, disabled }: Props) {
   );
 }
 
-function DestinationForm({ data, set, disabled }: Props) {
+function GalleryEditor({ items, onChange, disabled }: { items: { imageId: string | null; caption?: string }[]; onChange: (v: { imageId: string | null; caption?: string }[]) => void; disabled?: boolean }) {
+  return (
+    <div className="space-y-3">
+      {items.map((g, i) => (
+        <div key={i} className="grid gap-3 rounded-xl border border-line bg-white p-3 sm:grid-cols-[1fr_1.4fr_auto]">
+          <ImageField label={`Photo ${i + 1}`} value={g.imageId} onChange={(v) => onChange(items.map((x, j) => (j === i ? { ...x, imageId: v } : x)))} folder="destinations" aspect="aspect-[4/3]" disabled={disabled} />
+          <TextField label="Caption" value={g.caption ?? ''} onChange={(v) => onChange(items.map((x, j) => (j === i ? { ...x, caption: v } : x)))} max={140} multiline disabled={disabled} />
+          {!disabled && (
+            <Btn size="sm" variant="ghost" type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`Remove photo ${i + 1}`} className="self-start">
+              <Trash2 className="h-3.5 w-3.5 text-rhodo-600" />
+            </Btn>
+          )}
+        </div>
+      ))}
+      {!disabled && items.length < 12 && (
+        <Btn variant="secondary" type="button" onClick={() => onChange([...items, { imageId: null, caption: '' }])}>
+          <Plus className="h-4 w-4" /> Add photo
+        </Btn>
+      )}
+    </div>
+  );
+}
+
+function DestinationForm({ data, set, title, slug, disabled }: Props) {
   const colors: [string, string] = data.colors ?? ['#0B5D5B', '#6DBDB6'];
+  const gallery = data.gallery ?? [];
   return (
     <div className="space-y-5">
-      <Grid>
-        <AirportSelect label="Airport" optional value={data.airportCode} onChange={(v) => set({ airportCode: v })} hint="The card searches flights from Kathmandu to this airport. Leave empty for a non-flight destination." disabled={disabled} />
+      <Grid cols={3}>
+        <TextField label="Country" value={data.country ?? 'Nepal'} onChange={(v) => set({ country: v })} max={60} disabled={disabled} />
         <TextField label="Region / province" value={data.region} onChange={(v) => set({ region: v })} max={40} disabled={disabled} />
+        <TextField label="City or town" value={data.city ?? ''} onChange={(v) => set({ city: v })} max={60} hint="If it differs from the name, e.g. Sauraha for Chitwan." disabled={disabled} />
       </Grid>
-      <TextField label="Description" value={data.description} onChange={(v) => set({ description: v })} max={300} multiline disabled={disabled} />
+      <Grid>
+        <AirportSelect label="Airport" optional value={data.airportCode} onChange={(v) => set({ airportCode: v })} hint="Adds “Flights from Kathmandu”, the routes there and the guides written about this airport. Leave empty for a non-flight destination." disabled={disabled} />
+        <Field label="Popularity (0–100)" hint="Higher shows first, after featured destinations.">
+          <Input type="number" min={0} max={100} value={data.popularity ?? 0} onChange={(e) => set({ popularity: e.target.value === '' ? 0 : Number(e.target.value) })} disabled={disabled} />
+        </Field>
+      </Grid>
+      <TextField label="Short description" value={data.description} onChange={(v) => set({ description: v })} max={300} multiline hint="On cards and as the default meta description." disabled={disabled} />
       <ImageField label="Destination photo" value={data.imageId} onChange={(v) => set({ imageId: v })} folder="destinations" aspect="aspect-[4/3]" hint="Landscape, 1200 × 900 px. Without a photo an illustrated card is generated from the colours below." disabled={disabled} />
       <Toggle checked={!!data.featured} onChange={(v) => set({ featured: v })} label="Featured" hint="Featured destinations are shown first and larger." disabled={disabled} />
+      <div>
+        <p className="mb-1.5 text-sm font-semibold text-ink">About the destination</p>
+        <p className="mb-2 text-xs text-ink-faint">The main text of its page. Travel guides linked to the same airport are listed underneath automatically.</p>
+        <RichText value={data.body ?? ''} onChange={(v) => set({ body: v })} disabled={disabled} />
+      </div>
+      <details className="rounded-xl border border-line bg-cloud p-4" open={gallery.length > 0}>
+        <summary className="cursor-pointer text-sm font-bold text-ink">Gallery ({gallery.length})</summary>
+        <p className="mt-1 text-xs text-ink-faint">Up to 12 photos, shown on the destination page.</p>
+        <div className="mt-4">
+          <GalleryEditor items={gallery} onChange={(v) => set({ gallery: v })} disabled={disabled} />
+        </div>
+      </details>
+      <details className="rounded-xl border border-line bg-cloud p-4">
+        <summary className="cursor-pointer text-sm font-bold text-ink">SEO & sharing</summary>
+        <div className="mt-4">
+          <SeoFields value={data.seo} onChange={(v) => set({ seo: v })} fallbackTitle={title} fallbackDescription={data.description} path={`/destinations/${slug ?? ''}`} disabled={disabled} />
+        </div>
+      </details>
       <details className="rounded-xl border border-line bg-cloud p-4">
         <summary className="cursor-pointer text-sm font-semibold text-ink">Illustration fallback</summary>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -216,14 +280,26 @@ function RouteForm({ data, set, disabled }: Props) {
         </Field>
       </Grid>
       <TextField label="Promotional description" value={data.description} onChange={(v) => set({ description: v })} max={240} multiline hint="Describe the destination, not prices or availability." disabled={disabled} />
+      <Toggle checked={!!data.recommended} onChange={(v) => set({ recommended: v })} label="Recommended trip" hint="Also shown under Recommended trips on the homepage." disabled={disabled} />
+      {data.recommended && <TextField label="Badge" value={data.badge ?? ''} onChange={(v) => set({ badge: v })} max={30} hint="Optional, e.g. “Festival pick”. No prices or discounts." disabled={disabled} />}
       <ImageField label="Display image" value={data.imageId} onChange={(v) => set({ imageId: v })} folder="destinations" aspect="aspect-[4/3]" disabled={disabled} />
     </div>
   );
 }
 
 function ArticleForm({ data, set, title, slug, disabled }: Props) {
+  const format = articleFormat(data);
   return (
     <div className="space-y-6">
+      <Field label="Format" required hint={format === 'BLOG' ? 'Blog posts are listed at /blog.' : 'Guides and articles are listed at Travel inspiration (/inspiration).'}>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Format">
+          {ARTICLE_FORMATS.map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={format === f} disabled={disabled} onClick={() => set({ format: f })} className={cx('rounded-lg px-3 py-1.5 text-sm font-semibold ring-1', format === f ? 'bg-brand-700 text-white ring-brand-700' : 'bg-white text-ink-soft ring-line hover:text-ink')}>
+              {ARTICLE_FORMAT_LABELS[f].one}
+            </button>
+          ))}
+        </div>
+      </Field>
       <Grid cols={3}>
         <Field label="Category" required>
           <Select value={data.category} onChange={(e) => set({ category: e.target.value })} disabled={disabled}>
@@ -237,7 +313,7 @@ function ArticleForm({ data, set, title, slug, disabled }: Props) {
           <Input type="date" value={data.publishDate ?? ''} onChange={(e) => set({ publishDate: e.target.value || null })} disabled={disabled} />
         </Field>
       </Grid>
-      <AirportSelect label="Related destination" optional value={data.destinationCode} onChange={(v) => set({ destinationCode: v })} hint="Adds a “Find flights” button to this airport." disabled={disabled} />
+      <AirportSelect label="Related destination" optional value={data.destinationCode} onChange={(v) => set({ destinationCode: v })} hint="Adds a “Find flights” button to this airport and lists this piece on the destination’s page." disabled={disabled} />
       <TextField label="Short description" value={data.excerpt} onChange={(v) => set({ excerpt: v })} max={300} multiline hint="Shown on cards and as the default meta description." disabled={disabled} />
       <ImageField label="Featured image" value={data.imageId} onChange={(v) => set({ imageId: v })} folder="articles" disabled={disabled} />
       <div>
@@ -247,7 +323,7 @@ function ArticleForm({ data, set, title, slug, disabled }: Props) {
       <details className="rounded-xl border border-line bg-cloud p-4" open>
         <summary className="cursor-pointer text-sm font-bold text-ink">SEO & sharing</summary>
         <div className="mt-4">
-          <SeoFields value={data.seo} onChange={(v) => set({ seo: v })} fallbackTitle={title} fallbackDescription={data.excerpt} path={`/inspiration/${slug ?? ''}`} disabled={disabled} />
+          <SeoFields value={data.seo} onChange={(v) => set({ seo: v })} fallbackTitle={title} fallbackDescription={data.excerpt} path={`${slugPrefix('article', data)}${slug ?? ''}`} disabled={disabled} />
         </div>
       </details>
     </div>
@@ -320,9 +396,10 @@ function PageForm({ data, set, title, slug, disabled }: Props) {
         <RichText value={data.body ?? ''} onChange={(v) => set({ body: v })} disabled={disabled} />
       </div>
       <ImageField label="Featured image" value={data.imageId} onChange={(v) => set({ imageId: v })} hint="Optional banner at the top of the page." aspect="aspect-[3/1]" disabled={disabled} />
+      <Toggle checked={!!data.showFaqLibrary} onChange={(v) => set({ showFaqLibrary: v })} label="Show the FAQ library" hint="Lists every published FAQ, grouped by category, under the content (the FAQs page does this)." disabled={disabled} />
       <details className="rounded-xl border border-line bg-cloud p-4" open={(data.faqItems ?? []).length > 0}>
         <summary className="cursor-pointer text-sm font-bold text-ink">Questions & answers ({(data.faqItems ?? []).length})</summary>
-        <p className="mt-1 text-xs text-ink-faint">Shown as an accordion under the content. The FAQs page also feeds the Help centre.</p>
+        <p className="mt-1 text-xs text-ink-faint">Questions for this page only, shown as an accordion under the content. Site-wide questions belong in FAQs.</p>
         <div className="mt-4">
           <FaqEditor items={data.faqItems ?? []} onChange={(v) => set({ faqItems: v })} disabled={disabled} />
         </div>
@@ -333,6 +410,24 @@ function PageForm({ data, set, title, slug, disabled }: Props) {
           <SeoFields value={data.seo} onChange={(v) => set({ seo: v })} fallbackTitle={title} path={`/${slug ?? ''}`} disabled={disabled} />
         </div>
       </details>
+    </div>
+  );
+}
+
+function FaqForm({ data, set, disabled }: Props) {
+  return (
+    <div className="space-y-5">
+      <Grid>
+        <Field label="Category" required hint="Questions are grouped by category on the FAQs page.">
+          <Select value={data.category ?? 'General'} onChange={(e) => set({ category: e.target.value })} disabled={disabled}>
+            {FAQ_CATEGORIES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </Select>
+        </Field>
+      </Grid>
+      <TextField label="Answer" value={data.answer ?? ''} onChange={(v) => set({ answer: v })} max={2000} multiline hint="Plain text. Line breaks are kept. Give the rule, not a promise: fares, baggage and refunds follow the airline’s or operator’s terms." disabled={disabled} />
+      <Toggle checked={!!data.showInHelp} onChange={(v) => set({ showInHelp: v })} label="Show on the Help centre" hint="The Help centre lists these first; every FAQ is on the FAQs page. Order within a category follows the FAQ list order." disabled={disabled} />
     </div>
   );
 }

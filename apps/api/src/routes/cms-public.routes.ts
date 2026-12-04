@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { ARTICLE_CATEGORIES, PROMOTION_PLACEMENTS } from '@yatrahyve/shared';
+import { ARTICLE_CATEGORIES, ARTICLE_FORMATS, PROMOTION_PLACEMENTS } from '@yatrahyve/shared';
 import { limiter } from '../core/rate-limit';
 import { AppError } from '../core/errors';
 import { asyncHandler, parse } from '../core/http';
@@ -8,7 +8,7 @@ import { CMS_PREVIEW_COOKIE, isPreviewRequest, verifyPreviewToken } from '../mod
 import { cached } from '../modules/cms/cms-cache';
 import { promoteScheduledIfDue } from '../modules/cms/cms-entries.service';
 import { mediaStorage } from '../modules/cms/cms-media';
-import { publicArticle, publicArticles, publicHomepage, publicList, publicOffers, publicPage, publicPromotions, publicSite, sitemapXml } from '../modules/cms/cms-public';
+import { publicArticle, publicArticles, publicDestination, publicDestinations, publicFaqs, publicHomepage, publicList, publicOffers, publicPage, publicPromotions, publicSite, sitemapXml } from '../modules/cms/cms-public';
 import { getSiteSettings } from '../modules/cms/cms-entries.service';
 
 const slug = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120);
@@ -39,7 +39,21 @@ export function cmsPublicRoutes(): Router {
   r.get('/site', asyncHandler((req, res) => send(req, res, 'site', (p) => publicSite(p))));
   r.get('/homepage', asyncHandler((req, res) => send(req, res, 'homepage', (p) => publicHomepage(p))));
   r.get('/banners', asyncHandler((req, res) => send(req, res, 'banners', async (p) => ({ banners: await publicList('banner', p) }))));
-  r.get('/destinations', asyncHandler((req, res) => send(req, res, 'destinations', async (p) => ({ destinations: await publicList('destination', p) }))));
+  r.get('/destinations', asyncHandler((req, res) => send(req, res, 'destinations', (p) => publicDestinations(p))));
+  r.get(
+    '/destinations/:slug',
+    asyncHandler((req, res) => {
+      const s = parse(slug, req.params.slug);
+      return send(req, res, `destination:${s}`, (p) => publicDestination(s, p));
+    }),
+  );
+  r.get(
+    '/faqs',
+    asyncHandler((req, res) => {
+      const q = parse(z.object({ help: z.enum(['1', 'true']).optional() }), req.query);
+      return send(req, res, `faqs:${q.help ? 'help' : '*'}`, (p) => publicFaqs(p, { help: !!q.help }));
+    }),
+  );
   r.get('/routes', asyncHandler((req, res) => send(req, res, 'routes', async (p) => ({ routes: await publicList('route', p) }))));
   r.get('/features', asyncHandler((req, res) => send(req, res, 'features', async (p) => ({ features: await publicList('feature', p) }))));
   r.get('/navigation', asyncHandler((req, res) => send(req, res, 'navigation', async (p) => ({ items: (await publicSite(p)).navigation }))));
@@ -56,8 +70,18 @@ export function cmsPublicRoutes(): Router {
   r.get(
     '/articles',
     asyncHandler((req, res) => {
-      const q = parse(z.object({ category: z.enum(ARTICLE_CATEGORIES).optional(), page: z.coerce.number().int().min(1).max(500).default(1) }), req.query);
-      return send(req, res, `articles:${q.category ?? '*'}:${q.page}`, (p) => publicArticles(p, q));
+      const raw = parse(
+        z.object({
+          category: z.enum(ARTICLE_CATEGORIES).optional(),
+          format: z.enum(ARTICLE_FORMATS).optional(),
+          // /inspiration lists guides and articles; blog posts have their own page.
+          excludeBlog: z.enum(['1', 'true']).optional(),
+          page: z.coerce.number().int().min(1).max(500).default(1),
+        }),
+        req.query,
+      );
+      const q = { ...raw, excludeBlog: !!raw.excludeBlog };
+      return send(req, res, `articles:${q.category ?? '*'}:${q.format ?? (q.excludeBlog ? 'NOT_BLOG' : '*')}:${q.page}`, (p) => publicArticles(p, q));
     }),
   );
   r.get(

@@ -80,7 +80,9 @@ describe('launch content', () => {
     const site = await pub('/site');
     expect(site.body.navigation.map((n: any) => n.label)).toContain('Manage booking');
     expect(site.body.footer.contact.email).toBe('support@yatrahyve.com.np');
-    expect((await pub('/pages/faqs')).body.page.data.faqItems.length).toBe(6);
+    // 4.3: the FAQs page shows the FAQ library; the six questions are FAQ entries.
+    expect((await pub('/pages/faqs')).body.page.data).toMatchObject({ faqItems: [], showFaqLibrary: true });
+    expect((await pub('/faqs')).body.total).toBe(6);
   });
 
   it('is idempotent', async () => {

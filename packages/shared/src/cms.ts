@@ -43,7 +43,7 @@ export type CmsPermissionMatrix = Record<CmsRole, CmsRolePolicy>;
 export const CMS_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED'] as const;
 export type CmsStatus = (typeof CMS_STATUSES)[number];
 
-export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'promotion', 'coupon', 'navigation', 'footer'] as const;
+export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'faq', 'promotion', 'coupon', 'navigation', 'footer'] as const;
 export type CmsType = (typeof CMS_TYPES)[number];
 
 export const CMS_SINGLETONS: CmsType[] = ['homepage', 'navigation', 'footer'];
@@ -58,6 +58,7 @@ export const CMS_TYPE_AREA: Record<CmsType, CmsArea> = {
   route: 'routes',
   article: 'articles',
   page: 'pages',
+  faq: 'pages',
   promotion: 'promotions',
   coupon: 'coupons',
   navigation: 'navigation',
@@ -68,11 +69,12 @@ export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
   homepage: { one: 'Homepage layout', many: 'Homepage layout' },
   hero: { one: 'Hero', many: 'Hero section' },
   banner: { one: 'Banner', many: 'Homepage banners' },
-  destination: { one: 'Destination', many: 'Popular destinations' },
+  destination: { one: 'Destination', many: 'Destinations' },
   route: { one: 'Route', many: 'Popular routes' },
-  article: { one: 'Article', many: 'Travel inspiration' },
+  article: { one: 'Article', many: 'Guides, articles & blog' },
   feature: { one: 'Feature', many: 'Why choose YatraHyve' },
   page: { one: 'Page', many: 'Pages' },
+  faq: { one: 'FAQ', many: 'FAQs' },
   promotion: { one: 'Promotion', many: 'Promotions & campaigns' },
   coupon: { one: 'Coupon', many: 'Coupons' },
   navigation: { one: 'Navigation', many: 'Navigation' },
@@ -80,22 +82,46 @@ export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
 };
 
 /** Types with a public URL slug. */
-export const CMS_SLUG_TYPES: CmsType[] = ['article', 'page'];
+export const CMS_SLUG_TYPES: CmsType[] = ['article', 'page', 'destination'];
 
 /** Page slugs that would shadow customer-app routes. */
 export const RESERVED_PAGE_SLUGS = [
   'flights', 'checkout', 'booking', 'ticket', 'manage', 'status', 'help', 'login', 'register', 'forgot-password', 'account', 'pay',
-  'inspiration', 'offers', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
+  'inspiration', 'offers', 'destinations', 'blog', 'faq', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
 ];
 
 export const ARTICLE_CATEGORIES = ['Travel Guides', 'Destination Guides', 'Travel Tips', 'Nepal Tourism', 'Travel News'] as const;
 
-export const PROMOTION_PLACEMENTS = ['SITE_BANNER', 'HOME_STRIP', 'HOME_SECTION', 'RESULTS_TOP'] as const;
+/**
+ * What kind of piece an article is (4.3). Guides and articles live under /inspiration; blog posts have their own
+ * section at /blog. Entries saved before 4.3 have no format: guide categories read as guides, the rest as articles.
+ */
+export const ARTICLE_FORMATS = ['GUIDE', 'ARTICLE', 'BLOG'] as const;
+export type ArticleFormat = (typeof ARTICLE_FORMATS)[number];
+export const ARTICLE_FORMAT_LABELS: Record<ArticleFormat, { one: string; many: string }> = {
+  GUIDE: { one: 'Travel guide', many: 'Travel guides' },
+  ARTICLE: { one: 'Article', many: 'Articles' },
+  BLOG: { one: 'Blog post', many: 'Blog' },
+};
+export function articleFormat(data: { format?: ArticleFormat | null; category?: string }): ArticleFormat {
+  if (data.format && (ARTICLE_FORMATS as readonly string[]).includes(data.format)) return data.format;
+  return /guide/i.test(data.category ?? '') ? 'GUIDE' : 'ARTICLE';
+}
+/** The public address of an article: blog posts under /blog, everything else under /inspiration. */
+export const articlePath = (a: { slug: string | null; data: { format?: ArticleFormat | null; category?: string } }) =>
+  `${articleFormat(a.data) === 'BLOG' ? '/blog' : '/inspiration'}/${a.slug ?? ''}`;
+
+/** FAQ categories (4.3), in the order the Help centre and the FAQs page show them. */
+export const FAQ_CATEGORIES = ['General', 'Booking', 'Payments', 'Tickets & check-in', 'Baggage', 'Changes & refunds', 'Buses', 'Account'] as const;
+export type FaqCategory = (typeof FAQ_CATEGORIES)[number];
+
+export const PROMOTION_PLACEMENTS = ['SITE_BANNER', 'HOME_STRIP', 'HOME_SECTION', 'HOME_SEASONAL', 'RESULTS_TOP'] as const;
 export type PromotionPlacement = (typeof PROMOTION_PLACEMENTS)[number];
 export const PROMOTION_PLACEMENT_LABELS: Record<PromotionPlacement, string> = {
   SITE_BANNER: 'Announcement bar (every page)',
   HOME_STRIP: 'Homepage — under the search',
   HOME_SECTION: 'Homepage — campaign section',
+  HOME_SEASONAL: 'Homepage — seasonal campaign',
   RESULTS_TOP: 'Flight results — top of list',
 };
 
@@ -115,6 +141,8 @@ export const NAV_INTERNAL_ROUTES = [
   { href: '/status', label: 'Flight status' },
   { href: '/help', label: 'Help centre' },
   { href: '/inspiration', label: 'Travel inspiration' },
+  { href: '/destinations', label: 'Destinations' },
+  { href: '/blog', label: 'Blog' },
   { href: '/offers', label: 'Offers' },
   { href: '/account', label: 'My trips' },
 ] as const;
@@ -139,12 +167,14 @@ export interface HomeSection {
   title?: string;
   subtitle?: string;
 }
-export const HOME_SECTION_KEYS = ['trust', 'banners', 'campaigns', 'routes', 'busRoutes', 'destinations', 'howItWorks', 'inspiration', 'whyChoose', 'support'] as const;
+export const HOME_SECTION_KEYS = ['trust', 'banners', 'campaigns', 'seasonal', 'recommended', 'routes', 'busRoutes', 'destinations', 'howItWorks', 'inspiration', 'whyChoose', 'support'] as const;
 export type HomeSectionKey = (typeof HOME_SECTION_KEYS)[number];
 export const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
   trust: 'Trust strip',
   banners: 'Homepage banners',
   campaigns: 'Campaigns (promotions)',
+  seasonal: 'Seasonal campaign',
+  recommended: 'Recommended trips',
   routes: 'Popular flight routes',
   busRoutes: 'Popular bus routes',
   destinations: 'Popular destinations',
@@ -187,12 +217,26 @@ export interface BannerData {
   ctaHref?: string;
   theme?: 'dark' | 'light';
 }
+export interface GalleryImage {
+  imageId?: string | null;
+  caption?: string;
+}
 export interface DestinationData {
   airportCode?: string | null;
+  /** 4.3: where it is. Country defaults to Nepal; city defaults to the title. */
+  country?: string;
+  city?: string;
   region?: string;
+  /** Short line for cards. */
   description?: string;
+  /** 4.3: the destination page's main text (rich text). */
+  body?: string;
   imageId?: string | null;
+  gallery?: GalleryImage[];
+  /** 4.3: 0–100, editors' ranking. Higher shows first after featured destinations. */
+  popularity?: number;
   featured?: boolean;
+  seo?: SeoFields;
   colors?: [string, string];
   motif?: (typeof DESTINATION_MOTIFS)[number];
 }
@@ -204,6 +248,9 @@ export interface RouteData {
   description?: string;
   imageId?: string | null;
   durationMinutes?: number | null;
+  /** 4.3: shown under Recommended trips on the homepage, with an optional badge ("Festival pick"). */
+  recommended?: boolean;
+  badge?: string;
 }
 export interface ArticleData {
   excerpt?: string;
@@ -211,6 +258,7 @@ export interface ArticleData {
   body: string;
   author?: string;
   category: (typeof ARTICLE_CATEGORIES)[number];
+  format?: ArticleFormat;
   publishDate?: string | null;
   destinationCode?: string | null;
   seo?: SeoFields;
@@ -227,7 +275,23 @@ export interface PageData {
   body: string;
   imageId?: string | null;
   faqItems?: FaqItem[];
+  /** 4.3: show the whole FAQ library (the faq entries), grouped by category, under the content. */
+  showFaqLibrary?: boolean;
   seo?: SeoFields;
+}
+/** A FAQ (4.3). The entry title is the question; display order sorts it within its category. */
+export interface FaqData {
+  answer: string;
+  category: FaqCategory;
+  /** Listed on the Help centre's front page as well as the FAQs page. */
+  showInHelp?: boolean;
+}
+export interface PublicFaq {
+  id: string;
+  q: string;
+  a: string;
+  category: FaqCategory;
+  showInHelp: boolean;
 }
 export interface PromotionData {
   description?: string;
@@ -284,6 +348,7 @@ export interface CmsTypeData {
   article: ArticleData;
   feature: FeatureData;
   page: PageData;
+  faq: FaqData;
   promotion: PromotionData;
   coupon: CouponData;
   navigation: NavigationData;
@@ -350,6 +415,17 @@ export interface PublicHomepage {
   features: PublicEntry<'feature'>[];
   promotions: PublicEntry<'promotion'>[];
   preview: boolean;
+}
+
+/** /api/cms/destinations/:slug (4.3). */
+export interface PublicDestinationPage {
+  destination: PublicEntry<'destination'>;
+  /** Published guides and articles about the destination's airport, newest first, without bodies. */
+  guides: PublicEntry<'article'>[];
+  /** Popular flight routes into the destination's airport. */
+  routes: PublicEntry<'route'>[];
+  /** Other destinations to explore. */
+  more: PublicEntry<'destination'>[];
 }
 
 /** Sanity limit for rich text bodies (characters of HTML). */

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ImageOff, Plus, Star } from 'lucide-react';
-import { CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, couponOfferText, type CmsType } from '@yatrahyve/shared';
+import { ARTICLE_FORMAT_LABELS, CMS_TYPE_LABELS, CMS_TYPES, PROMOTION_PLACEMENT_LABELS, articleFormat, couponOfferText, type CmsType } from '@yatrahyve/shared';
+import { slugPrefix } from '../components/TypeForms';
 import { ApiError, ago, dt, get, post, type Entry } from '../api';
 import { useCms } from '../context';
 import { useMedia } from '../components/MediaPicker';
@@ -11,15 +12,16 @@ const DESCRIPTIONS: Partial<Record<CmsType, string>> = {
   banner: 'Image banners in the homepage carousel. Use display dates to run them for a season.',
   promotion: 'Campaigns for the announcement bar, homepage and results page. A campaign that promises a discount advertises a live coupon.',
   coupon: 'Codes customers type at flight and bus checkout. Each coupon is approved by someone else before it goes live, within the limits Operations sets.',
-  destination: 'Destination cards on the homepage. Each links to a live flight search.',
+  destination: 'Destinations: cards on the homepage and /destinations, each with its own page, gallery and travel guides.',
   route: 'Route shortcuts on the homepage. Airports must be in the airline network; fares always come live from the airline.',
-  article: 'Travel guides and stories at /inspiration.',
+  article: 'Travel guides and articles at /inspiration, and blog posts at /blog.',
   feature: 'The “Why choose YatraHyve” reasons on the homepage.',
   page: 'Static pages such as About, Contact, FAQs and policies.',
+  faq: 'Questions and answers by category, on the FAQs page and (when marked) the Help centre.',
   hero: 'The big headline area at the top of the homepage. The first active, live hero is shown.',
 };
 
-const ORDERED: CmsType[] = ['banner', 'destination', 'route', 'feature', 'hero', 'promotion'];
+const ORDERED: CmsType[] = ['banner', 'destination', 'route', 'feature', 'hero', 'promotion', 'faq'];
 
 type Tab = 'all' | 'live' | 'draft' | 'review' | 'scheduled' | 'archived';
 const match = (e: Entry, t: Tab) =>
@@ -75,8 +77,12 @@ export function EntryListPage({ fixedType }: { fixedType?: CmsType }) {
   if (type === 'route') extra.push({ key: 'route', label: 'Route', render: (e) => <span className="font-mono text-xs font-bold">{e.data.product === 'BUS' ? 'Bus · ' : 'Flight · '}{e.data.origin} → {e.data.destination}</span> });
   if (type === 'destination')
     extra.push({ key: 'code', label: 'Airport', render: (e) => (<span className="flex items-center gap-1.5">{e.data.airportCode ? <Tag tone="brand">{e.data.airportCode}</Tag> : '—'}{e.data.featured && <Star className="h-3.5 w-3.5 fill-marigold-400 text-marigold-500" aria-label="Featured" />}</span>) });
+  if (type === 'article') extra.push({ key: 'format', label: 'Format', render: (e) => ARTICLE_FORMAT_LABELS[articleFormat(e.data)].one, sort: (e) => articleFormat(e.data) });
   if (type === 'article') extra.push({ key: 'cat', label: 'Category', render: (e) => e.data.category, sort: (e) => e.data.category });
-  if (type === 'page' || type === 'article') extra.push({ key: 'slug', label: 'URL', render: (e) => <span className="font-mono text-xs text-ink-soft">/{type === 'article' ? 'inspiration/' : ''}{e.slug}</span> });
+  if (type === 'faq') extra.push({ key: 'cat', label: 'Category', render: (e) => e.data.category, sort: (e) => e.data.category });
+  if (type === 'faq') extra.push({ key: 'help', label: 'Help centre', render: (e) => (e.data.showInHelp ? 'Yes' : '—') });
+  if (type === 'route') extra.push({ key: 'rec', label: 'Recommended', render: (e) => (e.data.recommended ? e.data.badge || 'Yes' : '—') });
+  if (type === 'page' || type === 'article' || type === 'destination') extra.push({ key: 'slug', label: 'URL', render: (e) => <span className="font-mono text-xs text-ink-soft">{slugPrefix(type, e.data)}{e.slug}</span> });
   if (type === 'coupon') {
     extra.push({ key: 'code', label: 'Code', render: (e) => <code className="font-mono text-xs font-bold">{e.data.code}</code>, sort: (e) => e.data.code });
     extra.push({ key: 'offer', label: 'Offer', render: (e) => <span className="text-xs">{couponOfferText(e.data as never)}</span> });

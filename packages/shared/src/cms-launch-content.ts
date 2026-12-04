@@ -3,7 +3,7 @@
  * The API seeds it as published CMS entries on first boot; the customer app uses
  * it only as an offline fallback and in the design preview.
  */
-import type { CmsType, CmsTypeData } from './cms';
+import type { CmsType, CmsTypeData, FaqCategory } from './cms';
 
 export type LaunchSeed<T extends CmsType = CmsType> = { type: T; title: string; slug?: string; order?: number; data: CmsTypeData[T]; publish?: boolean };
 
@@ -39,13 +39,13 @@ const BUS_ROUTES: [string, string, number, string][] = [
   ['KTM', 'LUM', 540, 'Kathmandu to Lumbini by bus'],
 ];
 
-const FAQ = [
-  { q: 'How much baggage can I take?', a: 'Domestic fares usually include 20 kg checked baggage and one 5 kg hand bag. The exact allowance is shown on each fare before you book and on your e-ticket.' },
-  { q: 'What’s the difference between a reservation and a ticket?', a: 'A reservation (PNR) holds your seat for a short time while you pay. Your seat is only guaranteed once the airline issues the e-ticket, which happens after your payment is verified.' },
-  { q: 'How do cancellations and refunds work?', a: 'Request a cancellation from Manage booking. Our team handles it with the airline under the fare rules; any refund goes back to your original payment method.' },
-  { q: 'What ID do I need at the airport?', a: 'Nepali citizens need a citizenship certificate, passport or national ID. Indian nationals need a passport or voter ID. Other foreign nationals need a passport. Names must match the ticket.' },
-  { q: 'When should I reach the airport?', a: 'Report at least one hour before domestic departure. Check flight status on the day — mountain weather can change schedules.' },
-  { q: 'Can I book an infant?', a: 'Our current airline partner doesn’t accept infants through online booking. Book the adults here, then contact the airline to add the infant.' },
+const FAQ: { q: string; a: string; category: FaqCategory; help?: boolean }[] = [
+  { category: 'Baggage', help: true, q: 'How much baggage can I take?', a: 'Domestic fares usually include 20 kg checked baggage and one 5 kg hand bag. The exact allowance is shown on each fare before you book and on your e-ticket.' },
+  { category: 'Booking', help: true, q: 'What’s the difference between a reservation and a ticket?', a: 'A reservation (PNR) holds your seat for a short time while you pay. Your seat is only guaranteed once the airline issues the e-ticket, which happens after your payment is verified.' },
+  { category: 'Changes & refunds', help: true, q: 'How do cancellations and refunds work?', a: 'Request a cancellation from Manage booking. Our team handles it with the airline under the fare rules; any refund goes back to your original payment method.' },
+  { category: 'Tickets & check-in', help: true, q: 'What ID do I need at the airport?', a: 'Nepali citizens need a citizenship certificate, passport or national ID. Indian nationals need a passport or voter ID. Other foreign nationals need a passport. Names must match the ticket.' },
+  { category: 'Tickets & check-in', help: true, q: 'When should I reach the airport?', a: 'Report at least one hour before domestic departure. Check flight status on the day — mountain weather can change schedules.' },
+  { category: 'Booking', help: true, q: 'Can I book an infant?', a: 'Our current airline partner doesn’t accept infants through online booking. Book the adults here, then contact the airline to add the infant.' },
 ];
 
 const seo = (title: string, description: string) => ({ title, description, canonicalUrl: '', ogTitle: '', ogDescription: '', ogImageId: null, robotsIndex: true, robotsFollow: true });
@@ -59,6 +59,9 @@ export const LAUNCH_CONTENT: LaunchSeed[] = [
         { key: 'trust', enabled: true },
         { key: 'banners', enabled: true, eyebrow: 'What’s new', title: 'Fly somewhere new this season' },
         { key: 'campaigns', enabled: true, eyebrow: 'Campaigns', title: 'Travel ideas from YatraHyve' },
+        // 4.3: empty until marketing publishes a seasonal campaign or marks routes as recommended; empty sections don't show.
+        { key: 'seasonal', enabled: true, eyebrow: 'This season' },
+        { key: 'recommended', enabled: true, eyebrow: 'Recommended trips', title: 'Our picks for your next trip' },
         { key: 'routes', enabled: true, eyebrow: 'Popular flight routes', title: 'Where Nepal is flying this week', subtitle: 'Tap a route to see tomorrow’s live seats and fares.' },
         { key: 'busRoutes', enabled: true, eyebrow: 'Popular bus routes', title: 'Go by road', subtitle: 'Tourist coaches between Nepal’s favourite towns. Tap a route to see tomorrow’s seats.' },
         { key: 'destinations', enabled: true, eyebrow: 'Popular domestic destinations', title: 'Discover Nepal, an hour or less away' },
@@ -93,20 +96,21 @@ export const LAUNCH_CONTENT: LaunchSeed[] = [
     order: i,
     // The last two were not on the homepage before the CMS; they start as drafts.
     publish: i < 6,
-    data: { airportCode: code, region, description, imageId: null, featured, colors, motif },
+    slug: name.toLowerCase(),
+    data: { airportCode: code, country: 'Nepal', city: name, region, description, body: '', imageId: null, gallery: [], popularity: 0, featured, colors, motif, seo: seo(`${name}, Nepal — flights and travel guide`, description) },
   })),
   ...ROUTES.map(([o, d, m], i): LaunchSeed<'route'> => ({
     type: 'route',
     title: `${CITY[o]} to ${CITY[d]}`,
     order: i,
-    data: { product: 'FLIGHT', origin: o, destination: d, description: '', imageId: null, durationMinutes: m },
+    data: { product: 'FLIGHT', origin: o, destination: d, description: '', imageId: null, durationMinutes: m, recommended: false, badge: '' },
   })),
   // Bus routes (2.5): shown only while a bus supplier is open, and only between cities it serves.
   ...BUS_ROUTES.map(([o, d, m, title], i): LaunchSeed<'route'> => ({
     type: 'route',
     title,
     order: 100 + i,
-    data: { product: 'BUS', origin: o, destination: d, description: '', imageId: null, durationMinutes: m },
+    data: { product: 'BUS', origin: o, destination: d, description: '', imageId: null, durationMinutes: m, recommended: false, badge: '' },
   })),
   {
     type: 'article',
@@ -217,7 +221,7 @@ export const LAUNCH_CONTENT: LaunchSeed[] = [
     type: 'page',
     title: 'Frequently asked questions',
     slug: 'faqs',
-    data: { body: p('Answers to the questions travellers ask us most.'), imageId: null, faqItems: FAQ, seo: seo('Frequently asked questions', 'Baggage, tickets, ID, check-in, cancellations and refunds.') },
+    data: { body: p('Answers to the questions travellers ask us most.'), imageId: null, faqItems: [], showFaqLibrary: true, seo: seo('Frequently asked questions', 'Baggage, tickets, ID, check-in, cancellations and refunds.') },
   },
   {
     type: 'page',
@@ -314,5 +318,7 @@ export const LAUNCH_CONTENT: LaunchSeed[] = [
       paymentMethods: [{ name: 'eSewa', imageId: null }, { name: 'Khalti', imageId: null }, { name: 'connectIPS', imageId: null }],
     },
   },
+  // FAQs (4.3): their own entries, previously questions inside the FAQs page.
+  ...FAQ.map(({ q, a, category, help }, i): LaunchSeed<'faq'> => ({ type: 'faq', title: q, order: i, data: { answer: a, category, showInHelp: !!help } })),
 ];
 

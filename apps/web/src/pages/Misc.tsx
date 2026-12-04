@@ -409,8 +409,9 @@ export function ForgotPasswordPage() {
 
 export function HelpPage() {
   const c = useContact();
-  const { data } = useCms(() => cms.page('faqs'), []);
-  const faq = data?.page.data.faqItems ?? [];
+  // 4.3: FAQs are their own content type; the ones marked for the Help centre show here, the rest on /faqs.
+  const { data } = useCms(() => cms.faqs({ help: true }), []);
+  const faq = (data?.groups ?? []).flatMap((g) => g.items);
   useSeo({ title: 'Help centre', description: 'Answers about baggage, tickets, ID, check-in, cancellations and refunds, plus how to reach YatraHyve support.' });
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
@@ -452,6 +453,9 @@ export function HelpPage() {
         <>
           <h2 className="mb-3 mt-10 text-xl font-bold text-ink">Frequently asked questions</h2>
           <FaqList items={faq} initialOpen={0} />
+          <Link to="/faqs" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:underline">
+            All questions, by topic
+          </Link>
         </>
       )}
       <div className="mt-10 grid gap-4 text-sm text-ink-soft sm:grid-cols-3">

@@ -2,6 +2,8 @@ import sanitizeHtml from 'sanitize-html';
 import { z } from 'zod';
 import {
   ARTICLE_CATEGORIES,
+  ARTICLE_FORMATS,
+  FAQ_CATEGORIES,
   CMS_MAX_HTML,
   DESTINATION_MOTIFS,
   FEATURE_ICONS,
@@ -233,12 +235,22 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
   }),
   destination: z.object({
     airportCode: airport.nullish().or(z.literal('')).transform((v) => v || null),
+    country: plain(60).optional().transform((v) => v || 'Nepal'),
+    city: optPlain(60),
     region: optPlain(40),
     description: optPlain(300),
+    body: richText.optional().default(''),
     imageId,
+    gallery: z
+      .array(z.object({ imageId: z.string().uuid('Pick a gallery photo'), caption: optPlain(140) }))
+      .max(12, 'A gallery holds up to 12 photos')
+      .optional()
+      .default([]),
+    popularity: z.coerce.number().int().min(0).max(100).optional().default(0),
     featured: z.boolean().optional().default(false),
     colors: z.tuple([hex, hex]).optional(),
     motif: z.enum(DESTINATION_MOTIFS).optional(),
+    seo,
   }),
   route: z
     .object({
@@ -249,6 +261,8 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
       imageId,
       // Flights: block time up to 10 h. Buses (2.5): journey time up to a day.
       durationMinutes: z.coerce.number().int().min(5).max(1440).nullish().transform((v) => v ?? null),
+      recommended: z.boolean().optional().default(false),
+      badge: optPlain(30),
     })
     .refine((v) => v.origin !== v.destination, { path: ['destination'], message: 'Origin and destination must differ' })
     .refine((v) => v.product === 'BUS' || v.durationMinutes === null || v.durationMinutes <= 600, { path: ['durationMinutes'], message: 'A flight time is at most 600 minutes' }),
@@ -258,6 +272,8 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
     body: richText,
     author: optPlain(80),
     category: z.enum(ARTICLE_CATEGORIES),
+    // No default: entries from before 4.3 keep reading as guide or article by category (articleFormat).
+    format: z.enum(ARTICLE_FORMATS).optional(),
     publishDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().or(z.literal('')).transform((v) => v || null),
     destinationCode: airport.nullish().or(z.literal('')).transform((v) => v || null),
     seo,
@@ -274,7 +290,13 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
       .max(100)
       .optional()
       .default([]),
+    showFaqLibrary: z.boolean().optional().default(false),
     seo,
+  }),
+  faq: z.object({
+    answer: plain(2000).pipe(z.string().min(1, 'Write the answer')),
+    category: z.enum(FAQ_CATEGORIES),
+    showInHelp: z.boolean().optional().default(false),
   }),
   promotion: z.object({
     description: optPlain(300),

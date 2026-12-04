@@ -312,10 +312,12 @@ export function cmsAdminRoutes(): Router {
 
   // ---------------------------------------------------------------- SEO overview
 
+  const SEO_TYPES = ['page', 'article', 'destination', 'homepage'];
+
   r.get(
     '/seo',
     asyncHandler(async (req, res) => {
-      const rows = (await listEntries({ limit: 2000 })).filter((e) => ['page', 'article', 'homepage'].includes(e.type) && e.status !== 'ARCHIVED');
+      const rows = (await listEntries({ limit: 2000 })).filter((e) => SEO_TYPES.includes(e.type) && e.status !== 'ARCHIVED');
       const names = await userNames();
       res.json({
         items: rows.map((e) => {
@@ -338,7 +340,7 @@ export function cmsAdminRoutes(): Router {
     asyncHandler(async (req, res) => {
       const id = parse(uuid, req.params.id);
       const e = await getEntry(id);
-      if (!['page', 'article', 'homepage'].includes(e.type)) throw new AppError('VALIDATION_ERROR', 'SEO applies to pages, articles and the homepage');
+      if (!SEO_TYPES.includes(e.type)) throw new AppError('VALIDATION_ERROR', 'SEO applies to pages, articles, destinations and the homepage');
       const a = me(req);
       if (!hasArea(a, 'seo') && !canEditEntry(a, e)) throw new AppError('FORBIDDEN', 'You do not have permission to edit SEO');
       const seo = req.body?.seo;

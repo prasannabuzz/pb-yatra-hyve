@@ -37,13 +37,15 @@ Public (customer app, `GET` only, published content only):
 |---|---|
 | `GET /api/cms/site` | navigation, footer, global SEO defaults, active `SITE_BANNER` promotions |
 | `GET /api/cms/homepage` | section config, hero, banners, destinations, routes, latest articles, features, `HOME_*` promotions |
-| `GET /api/cms/banners` · `/destinations` · `/routes` · `/features` · `/promotions?placement=` | lists |
+| `GET /api/cms/banners` · `/routes` · `/features` · `/promotions?placement=` | lists |
+| `GET /api/cms/destinations` · `/destinations/:slug` | destinations, featured then most popular first (4.3); one destination with its guides, flight routes there and three more places |
+| `GET /api/cms/faqs?help=1` | the FAQ library grouped by category (4.3); `help=1` only the questions marked for the Help centre |
 | `GET /api/cms/offers` | live coupons listed on the Offers page (4.2) |
-| `GET /api/cms/articles?category=&page=` · `/articles/:slug` | travel inspiration |
+| `GET /api/cms/articles?category=&format=&excludeBlog=1&page=` · `/articles/:slug` | guides, articles and blog posts (4.3: `format` = `GUIDE`, `ARTICLE` or `BLOG`; every article in the output carries its format) |
 | `GET /api/cms/pages/:slug` | static page |
 | `GET /api/cms/navigation` · `/footer` | singletons |
 | `GET /api/cms/media/file/:key` | optimised image bytes (immutable cache) |
-| `GET /sitemap.xml` (via `/api/cms/sitemap.xml`) | published pages and articles, `/inspiration` and `/offers` |
+| `GET /sitemap.xml` (via `/api/cms/sitemap.xml`) | published pages, articles (blog posts under `/blog/`), destinations, `/inspiration`, `/destinations`, `/offers`, and `/blog` once there is a post |
 | `POST /api/cms/preview/session` · `DELETE /api/cms/preview/session` | enter/exit preview |
 
 Management (`/api/cms/admin/*`, CMS session + permission checks): auth, dashboard, entries CRUD + `submit/approve/reject/publish/schedule/unpublish/archive/restore`, versions, coupon usage (`entries/:id/coupon-usage`), `coupons/limits`, `coupons/linkable`, media, airports lookup, SEO overview, users, permissions, settings, activity, preview token.
@@ -83,10 +85,13 @@ Uploads go to the `media` volume (`MEDIA_STORAGE_DIR`). To use object storage, i
 | Run a seasonal banner | Banners → New banner, set **Show from / Show until** |
 | Announcement bar or campaign | Promotions (choose where it appears; link the coupon it advertises) |
 | Promo codes | Coupons → New coupon, submit for review; someone else approves and publishes. Tick *List on the Offers page* to show it at `/offers` |
-| Destination and route cards | Popular destinations / Popular routes (airports come from the airline network) |
+| Destinations | Destinations: country, region, city, short description, page text, gallery (up to 12 photos), popularity 0–100, featured, SEO. Each published destination has a page at `/destinations/<url>`; guides and articles with the same airport are listed on it automatically |
+| Route cards, recommended trips | Popular routes (airports come from the airline network). Tick **Recommended trip** (optional badge) to show it under Homepage → Recommended trips |
+| Seasonal campaign | Promotions → placement **Homepage — seasonal campaign**, with show from/until. The top one shows as a wide band with its end date |
 | Bus search on the homepage, bus route cards | Hero → Search (offer bus search, tab open first) · Routes → Travel by **Bus** (cities come from the open bus suppliers) · Homepage → Sections → Popular bus routes. See [buses.md](buses.md#homepage-25) |
-| Articles | Travel inspiration (shown at `/inspiration`) |
-| About, Contact, FAQs, policies | Pages (FAQs also feed the Help centre) |
+| Guides, articles, blog posts | Guides, articles & blog. Choose the **Format**: guides and articles are listed at `/inspiration`, blog posts at `/blog` |
+| FAQs | Pages → FAQs. Question, answer, category; drag order sets the order within a category. Tick **Show on the Help centre** for the front page of `/help`; every FAQ is on `/faqs` |
+| About, Contact, policies | Pages (questions that belong to one page only can still go in that page's own Q&A) |
 | Header menu / footer / contact numbers | Navigation · Footer |
 | Search titles & descriptions | SEO |
 
@@ -95,6 +100,9 @@ Workflow: **Save draft** never changes the live site. **Submit for review** → 
 Display settings (Active, order, show-from/until) apply immediately because they only show, hide or reorder already-published content.
 
 ## 7. Known limits and follow-ups
+
+- **4.3 upgrade:** on the first start after 4.3, existing destinations get a URL from their title, and the questions inside the `faqs` page become FAQ entries (category *General*, live if the page was) with the page switched to *Show the FAQ library*. Each change is in the entry's History. Re-categorise the FAQs afterwards.
+- **New homepage sections** (*Seasonal campaign*, *Recommended trips*) are not added to an existing homepage layout automatically: add them in Homepage → Sections. Empty sections never show.
 
 - **Legal copy:** the Terms, Privacy, Cancellation and Refund pages were seeded from the one-line statements the site already made. Have them reviewed before launch.
 - **Contact details** are still the placeholders the site used before (`01-5970000`, `support@yatrahyve.com.np`); update them in CMS → Footer.

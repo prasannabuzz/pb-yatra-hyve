@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { FooterData, PublicEntry, PublicHomepage, PublicOffer, PublicSite } from '@yatrahyve/shared';
+import type { ArticleFormat, FaqCategory, FooterData, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicOffer, PublicSite } from '@yatrahyve/shared';
 import { isDemo } from './mode';
 
 /**
@@ -35,8 +35,11 @@ export const cms = {
   homepage: () => cmsGet<PublicHomepage>('/homepage'),
   offers: () => cmsGet<{ offers: PublicOffer[] }>('/offers'),
   promotions: (placement: string) => cmsGet<{ promotions: PublicEntry<'promotion'>[] }>(`/promotions?placement=${placement}`),
-  articles: (q: { category?: string; page?: number } = {}) =>
-    cmsGet<{ total: number; page: number; pageSize: number; categories: string[]; articles: PublicEntry<'article'>[] }>(`/articles?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`),
+  destinations: () => cmsGet<{ destinations: PublicEntry<'destination'>[] }>('/destinations'),
+  destination: (slug: string) => cmsGet<PublicDestinationPage>(`/destinations/${encodeURIComponent(slug)}`),
+  faqs: (q: { help?: boolean } = {}) => cmsGet<{ total: number; groups: { category: FaqCategory; items: PublicFaq[] }[] }>(`/faqs${q.help ? '?help=1' : ''}`),
+  articles: (q: { category?: string; format?: ArticleFormat; excludeBlog?: boolean; page?: number } = {}) =>
+    cmsGet<{ total: number; page: number; pageSize: number; categories: string[]; articles: PublicEntry<'article'>[] }>(`/articles?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== false).map(([k, v]) => [k, String(v)]))}`),
   article: (slug: string) => cmsGet<{ article: PublicEntry<'article'>; related: PublicEntry<'article'>[] }>(`/articles/${encodeURIComponent(slug)}`),
   page: (slug: string) => cmsGet<{ page: PublicEntry<'page'> }>(`/pages/${encodeURIComponent(slug)}`),
   startPreview: async (token: string) => {

@@ -4,7 +4,7 @@ import { Save } from 'lucide-react';
 import { CMS_SLUG_TYPES, CMS_TYPE_LABELS, CMS_TYPES, type CmsType } from '@yatrahyve/shared';
 import { ApiError, fromLocalInput, get, patch, post, toLocalInput, type Entry } from '../api';
 import { useCms } from '../context';
-import { NEW_DATA, TypeForm, previewPath, type Data } from '../components/TypeForms';
+import { NEW_DATA, TypeForm, previewPath, slugPrefix, type Data } from '../components/TypeForms';
 import { VersionHistory, WorkflowPanel } from '../components/Workflow';
 import { CouponUsagePanel } from '../components/CouponForm';
 import { Btn, ErrorNote, Field, Input, Loading, Notice, PageHeader, Panel, Select, Toggle } from '../components/ui';
@@ -61,7 +61,7 @@ export function useEntryDraft(initial: Entry | null) {
 
 const WINDOW_TYPES: CmsType[] = ['banner', 'promotion', 'hero'];
 
-const titleLabel = (t: CmsType) => (t === 'promotion' ? 'Campaign name' : t === 'coupon' ? 'Coupon name' : t === 'route' ? 'Route title' : t === 'destination' ? 'Destination name' : 'Title');
+const titleLabel = (t: CmsType) => (t === 'promotion' ? 'Campaign name' : t === 'coupon' ? 'Coupon name' : t === 'route' ? 'Route title' : t === 'destination' ? 'Destination name' : t === 'faq' ? 'Question' : 'Title');
 
 export function EntryEditorPage() {
   const { type: rawType, id } = useParams();
@@ -117,7 +117,7 @@ function NewEntry({ type }: { type: CmsType }) {
             {CMS_SLUG_TYPES.includes(type) && (
               <Field label="URL" hint="Leave empty to generate it from the title.">
                 <div className="flex items-center rounded-lg border border-line-strong bg-cloud pl-3 text-sm text-ink-faint focus-within:border-brand-500">
-                  {type === 'article' ? '/inspiration/' : '/'}
+                  {slugPrefix(type, NEW_DATA[type])}
                   <input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} className="h-10 flex-1 bg-transparent px-1 text-ink focus:outline-none" />
                 </div>
               </Field>
@@ -185,9 +185,9 @@ function Editor({ initial }: { initial: Entry }) {
                 <Input value={draft.title} onChange={(e) => set({ title: e.target.value })} className="h-11 text-base font-semibold" disabled={disabled} />
               </Field>
               {CMS_SLUG_TYPES.includes(type) && (
-                <Field label="URL" hint={entry.publishedSlug && entry.publishedSlug !== draft.slug ? `Live at /${type === 'article' ? 'inspiration/' : ''}${entry.publishedSlug} until you publish. Changing a live URL breaks existing links.` : undefined}>
+                <Field label="URL" hint={entry.publishedSlug && entry.publishedSlug !== draft.slug ? `Live at ${slugPrefix(type, entry.publishedData ?? undefined)}${entry.publishedSlug} until you publish. Changing a live URL breaks existing links.` : undefined}>
                   <div className="flex items-center rounded-lg border border-line-strong bg-cloud pl-3 text-sm text-ink-faint focus-within:border-brand-500">
-                    {type === 'article' ? '/inspiration/' : '/'}
+                    {slugPrefix(type, draft.data)}
                     <input value={draft.slug ?? ''} onChange={(e) => set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} className="h-10 flex-1 bg-transparent px-1 text-ink focus:outline-none" disabled={disabled} />
                   </div>
                 </Field>
@@ -201,7 +201,7 @@ function Editor({ initial }: { initial: Entry }) {
             entry={entry}
             dirty={dirty}
             onChange={accept}
-            previewPath={previewPath(type, draft.slug)}
+            previewPath={previewPath(type, draft.slug, draft.data)}
             beforeAction={async () => (dirty && entry.canEdit ? doSave() : null)}
             onDeleted={() => navigate(LIST_PATH(type))}
           />

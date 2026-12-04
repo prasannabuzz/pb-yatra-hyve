@@ -5,10 +5,11 @@ import { CMS_TYPE_LABELS, type SeoFields as Seo } from '@yatrahyve/shared';
 import { ApiError, get, patch, type Entry } from '../api';
 import { useCms } from '../context';
 import { SeoFields } from '../components/fields';
+import { slugPrefix } from '../components/TypeForms';
 import { Btn, DataTable, Drawer, ErrorNote, Field, Input, LiveBadge, Loading, Notice, PageHeader, Panel, SearchBox, SelectSm, Tag, type Column } from '../components/ui';
 
 type Item = Entry & { seo: Seo; issues: string[]; canEditSeo: boolean };
-const pathOf = (e: Entry, slug = e.slug) => (e.type === 'homepage' ? '/' : e.type === 'article' ? `/inspiration/${slug}` : `/${slug}`);
+const pathOf = (e: Entry, slug = e.slug) => (e.type === 'homepage' ? '/' : `${slugPrefix(e.type, e.data)}${slug}`);
 
 export function SeoPage() {
   const [items, setItems] = useState<Item[] | null>(null);
@@ -104,7 +105,7 @@ function SeoDrawer({ item, onClose, onSaved }: { item: Item; onClose: () => void
         {item.type !== 'homepage' && (
           <Field label="URL slug" hint="Changing the URL of live content breaks existing links and search rankings.">
             <div className="flex items-center rounded-lg border border-line-strong bg-cloud pl-3 text-sm text-ink-faint">
-              {item.type === 'article' ? '/inspiration/' : '/'}
+              {slugPrefix(item.type, item.data)}
               <Input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} className="border-0 bg-transparent px-1 focus:ring-0" disabled={!item.canEditSeo} />
             </div>
           </Field>

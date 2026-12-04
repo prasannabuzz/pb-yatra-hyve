@@ -30,8 +30,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | **Step 4 — CMS** | In progress |
 | 4.1 — Coupons in the pricing engine | ✅ Done |
 | 4.2 — Coupons and offers in the CMS and on the site | ✅ Done |
-| 4.3 — Remaining content types | ⏭ Next |
-| 4.4 — SEO management | Pending |
+| 4.3 — Remaining content types | ✅ Done |
+| 4.4 — SEO management | ⏭ Next |
 | 4.5 — Marketing consent and email campaigns | Pending |
 | 4.6 — CMS users and CMS acceptance | Pending |
 | Steps 5–7 | Pending |
@@ -2227,3 +2227,105 @@ that no live coupon gives. Details: [coupons.md](coupons.md#creating-a-coupon-in
 **External dependencies:** none.
 
 **Next:** 4.3 — Remaining content types.
+
+---
+
+## 4.3 — Remaining content types
+
+**Completed**
+- **Destinations** are full content with their own pages:
+  - new fields: country (default Nepal), city, page text (rich text), a gallery of up to 12 captioned photos,
+    popularity 0–100 and SEO; featured, region, airport and short description as before;
+  - each destination has a URL; `/destinations` lists them (featured, then most popular, then manual order);
+  - `/destinations/:slug` shows the photo or illustration, place, *Flights from Kathmandu*, the text, the gallery,
+    flight routes into its airport, the travel guides written about it (guides first) and three more places;
+  - homepage destination cards open the destination page and gain an *All destinations* link;
+  - destinations appear in the CMS SEO overview, so the SEO manager can edit them.
+- **Blog posts** alongside guides and articles:
+  - articles have a **Format**: travel guide, article or blog post;
+  - `/inspiration` lists guides and articles; new `/blog` lists blog posts, and a post lives at `/blog/:slug`;
+  - a link to an article under the wrong prefix redirects to the right one, and the canonical URL follows the
+    format;
+  - articles saved before 4.3 have no format and keep showing where they did: guide categories read as guides,
+    the rest as articles.
+- **FAQs** are their own content type (CMS → Pages → FAQs):
+  - question, plain-text answer, one of eight categories, and *Show on the Help centre*; list order sets the order
+    within a category; same review and publish workflow; editable by anyone with the pages area;
+  - the Help centre lists the marked FAQs and links to all questions;
+  - pages can switch on *Show the FAQ library*: every published FAQ, grouped by category, with topic links.
+    The FAQs page uses it. Per-page Q&A still works for questions that belong to one page.
+- **Homepage sections:**
+  - *Seasonal campaign*: a promotion with the new placement *Homepage — seasonal campaign*, shown as a wide band
+    with its end date. It follows every promotion rule (coupon link, discount wording);
+  - *Recommended trips*: routes marked *Recommended trip*, flights and buses together, with an optional badge. Bus
+    routes show only while a bus supplier serves both cities;
+  - tours join Recommended trips when they launch (Step 6).
+- **Upgrade of existing content**, once, on the first start after this release:
+  - destinations without a URL get one from their title (`-2` etc. if taken);
+  - the questions inside the `faqs` page become FAQ entries (category *General*, same order, live if the page was
+    live), and the page switches to the FAQ library;
+  - every change is recorded in the entry's history.
+- **Demo preview** (`/preview/customer`): destinations index and pages, FAQs page and Help centre from FAQ
+  entries, blog page (empty: no blog posts are invented), seasonal and recommended sections (empty unless content
+  exists).
+
+**Database changes:** none. New fields live in the entries' JSON data. The upgrade above rewrites content rows
+once and records the marker `upgrade:4.3` in `cms_settings`.
+
+**API changes**
+- Public:
+  - `GET /api/cms/destinations` now sorts featured, then popularity, then order, and leaves out page text and
+    gallery;
+  - new `GET /api/cms/destinations/:slug` and `GET /api/cms/faqs` (`?help=1`);
+  - `GET /api/cms/articles` gains `format` and `excludeBlog`, and every article carries `data.format`;
+  - `/homepage` includes `HOME_SEASONAL` promotions;
+  - the sitemap adds `/destinations`, each destination, `/blog` (once there is a post), and blog posts under `/blog/`.
+- CMS: entries of type `faq`; destinations have slugs and are in `GET/PATCH /api/cms/admin/seo`.
+- Shared:
+  - type `faq` (area `pages`), `FaqData`, `PublicFaq`, `FAQ_CATEGORIES`;
+  - `ARTICLE_FORMATS`, `ARTICLE_FORMAT_LABELS`, `articleFormat()`, `articlePath()`;
+  - `DestinationData` gains country, city, body, gallery, popularity and SEO; `GalleryImage`;
+    `PublicDestinationPage`;
+  - `RouteData.recommended` and `.badge`; `PageData.showFaqLibrary`;
+  - placement `HOME_SEASONAL`; homepage sections `seasonal` and `recommended`;
+  - `destination` added to `CMS_SLUG_TYPES`; `destinations`, `blog` and `faq` reserved as page URLs;
+    `/destinations` and `/blog` in the navigation link picker;
+  - launch content: destination URLs and fields, six FAQ entries, the two new homepage sections.
+
+**Tests:** 368/368 pass in 36 files (358 before, plus 10 integration tests).
+- **Integration** (`cms-content-types.test.ts`, 10):
+  - launch destinations have pages with their guides and flight routes; drafts and unknown URLs are 404;
+  - a full destination: gallery photo resolved, script stripped from the text, popularity ordering, lists without
+    page text, homepage order;
+  - bad destination data and duplicate or reserved URLs refused;
+  - destinations in the SEO overview and the sitemap, drafts left out;
+  - blog posts on their own list and off `/inspiration`, old articles' formats, an unknown format refused, blog
+    URLs in the sitemap;
+  - FAQs grouped in category order and the Help centre subset;
+  - FAQ permissions (marketing can't, page editors can), validation, markup stripped, drafts private;
+  - homepage layout has both new sections; a seasonal campaign and a recommended route with badge show; badge
+    length checked;
+  - the upgrade: URLs (with a clash), FAQs moved with order and live state, page switched, history noted, and it
+    runs only once.
+- `cms.test.ts`: the launch-content check now expects the FAQs page to show the library and six FAQ entries.
+
+**Checks**
+- typecheck is clean (api, web, admin, cms); all four build;
+- preview, customer site: destinations index, Pokhara's page (guide and route listed), homepage cards linking to
+  destination pages, FAQs page grouped by topic, Help centre with its *All questions* link, empty blog page, and
+  `/blog/<guide>` redirecting to `/inspiration/<guide>`; no console errors.
+
+**Outstanding / notes**
+- **CMS screens not checked in a browser**, as in 4.2: the destination, FAQ and article forms are covered by
+  typecheck and the API tests only.
+- **Existing homepage layouts don't get the new sections automatically.** Add *Seasonal campaign* and
+  *Recommended trips* in CMS → Homepage → Sections. New installs have them.
+- **Migrated FAQs are all *General*.** Put them in the right categories after the upgrade.
+- **Destination ↔ guide link is by airport code.** A destination without an airport lists no guides.
+- **Blog and Destinations aren't in the menu by default.** Add them in CMS → Navigation (they're in the link
+  picker).
+- JSON-LD, robots.txt and server-side meta tags for these pages are 4.4.
+
+**External dependencies:** none.
+
+**Next:** 4.4 — SEO management.

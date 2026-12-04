@@ -71,6 +71,36 @@ export function FaqList({ items, initialOpen }: { items: FaqItem[]; initialOpen?
   );
 }
 
+/** Anchor id for an FAQ category, e.g. /faqs#faq-changes-refunds. */
+export const faqAnchor = (category: string) => `faq-${category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+
+/** The FAQ library (4.3): every published FAQ, grouped by category. Renders nothing while there are none. */
+export function FaqLibrary({ className }: { className?: string }) {
+  const { data, loading } = useCms(() => cms.faqs(), []);
+  if (loading || !data?.groups.length) return null;
+  return (
+    <div className={className}>
+      {data.groups.length > 1 && (
+        <nav aria-label="FAQ topics" className="mb-6 flex flex-wrap gap-2">
+          {data.groups.map((g) => (
+            <a key={g.category} href={`#${faqAnchor(g.category)}`} className="rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-ink-soft ring-1 ring-line hover:text-brand-700 hover:ring-brand-300">
+              {g.category}
+            </a>
+          ))}
+        </nav>
+      )}
+      <div className="space-y-8">
+        {data.groups.map((g, i) => (
+          <section key={g.category} id={faqAnchor(g.category)} className="scroll-mt-24">
+            <h2 className="mb-3 text-xl font-bold text-ink">{g.category}</h2>
+            <FaqList items={g.items} initialOpen={i === 0 ? 0 : undefined} />
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Thin bar shown while this browser is previewing CMS drafts. */
 export function PreviewModeBar() {
   const { site } = useSite();
@@ -126,11 +156,12 @@ export function AnnouncementBar() {
   );
 }
 
-export function PromoCard({ p, compact }: { p: PublicEntry<'promotion'>; compact?: boolean }) {
+/** A promotion card. `tall` (seasonal campaign, 4.3) adds an eyebrow and a note such as the end date. */
+export function PromoCard({ p, compact, tall, eyebrow, note }: { p: PublicEntry<'promotion'>; compact?: boolean; tall?: boolean; eyebrow?: string; note?: string }) {
   const d = p.data;
   const [saved, setSaved] = useState(false);
   return (
-    <article className={cx('group relative overflow-hidden rounded-3xl bg-brand-900 text-white', compact ? 'min-h-[120px]' : 'min-h-[220px]')}>
+    <article className={cx('group relative overflow-hidden rounded-3xl bg-brand-900 text-white', compact ? 'min-h-[120px]' : tall ? 'min-h-[300px] sm:min-h-[360px]' : 'min-h-[220px]')}>
       {d.image ? (
         <CmsImg img={d.image} sizes="(min-width: 1024px) 50vw, 100vw" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
       ) : (
@@ -138,7 +169,9 @@ export function PromoCard({ p, compact }: { p: PublicEntry<'promotion'>; compact
       )}
       <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/35 to-transparent" aria-hidden />
       <div className={cx('relative flex h-full flex-col justify-end', compact ? 'p-5' : 'p-6 sm:p-8')}>
-        <h3 className={cx('max-w-lg font-extrabold leading-tight', compact ? 'text-lg' : 'text-2xl sm:text-3xl')}>{p.title}</h3>
+        {eyebrow && <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-marigold-200">{eyebrow}</p>}
+        <h3 className={cx('max-w-lg font-extrabold leading-tight', compact ? 'text-lg' : tall ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl')}>{p.title}</h3>
+        {note && <p className="mt-1 text-sm font-semibold text-marigold-200">{note}</p>}
         {d.description && <p className="mt-1.5 max-w-lg text-sm text-white/85">{d.description}</p>}
         {d.coupon && (
           <button

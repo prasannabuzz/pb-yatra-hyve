@@ -3,7 +3,7 @@
  * design preview (/preview/customer), which never reaches the API, and (2) for
  * navigation/footer only, when the CMS API can't be reached at all.
  */
-import { LAUNCH_CONTENT, type CmsType, type HomepageData, type PublicEntry, type PublicHomepage, type PublicOffer, type PublicSite } from '@yatrahyve/shared';
+import { FAQ_CATEGORIES, LAUNCH_CONTENT, articleFormat, type CmsType, type HomepageData, type PublicEntry, type PublicHomepage, type PublicOffer, type PublicSite } from '@yatrahyve/shared';
 import { CmsError } from './cms';
 
 const now = new Date().toISOString();
@@ -71,8 +71,33 @@ export async function demoCms<T>(path: string): Promise<T> {
   if (p === '/promotions') return { promotions: [] } as T;
   if (p === '/offers') return { offers: (await import('../demo/offers-mock')).DEMO_OFFERS } as T;
   if (p === '/articles') {
-    const articles = homepage().articles;
-    return { total: articles.length, page: 1, pageSize: 12, categories: [...new Set(articles.map((a) => a.data.category))], articles } as T;
+    const q = new URLSearchParams(path.split('?')[1] ?? '');
+    const format = q.get('format');
+    const all = homepage().articles.filter((a) => (format ? articleFormat(a.data) === format : !q.get('excludeBlog') || articleFormat(a.data) !== 'BLOG'));
+    const articles = q.get('category') ? all.filter((a) => a.data.category === q.get('category')) : all;
+    return { total: articles.length, page: 1, pageSize: 12, categories: [...new Set(all.map((a) => a.data.category))], articles } as T;
+  }
+  if (p === '/destinations') return { destinations: homepage().destinations } as T;
+  const dest = p.match(/^\/destinations\/(.+)$/);
+  if (dest) {
+    const all = homepage().destinations;
+    const destination = all.find((d) => d.slug === dest[1]);
+    if (!destination) throw new CmsError(404, 'Destination not found');
+    const code = destination.data.airportCode;
+    return {
+      destination,
+      guides: code ? homepage().articles.filter((a) => a.data.destinationCode === code) : [],
+      routes: code ? entries('route').filter((r) => r.data.product !== 'BUS' && r.data.destination === code) : [],
+      more: all.filter((d) => d.id !== destination.id).slice(0, 3),
+    } as T;
+  }
+  if (p === '/faqs') {
+    const help = path.includes('help=');
+    const faqs = entries('faq')
+      .map((f) => ({ id: f.id, q: f.title, a: f.data.answer, category: f.data.category, showInHelp: !!f.data.showInHelp }))
+      .filter((f) => !help || f.showInHelp);
+    const groups = FAQ_CATEGORIES.map((category) => ({ category, items: faqs.filter((f) => f.category === category) })).filter((g) => g.items.length);
+    return { total: faqs.length, groups } as T;
   }
   const art = p.match(/^\/articles\/(.+)$/);
   if (art) {

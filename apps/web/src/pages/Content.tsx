@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CalendarDays, Loader2, Mail, Phone, PlaneTakeoff, UserRound } from 'lucide-react';
-import { ARTICLE_CATEGORIES } from '@yatrahyve/shared';
+import { ARTICLE_CATEGORIES, articleFormat, articlePath } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { Button } from '../components/ui';
-import { CmsImg, FaqList, RichContent } from '../components/CmsBlocks';
+import { CmsImg, FaqLibrary, FaqList, RichContent } from '../components/CmsBlocks';
 import { DestinationArt } from '../components/Artwork';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
 import { destinationOf } from '../lib/destinations';
@@ -19,7 +19,7 @@ function useFlights() {
   return (to: string) => navigate(`/flights?${searchToQuery({ origin: 'KTM', destination: to, departureDate: addDays(nepalToday(), 1), returnDate: null, tripType: 'ONE_WAY', nationality: 'NP', adults: 1, children: 0, infants: 0 })}`);
 }
 
-function Spinner() {
+export function Spinner() {
   return (
     <div className="flex justify-center py-24">
       <Loader2 className="h-7 w-7 animate-spin text-brand-600" aria-label="Loading" />
@@ -47,14 +47,18 @@ export function InspirationPage() {
   const category = params.get('category') ?? undefined;
   const page = Number(params.get('page') ?? 1);
   const flights = useFlights();
-  const { data, loading } = useCms(() => cms.articles({ category, page }), [category, page]);
+  // Blog posts have their own page (/blog, 4.3).
+  const { data, loading } = useCms(() => cms.articles({ category, page, excludeBlog: true }), [category, page]);
   useSeo({ title: category ? `${category} — Travel inspiration` : 'Travel inspiration', description: 'Guides, tips and stories for flying around Nepal.' });
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Travel inspiration</p>
       <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Short flights, big stories</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">Destination guides, travel tips and news for exploring Nepal by air.</p>
+      <p className="mt-2 max-w-2xl text-ink-soft">
+        Destination guides, travel tips and news for exploring Nepal by air. Looking for something lighter?{' '}
+        <Link to="/blog" className="font-semibold text-brand-700 underline">Read the blog</Link>.
+      </p>
       <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
         {[undefined, ...ARTICLE_CATEGORIES.filter((c) => !data || data.categories.includes(c) || c === category)].map((c) => (
           <button
@@ -91,14 +95,55 @@ export function InspirationPage() {
   );
 }
 
+/** /blog (4.3): blog posts, newest first. */
+export function BlogPage() {
+  const [params, setParams] = useSearchParams();
+  const page = Number(params.get('page') ?? 1);
+  const flights = useFlights();
+  const { data, loading } = useCms(() => cms.articles({ format: 'BLOG', page }), [page]);
+  useSeo({ title: 'Blog', description: 'Stories, news and notes from the YatraHyve team.' });
+  const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Blog</p>
+      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">From the YatraHyve team</h1>
+      <p className="mt-2 max-w-2xl text-ink-soft">
+        Stories, news and travel notes. For destination guides and tips, see <Link to="/inspiration" className="font-semibold text-brand-700 underline">Travel inspiration</Link>.
+      </p>
+      {loading && !data ? (
+        <Spinner />
+      ) : !data?.articles.length ? (
+        <p className="py-16 text-center text-ink-soft">No blog posts yet — check back soon.</p>
+      ) : (
+        <>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {data.articles.map((a) => <ArticleCard key={a.id} a={a} onFlights={flights} />)}
+          </div>
+          {pages > 1 && (
+            <div className="mt-10 flex justify-center gap-2">
+              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}>Previous</Button>
+              <span className="px-3 py-2 text-sm text-ink-soft">Page {page} of {pages}</span>
+              <Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => setParams({ page: String(page + 1) })}>Next</Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function ArticlePage() {
   const { slug = '' } = useParams();
+  const loc = useLocation();
   const flights = useFlights();
   const { data, error, loading } = useCms(() => cms.article(slug), [slug]);
   const a = data?.article;
-  useSeo(a ? seoOf(a.title, a.data) : error ? { title: 'Article not found', index: false } : null);
+  useSeo(a ? { ...seoOf(a.title, a.data), canonical: a.data.seo?.canonicalUrl || articlePath(a) } : error ? { title: 'Article not found', index: false } : null);
   if (loading && !data) return <Spinner />;
   if (error?.status === 404 || !a) return <NotFoundPage />;
+  // Blog posts live under /blog, guides and articles under /inspiration (4.3); old links are sent to the right one.
+  if (!loc.pathname.startsWith(articlePath(a).replace(/\/[^/]*$/, '/'))) return <Navigate to={articlePath(a)} replace />;
+  const blog = articleFormat(a.data) === 'BLOG';
   const code = a.data.destinationCode;
   const dest = code ? destinationOf(code) : undefined;
   return (
@@ -111,12 +156,12 @@ export function ArticlePage() {
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-brand-950 via-brand-950/60 to-transparent" aria-hidden />
         <div className="relative mx-auto max-w-3xl px-4 pb-12 pt-16 sm:px-6 sm:pt-24">
-          <Link to="/inspiration" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-100 hover:text-white">
-            <ArrowLeft className="h-4 w-4" /> Travel inspiration
+          <Link to={blog ? '/blog' : '/inspiration'} className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-100 hover:text-white">
+            <ArrowLeft className="h-4 w-4" /> {blog ? 'Blog' : 'Travel inspiration'}
           </Link>
           <p className="mt-6">
-            <Link to={`/inspiration?category=${encodeURIComponent(a.data.category)}`} className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-marigold-200 backdrop-blur">
-              {a.data.category}
+            <Link to={blog ? '/blog' : `/inspiration?category=${encodeURIComponent(a.data.category)}`} className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-marigold-200 backdrop-blur">
+              {blog ? 'Blog' : a.data.category}
             </Link>
           </p>
           <h1 className="mt-4 text-3xl font-extrabold leading-tight sm:text-5xl">{a.title}</h1>
@@ -213,6 +258,7 @@ function CmsPage({ slug }: { slug: string }) {
             <FaqList items={p.data.faqItems} initialOpen={0} />
           </div>
         )}
+        {p.data.showFaqLibrary && <FaqLibrary className="mt-8" />}
         <Link to="/help" className="mt-10 inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
           Visit the help centre <ArrowRight className="h-4 w-4" />
         </Link>

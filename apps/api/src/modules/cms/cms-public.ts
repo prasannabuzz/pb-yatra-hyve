@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
-import type { CmsImage, CmsType, FooterData, HomepageData, NavItem, PublicEntry, PublicHomepage, PublicSite } from '@yatrahyve/shared';
-import { HOME_SECTION_KEYS } from '@yatrahyve/shared';
+import type { ArticleFormat, CmsImage, CmsType, FaqCategory, FooterData, HomepageData, NavItem, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicSite } from '@yatrahyve/shared';
+import { FAQ_CATEGORIES, HOME_SECTION_KEYS, articleFormat, articlePath } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { getSiteSettings, type EntryRow } from './cms-entries.service';
@@ -134,8 +134,16 @@ const byDateDesc = (a: PublicEntry<'article'>, b: PublicEntry<'article'>) => art
 /** Article bodies are big; lists send everything but the body. */
 const withoutBody = (a: PublicEntry<'article'>): PublicEntry<'article'> => ({ ...a, data: { ...a.data, body: '' } });
 
-export async function publicArticles(preview: boolean, q: { category?: string; page?: number; pageSize?: number } = {}) {
-  const all = (await publicList('article', preview)).sort(byDateDesc);
+/** Every article carries its format (4.3), so the site can link blog posts to /blog. */
+const withFormat = (a: PublicEntry<'article'>): PublicEntry<'article'> => ({ ...a, data: { ...a.data, format: articleFormat(a.data) } });
+
+/**
+ * Article lists. `format` narrows to guides, articles or blog posts; without it every format is listed except
+ * when `excludeBlog` is set (the /inspiration page shows guides and articles; the blog has its own page).
+ */
+export async function publicArticles(preview: boolean, q: { category?: string; format?: ArticleFormat; excludeBlog?: boolean; page?: number; pageSize?: number } = {}) {
+  const everything = (await publicList('article', preview)).map(withFormat).sort(byDateDesc);
+  const all = q.format ? everything.filter((a) => a.data.format === q.format) : q.excludeBlog ? everything.filter((a) => a.data.format !== 'BLOG') : everything;
   const filtered = q.category ? all.filter((a) => a.data.category === q.category) : all;
   const pageSize = q.pageSize ?? 12;
   const page = Math.max(1, q.page ?? 1);
@@ -148,21 +156,69 @@ export async function publicArticles(preview: boolean, q: { category?: string; p
   };
 }
 
-async function bySlug<T extends 'article' | 'page'>(type: T, slug: string, preview: boolean) {
+const NOT_FOUND = { article: 'Article not found', page: 'Page not found', destination: 'Destination not found' } as const;
+
+async function bySlug<T extends 'article' | 'page' | 'destination'>(type: T, slug: string, preview: boolean) {
   const col = preview ? schema.cmsEntries.slug : schema.cmsEntries.publishedSlug;
   const [item] = await publicList(type, preview, eq(col, slug));
-  if (!item) throw new AppError('NOT_FOUND', type === 'page' ? 'Page not found' : 'Article not found');
+  if (!item) throw new AppError('NOT_FOUND', NOT_FOUND[type]);
   return item;
 }
 
 export async function publicArticle(slug: string, preview: boolean) {
-  const article = await bySlug('article', slug, preview);
+  const article = withFormat(await bySlug('article', slug, preview));
+  const same = (a: PublicEntry<'article'>) => Number(a.data.format === article.data.format) * 2 + Number(a.data.category === article.data.category);
   const related = (await publicList('article', preview))
+    .map(withFormat)
     .filter((a) => a.id !== article.id)
-    .sort((a, b) => Number(b.data.category === article.data.category) - Number(a.data.category === article.data.category) || byDateDesc(a, b))
+    .sort((a, b) => same(b) - same(a) || byDateDesc(a, b))
     .slice(0, 3)
     .map(withoutBody);
   return { article, related };
+}
+
+/** Featured first, then the editors' popularity score, then their manual order (4.3). */
+const byPopularity = (a: PublicEntry<'destination'>, b: PublicEntry<'destination'>) =>
+  Number(!!b.data.featured) - Number(!!a.data.featured) || (b.data.popularity ?? 0) - (a.data.popularity ?? 0) || a.displayOrder - b.displayOrder;
+
+/** Destination lists carry everything but the page body and gallery. */
+const destinationCard = (d: PublicEntry<'destination'>): PublicEntry<'destination'> => ({ ...d, data: { ...d.data, body: '', gallery: [] } });
+
+export async function publicDestinations(preview: boolean) {
+  return { destinations: (await publicList('destination', preview)).sort(byPopularity).map(destinationCard) };
+}
+
+/** A destination's page: its content, the guides written about it, flight routes there and other places to go. */
+export async function publicDestination(slug: string, preview: boolean): Promise<PublicDestinationPage> {
+  const destination = await bySlug('destination', slug, preview);
+  const code = destination.data.airportCode;
+  const [articles, routes, others] = await Promise.all([
+    code ? publicList('article', preview) : Promise.resolve([]),
+    code ? publicList('route', preview) : Promise.resolve([]),
+    publicList('destination', preview),
+  ]);
+  const guides = articles
+    .map(withFormat)
+    .filter((a) => a.data.destinationCode === code)
+    .sort((a, b) => Number(b.data.format === 'GUIDE') - Number(a.data.format === 'GUIDE') || byDateDesc(a, b))
+    .slice(0, 6)
+    .map(withoutBody);
+  return {
+    destination,
+    guides,
+    routes: routes.filter((r) => r.data.product !== 'BUS' && r.data.destination === code),
+    more: others.filter((d) => d.id !== destination.id).sort(byPopularity).slice(0, 3).map(destinationCard),
+  };
+}
+
+/** The FAQ library (4.3), grouped in FAQ_CATEGORIES order, each group in display order. */
+export async function publicFaqs(preview: boolean, q: { help?: boolean } = {}) {
+  const rows = await publicList('faq', preview);
+  const faqs: PublicFaq[] = rows
+    .map((r) => ({ id: r.id, q: r.title, a: r.data.answer, category: r.data.category, showInHelp: !!r.data.showInHelp }))
+    .filter((f) => !q.help || f.showInHelp);
+  const groups = FAQ_CATEGORIES.map((category) => ({ category: category as FaqCategory, items: faqs.filter((f) => f.category === category) })).filter((g) => g.items.length);
+  return { total: faqs.length, groups };
 }
 
 export const publicPage = (slug: string, preview: boolean) => bySlug('page', slug, preview);
@@ -184,11 +240,11 @@ export async function publicHomepage(preview: boolean): Promise<PublicHomepage> 
     layout: (layout?.data as HomepageData) ?? DEFAULT_LAYOUT,
     hero: heroes[0] ?? null,
     banners,
-    destinations: destinations.sort((a, b) => Number(!!b.data.featured) - Number(!!a.data.featured) || a.displayOrder - b.displayOrder),
+    destinations: destinations.sort(byPopularity).map(destinationCard),
     routes,
     articles: articles.articles,
     features,
-    promotions: promotions.filter((p) => p.data.placement === 'HOME_STRIP' || p.data.placement === 'HOME_SECTION'),
+    promotions: promotions.filter((p) => p.data.placement === 'HOME_STRIP' || p.data.placement === 'HOME_SECTION' || p.data.placement === 'HOME_SEASONAL'),
     preview,
   };
 }
@@ -217,14 +273,18 @@ const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&g
 /** sitemap.xml from published, indexable pages and articles. */
 export async function sitemapXml(baseUrl: string): Promise<string> {
   const base = baseUrl.replace(/\/$/, '');
-  const [pages, articles, home] = await Promise.all([publicList('page', false), publicList('article', false), publicSingleton('homepage', false)]);
+  const [pages, articles, destinations, home] = await Promise.all([publicList('page', false), publicList('article', false), publicList('destination', false), publicSingleton('homepage', false)]);
+  const today = new Date().toISOString().slice(0, 10);
   const urls: { loc: string; lastmod: string; priority: string }[] = [
     { loc: `${base}/`, lastmod: (home?.updatedAt ?? new Date().toISOString()).slice(0, 10), priority: '1.0' },
-    { loc: `${base}/inspiration`, lastmod: new Date().toISOString().slice(0, 10), priority: '0.6' },
-    { loc: `${base}/offers`, lastmod: new Date().toISOString().slice(0, 10), priority: '0.6' },
+    { loc: `${base}/inspiration`, lastmod: today, priority: '0.6' },
+    { loc: `${base}/destinations`, lastmod: today, priority: '0.7' },
+    { loc: `${base}/offers`, lastmod: today, priority: '0.6' },
   ];
+  if (articles.some((a) => articleFormat(a.data) === 'BLOG')) urls.push({ loc: `${base}/blog`, lastmod: today, priority: '0.6' });
+  for (const d of destinations) if (d.slug && d.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/destinations/${d.slug}`, lastmod: (d.publishedAt ?? d.updatedAt).slice(0, 10), priority: '0.7' });
   for (const p of pages) if (p.slug && p.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/${p.slug}`, lastmod: (p.publishedAt ?? p.updatedAt).slice(0, 10), priority: '0.5' });
-  for (const a of articles) if (a.slug && a.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}/inspiration/${a.slug}`, lastmod: (a.publishedAt ?? a.updatedAt).slice(0, 10), priority: '0.7' });
+  for (const a of articles) if (a.slug && a.data.seo?.robotsIndex !== false) urls.push({ loc: `${base}${articlePath(a)}`, lastmod: (a.publishedAt ?? a.updatedAt).slice(0, 10), priority: '0.7' });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
     .map((u) => `  <url><loc>${xml(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><priority>${u.priority}</priority></url>`)
     .join('\n')}\n</urlset>\n`;

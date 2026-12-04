@@ -8,7 +8,8 @@ import { HomePage } from './pages/Home';
 import { ManagePage } from './pages/Manage';
 import { AuthPage, FlightStatusPage, ForgotPasswordPage, HelpPage } from './pages/Misc';
 import { AccountPage } from './pages/Account';
-import { ArticlePage, CmsPageRoute, CmsPreviewEntry, InspirationPage } from './pages/Content';
+import { ArticlePage, BlogPage, CmsPageRoute, CmsPreviewEntry, InspirationPage } from './pages/Content';
+import { DestinationPage, DestinationsPage } from './pages/Destinations';
 import { OffersPage } from './pages/Offers';
 import { SiteProvider } from './lib/cms';
 import { ResultsPage } from './pages/Results';
@@ -57,6 +58,10 @@ export function CustomerApp() {
           <Route path="/inspiration" element={<InspirationPage />} />
           <Route path="/offers" element={<OffersPage />} />
           <Route path="/inspiration/:slug" element={<ArticlePage />} />
+          <Route path="/blog" element={<BlogPage />} />
+          <Route path="/blog/:slug" element={<ArticlePage />} />
+          <Route path="/destinations" element={<DestinationsPage />} />
+          <Route path="/destinations/:slug" element={<DestinationPage />} />
           <Route path="/cms-preview" element={<CmsPreviewEntry />} />
           <Route path="*" element={<CmsPageRoute />} />
         </Routes>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Bus, Plane, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
-import type { HomeSection, HomeSectionKey, PublicEntry, PublicHomepage } from '@yatrahyve/shared';
+import { ArrowRight, BadgeCheck, Bus, Plane, Sparkles, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { articleFormat, articlePath, type HomeSection, type HomeSectionKey, type PublicEntry, type PublicHomepage } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
 import { SearchForm } from '../components/SearchForm';
@@ -42,7 +42,7 @@ function useBusRoutes(routes: PublicEntry<'route'>[] | undefined) {
 }
 
 /** Generated artwork for a CMS destination without a photo. */
-function artFor(name: string, code: string | null | undefined, colors?: [string, string], motif?: string): DestinationInfo {
+export function artFor(name: string, code: string | null | undefined, colors?: [string, string], motif?: string): DestinationInfo {
   const known = code ? destinationOf(code) : undefined;
   return {
     code: code ?? name.slice(0, 3).toUpperCase(),
@@ -248,6 +248,74 @@ function Campaigns({ items, s }: { items: PublicEntry<'promotion'>[]; s: HomeSec
   );
 }
 
+const untilDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+
+/** Seasonal campaign (4.3): the top HOME_SEASONAL promotion as a wide band, with the date it ends. */
+function Seasonal({ items, s }: { items: PublicEntry<'promotion'>[]; s: HomeSection }) {
+  const p = items.find((x) => x.data.placement === 'HOME_SEASONAL');
+  if (!p) return null;
+  return (
+    <Wrap>
+      {s.title && <SectionTitle eyebrow={s.eyebrow} title={s.title} subtitle={s.subtitle} />}
+      <PromoCard p={p} eyebrow={s.title ? undefined : s.eyebrow} note={p.endsAt ? `Until ${untilDate(p.endsAt)}` : undefined} tall />
+    </Wrap>
+  );
+}
+
+/**
+ * Recommended trips (4.3): routes marketing marked as recommended, flights and buses together. Bus routes show
+ * only while a bus supplier serves both cities. Tours join this section when they launch (Step 6).
+ */
+function Recommended({ items, s, quick }: { items: PublicEntry<'route'>[]; s: HomeSection; quick: (o: string, d: string) => void }) {
+  const picked = items.filter((r) => r.data.recommended);
+  const bus = useBusRoutes(picked);
+  const goBus = useBusQuickSearch();
+  const cards = [
+    ...picked.filter((r) => !isBus(r)).map((r) => ({ r, from: cityOf(r.data.origin), to: cityOf(r.data.destination), go: () => quick(r.data.origin, r.data.destination) })),
+    ...bus.map(({ r, from, to }) => ({ r, from, to, go: () => goBus(r.data.origin, r.data.destination) })),
+  ].sort((a, b) => a.r.displayOrder - b.r.displayOrder);
+  if (!cards.length) return null;
+  return (
+    <Wrap>
+      <SectionTitle eyebrow={s.eyebrow} title={s.title || 'Recommended trips'} subtitle={s.subtitle} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.slice(0, 8).map(({ r, from, to, go }) => {
+          const Icon = isBus(r) ? Bus : Plane;
+          return (
+            <button key={r.id} onClick={go} className="group flex flex-col overflow-hidden rounded-3xl border border-line bg-white text-left transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
+              <div className="relative">
+                {r.data.image ? (
+                  <CmsImg img={r.data.image} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw" className="h-36 w-full object-cover" />
+                ) : (
+                  <DestinationArt d={artFor(to, isBus(r) ? null : r.data.destination)} className="h-36 w-full" />
+                )}
+                {r.data.badge && (
+                  <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-marigold-400 px-2.5 py-0.5 text-xs font-bold text-ink">
+                    <Sparkles className="h-3 w-3" aria-hidden /> {r.data.badge}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-1 flex-col p-4">
+                <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-600">
+                  <Icon className="h-3.5 w-3.5" aria-hidden /> {isBus(r) ? 'By bus' : 'By air'}
+                  {r.data.durationMinutes ? <span className="font-semibold normal-case tracking-normal text-ink-faint">· ~{fmtDuration(r.data.durationMinutes)}</span> : null}
+                </p>
+                <p className="mt-1 font-extrabold leading-snug text-ink">
+                  {from} <span className="text-ink-faint" aria-label="to">→</span> {to}
+                </p>
+                {r.data.description && <p className="mt-1 line-clamp-2 text-sm text-ink-soft">{r.data.description}</p>}
+                <span className="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-bold text-brand-700 group-hover:gap-2">
+                  {isBus(r) ? 'See tomorrow’s seats' : 'See live fares'} <ArrowRight className="h-4 w-4" aria-hidden />
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </Wrap>
+  );
+}
+
 function Routes({ items: all, s, quick }: { items: PublicEntry<'route'>[]; s: HomeSection; quick: (o: string, d: string) => void }) {
   const items = all.filter((r) => !isBus(r));
   if (!items.length) return null;
@@ -334,7 +402,16 @@ function Destinations({ items, s, quick }: { items: PublicEntry<'destination'>[]
   if (!items.length) return null;
   return (
     <Wrap className="mt-20">
-      <SectionTitle eyebrow={s.eyebrow} title={s.title || 'Popular destinations'} subtitle={s.subtitle} />
+      <SectionTitle
+        eyebrow={s.eyebrow}
+        title={s.title || 'Popular destinations'}
+        subtitle={s.subtitle}
+        action={
+          <Link to="/destinations" className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
+            All destinations <ArrowRight className="h-4 w-4" />
+          </Link>
+        }
+      />
       <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
         {items.map((d, i) => {
           const big = i === 0 && !!d.data.featured;
@@ -351,15 +428,29 @@ function Destinations({ items, s, quick }: { items: PublicEntry<'destination'>[]
                 {d.data.region && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white backdrop-blur">{d.data.region}</span>}
                 <p className="mt-2 text-2xl font-extrabold text-white">{d.title}</p>
                 {d.data.description && <p className="mt-0.5 line-clamp-2 text-sm text-white/85">{d.data.description}</p>}
-                {code && code !== 'KTM' && (
+                {d.slug ? (
                   <p className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-marigold-200">
-                    Flights from Kathmandu <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    Explore {d.title} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </p>
+                ) : (
+                  code &&
+                  code !== 'KTM' && (
+                    <p className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-marigold-200">
+                      Flights from Kathmandu <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    </p>
+                  )
                 )}
               </div>
             </>
           );
           const cls = `group relative w-[78vw] shrink-0 snap-start overflow-hidden rounded-3xl text-left sm:w-auto ${big ? 'lg:row-span-2' : ''}`;
+          // 4.3: a destination with a page opens it; the page has the flight search.
+          if (d.slug)
+            return (
+              <Link key={d.id} to={`/destinations/${d.slug}`} className={cls}>
+                {inner}
+              </Link>
+            );
           return code && code !== 'KTM' ? (
             <button key={d.id} onClick={() => quick('KTM', code)} className={cls}>
               {inner}
@@ -403,24 +494,26 @@ function HowItWorks({ s }: { s: HomeSection }) {
 
 export function ArticleCard({ a, onFlights }: { a: PublicEntry<'article'>; onFlights?: (code: string) => void }) {
   const code = a.data.destinationCode;
+  const href = articlePath(a);
+  const blog = articleFormat(a.data) === 'BLOG';
   return (
     <article className="group flex flex-col overflow-hidden rounded-3xl border border-line bg-white">
-      <Link to={`/inspiration/${a.slug}`} className="relative block overflow-hidden">
+      <Link to={href} className="relative block overflow-hidden">
         {a.data.image ? (
           <CmsImg img={a.data.image} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw" className="h-40 w-full object-cover transition-transform duration-500 group-hover:scale-105" />
         ) : (
           <DestinationArt d={artFor(a.title, code)} className="h-40 w-full transition-transform duration-500 group-hover:scale-105" />
         )}
-        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-ink">{a.data.category}</span>
+        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-ink">{blog ? 'Blog' : a.data.category}</span>
       </Link>
       <div className="flex flex-1 flex-col p-5">
         {code && <p className="text-xs font-semibold text-ink-faint">{cityOf(code)}</p>}
         <h3 className="mt-1 font-bold leading-snug text-ink">
-          <Link to={`/inspiration/${a.slug}`} className="hover:text-brand-700">{a.title}</Link>
+          <Link to={href} className="hover:text-brand-700">{a.title}</Link>
         </h3>
         {a.data.excerpt && <p className="mt-1.5 text-sm text-ink-soft">{a.data.excerpt}</p>}
         <div className="mt-auto flex items-center gap-4 pt-4">
-          <Link to={`/inspiration/${a.slug}`} className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
+          <Link to={href} className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
             Read more <ArrowRight className="h-4 w-4" />
           </Link>
           {code && onFlights && code !== 'KTM' && (
@@ -536,6 +629,8 @@ export function HomePage() {
       trust: () => <Trust />,
       banners: () => <Banners items={hp.banners} s={s} />,
       campaigns: () => <Campaigns items={hp.promotions} s={s} />,
+      seasonal: () => <Seasonal items={hp.promotions} s={s} />,
+      recommended: () => <Recommended items={hp.routes} s={s} quick={quick} />,
       routes: () => <Routes items={hp.routes} s={s} quick={quick} />,
       busRoutes: () => <BusRoutes items={hp.routes} s={s} />,
       destinations: () => <Destinations items={hp.destinations} s={s} quick={quick} />,
