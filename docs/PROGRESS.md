@@ -34,7 +34,14 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 4.4 — SEO management | ✅ Done |
 | 4.5 — Marketing consent and email campaigns | ✅ Done |
 | 4.6 — CMS users and CMS acceptance | ✅ Done |
-| Step 5 — B2B agency portal | ⏭ Next (plan first) |
+| **Step 5 — YatraHyve Business (B2B portal)** | In progress |
+| 5.1 — Business app, agency registration and verification | ⏭ Next |
+| 5.2 — B2B booking engine: flights and buses | Pending |
+| 5.3 — Agency customers | Pending |
+| 5.4 — Agency pricing, own markup and commissions | Pending |
+| 5.5 — Wallet, credit, invoices and statements in the portal | Pending |
+| 5.6 — Sub-agents | Pending |
+| 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | Pending |
 | Steps 6–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -128,6 +135,75 @@ The acceptance criterion already holds for today's content types. Gaps against t
 
 Featured packages need a tours product, which is Step 6; the homepage section is added then. Sending campaigns
 needs a production email provider (SMTP is already supported); SMS campaigns wait for an SMS provider (1.6).
+
+**Step 5 plan.** The spec's acceptance criterion: *an approved travel agency can log in, search available
+inventory, create bookings, manage customers, access its pricing, track commissions and review its financial
+statements.* The portal is a product of its own, with an experience distinct from the consumer site, and it uses
+the same booking engine, supplier layer, pricing, payments and ledger as the consumer application.
+
+Already in place from Steps 1–4:
+- **Agencies and their users** (1.1): `agencies` with a parent for sub-agents, the status machine (Pending, Under
+  review, Approved, Rejected, Suspended, Inactive) with history, `agency_users` with agency roles (Agency
+  Admin, Booking Agent, Accountant), the `b2b.*` permissions, a separate sign-in (`/api/b2b/auth/*`) and
+  session.
+- **Operations API** for agencies: list, detail, create, change status, add a user. The approval and rejection
+  emails exist (1.6).
+- **Booking engine** (1.2, 2.x): B2B bookings, owned by an agency and an agency user, for flights and buses.
+  Booking is refused unless the agency is approved.
+- **Pricing** (1.4): B2B channel rules, agency-specific rules, and `AGENCY_COMMISSION` capped at our margin.
+  Rules have min and max amounts, and the commission is snapshotted on the booking.
+- **Ledger and wallet** (1.5):
+  - agency wallet, credit limit, top-up requests verified by finance, adjustments and credit changes through
+    maker-checker;
+  - statements with CSV;
+  - commission credited to the wallet when a booking is ticketed;
+  - refunds credited back.
+- **Payments** (1.7): the wallet payment method for agency bookings, and separate B2C and B2B gateway
+  configuration.
+- **Finance and reports** (3.x): invoices and credit notes on every ticketed booking; agency receivable; agency
+  sales and commission reports.
+- **Operations screens:** wallets, top-ups and the approval queue.
+
+Gaps against the spec's Step 5 list:
+- **no Business app,** and **no B2B search or booking API.** Agency bookings exist only inside the API, so
+  no agency can book;
+- **no self-registration, documents, verification review or contracts.** Agencies are created by staff, and
+  Operations has no agency screens apart from wallets;
+- **no agency customers.** An agency can't keep its own customers and travellers, or book for them;
+- **agencies can't see their pricing or set their own markup.** Operations can only set commission through
+  generic pricing rules;
+- **the wallet, statements and invoices have no portal screens.** Top-ups are bank transfer only, with no slip
+  upload;
+- **sub-agents are only a column.** There is no creation by the parent, no wallet allocation, no credit
+  limits, no commission sharing and no hierarchy rules;
+- **no B2B dashboard or reports, no agency staff management, and no Step 5 acceptance test.**
+
+| Milestone | Scope |
+|---|---|
+| 5.1 | **Business app and onboarding.** New `apps/business` (YatraHyve Business): its own look, sign-in, password reset, permission-driven navigation, and served by nginx and Docker on its own host. Public agency registration: business details, PAN/VAT, contacts, the first Agency Admin, and documents (registration certificate, PAN/VAT, licence) kept in private storage, never in the public media library. Until approved, an agency sees only its application and can upload documents or answer questions. Operations → Agencies: list and filters, agency detail, document review (accept or reject each with a reason), status changes with reason (approve, reject, suspend, reactivate), and contracts and agreements (commission agreement, dates, signed copy). Everything is audited, and the agency is notified at each step |
+| 5.2 | **B2B booking engine: flights and buses.** `/api/b2b` search, quote, book, pay and cancel on the same services the consumer site uses, priced for the B2B channel and the agency. Passengers and contact are those of the agency's customer. Pay from the wallet or credit, or a B2B gateway. Confirmation, e-ticket and invoice downloads; cancellation requests under the supplier's rules. Bookings are listed per agency (and per staff member), with filters. Portal screens: search, results with the agency's net price and commission, passengers, review and pay, booking list and detail. International flights, hotels and eSIM show as not yet available (Step 6) |
+| 5.3 | **Agency customers.** Customers and saved travellers that belong to the agency (names, contacts, ID or passport details), chosen at booking, each with their booking history. Search and CSV export. They are kept separate from YatraHyve consumer accounts and are never used for YatraHyve marketing. Permission `b2b.customer.manage` |
+| 5.4 | **Agency pricing, own markup and commissions.** *Your pricing* shows the agency's net price and commission per product and route, explained line by line. The agency's own markup (fixed or percent, per product and route) sits within the minimum and maximum Operations sets, and appears on the customer price and the documents the agency gives its customer. Operations → Agency detail: commission and agency-specific rules, published through the existing pricing approval. Commission tracking: earned on ticketing, reversed on refund, pending and paid, per booking and per period |
+| 5.5 | **Wallet, credit and statements in the portal.** Balance, available funds, credit limit and outstanding amount. Top-up by bank transfer with a deposit slip, or by gateway (eSewa or Khalti on the B2B configuration, verified on the server). Transaction history with references; statements as CSV and PDF; invoices and credit notes for the agency's bookings; repaying credit used. Low-balance and credit alerts |
+| 5.6 | **Sub-agents.** An approved agency creates sub-agents, and Operations oversees them. Sub-agents have their own users and permissions within what the parent allows. Wallet allocation is a ledger transfer from the parent's wallet, never an edited balance. The parent sets credit limits within its own. Commission sharing is the parent's share of a sub-agent's commission, posted in the ledger. The parent sees sub-agent booking history and performance. The hierarchy depth is configurable (one level by default); advanced hierarchies are Step 7 |
+| 5.7 | **Dashboard, reports, staff and acceptance.** The B2B dashboard: total, today's and monthly bookings; sales; commissions; wallet and outstanding; pending, successful and cancelled bookings; refund status; recent transactions; and sales analytics, with date filters and CSV. Reports by product, route, staff member and sub-agent. Agency staff management (`b2b.users.manage`): invite, roles, disable, temporary passwords. Isolation tests: no agency, staff member or sub-agent sees data outside its scope. The Step 5 acceptance test, end to end on the stub airline and the mock bus operator. A portal mobile and accessibility pass |
+
+**Decisions in this plan** (to confirm before the milestone that depends on each):
+- **The agency's own markup is the agency's money (5.4).** YatraHyve takes its B2B price from the wallet. The
+  agency's markup is collected by the agency from its customer, so it is shown on the agency's customer
+  documents and in its reports, not posted as YatraHyve revenue. If agencies should instead collect through
+  YatraHyve, the markup becomes a payable to the agency in the ledger.
+- **Agency customers are the agency's data (5.3).** They aren't YatraHyve accounts, can't sign in, and are
+  never added to YatraHyve marketing.
+- **Gateway top-ups (5.5)** reuse the 1.7 adapters on the B2B gateway configuration. Fonepay and ConnectIPS
+  stay disabled until there are merchant accounts.
+
+**External dependencies:**
+- a host name for the Business app;
+- B2B merchant accounts with eSewa and Khalti for gateway top-ups (bank transfer works without them);
+- legal confirmation that agency deposits aren't regulated stored value (noted in 1.5);
+- Buddha Air confirming whether agency bookings need their own agent credentials or fares (the stub is used
+  until then).
 
 ---
 
