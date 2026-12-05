@@ -14,6 +14,7 @@ import {
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
+import { walletPosition, walletPositions } from './wallet-position';
 
 const agencyName = sql<string>`coalesce(${schema.agencies.tradeName}, ${schema.agencies.legalName})`;
 const staffName = (col: SQL | unknown) => sql<string | null>`(select full_name from staff_users where id = ${col})`;
@@ -41,8 +42,11 @@ export async function walletSummaries(agencyId?: string): Promise<WalletSummary[
     .from(schema.agencies)
     .where(and(isNull(schema.agencies.deletedAt), agencyId ? eq(schema.agencies.id, agencyId) : undefined))
     .orderBy(schema.agencies.code);
+  // Available funds depend on the agency's hierarchy (5.6).
+  const positions = agencyId ? new Map([[agencyId, await walletPosition(agencyId)]]) : await walletPositions();
   return rows.map((r) => {
     const balance = Math.round(-r.cached * 100) / 100 || 0;
+    const pos = positions.get(r.id);
     return {
       agencyId: r.id,
       agencyCode: r.code,
@@ -51,8 +55,10 @@ export async function walletSummaries(agencyId?: string): Promise<WalletSummary[
       currency: 'NPR',
       balance,
       creditLimit: r.limit,
-      available: Math.round((balance + r.limit) * 100) / 100,
+      available: pos?.available ?? Math.round((balance + r.limit) * 100) / 100,
       outstanding: balance < 0 ? -balance : 0,
+      subAgentCredit: pos?.subAgentCredit ?? 0,
+      parentAgencyId: pos?.parentAgencyId ?? null,
       pendingTopups: r.pending,
     };
   });
@@ -70,7 +76,7 @@ export async function creditLimitHistory(agencyId: string) {
       id: schema.creditLimits.id,
       amount: schema.creditLimits.amount,
       reason: schema.creditLimits.reason,
-      requestedByName: staffName(schema.creditLimits.requestedBy),
+      requestedByName: sql<string | null>`coalesce(${staffName(schema.creditLimits.requestedBy)}, (select full_name || ' (parent agency)' from agency_users where id = ${schema.creditLimits.setByAgencyUser}))`,
       approvedByName: staffName(schema.creditLimits.approvedBy),
       createdAt: schema.creditLimits.createdAt,
     })

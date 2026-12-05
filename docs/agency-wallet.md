@@ -120,4 +120,5 @@ ever sees its own.
 
 - Card or bank (connectIPS) top-ups, and automatic matching of bank deposits to statements.
 - Alerts by SMS or to individual users (email goes to the agency's address).
-- Sub-agent wallets (5.6).
+- Sub-agent wallets are in [sub-agents.md](sub-agents.md) (5.6): transfers with the parent, credit within the
+  parent's limit, and the parent's share of commission.

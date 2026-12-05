@@ -40,8 +40,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.3 — Agency customers | ✅ Done |
 | 5.4 — Agency pricing, own markup and commissions | ✅ Done |
 | 5.5 — Wallet, credit, invoices and statements in the portal | ✅ Done |
-| 5.6 — Sub-agents | ⏭ Next |
-| 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | Pending |
+| 5.6 — Sub-agents | ✅ Done |
+| 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ⏭ Next |
 | Steps 6–7 | Pending |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -3220,3 +3220,86 @@ credentials key.
 online top-ups.
 
 **Next:** 5.6 — Sub-agents.
+
+## 5.6 — Sub-agents
+
+**Completed** (see [sub-agents.md](sub-agents.md))
+- **Creating sub-agents:** an approved agency's admin creates a sub-agent in the Business portal (**Sub-agents
+  → New sub-agent**) with its first user, whose temporary password is shown once. Sub-agents start APPROVED
+  (the parent vouches), with `registered_via` PARENT. Operations can also create one under a parent.
+- **Hierarchy depth** is `AGENCY_HIERARCHY_MAX_DEPTH` (default 1, 0 switches sub-agents off, at most 3),
+  checked on every creation.
+- **Permissions within what the parent allows:** the parent ticks what the sub-agent may do; its users get their
+  role's permissions limited to that, along the whole chain, worked out on each request. A parent can't allow
+  what it doesn't have. If any ancestor isn't APPROVED, the sub-agent's users are refused.
+- **Users:** the parent adds users (Agency Admin, Booking Agent, Accountant; temporary password shown once)
+  and disables or re-enables them.
+- **Wallet allocation by ledger transfer:** *Give funds* and *Take back* post a balanced `WALLET_TRANSFER`
+  journal between the two wallet accounts (idempotent per request; capped at what the parent can spend, or at
+  what the sub-agent holds). Both statements show it; the sub-agent is notified.
+- **Credit within the parent's own:** the parent sets the sub-agent's limit up to its own. Credit a sub-agent
+  uses counts against the parent's limit: one calculation (`wallet-position.ts`) gives *available* for booking
+  debits, wallet payments, alerts, the portal and Operations, and locks the whole chain's wallets top level first.
+  The parent's Wallet page says how much its sub-agents are using.
+- **Commission sharing:** the parent sets a share (0–100 %). When a sub-agent's ticket is issued, the share of
+  its commission moves from its wallet to the parent's (`COMMISSION_SHARE`, same transaction as
+  `BOOKING_TICKETED`), and comes back with the commission reversal on refund (`COMMISSION_SHARE_REVERSED`).
+- **Booking history and performance:** the Sub-agents page lists each sub-agent with its balance and this
+  month's bookings, ticketed, sales, its commission and the parent's share; the detail page adds six months,
+  its bookings (read-only), a CSV statement, settings, users, details and history.
+- **Suspension:** the parent suspends and reactivates its sub-agents (users signed out); a suspension by
+  YatraHyve can only be lifted by Operations.
+- **Operations oversight:** the agency page shows a sub-agent's parent, level, share and allowed permissions, or
+  an agency's sub-agents with balance, limit, credit in use and share; Agencies has a *Sub-agents* source filter.
+
+**Database changes:** migration `0029_sub_agents`.
+- **New table `sub_agent_settings`:** allowed permissions, commission share (check 0–100), who changed them.
+- **`credit_limits.set_by_agency_user`:** limits a parent sets for its sub-agents.
+- **`agencies`:** check that an agency isn't its own parent.
+- New journal kinds `WALLET_TRANSFER`, `COMMISSION_SHARE`, `COMMISSION_SHARE_REVERSED` (shared types).
+
+**API changes**
+- **New, `/api/b2b`:** `GET`/`POST /subagents`, `GET /subagents/:id`, `PUT /subagents/:id/settings`,
+  `POST /subagents/:id/status`, `POST /subagents/:id/users`, `POST /subagents/:id/users/:userId/enable|disable`,
+  `POST /subagents/:id/transfers` (optional `Idempotency-Key`), `PUT /subagents/:id/credit-limit`,
+  `GET /subagents/:id/statement` (CSV), `GET /subagents/:id/bookings`. All changes audited `b2b.subagent.*`.
+- **Changed:** `GET /api/admin/agencies/:id` adds `hierarchy`; the list's `via` filter accepts PARENT;
+  `WalletSummary` adds `subAgentCredit` and `parentAgencyId`, and `available` follows the credit tree; agency
+  sign-in and every request apply the parent's ceiling.
+- **New env:** `AGENCY_HIERARCHY_MAX_DEPTH`.
+
+**Tests:** 464 in 46 files (5.5 had 455). New: `sub-agents.test.ts` (9).
+- **`sub-agents.test.ts` (9):** the credit tree (pure cases); creation, roles, duplicate users and depth; the
+  permission ceiling; transfers both ways with idempotency and limits, ledger check clean; credit within the
+  parent's limit counting against it; the share at ticketing (once) and its reversal on refund; the parent's
+  list and detail figures; suspension by the parent, by Operations, and of the parent (sub-agent refused with
+  the parent named); Operations' hierarchy view.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 464/464.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a generated test agency user on that database only: creating a sub-agent (validation, the
+  one-time password), giving and taking back funds (both balances), a credit limit above the parent's refused
+  and one within it accepted, saving permissions and the share, adding a user and disabling another, suspending
+  and reactivating, phone width (375 px, no sideways scroll).
+  - **Fixed from the check:** the detail page's confirmation appeared at the top, out of sight of the forms
+    further down; the page now scrolls to it.
+
+**Outstanding / notes**
+- **Sub-agents are approved at creation** on the parent's word, with no document review; Operations can
+  suspend them like any agency. The business should confirm this.
+- **The share is taken at ticketing at the rate in force then**; changing it affects later tickets only. Only
+  the direct parent takes a share.
+- **No emails on creation or suspension:** the parent passes on the temporary password; users change it with
+  *Forgot password*.
+- **Pricing isn't inherited** from the parent: sub-agents get the generic B2B rules, their own agency rules and
+  their own markup.
+- **The 5.4 commission report doesn't show shares**; they are on both statements and the Sub-agents page.
+- The Wallet hint about sub-agents' credit and the share on a real ticket weren't exercised in the browser (the
+  test sub-agent never used credit or ticketed); both are covered by the integration test. Operations' agency
+  page was checked by typecheck and the API test, not in the browser.
+- **Not built:** parent-wide pricing rules, sub-agent reports (5.7), deeper or flexible hierarchies (Step 7).
+
+**External dependencies:** none.
+
+**Next:** 5.7 — Dashboard, reports, staff and acceptance.

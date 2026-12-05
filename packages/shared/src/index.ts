@@ -25,3 +25,4 @@ export * from './agencies';
 export * from './b2b';
 export * from './agency-customers';
 export * from './agency-pricing';
+export * from './sub-agents';

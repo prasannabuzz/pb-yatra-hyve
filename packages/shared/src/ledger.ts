@@ -46,6 +46,9 @@ export const JOURNAL_KINDS = [
   'REFUND_PAID',
   'GATEWAY_SETTLEMENT',
   'SUPPLIER_PAYMENT',
+  'WALLET_TRANSFER',
+  'COMMISSION_SHARE',
+  'COMMISSION_SHARE_REVERSED',
 ] as const;
 export type JournalKind = (typeof JOURNAL_KINDS)[number];
 
@@ -61,6 +64,9 @@ export const JOURNAL_KIND_LABELS: Record<JournalKind, string> = {
   REFUND_PAID: 'Refund paid out',
   GATEWAY_SETTLEMENT: 'Gateway settled to bank',
   SUPPLIER_PAYMENT: 'Payment to supplier',
+  WALLET_TRANSFER: 'Transfer between agency wallets',
+  COMMISSION_SHARE: 'Commission share to parent agency',
+  COMMISSION_SHARE_REVERSED: 'Commission share reversed',
 };
 
 export interface LedgerAccountView {
@@ -108,10 +114,17 @@ export interface WalletSummary {
   /** Money held for the agency. Negative = drawn on credit. */
   balance: number;
   creditLimit: number;
-  /** balance + credit limit: what the agency can spend now. */
+  /**
+   * What the agency can spend now: balance + credit limit, less credit its sub-agents are using (5.6), and for a
+   * sub-agent never more credit than its parent has left.
+   */
   available: number;
   /** Credit in use (what the agency owes us). */
   outstanding: number;
+  /** Credit its sub-agents are using, which counts against this agency's limit (5.6). */
+  subAgentCredit: number;
+  /** The agency's parent, for a sub-agent (5.6). */
+  parentAgencyId: string | null;
   pendingTopups: number;
 }
 

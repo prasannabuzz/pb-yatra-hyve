@@ -55,6 +55,9 @@ Accounts are created on first use.
 | Manual adjustment | `WALLET_ADJUSTMENT` | Wallet or manual adjustments, by direction | the other | `adjustment:<requestId>` |
 | Booking paid from wallet | `WALLET_BOOKING_DEBIT` | Agency wallet | Customer funds | `booking:<id>:wallet-debit` |
 | Refund to wallet | `WALLET_REFUND_CREDIT` | Refunds payable | Agency wallet | `refund:<id>:paid` |
+| Parent ↔ sub-agent transfer (5.6) | `WALLET_TRANSFER` | Giver's wallet | Receiver's wallet | `transfer:<parentId>:<key>` |
+| Sub-agent ticket: parent's share of its commission (5.6) | `COMMISSION_SHARE` | Sub-agent wallet | Parent wallet | `booking:<id>:commission-share` (same transaction as `BOOKING_TICKETED`) |
+| …given back when the commission is reversed (5.6) | `COMMISSION_SHARE_REVERSED` | Parent wallet | Sub-agent wallet | `booking:<id>:commission-share-reversed` (same transaction as `COMMISSION_REVERSED`) |
 | Gateway settlement posted (3.5) | `GATEWAY_SETTLEMENT` | Bank (net), gateway fees (fees) | Gateway clearing (gross) | `settlement:<id>` |
 | Supplier paid (3.5) | `SUPPLIER_PAYMENT` | Supplier payable | Bank | `supplier-payment:<code>:<BANKREF>` |
 
@@ -90,6 +93,10 @@ balance     = money held for the agency (negative = credit in use)
 available   = balance + credit limit          (what it can spend now)
 outstanding = max(0, −balance)                (what it owes us)
 ```
+
+With sub-agents (5.6) credit a sub-agent uses also uses its parent's limit, so `available` is capped by the
+room left at every level above it; see [sub-agents.md](sub-agents.md#credit-within-the-parents-own). Wallet
+spending locks the wallets of the agency and all its parents, top level first.
 
 ## Top-ups
 

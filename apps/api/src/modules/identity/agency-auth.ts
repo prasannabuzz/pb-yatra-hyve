@@ -10,6 +10,7 @@ import { audit, parse } from '../../core/http';
 import { maskValue } from '../../core/mask';
 import { verifyPassword } from '../auth/auth';
 import { resolveAgencyUser } from './rbac.service';
+import { agencyLimits, limitPermissions, type AgencyLimits } from '../b2b/sub-agents.service';
 
 export const AGENCY_COOKIE = 'yh_b2b';
 const SESSION_HOURS = 10;
@@ -42,7 +43,7 @@ function issue(res: Response, ctx: AppContext, u: { id: string; tokenVersion: nu
 
 export const clearAgencySession = (res: Response) => res.clearCookie(AGENCY_COOKIE, { path: '/' });
 
-async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: number; isActive: boolean } | null> {
+async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: number; isActive: boolean; blockedBy: AgencyLimits['blockedBy'] } | null> {
   const [row] = await db()
     .select({ u: schema.agencyUsers, a: schema.agencies })
     .from(schema.agencyUsers)
@@ -50,16 +51,19 @@ async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: num
     .where(eq(schema.agencyUsers.id, id));
   if (!row || row.u.deletedAt || row.a.deletedAt) return null;
   const r = await resolveAgencyUser(row.u.id);
+  // A sub-agent's users can do only what its parent allows, and nothing while an agency above it can't (5.6).
+  const limits = await agencyLimits(row.a.id);
   return {
     tokenVersion: row.u.tokenVersion,
     isActive: row.u.isActive,
+    blockedBy: limits.blockedBy,
     actor: {
       id: row.u.id,
       email: row.u.email,
       fullName: row.u.fullName,
       agency: { id: row.a.id, code: row.a.code, name: row.a.tradeName ?? row.a.legalName, status: row.a.status as AgencyStatus, parentAgencyId: row.a.parentAgencyId },
       roles: r.roles,
-      permissions: r.permissions,
+      permissions: limitPermissions(r.permissions, limits),
     },
   };
 }
@@ -73,6 +77,7 @@ function assertSession(l: NonNullable<Awaited<ReturnType<typeof load>>>) {
   const st = l.actor.agency.status;
   if (st === 'SUSPENDED') throw new AppError('FORBIDDEN', 'Your agency is suspended. Contact YatraHyve.');
   if (st !== 'APPROVED' && !APPLICATION_STATUSES.includes(st)) throw new AppError('FORBIDDEN', 'Your agency’s YatraHyve Business account is closed. Contact YatraHyve.');
+  if (l.blockedBy) throw new AppError('FORBIDDEN', `${l.blockedBy.name} (${l.blockedBy.code}), the agency you work under, can’t use YatraHyve Business right now. Contact them.`);
   if (!l.actor.permissions.has('b2b.access')) throw new AppError('FORBIDDEN', 'Your account does not have access to YatraHyve Business');
 }
 

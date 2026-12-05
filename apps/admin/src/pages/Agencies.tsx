@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Ban, Check, Eye, FileSignature, FileText, Pencil, Plus, RotateCcw, Send, ShieldCheck, Upload, X, XCircle } from 'lucide-react';
 import {
+  SUBAGENT_PERMISSION_LABELS,
+  type AgencyHierarchyView,
   AGENCY_CONTRACT_KINDS,
   AGENCY_CONTRACT_LABELS,
   AGENCY_CONTRACT_STATE_LABELS,
@@ -49,7 +51,7 @@ interface AgencyRow {
   contactName: string | null;
   contactPhone: string | null;
   status: AgencyStatus;
-  registeredVia: 'SELF' | 'OPS';
+  registeredVia: 'SELF' | 'OPS' | 'PARENT';
   submittedAt: string | null;
   approvedAt: string | null;
   parentAgencyId: string | null;
@@ -79,12 +81,15 @@ interface Detail {
   users: { id: string; email: string; fullName: string; phone: string | null; isActive: boolean; lastLoginAt: string | null; roles: { code: string; name: string }[] }[];
   history: AgencyHistoryView[];
   subAgents: { id: string; code: string; legalName: string; status: AgencyStatus }[];
+  /** Where the agency sits in a hierarchy (5.6). */
+  hierarchy?: AgencyHierarchyView;
   documents: (AgencyDocumentView & { reviewedByName: string | null; uploadedBy: 'YatraHyve' | 'Agency' })[];
   contracts: Contract[];
   approvalBlockers: string[];
 }
 
 const input = 'h-10 w-full rounded-lg border border-line-strong px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100';
+const VIA_LABEL: Record<AgencyRow['registeredVia'], string> = { SELF: 'Registered online', OPS: 'Added by Operations', PARENT: 'Sub-agent, created by its parent' };
 const name = (a: Pick<AgencyRow, 'tradeName' | 'legalName'>) => a.tradeName ?? a.legalName;
 const statusLabel = (s: AgencyStatus) => <Status s={s} label={AGENCY_STATUS_LABELS[s]} />;
 
@@ -173,7 +178,7 @@ export function AgenciesPage() {
     { key: 'pan', label: 'PAN/VAT', render: (a) => <span className="font-mono text-xs">{a.panVatNumber ?? '—'}</span> },
     { key: 'city', label: 'City', render: (a) => a.city ?? '—' },
     { key: 'docs', label: 'Documents to check', render: (a) => (a.docsWaiting ? <Tag tone="info">{a.docsWaiting}</Tag> : <span className="text-ink-faint">—</span>) },
-    { key: 'via', label: 'Source', render: (a) => (a.registeredVia === 'SELF' ? 'Registered online' : 'Added by Operations') },
+    { key: 'via', label: 'Source', render: (a) => VIA_LABEL[a.registeredVia] },
     { key: 'when', label: 'Sent / created', render: (a) => <span className="text-xs text-ink-soft">{dt(a.status === 'UNDER_REVIEW' ? a.submittedAt : a.createdAt)}</span> },
   ];
   const tabs: { value: Tab; label: string; count?: number }[] = [
@@ -195,6 +200,7 @@ export function AgenciesPage() {
             <option value="">All sources</option>
             <option value="SELF">Registered online</option>
             <option value="OPS">Added by Operations</option>
+            <option value="PARENT">Sub-agents</option>
           </SelectSm>
         </div>
         {!data ? (
@@ -254,7 +260,7 @@ export function AgencyDetailPage() {
     <div className="space-y-5">
       <PageHeader
         title={name(a)}
-        subtitle={`${a.code} · ${a.registeredVia === 'SELF' ? 'Registered on YatraHyve Business' : 'Added by Operations'} ${dt(a.createdAt)}`}
+        subtitle={`${a.code} · ${a.registeredVia === 'SELF' ? 'Registered on YatraHyve Business' : a.registeredVia === 'PARENT' ? `Created by ${a.parentCode ?? 'its parent agency'}` : 'Added by Operations'} ${dt(a.createdAt)}`}
         crumbs={[['Agencies', '/agencies'], [a.code]]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -337,15 +343,43 @@ export function AgencyDetailPage() {
               ]}
             />
           </Panel>
-          {d.subAgents.length > 0 && (
-            <Panel title="Sub-agents">
-              <ul className="space-y-1 text-sm">
-                {d.subAgents.map((s) => (
-                  <li key={s.id}>
-                    <Link to={`/agencies/${s.id}`} className="font-medium text-brand-700 hover:underline">
-                      {s.code} · {s.legalName}
-                    </Link>{' '}
-                    {statusLabel(s.status)}
+          {d.hierarchy?.parent && (
+            <Panel title="Sub-agent" subtitle="Created and managed by its parent agency, within the limits below. Operations can suspend or close it.">
+              <KV
+                items={[
+                  [
+                    'Parent agency',
+                    <span key="p">
+                      <Link to={`/agencies/${d.hierarchy.parent.id}`} className="font-medium text-brand-700 hover:underline">
+                        {d.hierarchy.parent.code} · {d.hierarchy.parent.name}
+                      </Link>{' '}
+                      {statusLabel(d.hierarchy.parent.status)}
+                    </span>,
+                  ],
+                  ['Level', `${d.hierarchy.depth} of ${d.hierarchy.maxDepth}`],
+                  ['Parent’s commission share', `${d.hierarchy.settings?.commissionSharePercent ?? 0}%`],
+                  ['Allowed', d.hierarchy.settings?.allowedPermissions.map((p) => SUBAGENT_PERMISSION_LABELS[p]).join(', ') || 'Nothing beyond signing in'],
+                ]}
+              />
+            </Panel>
+          )}
+          {(d.hierarchy?.subAgents.length ?? d.subAgents.length) > 0 && (
+            <Panel title="Sub-agents" subtitle="Their credit counts against this agency’s limit.">
+              <ul className="divide-y divide-line text-sm">
+                {(d.hierarchy?.subAgents ?? d.subAgents.map((s) => ({ ...s, name: s.legalName, balance: null, creditLimit: null, outstanding: null, commissionSharePercent: null }))).map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>
+                      <Link to={`/agencies/${s.id}`} className="font-medium text-brand-700 hover:underline">
+                        {s.code} · {s.name}
+                      </Link>{' '}
+                      {statusLabel(s.status)}
+                    </span>
+                    {s.balance != null && (
+                      <span className="text-xs text-ink-soft tabular-nums">
+                        Balance {npr(s.balance)} · credit {npr(s.creditLimit ?? 0)}
+                        {s.outstanding ? ` (${npr(s.outstanding)} used)` : ''} · parent’s share {s.commissionSharePercent}%
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

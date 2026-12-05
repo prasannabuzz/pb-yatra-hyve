@@ -19,6 +19,7 @@ import { b2bBookingRoutes } from './routes/b2b-bookings.routes';
 import { agencyCustomerRoutes } from './routes/agency-customers.routes';
 import { agencyPricingRoutes } from './routes/agency-pricing.routes';
 import { agencyWalletRoutes } from './routes/agency-wallet.routes';
+import { subAgentRoutes } from './routes/sub-agents.routes';
 import { publicRoutes } from './routes/public.routes';
 import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
@@ -63,6 +64,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/b2b', agencyCustomerRoutes());
   app.use('/api/b2b', agencyPricingRoutes());
   app.use('/api/b2b', agencyWalletRoutes());
+  app.use('/api/b2b', subAgentRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());

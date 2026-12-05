@@ -154,5 +154,5 @@ Every booking, payment and cancellation is audited (`b2b.booking.create`, `b2b.b
 
 ## Not built yet
 
-- **Sub-agents** booking on a parent's wallet: 5.6.
+- Sub-agents book with their **own** wallet, funded by their parent; see [sub-agents.md](sub-agents.md).
 - **Infants** can't be added online (as on the consumer site).

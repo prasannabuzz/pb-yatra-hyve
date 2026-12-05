@@ -11,7 +11,7 @@ import { DEFAULT_WALLET_ALERTS, type WalletAlert, type WalletAlertSettings } fro
 import { env } from '../../config/env';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { notify } from '../notifications/notification.service';
-import { creditLimitOf, walletBalance } from './ledger.service';
+import { walletPosition } from './wallet-position';
 
 const A = schema.agencyWalletAlerts;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -33,15 +33,15 @@ interface WalletFigures {
 }
 
 export async function walletFigures(agencyId: string, d: Tx | Db = db()): Promise<WalletFigures> {
-  const balance = r2(await walletBalance(agencyId, d));
-  const creditLimit = await creditLimitOf(agencyId, d);
-  const outstanding = balance < 0 ? -balance : 0;
+  const w = await walletPosition(agencyId, d);
+  // Credit the agency's sub-agents use counts against its limit too (5.6).
+  const used = r2(w.outstanding + w.subAgentCredit);
   return {
-    balance,
-    creditLimit,
-    available: r2(balance + creditLimit),
-    outstanding,
-    creditUsedPercent: creditLimit > 0 ? Math.min(100, Math.round((outstanding / creditLimit) * 1000) / 10) : null,
+    balance: w.balance,
+    creditLimit: w.creditLimit,
+    available: w.available,
+    outstanding: w.outstanding,
+    creditUsedPercent: w.creditLimit > 0 ? Math.min(100, Math.round((used / w.creditLimit) * 1000) / 10) : null,
   };
 }
 

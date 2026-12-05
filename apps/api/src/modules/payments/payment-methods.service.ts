@@ -3,7 +3,7 @@ import { PAYMENT_METHOD_INFO, TOPUP_GATEWAYS, type PaymentChannel, type PaymentM
 import type { AppContext } from '../../context';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { AppError } from '../../core/errors';
-import { walletBalance, creditLimitOf } from '../ledger/ledger.service';
+import { walletPosition } from '../ledger/wallet-position';
 
 /**
  * Payment method settings per channel (1.7). A method is offered when:
@@ -167,9 +167,9 @@ async function blocker(c: ConfigRow, b: BookingRow, now: Date, d: Tx | Db): Prom
   return null;
 }
 
-/** Balance plus credit limit (what a wallet payment may spend). */
+/** What a wallet payment may spend: balance plus credit, within the agency hierarchy's limits (5.6). */
 export async function walletAvailable(agencyId: string, d: Tx | Db = db()) {
-  return Math.round(((await walletBalance(agencyId, d)) + (await creditLimitOf(agencyId, d))) * 100) / 100;
+  return (await walletPosition(agencyId, d)).available;
 }
 
 /** What the payer of this booking can choose from. */

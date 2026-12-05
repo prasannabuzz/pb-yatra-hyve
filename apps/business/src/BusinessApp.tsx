@@ -15,6 +15,8 @@ import { PricingPage } from './pages/Pricing';
 import { CommissionsPage } from './pages/Commissions';
 import { WalletPage } from './pages/Wallet';
 import { InvoicesPage } from './pages/Invoices';
+import { SubAgentsPage } from './pages/SubAgents';
+import { SubAgentDetailPage } from './pages/SubAgentDetail';
 import { ErrorNote } from './ui';
 
 function SignedIn() {
@@ -33,6 +35,8 @@ function SignedIn() {
         {approved && (can('b2b.booking.create') || can('b2b.markup.manage') || can('b2b.report.view')) && <Route path="/pricing" element={<PricingPage />} />}
         {approved && can('b2b.report.view') && <Route path="/commissions" element={<CommissionsPage />} />}
         {approved && can('b2b.wallet.view') && <Route path="/wallet" element={<WalletPage />} />}
+        {approved && can('b2b.subagent.manage') && <Route path="/subagents" element={<SubAgentsPage />} />}
+        {approved && can('b2b.subagent.manage') && <Route path="/subagents/:id" element={<SubAgentDetailPage />} />}
         {approved && (can('b2b.wallet.view') || can('b2b.report.view')) && <Route path="/invoices" element={<InvoicesPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

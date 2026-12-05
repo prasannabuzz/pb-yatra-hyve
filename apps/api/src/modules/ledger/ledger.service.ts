@@ -7,6 +7,7 @@ import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { notify } from '../notifications/notification.service';
 import { checkWalletAlerts } from './wallet-alerts';
+import { lockWalletChain, walletPosition } from './wallet-position';
 import { bookingsMissingInvoices, syncBookingInvoicesSafe } from '../finance/invoices.service';
 
 /**
@@ -176,9 +177,9 @@ export async function debitWalletForBooking(
   const [done] = await tx.select().from(schema.ledgerJournals).where(eq(schema.ledgerJournals.idempotencyKey, idempotencyKey));
   if (done) return { journal: done, created: false };
   const wallet = await walletSpec(tx, input.agencyId);
-  const accountId = await ensureAccount(tx, wallet);
-  const [locked] = await tx.select({ b: schema.ledgerAccounts.cachedBalance }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.id, accountId)).for('update');
-  const available = paisa(-locked.b) + paisa(await creditLimitOf(input.agencyId, tx));
+  // Lock this wallet and its parents' (5.6): credit a sub-agent draws also uses its parent's limit.
+  await lockWalletChain(tx, input.agencyId);
+  const available = paisa((await walletPosition(input.agencyId, tx)).available);
   if (paisa(input.amount) > available) {
     throw new AppError('CONFLICT', `Not enough wallet balance: NPR ${npr(available).toLocaleString('en-IN')} available`, { available: npr(available) });
   }
@@ -523,16 +524,38 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
       { account: ACCOUNTS.platformRevenue(), amount: -npr(revenueP), memo: b.reference },
     ];
     if (commissionP > 0) lines.push({ account: await walletSpec(db(), b.agencyId!), amount: -npr(commissionP), memo: `Commission ${b.reference}` });
-    await post({
-      idempotencyKey: `booking:${b.id}:ticketed`,
-      kind: 'BOOKING_TICKETED',
-      description: `Ticket issued for ${b.reference}`,
-      bookingId: b.id,
-      agencyId: b.agencyId,
-      actor: system,
-      metadata: { netFare: npr(netP), revenue: npr(revenueP), agencyCommission: npr(commissionP), ...(couponP > 0 ? { coupon: b.couponCode, couponDiscount: npr(couponP) } : {}) },
-      lines,
+    // A sub-agent's parent takes its share of the commission in the same transaction (5.6), at the share in force
+    // when the ticket is issued. Never posted later for a ticket journal that already exists.
+    const share = commissionP > 0 ? await parentShareOf(b.agencyId!, commissionP) : null;
+    const r = await db().transaction(async (tx) => {
+      const t = await postJournal(tx, {
+        idempotencyKey: `booking:${b.id}:ticketed`,
+        kind: 'BOOKING_TICKETED',
+        description: `Ticket issued for ${b.reference}`,
+        bookingId: b.id,
+        agencyId: b.agencyId,
+        actor: system,
+        metadata: { netFare: npr(netP), revenue: npr(revenueP), agencyCommission: npr(commissionP), ...(couponP > 0 ? { coupon: b.couponCode, couponDiscount: npr(couponP) } : {}) },
+        lines,
+      });
+      if (t.created && share) {
+        await postJournal(tx, {
+          idempotencyKey: `booking:${b.id}:commission-share`,
+          kind: 'COMMISSION_SHARE',
+          description: `Commission share for ${b.reference}: ${share.percent}% to ${share.parentCode}`,
+          bookingId: b.id,
+          agencyId: b.agencyId,
+          actor: system,
+          metadata: { parentAgencyId: share.parentId, percent: share.percent, parentShare: npr(share.p), agencyCommission: npr(commissionP) },
+          lines: [
+            { account: await walletSpec(tx, b.agencyId!), amount: npr(share.p), memo: `Commission share ${b.reference}` },
+            { account: await walletSpec(tx, share.parentId), amount: -npr(share.p), memo: `Commission share ${b.reference} (${share.agencyCode})` },
+          ],
+        });
+      }
+      return t;
     });
+    if (r.created) posted++;
   }
 
   // The payment the ticket consumed. Refunds of OTHER payments (duplicates) come straight from customer funds.
@@ -559,20 +582,43 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     // Refunding an issued agency ticket takes back the commission it earned, once per booking, whatever the
     // refund amount: a cancellation with charges still undoes the sale. Posted with the first approved refund.
     if (fromTicket && commissionP > 0) {
-      await post({
-        idempotencyKey: `booking:${b.id}:commission-reversed`,
-        kind: 'COMMISSION_REVERSED',
-        description: `Commission reversed for ${b.reference} (refunded)`,
-        bookingId: b.id,
-        refundId: r.id,
-        agencyId: b.agencyId,
-        actor: system,
-        metadata: { agencyCommission: npr(commissionP) },
-        lines: [
-          { account: await walletSpec(db(), b.agencyId!), amount: npr(commissionP), memo: `Commission reversed ${b.reference}` },
-          { account: ACCOUNTS.platformRevenue(), amount: -npr(commissionP), memo: b.reference },
-        ],
+      const rev = await db().transaction(async (tx) => {
+        const c = await postJournal(tx, {
+          idempotencyKey: `booking:${b.id}:commission-reversed`,
+          kind: 'COMMISSION_REVERSED',
+          description: `Commission reversed for ${b.reference} (refunded)`,
+          bookingId: b.id,
+          refundId: r.id,
+          agencyId: b.agencyId,
+          actor: system,
+          metadata: { agencyCommission: npr(commissionP) },
+          lines: [
+            { account: await walletSpec(tx, b.agencyId!), amount: npr(commissionP), memo: `Commission reversed ${b.reference}` },
+            { account: ACCOUNTS.platformRevenue(), amount: -npr(commissionP), memo: b.reference },
+          ],
+        });
+        // The parent gives back the share it took (5.6), so the sub-agent ends where it started.
+        const [shared] = c.created ? await tx.select().from(schema.ledgerJournals).where(eq(schema.ledgerJournals.idempotencyKey, `booking:${b.id}:commission-share`)) : [];
+        const m = shared?.metadata as { parentAgencyId?: string; parentShare?: number; percent?: number } | null | undefined;
+        if (m?.parentAgencyId && m.parentShare) {
+          await postJournal(tx, {
+            idempotencyKey: `booking:${b.id}:commission-share-reversed`,
+            kind: 'COMMISSION_SHARE_REVERSED',
+            description: `Commission share reversed for ${b.reference} (refunded)`,
+            bookingId: b.id,
+            refundId: r.id,
+            agencyId: b.agencyId,
+            actor: system,
+            metadata: { parentAgencyId: m.parentAgencyId, percent: m.percent, parentShare: m.parentShare },
+            lines: [
+              { account: await walletSpec(tx, m.parentAgencyId), amount: m.parentShare, memo: `Commission share reversed ${b.reference}` },
+              { account: await walletSpec(tx, b.agencyId!), amount: -m.parentShare, memo: `Commission share returned ${b.reference}` },
+            ],
+          });
+        }
+        return c;
       });
+      if (rev.created) posted++;
     }
     if (r.status === 'PROCESSED') {
       const gw = pays.find((p) => p.id === r.paymentId)?.gateway ?? 'unknown';
@@ -595,6 +641,20 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     }
   }
   return posted;
+}
+
+/** The parent's share of a sub-agent's commission (paisa), or null when there is none. */
+async function parentShareOf(agencyId: string, commissionP: number) {
+  const [a] = await db()
+    .select({ code: schema.agencies.code, parentId: schema.agencies.parentAgencyId, percent: schema.subAgentSettings.commissionSharePercent })
+    .from(schema.agencies)
+    .leftJoin(schema.subAgentSettings, eq(schema.subAgentSettings.agencyId, schema.agencies.id))
+    .where(eq(schema.agencies.id, agencyId));
+  if (!a?.parentId || !a.percent) return null;
+  const p = Math.round((commissionP * a.percent) / 100);
+  if (p <= 0) return null;
+  const [parent] = await db().select({ code: schema.agencies.code }).from(schema.agencies).where(eq(schema.agencies.id, a.parentId));
+  return { parentId: a.parentId, parentCode: parent?.code ?? '', agencyCode: a.code, percent: a.percent, p };
 }
 
 /** Never throws: a ledger problem must not break a booking. The reconciliation job repairs gaps. */

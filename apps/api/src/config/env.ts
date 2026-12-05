@@ -30,6 +30,11 @@ const EnvSchema = z.object({
   PUBLIC_CMS_URL: z.string().url().default('http://localhost:5175'),
   /** YatraHyve Business (B2B portal). */
   PUBLIC_BUSINESS_URL: z.string().url().default('http://localhost:5176'),
+  /**
+   * How many levels of sub-agents may sit under a top-level agency (5.6). 1: agencies can have sub-agents, sub-agents
+   * can't. Deeper hierarchies (up to 3) are possible; advanced hierarchies are Step 7.
+   */
+  AGENCY_HIERARCHY_MAX_DEPTH: z.coerce.number().int().min(0).max(3).default(1),
   /** Public URL of this API — used for payment gateway callbacks. */
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
   CORS_ORIGINS: csv,

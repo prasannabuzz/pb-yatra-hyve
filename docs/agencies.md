@@ -128,6 +128,12 @@ They go to the agency's email. Links use `PUBLIC_BUSINESS_URL`.
 | `POST /:id/contracts` · `POST /:id/contracts/:cid/file` · `POST /:id/contracts/:cid/terminate` | `agency.manage` |
 | `GET /:id/contracts/:cid/file` (audited) | `agency.view` |
 
+## Sub-agents
+
+Since 5.6 an approved agency creates sub-agents from the Business portal (created APPROVED, `registered_via`
+`PARENT`), and Operations can create one with `parentAgencyId`. The agency page shows the parent or the
+sub-agents with their wallets, credit and share. See [sub-agents.md](sub-agents.md).
+
 ## Not built yet
 
 - **Operations isn't alerted to new applications** other than through the *To review* tab (with its count).

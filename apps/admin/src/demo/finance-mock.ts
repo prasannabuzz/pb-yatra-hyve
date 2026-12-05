@@ -172,6 +172,8 @@ function wallet(agId: string): WalletSummary {
     creditLimit,
     available: balance + creditLimit,
     outstanding: balance < 0 ? -balance : 0,
+    subAgentCredit: 0,
+    parentAgencyId: null,
     pendingTopups: topups.filter((t) => t.agency.id === agId && t.status === 'PENDING').length,
   };
 }

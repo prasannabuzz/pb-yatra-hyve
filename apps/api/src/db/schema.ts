@@ -222,7 +222,30 @@ export const agencies = pgTable(
     updatedAt: updatedAt(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
-  (t) => [index('agencies_status_idx').on(t.status), index('agencies_parent_idx').on(t.parentAgencyId)],
+  (t) => [
+    index('agencies_status_idx').on(t.status),
+    index('agencies_parent_idx').on(t.parentAgencyId),
+    check('agencies_parent_not_self_chk', sql`${t.parentAgencyId} is null or ${t.parentAgencyId} <> ${t.id}`),
+  ],
+);
+
+/**
+ * What a parent agency allows a sub-agent (5.6): the portal permissions its users can have, and the parent's share
+ * of the commission it earns. One row per sub-agent.
+ */
+export const subAgentSettings = pgTable(
+  'sub_agent_settings',
+  {
+    agencyId: uuid('agency_id')
+      .primaryKey()
+      .references(() => agencies.id),
+    allowedPermissions: jsonb('allowed_permissions').$type<string[]>().notNull().default([]),
+    commissionSharePercent: numeric('commission_share_percent', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+    updatedByAgencyUser: uuid('updated_by_agency_user').references((): AnyPgColumn => agencyUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('sub_agent_settings_share_chk', sql`${t.commissionSharePercent} >= 0 and ${t.commissionSharePercent} <= 100`)],
 );
 
 export const agencyStatusHistory = pgTable(
@@ -1535,6 +1558,8 @@ export const creditLimits = pgTable(
     reason: varchar('reason', { length: 300 }).notNull(),
     requestedBy: uuid('requested_by').references(() => staffUsers.id),
     approvedBy: uuid('approved_by').references(() => staffUsers.id),
+    /** A sub-agent's limit set by its parent agency (5.6), instead of YatraHyve staff. */
+    setByAgencyUser: uuid('set_by_agency_user').references(() => agencyUsers.id),
     createdAt: createdAt(),
   },
   (t) => [index('credit_limits_agency_idx').on(t.agencyId, t.createdAt), check('credit_limits_amount_chk', sql`${t.amount} >= 0`)],

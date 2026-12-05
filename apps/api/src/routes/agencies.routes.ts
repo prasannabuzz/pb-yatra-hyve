@@ -1,4 +1,5 @@
 import express, { Router, type Request, type Response } from 'express';
+import { hierarchyView } from '../modules/b2b/sub-agents.service';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { AGENCY_CONTRACT_KINDS, AGENCY_DOCUMENT_KINDS, AGENCY_FILE_MAX_MB, AGENCY_STATUSES, DEFAULT_ROLES } from '@yatrahyve/shared';
@@ -105,7 +106,7 @@ export function agencyAdminRoutes(): Router {
         z.object({
           status: z.enum(AGENCY_STATUSES).optional(),
           q: z.string().trim().max(80).optional(),
-          via: z.enum(['SELF', 'OPS']).optional(),
+          via: z.enum(['SELF', 'OPS', 'PARENT']).optional(),
           page: z.coerce.number().int().min(1).default(1),
         }),
         req.query,
@@ -179,6 +180,7 @@ export function agencyAdminRoutes(): Router {
         users: users.map((u) => ({ ...u, roles: roleLinks.filter((l) => l.agencyUserId === u.id).map(({ code, name }) => ({ code, name })) })),
         history: await agencyHistory(id, true),
         subAgents,
+        hierarchy: await hierarchyView(id),
         documents: docs.map(({ d, reviewer }) => ({ ...documentView(d), reviewedByName: reviewer, uploadedBy: d.uploadedByStaffId ? 'YatraHyve' : 'Agency' })),
         contracts: await listContracts(id),
         approvalBlockers: await approvalBlockers(id),

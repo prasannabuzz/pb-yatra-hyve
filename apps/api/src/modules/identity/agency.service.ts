@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { AGENCY_TRANSITIONS, type AgencyStatus } from '@yatrahyve/shared';
+import { AGENCY_TRANSITIONS, DEFAULT_SUBAGENT_PERMISSIONS, type AgencyStatus } from '@yatrahyve/shared';
+import { canHaveSubAgents } from '../b2b/sub-agents.service';
 import type { Db } from '../../db/client';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -26,10 +27,10 @@ export interface NewAgency {
   contactName?: string | null;
   contactPhone?: string | null;
   parentAgencyId?: string | null;
-  registeredVia?: 'SELF' | 'OPS';
+  registeredVia?: 'SELF' | 'OPS' | 'PARENT';
 }
 
-async function nextAgencyCode(d: Db): Promise<string> {
+export async function nextAgencyCode(d: Db): Promise<string> {
   const [{ n }] = await d.select({ n: sql<number>`count(*)::int` }).from(schema.agencies);
   for (let i = n + 1; ; i++) {
     const code = `AG${String(i).padStart(5, '0')}`;
@@ -42,6 +43,7 @@ export async function createAgency(input: NewAgency, actorId: string | null, d: 
   if (input.parentAgencyId) {
     const [parent] = await d.select().from(schema.agencies).where(eq(schema.agencies.id, input.parentAgencyId));
     if (!parent || parent.status !== 'APPROVED') throw new AppError('VALIDATION_ERROR', 'Parent agency must exist and be approved');
+    if (!(await canHaveSubAgents(input.parentAgencyId, d))) throw new AppError('VALIDATION_ERROR', `The parent agency is already at the deepest level allowed (${env().AGENCY_HIERARCHY_MAX_DEPTH})`);
   }
   return d.transaction(async (tx) => {
     const code = await nextAgencyCode(tx as unknown as Db);
@@ -50,6 +52,8 @@ export async function createAgency(input: NewAgency, actorId: string | null, d: 
       .values({ ...input, email: input.email.toLowerCase(), code, status: 'PENDING' })
       .returning();
     await tx.insert(schema.agencyStatusHistory).values({ agencyId: a.id, fromStatus: null, toStatus: 'PENDING', actorId, reason: input.registeredVia === 'SELF' ? 'Registered on YatraHyve Business' : 'Created' });
+    // A sub-agent Operations creates gets the default allowances (5.6); its parent can change them.
+    if (input.parentAgencyId) await tx.insert(schema.subAgentSettings).values({ agencyId: a.id, allowedPermissions: [...DEFAULT_SUBAGENT_PERMISSIONS] });
     return a;
   });
 }

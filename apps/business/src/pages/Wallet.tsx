@@ -123,6 +123,7 @@ export function WalletPage() {
           ) : (
             <p className="text-xs text-ink-faint">What you owe YatraHyve</p>
           )}
+          {w.subAgentCredit > 0 && <p className="mt-1 text-xs text-ink-soft">Your sub-agents are using {npr(w.subAgentCredit)} of your limit too.</p>}
         </div>
       </dl>
 
