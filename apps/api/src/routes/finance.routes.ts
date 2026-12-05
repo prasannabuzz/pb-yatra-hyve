@@ -35,7 +35,7 @@ const page = z.object({ page: z.coerce.number().int().min(1).default(1), pageSiz
 /** Statement period from ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive, Nepal time). Defaults to the last 30 days. */
 export function period(q: unknown) {
   const p = parse(z.object({ from: z.iso.date().optional(), to: z.iso.date().optional() }), q);
-  const to = p.to ? new Date(`${p.to}T00:00:00+05:45`) : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00+05:45');
+  const to = p.to ? new Date(`${p.to}T00:00:00+05:45`) : new Date(new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10) + 'T00:00:00+05:45');
   const toExclusive = new Date(to.getTime() + 86400_000);
   const from = p.from ? new Date(`${p.from}T00:00:00+05:45`) : new Date(toExclusive.getTime() - 30 * 86400_000);
   if (from >= toExclusive) throw new AppError('VALIDATION_ERROR', '"from" must be before "to"');

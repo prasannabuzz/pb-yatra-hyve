@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Bus, Download, ScrollText } from 'lucide-react';
-import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
+import { Bus, Download, ScrollText, Smartphone } from 'lucide-react';
+import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type EsimUsageView, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
@@ -67,14 +67,14 @@ export function BookingDetailPage() {
   const paid = d.payments.find((p) => p.status === 'SUCCESS');
   const isBus = b.productType === 'BUS' && !!b.bus;
   const supplier = supplierWord(b.productType);
-  const route = isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
+  const route = b.esim ? `eSIM · ${b.esim.quantity} × ${b.esim.packageTitle} · ${b.esim.destinationName}` : isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
 
   return (
     <div className="space-y-4">
       <PageHeader
         title={b.reference}
         crumbs={[['Bookings', '/bookings'], [b.reference]]}
-        subtitle={`${route} · ${b.passengers.length} passenger${b.passengers.length > 1 ? 's' : ''} · ${b.contact.name}`}
+        subtitle={b.productType === 'ESIM' ? `${route} · ${b.contact.name}` : `${route} · ${b.passengers.length} passenger${b.passengers.length > 1 ? 's' : ''} · ${b.contact.name}`}
         actions={
           <>
             <Status s={b.status} label={b.statusLabel} />
@@ -88,7 +88,12 @@ export function BookingDetailPage() {
                 <Bus className="h-4 w-4" /> Bus
               </span>
             )}
-            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : 'PNR'} {b.pnr}</span>}
+            {b.esim && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700 ring-1 ring-sky-200">
+                <Smartphone className="h-4 w-4" /> eSIM{b.esim.testInventory ? ' · test' : ''}
+              </span>
+            )}
+            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : b.esim ? 'Supplier order' : 'PNR'} {b.pnr}</span>}
             {can('audit.view') && (
               <Link to={`/audit?entityType=booking&entityId=${d.internal.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-sm font-semibold text-ink hover:bg-mist">
                 <ScrollText className="h-4 w-4" /> Audit trail
@@ -116,7 +121,7 @@ export function BookingDetailPage() {
           tone="success"
         />
         <StatCard label="Payment" value={<Status s={paymentOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={paid ? `${paid.gateway} · ${dt(paid.verifiedAt)}` : 'No verified payment'} />
-        <StatCard label="Ticket" value={<Status s={ticketOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={`${d.internal.ticketingAttempts} issue attempt(s)`} />
+        <StatCard label={b.productType === 'ESIM' ? 'eSIM delivery' : 'Ticket'} value={<Status s={ticketOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={`${d.internal.ticketingAttempts} ${b.productType === 'ESIM' ? 'delivery' : 'issue'} attempt(s)`} />
       </div>
       <ErrorNote msg={err} />
 
@@ -129,7 +134,7 @@ export function BookingDetailPage() {
           )}
           {can('booking.ticketing.retry') && b.status === 'TICKETING_FAILED' && (
             <Btn loading={busy === 'Retry ticketing'} onClick={() => act('Retry ticketing', `/bookings/${b.reference}/retry-ticketing`)}>
-              Retry ticketing (lookup first)
+              {b.esim ? 'Retry eSIM delivery (lookup first)' : 'Retry ticketing (lookup first)'}
             </Btn>
           )}
           {can('refund.initiate') && paid && ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'].includes(b.status) && (
@@ -162,13 +167,14 @@ export function BookingDetailPage() {
       {can('finance.ledger.view') && <LedgerPanel reference={b.reference} />}
       <BookingSupportPanel reference={b.reference} />
       {isBus && <BusItinerary bus={b.bus!} pnr={b.pnr} passengers={b.passengers} />}
+      {b.esim && <EsimOpsPanel b={b} e={b.esim} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-ink-soft">Provider</dt>
             <dd>{d.internal.provider}</dd>
-            <dt className="text-ink-soft">{isBus ? 'Operator booking id' : 'Airline transaction_id'}</dt>
+            <dt className="text-ink-soft">{isBus ? 'Operator booking id' : b.productType === 'ESIM' ? 'Supplier transaction id' : 'Airline transaction_id'}</dt>
             <dd className="font-mono text-xs">{d.internal.providerTransactionId}</dd>
             <dt className="text-ink-soft">Customer total</dt>
             <dd className="tabular">{npr(b.totalAmount)}</dd>
@@ -222,6 +228,7 @@ export function BookingDetailPage() {
             ))}
           </div>
         </Panel>
+        {b.passengers.length > 0 && (
         <Panel title="Passengers & tickets">
           <Table head={['Name', 'Type', 'Gender', 'Nat.', 'Ticket(s)']}>
             {b.passengers.map((p) => (
@@ -237,6 +244,7 @@ export function BookingDetailPage() {
             ))}
           </Table>
         </Panel>
+        )}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -423,6 +431,70 @@ function LedgerPanel({ reference }: { reference: string }) {
     <Panel title="Ledger" subtitle="Journals posted for this booking" flush>
       <JournalList journals={journals} onOpen={setOpen} />
       <JournalDrawer journal={open} onClose={() => setOpen(null)} />
+    </Panel>
+  );
+}
+
+/**
+ * eSIM (6.2): what was ordered, delivery attempts and the supplier's order, and each eSIM's ICCID with a data-usage
+ * check. Operations never sees the activation code or QR code: only the customer and the agency do.
+ */
+function EsimOpsPanel({ b, e }: { b: BookingSummary; e: NonNullable<BookingSummary['esim']> }) {
+  const [usage, setUsage] = useState<Record<string, EsimUsageView | string>>({});
+  const check = async (iccid: string) => {
+    try {
+      const r = await get<{ usage: EsimUsageView }>(`/bookings/${b.reference}/esim/usage/${encodeURIComponent(iccid)}`);
+      setUsage((u) => ({ ...u, [iccid]: r.usage }));
+    } catch (x) {
+      setUsage((u) => ({ ...u, [iccid]: (x as Error).message }));
+    }
+  };
+  const mb = (n: number | null) => (n == null ? '—' : n >= 1024 ? `${(n / 1024).toFixed(1)} GB` : `${n} MB`);
+  return (
+    <Panel title="eSIM" subtitle="Activation codes are shown only to the customer (and the agency that booked). Retry a failed delivery above; it looks the order up first, so nothing is bought twice.">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
+        <dt className="text-ink-soft">Plan</dt>
+        <dd>
+          {e.quantity} × {e.packageTitle}
+        </dd>
+        <dt className="text-ink-soft">Works in</dt>
+        <dd>{e.countries.join(', ') || e.destinationName}</dd>
+        <dt className="text-ink-soft">Delivery</dt>
+        <dd>
+          <Status s={e.delivery === 'DELIVERED' ? 'TICKETED' : e.delivery === 'FAILED' ? 'TICKETING_FAILED' : 'TICKET_ISSUANCE_PENDING'} label={e.delivery === 'DELIVERED' ? `Delivered ${dt(e.deliveredAt)}` : e.delivery === 'FAILED' ? 'Failed' : 'Waiting'} /> · {e.deliveryAttempts} attempt{e.deliveryAttempts === 1 ? '' : 's'}
+        </dd>
+        <dt className="text-ink-soft">Supplier order</dt>
+        <dd className="font-mono">{e.supplierOrderReference ?? '—'}</dd>
+      </dl>
+      {e.sims.length > 0 && (
+        <div className="mt-3">
+          <Table head={['eSIM', 'ICCID', 'Data use']}>
+            {e.sims.map((s, i) => {
+              const u = usage[s.iccid];
+              return (
+                <tr key={s.iccid}>
+                  <td className="px-3 py-2">{i + 1}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{s.iccid}</td>
+                  <td className="px-3 py-2 text-sm">
+                    {!u ? (
+                      <Btn size="sm" variant="secondary" onClick={() => void check(s.iccid)}>
+                        Check usage
+                      </Btn>
+                    ) : typeof u === 'string' ? (
+                      <span className="text-red-700">{u}</span>
+                    ) : (
+                      <span>
+                        {u.status.replace('_', ' ').toLowerCase()} · {u.unlimited ? 'unlimited' : `${mb(u.remainingMb)} left of ${mb(u.totalMb)}`}
+                        {u.expiresAt ? ` · until ${dt(u.expiresAt)}` : ''}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+        </div>
+      )}
     </Panel>
   );
 }

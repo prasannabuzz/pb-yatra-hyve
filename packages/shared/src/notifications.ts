@@ -16,6 +16,8 @@ export const NOTIFICATION_EVENTS = [
   'BOOKING_CONFIRMED',
   'PAYMENT_CONFIRMED',
   'TICKET_ISSUED',
+  'ESIM_DELIVERED',
+  'ESIM_DELIVERY_DELAYED',
   'BOOKING_CANCELLED',
   'REFUND_UPDATE',
   'TRAVEL_REMINDER',
@@ -64,6 +66,18 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
   BOOKING_CONFIRMED: { label: 'Booking confirmed (seats held)', trigger: 'The airline confirms the reservation; payment is due', audience: 'customer', variables: { ...BOOKING_VARS, payBy: '2026-12-03 14:45 (Nepal time)' } },
   PAYMENT_CONFIRMED: { label: 'Payment received', trigger: 'A payment is verified with the gateway', audience: 'customer', variables: BOOKING_VARS },
   TICKET_ISSUED: { label: 'E-ticket', trigger: 'Tickets are issued. The e-ticket PDF is attached to emails.', audience: 'customer', variables: BOOKING_VARS },
+  ESIM_DELIVERED: {
+    label: 'eSIM delivered',
+    trigger: 'An eSIM booking is delivered by the supplier. The eSIM details PDF, with its QR code, is attached to emails.',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: 'ORDER-20261218-0042', itinerary: 'Thailand 3 GB · 15 days (Test Siam Mobile), 1 eSIM' },
+  },
+  ESIM_DELIVERY_DELAYED: {
+    label: 'eSIM delivery delayed',
+    trigger: 'An eSIM couldn’t be delivered after every automatic attempt; Operations is looking into it',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: '', itinerary: 'Thailand 3 GB · 15 days (Test Siam Mobile), 1 eSIM', refundHours: '24' },
+  },
   BOOKING_CANCELLED: { label: 'Booking cancelled', trigger: 'A booking is cancelled', audience: 'customer', variables: BOOKING_VARS },
   REFUND_UPDATE: {
     label: 'Refund update',

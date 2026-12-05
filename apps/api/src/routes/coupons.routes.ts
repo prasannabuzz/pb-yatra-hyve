@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { MAX_BUS_SEATS } from '@yatrahyve/shared';
+import { MAX_BUS_SEATS, MAX_ESIMS_PER_BOOKING } from '@yatrahyve/shared';
 import { limiter } from '../core/rate-limit';
 import { asyncHandler, parse } from '../core/http';
 import { priceFlightSelection } from '../modules/bookings/booking.service';
 import { priceBusSelection } from '../modules/buses/bus.service';
+import { priceEsimSelection } from '../modules/esim/esim.service';
 import { previewCoupon } from '../modules/pricing/coupons.service';
 
 const CODE = z.string().trim().min(1, 'Enter a code').max(40);
@@ -16,8 +17,9 @@ const checkSchema = z
     email: z.string().trim().toLowerCase().email().nullish(),
     flight: z.object({ outboundOfferId: z.string().uuid(), inboundOfferId: z.string().uuid().nullish() }).optional(),
     bus: z.object({ tripId: z.string().uuid(), seatNumbers: z.array(z.string().trim().min(1).max(8)).min(1).max(MAX_BUS_SEATS) }).optional(),
+    esim: z.object({ packageId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(MAX_ESIMS_PER_BOOKING) }).optional(),
   })
-  .refine((b) => !!b.flight !== !!b.bus, { message: 'Choose a flight or bus seats first', path: ['flight'] });
+  .refine((b) => [b.flight, b.bus, b.esim].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats or an eSIM first', path: ['flight'] });
 
 /**
  * Checkout coupon check (4.1): what a code would take off the trip the customer is about to book. Holds
@@ -35,7 +37,11 @@ export function couponRoutes(): Router {
     asyncHandler(async (req, res) => {
       const body = parse(checkSchema, req.body);
       const owner = { channel: 'B2C' as const, userId: req.customer?.sub ?? null };
-      const sel = body.flight ? await priceFlightSelection(req.ctx, body.flight, owner) : await priceBusSelection(req.ctx, body.bus!, owner);
+      const sel = body.flight
+        ? await priceFlightSelection(req.ctx, body.flight, owner)
+        : body.bus
+          ? await priceBusSelection(req.ctx, body.bus, owner)
+          : await priceEsimSelection(req.ctx, body.esim!, owner);
       const check = await previewCoupon(body.code, sel.target, sel.priced, { userId: owner.userId, email: body.email ?? null }, sel.currency);
       res.json({ coupon: check });
     }),

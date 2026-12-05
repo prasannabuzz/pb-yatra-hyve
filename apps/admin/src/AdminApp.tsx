@@ -26,6 +26,7 @@ import { JobsPage, NotificationsPage } from './pages/Notifications';
 import { SystemPage } from './pages/Other';
 import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './pages/FinanceOps';
 import { ProductsPage } from './pages/Products';
+import { EsimPage } from './pages/Esim';
 import { ExchangeRatesPage } from './pages/ExchangeRates';
 import { SupportQueuePage, SupportSlaPage, SupportTicketPage } from './pages/Support';
 import { CancellationsPage } from './pages/BookingOps';
@@ -122,6 +123,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/payables" element={<PayablesPage />} />
           <Route path="/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="/products" element={<ProductsPage />} />
+          <Route path="/esim" element={<EsimPage />} />
           <Route path="/invoices" element={<InvoicesPage />} />
           <Route path="/cancellations" element={<CancellationsPage />} />
           <Route path="/support" element={<SupportQueuePage />} />

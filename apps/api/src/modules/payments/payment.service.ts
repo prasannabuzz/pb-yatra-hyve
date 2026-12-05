@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, lt } from 'drizzle-orm';
-import type { BookingStatus } from '@yatrahyve/shared';
+import { PRODUCT_LIFECYCLES, type BookingStatus, type ProductType } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError, isAppError, isUniqueViolation } from '../../core/errors';
@@ -19,6 +19,15 @@ type PaymentRow = typeof schema.payments.$inferSelect;
 
 const PAYABLE: BookingStatus[] = ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'];
 
+/** Payable now: after a hold (flights, buses), or straight away for products with no hold (eSIM, 6.2). */
+function payable(b: { productType: string; status: string }): boolean {
+  const status = b.status as BookingStatus;
+  if (PAYABLE.includes(status)) return true;
+  return status === 'PASSENGER_DETAILS_SUBMITTED' && !!PRODUCT_LIFECYCLES[b.productType as ProductType]?.transitions[status]?.includes('PAYMENT_PENDING');
+}
+const windowEnded = (b: { productType: string }) =>
+  b.productType === 'FLIGHT' || b.productType === 'BUS' || b.productType === 'TOUR' ? 'Your seat hold has expired. Please search again.' : 'The time to pay for this booking has run out. Please book again.';
+
 function callbackUrls(ctx: AppContext, gateway: string, merchantReference: string) {
   // Reference in the path: eSewa appends "?data=…" to success_url.
   const base = `${ctx.env.PUBLIC_API_URL}/api/payments/callback/${gateway}/${encodeURIComponent(merchantReference)}`;
@@ -35,14 +44,14 @@ export async function initiatePayment(
   const gateway = ctx.payments.get(gatewayCode);
   const booking = await getBookingByRef(reference);
   const status = booking.status as BookingStatus;
-  if (!PAYABLE.includes(status)) {
+  if (!payable(booking)) {
     throw new AppError('INVALID_STATE_TRANSITION', `This booking cannot be paid now (${status}).`);
   }
   if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() < Date.now() + 60_000) {
     if (status !== 'PAYMENT_PENDING') {
       await transition(db(), booking.id, status, 'EXPIRED', { type: 'system' }, 'Hold expired before payment').catch(() => undefined);
     }
-    throw new AppError('HOLD_EXPIRED', 'Your seat hold has expired. Please search again.');
+    throw new AppError('HOLD_EXPIRED', windowEnded(booking));
   }
 
   // Already paid (e.g. verified in another tab)?
@@ -424,8 +433,8 @@ export async function payFromWallet(ctx: AppContext, reference: string, by: { ag
   const booking = await getBookingByRef(reference);
   if (booking.agencyId !== by.agencyId) throw new AppError('NOT_FOUND', 'Booking not found');
   const status = booking.status as BookingStatus;
-  if (!PAYABLE.includes(status)) throw new AppError('INVALID_STATE_TRANSITION', `This booking cannot be paid now (${status}).`);
-  if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() < Date.now() + 60_000) throw new AppError('HOLD_EXPIRED', 'The seat hold has expired. Please search again.');
+  if (!payable(booking)) throw new AppError('INVALID_STATE_TRANSITION', `This booking cannot be paid now (${status}).`);
+  if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() < Date.now() + 60_000) throw new AppError('HOLD_EXPIRED', windowEnded(booking));
   const actor: Actor = { type: 'agency', id: by.agencyUserId };
   const payment = await db().transaction(async (tx) => {
     await assertMethodAllowed(ctx, booking, 'wallet', tx);
@@ -456,8 +465,9 @@ export async function payFromWallet(ctx: AppContext, reference: string, by: { ag
       })
       .returning();
     await tx.insert(schema.paymentEvents).values({ paymentId: p.id, type: 'WALLET_DEBITED', payload: { journal: journal.reference } });
-    if (status === 'RESERVED') await transition(tx, booking.id, 'RESERVED', 'PAYMENT_PENDING', actor, 'Paying from agency wallet');
-    await transition(tx, booking.id, status === 'RESERVED' ? 'PAYMENT_PENDING' : status, 'PAYMENT_SUCCESS', actor, `Paid from wallet (${journal.reference})`);
+    const viaPending = status === 'RESERVED' || status === 'PASSENGER_DETAILS_SUBMITTED';
+    if (viaPending) await transition(tx, booking.id, status, 'PAYMENT_PENDING', actor, 'Paying from agency wallet');
+    await transition(tx, booking.id, viaPending ? 'PAYMENT_PENDING' : status, 'PAYMENT_SUCCESS', actor, `Paid from wallet (${journal.reference})`);
     await notifyWallet(tx, by.agencyId, { what: `Booking ${booking.reference} paid`, amount: booking.totalAmount, reference: journal.reference, dedupeKey: `wallet:${journal.id}` });
     return p;
   });

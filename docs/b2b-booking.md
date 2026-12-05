@@ -17,7 +17,8 @@ for the Business portal in Operations, and a supplier is open for it; otherwise 
 |---|---|
 | Domestic flights | Live (Buddha Air) |
 | Buses | Live (connected bus operators) |
-| International flights, travel eSIM, hotels, tours, insurance, rentals | Shown as *Soon*; Step 6 |
+| Travel eSIM | Test supplier until Airalo is checked in its sandbox (6.2). See [esim.md](esim.md) |
+| International flights, hotels, tours, insurance, rentals | Shown as *Soon*; Step 6 |
 
 ## Prices, commission and net
 

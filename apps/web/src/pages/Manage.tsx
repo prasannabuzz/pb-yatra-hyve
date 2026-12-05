@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bus, ChevronRight, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
+import { Bus, ChevronRight, Smartphone, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
 import type { BookingSummary } from '@yatrahyve/shared';
 import { StatusPill } from '@yatrahyve/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Skeleton } from '../components/ui';
@@ -21,6 +21,8 @@ export function BookingRow({ b }: { b: BookingSummary }) {
             <span className="text-[10px] font-bold uppercase">{fmtDate(date, { month: 'short' })}</span>
             <span className="text-lg font-extrabold leading-none">{fmtDate(date, { day: 'numeric' })}</span>
           </>
+        ) : b.productType === 'ESIM' ? (
+          <Smartphone className="h-5 w-5" />
         ) : b.productType === 'BUS' ? (
           <Bus className="h-5 w-5" />
         ) : (
@@ -34,6 +36,11 @@ export function BookingRow({ b }: { b: BookingSummary }) {
               <Bus className="mr-1.5 inline h-4 w-4 align-[-2px] text-brand-600" aria-label="Bus" />
               {bus.originName} → {bus.destinationName}
             </>
+          ) : b.esim ? (
+            <>
+              <Smartphone className="mr-1.5 inline h-4 w-4 align-[-2px] text-brand-600" aria-label="eSIM" />
+              eSIM · {b.esim.destinationName}
+            </>
           ) : s ? (
             `${s.origin} → ${s.destination}`
           ) : (
@@ -42,7 +49,7 @@ export function BookingRow({ b }: { b: BookingSummary }) {
           {b.segments.length > 1 && <span className="ml-1 text-xs font-semibold text-ink-faint">· return</span>}
         </p>
         <p className="truncate text-sm text-ink-soft">
-          {bus ? `${bus.operatorName} · ${bus.departureTime} · ` : s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
+          {bus ? `${bus.operatorName} · ${bus.departureTime} · ` : b.esim ? `${b.esim.quantity} × ${b.esim.dataLabel}, ${b.esim.validityDays} days · ` : s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
           {b.reference}
           {b.pnr ? ` · PNR ${b.pnr}` : ''} · {npr(b.totalAmount)}
         </p>

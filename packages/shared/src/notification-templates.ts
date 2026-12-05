@@ -57,6 +57,19 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
   },
   { event: 'TICKET_ISSUED', channel: 'SMS', body: 'YatraHyve: ticket issued for {{reference}}, PNR {{pnr}}. {{manageUrl}}', enabled: false },
   {
+    event: 'ESIM_DELIVERED',
+    channel: 'EMAIL',
+    subject: 'Your travel eSIM is ready ({{reference}})',
+    body: 'Namaste {{name}},\n\nYour eSIM is ready to install.\n\n{{itinerary}}\n\nThe attached PDF has the QR code and the steps. Install it on Wi-Fi before you travel, and keep it: an eSIM can be installed only once. Turn it on for mobile data and roaming when you arrive.\n\nYou can also see the QR code any time in Manage booking:\n{{manageUrl}}' + SIGN,
+  },
+  { event: 'ESIM_DELIVERED', channel: 'SMS', body: 'YatraHyve: your eSIM for {{reference}} is ready. Install it from {{manageUrl}}', enabled: false },
+  {
+    event: 'ESIM_DELIVERY_DELAYED',
+    channel: 'EMAIL',
+    subject: 'Your eSIM for {{reference}} is delayed',
+    body: 'Namaste {{name}},\n\nWe’re sorry: we couldn’t get your eSIM from our supplier yet.\n\n{{itinerary}}\n\nOur team is on it. If we can’t deliver it within {{refundHours}} hours, we’ll refund you in full. You don’t need to do anything; we’ll email you either way.\n\n{{manageUrl}}' + SIGN,
+  },
+  {
     event: 'BOOKING_CANCELLED',
     channel: 'EMAIL',
     subject: 'Booking {{reference}} is cancelled',

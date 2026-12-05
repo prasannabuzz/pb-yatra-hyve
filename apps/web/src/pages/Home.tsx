@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Bus, Plane, Sparkles, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Bus, Smartphone, Plane, Sparkles, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
 import { articleFormat, articlePath, type HomeSection, type HomeSectionKey, type PublicEntry, type PublicHomepage } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
 import { SearchForm } from '../components/SearchForm';
 import { BusSearchForm, useBusAvailability, useBusCities } from '../components/BusSearchForm';
+import { EsimSearchForm, useEsimAvailability } from '../components/EsimSearchForm';
 import { onRadioGroupKeys, SectionTitle } from '../components/ui';
 import { CmsImg, CmsLink, CmsPicture, FeatureIcon, PromoCard } from '../components/CmsBlocks';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
@@ -65,8 +66,10 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
   const { available } = useBusAvailability();
   // Marketing can switch the Buses tab off; it only ever shows while a bus supplier is open.
   const busOpen = available && hp?.hero?.data.busSearch !== false;
+  const esimOpen = useEsimAvailability().available;
   const [chosen, setMode] = useHomeProduct();
-  const mode: Product = busOpen ? (chosen ?? (hp?.hero?.data.defaultProduct === 'bus' ? 'bus' : 'flight')) : 'flight';
+  const fallback: Product = busOpen && hp?.hero?.data.defaultProduct === 'bus' ? 'bus' : 'flight';
+  const mode: Product = chosen === 'bus' ? (busOpen ? 'bus' : fallback) : chosen === 'esim' ? (esimOpen ? 'esim' : fallback) : (chosen ?? fallback);
   const busQuick = useBusQuickSearch();
   const busRoutes = useBusRoutes(hp?.routes);
   const flightRoutes = hp?.routes.filter((r) => !isBus(r)) ?? [];
@@ -109,8 +112,8 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
         </div>
         {/* Search is part of the booking app, not CMS content. Buses appear only while a bus supplier is open. */}
         <div className="relative z-10 mt-8 sm:mt-10">
-          {busOpen && <ProductTabs value={mode} onChange={setMode} />}
-          {mode === 'bus' && busOpen ? <BusSearchForm /> : <SearchForm />}
+          {(busOpen || esimOpen) && <ProductTabs value={mode} onChange={setMode} bus={busOpen} esim={esimOpen} />}
+          {mode === 'bus' ? <BusSearchForm /> : mode === 'esim' ? <EsimSearchForm /> : <SearchForm />}
         </div>
         {shortcuts && mode === 'bus' && !!busRoutes.length && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -657,13 +660,14 @@ export function HomePage() {
   );
 }
 
-type Product = 'flight' | 'bus';
+type Product = 'flight' | 'bus' | 'esim';
 const PRODUCT_KEY = 'yatrahyve.home-product';
 
-function ProductTabs({ value, onChange }: { value: Product; onChange: (v: Product) => void }) {
+function ProductTabs({ value, onChange, bus, esim }: { value: Product; onChange: (v: Product) => void; bus: boolean; esim: boolean }) {
   const tabs: { v: Product; label: string; Icon: typeof Plane }[] = [
     { v: 'flight', label: 'Flights', Icon: Plane },
-    { v: 'bus', label: 'Buses', Icon: Bus },
+    ...(bus ? [{ v: 'bus' as const, label: 'Buses', Icon: Bus }] : []),
+    ...(esim ? [{ v: 'esim' as const, label: 'Travel eSIM', Icon: Smartphone }] : []),
   ];
   return (
     <div role="radiogroup" aria-label="What are you booking?" onKeyDown={onRadioGroupKeys} className="mb-3 inline-flex rounded-full bg-white/10 p-1 ring-1 ring-white/20 backdrop-blur">
@@ -689,7 +693,7 @@ function useHomeProduct(): [Product | null, (p: Product) => void] {
   const [mode, setMode] = useState<Product | null>(() => {
     try {
       const v = sessionStorage.getItem(PRODUCT_KEY);
-      return v === 'bus' || v === 'flight' ? v : null;
+      return v === 'bus' || v === 'flight' || v === 'esim' ? v : null;
     } catch {
       return null;
     }

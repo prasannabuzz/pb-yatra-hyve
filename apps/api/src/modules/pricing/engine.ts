@@ -182,8 +182,15 @@ export function priceFlightOffer(
  * agency commission work exactly as for flights. Rules match as passenger type ADULT (bus fares don't vary
  * by age). Seats of the same fare are grouped into one breakdown row.
  */
-export function priceBusSeats(seatFares: readonly number[], opts: { rules: readonly RuleSnapshot[]; context: PricingContext }): PricedResult & { perSeat: number[] } {
-  if (!seatFares.length) throw new Error('No seats to price');
+/**
+ * Price units sold at a per-unit supplier fare (bus seats; eSIMs in 6.2). Each unit gets the rules for an adult;
+ * `unitLabel` names the supplier-cost line.
+ */
+export function priceBusSeats(
+  seatFares: readonly number[],
+  opts: { rules: readonly RuleSnapshot[]; context: PricingContext; unitLabel?: (fare: number) => string },
+): PricedResult & { perSeat: number[] } {
+  if (!seatFares.length) throw new Error('Nothing to price');
   const ctx = opts.context;
   const pick = (k: PricingRuleKind) => selectRule(opts.rules, k, ctx, 'ADULT');
   const rules = {
@@ -224,7 +231,7 @@ export function priceBusSeats(seatFares: readonly number[], opts: { rules: reado
         amountTotal: toNpr(perSeat * count),
       });
     };
-    line('SUPPLIER_COST', p.net, null, `Seat net fare (operator), NPR ${fare} seat`);
+    line('SUPPLIER_COST', p.net, null, opts.unitLabel?.(fare) ?? `Seat net fare (operator), NPR ${fare} seat`);
     line('SUPPLIER_COMMISSION', p.commission, rules.commission);
     line('MARKUP', p.markup, rules.markup);
     line('SERVICE_FEE', p.fee, rules.fee);

@@ -1,6 +1,7 @@
 import type { BookingStatus, CancellationQuote } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { cancelBusBooking, quoteBusCancellation } from '../buses/bus.service';
+import { cancelEsimBooking } from '../esim/esim.service';
 import { cancelBooking } from './booking.service';
 import type { BookingRow } from './booking-view';
 import type { Actor } from '../../core/state-machine';
@@ -13,6 +14,7 @@ const empty = { chargePercent: null, operatorCharge: 0, serviceFee: 0, refundAmo
 export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise<CancellationQuote> {
   const status = b.status as BookingStatus;
   if (UNPAID.includes(status)) return { mode: 'FREE', reason: null, ...empty };
+  if (b.productType === 'ESIM') return { mode: 'NONE', reason: 'An eSIM can’t be cancelled once it has been paid for: it can be installed only once and can’t be taken back. If it doesn’t work, contact support.', ...empty };
   if (status !== 'TICKETED') return { mode: 'NONE', reason: 'This booking can’t be cancelled online in its current state. Please contact support.', ...empty };
   if (b.productType === 'BUS') {
     const q = await quoteBusCancellation(ctx, b);
@@ -28,5 +30,6 @@ export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise
 export async function cancelAnyBooking(ctx: AppContext, b: BookingRow, reason: string | null, actor: Actor) {
   if (b.productType === 'BUS') return cancelBusBooking(ctx, b.reference, reason, actor);
   if (b.productType === 'FLIGHT') return cancelBooking(ctx, b.reference, reason, actor);
+  if (b.productType === 'ESIM') return cancelEsimBooking(b.reference, reason, actor);
   throw productNotSupported(b.productType, 'Cancelling online');
 }

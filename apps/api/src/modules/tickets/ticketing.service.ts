@@ -10,6 +10,7 @@ import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import '../notifications/ticket-attachment';
 import { claimIssuance } from './issuance-claim';
 import { confirmBusBooking, reconcileBusConfirmation } from '../buses/bus.service';
+import { deliverEsimBooking, reconcileEsimDelivery } from '../esim/esim.service';
 
 /**
  * Issue tickets for a paid booking. Safe to call concurrently / repeatedly:
@@ -18,6 +19,7 @@ import { confirmBusBooking, reconcileBusConfirmation } from '../buses/bus.servic
 export async function issueTickets(ctx: AppContext, bookingId: string, actor: Actor): Promise<void> {
   const booking = await getBookingById(bookingId);
   if (booking.productType === 'BUS') return confirmBusBooking(ctx, bookingId, actor);
+  if (booking.productType === 'ESIM') return deliverEsimBooking(ctx, bookingId, actor);
   if (booking.productType !== 'FLIGHT') throw productNotSupported(booking.productType, 'Issuing');
   const provider = ctx.airlines.get(booking.provider);
 
@@ -126,6 +128,7 @@ async function recordIssued(ctx: AppContext, bookingId: string, result: IssueRes
 export async function reconcileIssuance(ctx: AppContext, bookingId: string, actor: Actor = { type: 'system' }): Promise<string> {
   const booking = await getBookingById(bookingId);
   if (booking.productType === 'BUS') return reconcileBusConfirmation(ctx, bookingId, actor);
+  if (booking.productType === 'ESIM') return reconcileEsimDelivery(ctx, bookingId, actor);
   if (booking.productType !== 'FLIGHT') throw productNotSupported(booking.productType, 'Reconciling issuance');
   if (booking.status === 'PAYMENT_SUCCESS') {
     await issueTickets(ctx, bookingId, actor);

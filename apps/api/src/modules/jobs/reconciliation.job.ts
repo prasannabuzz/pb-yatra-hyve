@@ -13,6 +13,7 @@ import { queueTravelReminders } from '../notifications/booking-events';
 import { runSlaSweep } from '../support/sla.service';
 import { attachJobRunner, pruneJobs, runDueJobs } from './jobs.service';
 import { registerSchedule, syncSchedules, tickScheduler } from './scheduler';
+import '../esim/esim.jobs';
 
 let running = false;
 

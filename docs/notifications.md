@@ -39,6 +39,8 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 | `BOOKING_CONFIRMED` | The airline confirms a hold; payment is due (again after a fare-change re-reservation) | Booking contact | Email |
 | `PAYMENT_CONFIRMED` | A payment is verified | Booking contact | Email (SMS off) |
 | `TICKET_ISSUED` | Tickets are issued; PDF attached | Booking contact | Email (SMS off) |
+| `ESIM_DELIVERED` | A travel eSIM is delivered (6.2); the eSIM PDF with the QR codes attached. Replaces `PAYMENT_CONFIRMED` and `TICKET_ISSUED` for eSIMs. See [esim.md](esim.md) | Booking contact | Email (SMS off) |
+| `ESIM_DELIVERY_DELAYED` | Every delivery attempt failed; says the eSIM is refunded if not delivered within `ESIM_AUTO_REFUND_HOURS` | Booking contact | Email |
 | `BOOKING_CANCELLED` | A booking is cancelled (not for drafts abandoned before reservation) | Booking contact | Email |
 | `REFUND_UPDATE` | A refund is approved, and again when it is paid | Booking contact | Email |
 | `TRAVEL_REMINDER` | 18–30 h before the first departure of a ticketed booking (hourly task) | Booking contact | Email (SMS off) |

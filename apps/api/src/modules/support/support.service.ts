@@ -490,7 +490,8 @@ export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDeta
       const [seg] = await db().select({ o: schema.bookingSegments.origin, d: schema.bookingSegments.destination }).from(schema.bookingSegments).where(eq(schema.bookingSegments.bookingId, b.id)).limit(1);
       const [bus] = seg ? [] : await db().select({ o: schema.bookingBusTrips.originName, d: schema.bookingBusTrips.destinationName }).from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, b.id));
       const leg = seg ?? bus;
-      booking = { reference: b.reference, status: b.status, statusLabel: STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : null };
+      const [esim] = leg ? [] : await db().select({ d: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, b.id));
+      booking = { reference: b.reference, status: b.status, statusLabel: STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : null };
     }
   }
   const links: SupportLinks = { cancellation: null, refund: null };

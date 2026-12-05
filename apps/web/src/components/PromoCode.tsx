@@ -7,7 +7,7 @@ import { npr } from '../lib/format';
 import { pendingPromo, setPendingPromo } from '../lib/promo';
 import { Button, Input, cx } from './ui';
 
-type Trip = { flight: { outboundOfferId: string; inboundOfferId?: string | null } } | { bus: { tripId: string; seatNumbers: string[] } };
+type Trip = { flight: { outboundOfferId: string; inboundOfferId?: string | null } } | { bus: { tripId: string; seatNumbers: string[] } } | { esim: { packageId: string; quantity: number } };
 
 /**
  * Promo code at checkout (4.2). Applying checks the code against this trip and shows the new total; nothing is

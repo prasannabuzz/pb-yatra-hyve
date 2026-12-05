@@ -127,7 +127,7 @@ tours and rentals will.
 
 ## Not built yet
 
-- No supplier prices in a foreign currency yet; eSIM (6.2) is the first.
+- Travel eSIM (6.2) is the first product priced in a foreign currency (US dollars): see [esim.md](esim.md).
 - Rates are entered by hand; there is no feed from a bank or Nepal Rastra Bank.
 - Customer refunds are in rupees as today. Recovering a refund from a supplier paid in foreign currency is
   not handled yet and comes with the first such product.

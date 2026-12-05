@@ -14,6 +14,7 @@ import { rotateAgencyTravellerDocuments } from './modules/b2b/agency-customers.s
 import { rotatePassengerDocuments } from './modules/bookings/travel-documents';
 import { syncSchedules } from './modules/jobs/scheduler';
 import { ensureBootstrapStaff } from './modules/identity/staff.service';
+import { syncEmptyCatalogues } from './modules/esim/esim.service';
 
 async function main() {
   const env = loadEnv();
@@ -39,6 +40,8 @@ async function main() {
   }
   const ctx = buildContext(env);
   await ctx.suppliers.load();
+  // eSIM (6.2): a fresh instance has no package list until the first scheduled sync; fetch it now (in the background).
+  void syncEmptyCatalogues(ctx).catch((e) => logger.warn({ err: e }, 'eSIM catalogue sync at boot failed'));
   const app = createApp(ctx);
   const stopJobs = startJobs(ctx);
   // Rows for the recurring tasks, so Operations can list them even on instances that don't run jobs.

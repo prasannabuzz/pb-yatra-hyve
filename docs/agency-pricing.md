@@ -23,9 +23,9 @@ to the agency in the ledger: a business decision, not built.)
 
 ## The agency's markup
 
-*Your pricing → Your markup* (`b2b.markup.manage`). A rule is: product (flight or bus), optionally a route (from,
-to, or both), and either a **fixed amount** (NPR) or a **percentage** of the agency's price. It applies per
-passenger on flights and per seat on buses. Rules can be paused (`active: false`). Up to 200 per agency; one per
+*Your pricing → Your markup* (`b2b.markup.manage`). A rule is: product (flight, bus or travel eSIM), optionally a route (from,
+to, or both; an eSIM rule takes a destination only, a country or region code), and either a **fixed amount** (NPR) or a **percentage** of the agency's price. It applies per
+passenger on flights, per seat on buses and per eSIM. Rules can be paused (`active: false`). Up to 200 per agency; one per
 product and route.
 
 **Which rule applies, per passenger or seat:**
@@ -37,7 +37,7 @@ product and route.
 
 **Limits** (Operations, `pricing.manage`): per product, for one agency, or as the default for all agencies.
 An agency's own limits win over the default; with neither, the built-in default is **0–2,000 per flight
-passenger and 0–500 per bus seat** (a business default for Operations to confirm). A fixed rule outside the
+passenger, 0–500 per bus seat and 0–1,000 per eSIM** (a business default for Operations to confirm). A fixed rule outside the
 limits is refused when saved; a percentage must be over 0 and at most 100. If Operations later narrows the limits,
 rules already outside them are flagged in the portal and the markup is held within the new limits.
 

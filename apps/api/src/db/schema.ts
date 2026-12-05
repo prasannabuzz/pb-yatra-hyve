@@ -839,6 +839,133 @@ export const bookingBusSeats = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- eSIM (6.2)
+
+/**
+ * The eSIM catalogue as last synced from each supplier. A package the supplier stops offering is kept (bookings
+ * point at it) but marked inactive. Operations can hide a package it doesn't want to sell.
+ */
+export const esimPackages = pgTable(
+  'esim_packages',
+  {
+    id: id(),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    supplierPackageId: varchar('supplier_package_id', { length: 160 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull(),
+    /** LOCAL | REGIONAL | GLOBAL */
+    kind: varchar('kind', { length: 10 }).notNull(),
+    /** Country code (LOCAL) or region slug it is listed under. */
+    destination: varchar('destination', { length: 60 }).notNull(),
+    destinationName: varchar('destination_name', { length: 120 }).notNull(),
+    countries: jsonb('countries').notNull(),
+    operatorName: varchar('operator_name', { length: 120 }).notNull(),
+    dataMb: integer('data_mb'),
+    unlimited: boolean('unlimited').notNull().default(false),
+    dataLabel: varchar('data_label', { length: 40 }).notNull(),
+    validityDays: integer('validity_days').notNull(),
+    voiceMinutes: integer('voice_minutes'),
+    sms: integer('sms'),
+    networks: jsonb('networks').notNull(),
+    fairUsage: text('fair_usage'),
+    kyc: boolean('kyc').notNull().default(false),
+    rechargeable: boolean('rechargeable').notNull().default(false),
+    /** Our cost per eSIM, in the supplier's currency. */
+    supplierCurrency: varchar('supplier_currency', { length: 3 }).notNull(),
+    supplierPrice: numeric('supplier_price', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+    retailPrice: numeric('retail_price', { precision: 12, scale: 4, mode: 'number' }),
+    /** In the supplier's latest catalogue. */
+    active: boolean('active').notNull().default(true),
+    hidden: boolean('hidden').notNull().default(false),
+    hiddenReason: text('hidden_reason'),
+    hiddenBy: uuid('hidden_by').references(() => staffUsers.id),
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('esim_packages_supplier_pkg_uq').on(t.supplier, t.supplierPackageId),
+    index('esim_packages_destination_idx').on(t.destination),
+    check('esim_packages_kind_chk', sql`${t.kind} in ('LOCAL','REGIONAL','GLOBAL')`),
+    check('esim_packages_price_chk', sql`${t.supplierPrice} > 0 and ${t.validityDays} > 0`),
+  ],
+);
+
+/** Each catalogue sync: when, what changed, and whether it worked. */
+export const esimSyncRuns = pgTable(
+  'esim_sync_runs',
+  {
+    id: id(),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('RUNNING'),
+    added: integer('added').notNull().default(0),
+    updated: integer('updated').notNull().default(0),
+    removed: integer('removed').notNull().default(0),
+    priceChanges: integer('price_changes').notNull().default(0),
+    dropped: integer('dropped').notNull().default(0),
+    error: text('error'),
+    triggeredBy: uuid('triggered_by').references(() => staffUsers.id),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [index('esim_sync_runs_supplier_idx').on(t.supplier, t.startedAt)],
+);
+
+/** The package an eSIM booking is for (one per booking), as booked, and its delivery. */
+export const bookingEsims = pgTable(
+  'booking_esims',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    packageId: uuid('package_id').references(() => esimPackages.id, { onDelete: 'set null' }),
+    supplierPackageId: varchar('supplier_package_id', { length: 160 }).notNull(),
+    packageTitle: varchar('package_title', { length: 200 }).notNull(),
+    kind: varchar('kind', { length: 10 }).notNull(),
+    destination: varchar('destination', { length: 60 }).notNull(),
+    destinationName: varchar('destination_name', { length: 120 }).notNull(),
+    countries: jsonb('countries').notNull(),
+    operatorName: varchar('operator_name', { length: 120 }).notNull(),
+    dataLabel: varchar('data_label', { length: 40 }).notNull(),
+    unlimited: boolean('unlimited').notNull().default(false),
+    validityDays: integer('validity_days').notNull(),
+    quantity: integer('quantity').notNull(),
+    /** Our cost per eSIM when booked, in the supplier's currency. */
+    unitSupplierPrice: numeric('unit_supplier_price', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+    supplierCurrency: varchar('supplier_currency', { length: 3 }).notNull(),
+    packageSnapshot: jsonb('package_snapshot').notNull(),
+    supplierOrderId: varchar('supplier_order_id', { length: 60 }),
+    supplierOrderCode: varchar('supplier_order_code', { length: 60 }),
+    /** What the supplier says it charged, in its currency (checked against what we booked). */
+    supplierCharged: numeric('supplier_charged', { precision: 12, scale: 4, mode: 'number' }),
+    deliveryAttempts: integer('delivery_attempts').notNull().default(0),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    installation: jsonb('installation'),
+    createdAt: createdAt(),
+  },
+  (t) => [check('booking_esims_quantity_chk', sql`${t.quantity} between 1 and 5`)],
+);
+
+/**
+ * Delivered eSIMs. The activation details (LPA string, one-tap install links) let anyone install the eSIM, so they
+ * are encrypted (AGENCY_DATA_KEY), bound to the row id; the ICCID is the eSIM's public serial number.
+ */
+export const bookingEsimSims = pgTable(
+  'booking_esim_sims',
+  {
+    id: id(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    iccid: varchar('iccid', { length: 32 }).notNull(),
+    secretsEncrypted: text('secrets_encrypted').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('booking_esim_sims_iccid_uq').on(t.iccid), uniqueIndex('booking_esim_sims_position_uq').on(t.bookingId, t.position)],
+);
+
 export const reservations = pgTable(
   'reservations',
   {

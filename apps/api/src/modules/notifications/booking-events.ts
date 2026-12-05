@@ -22,6 +22,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
     .where(eq(schema.bookingSegments.bookingId, bookingId))
     .orderBy(asc(schema.bookingSegments.departureDate), asc(schema.bookingSegments.departureTime));
   const [bus] = await tx.select().from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, bookingId));
+  const [esim] = b.productType === 'ESIM' ? await tx.select().from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, bookingId)) : [];
   const busSeats = bus ? await tx.select({ n: schema.bookingBusSeats.seatNumber }).from(schema.bookingBusSeats).where(eq(schema.bookingBusSeats.bookingId, bookingId)) : [];
   const itinerary = [
     ...segs.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate}${s.departureTime ? ` ${s.departureTime}` : ''}`),
@@ -30,6 +31,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
           `${bus.operatorName} (${bus.busType}): ${bus.originName} → ${bus.destinationName}, ${bus.departureDate} ${bus.departureTime}, seat${busSeats.length === 1 ? '' : 's'} ${busSeats.map((x) => x.n).join(', ')}. Board at ${(bus.boardingPoint as { name: string; time: string }).name} (${(bus.boardingPoint as { time: string }).time}).`,
         ]
       : []),
+    ...(esim ? [`${esim.packageTitle} (${esim.operatorName}), ${esim.quantity} eSIM${esim.quantity === 1 ? '' : 's'}`] : []),
   ].join('\n');
   /** First departure, flight or bus (for travel reminders). */
   const departure = segs[0]
@@ -54,10 +56,14 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
   };
 }
 
+/** eSIM (6.2): delivered, or every automatic delivery attempt failed. Payment needs no message: delivery follows at once. */
+const esimEvent = (from: BookingStatus, to: BookingStatus) =>
+  to === 'TICKETED' ? ('ESIM_DELIVERED' as const) : to === 'TICKETING_FAILED' && from === 'TICKET_ISSUANCE_PENDING' ? ('ESIM_DELIVERY_DELAYED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' ? ('BOOKING_CANCELLED' as const) : null;
+
 /** Booking status changes that customers hear about. */
-export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus) {
-  const event =
-    to === 'RESERVED'
+export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus, productType?: string) {
+  const product = productType ?? (await tx.select({ p: schema.bookings.productType }).from(schema.bookings).where(eq(schema.bookings.id, bookingId)))[0]?.p;
+  const event = product === 'ESIM' ? esimEvent(from, to) : to === 'RESERVED'
       ? ('BOOKING_CONFIRMED' as const)
       : to === 'PAYMENT_SUCCESS'
         ? ('PAYMENT_CONFIRMED' as const)
@@ -69,7 +75,12 @@ export async function notifyBookingStatus(tx: Tx, bookingId: string, from: Booki
   if (!event) return;
   const v = await bookingVars(tx, bookingId);
   if (!v) return;
-  const extra = event === 'BOOKING_CONFIRMED' ? { payBy: v.booking.holdExpiresAt ? nepalText(v.booking.holdExpiresAt) : 'as soon as possible' } : {};
+  const extra =
+    event === 'BOOKING_CONFIRMED'
+      ? { payBy: v.booking.holdExpiresAt ? nepalText(v.booking.holdExpiresAt) : 'as soon as possible' }
+      : event === 'ESIM_DELIVERY_DELAYED'
+        ? { refundHours: String(env().ESIM_AUTO_REFUND_HOURS) }
+        : {};
   // A booking re-reserved after a fare change gets a fresh "seats held" message; the others go once.
   const key = event === 'BOOKING_CONFIRMED' ? `booking:${bookingId}:${event}:${v.booking.holdExpiresAt?.getTime() ?? 0}` : `booking:${bookingId}:${event}`;
   await notify(tx, {

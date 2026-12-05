@@ -34,7 +34,7 @@ export function Cell({ label, icon, children, className, active, error }: { labe
 /* --------------------------------------------------------- airport picker */
 
 /** Airport combobox; `kind="city"` reuses it for bus cities (no airport names, bus wording). */
-export function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid, kind = 'airport' }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean; kind?: 'airport' | 'city' }) {
+export function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid, kind = 'airport', placeholder }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean; kind?: 'airport' | 'city'; placeholder?: string }) {
   const city = kind === 'city';
   const sub = (a: Airport) => (city ? (a.city ?? 'Bus city') : (destinationOf(a.code)?.airport ?? a.city ?? 'Nepal'));
   const id = useId();
@@ -86,7 +86,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
             aria-autocomplete="list"
             aria-invalid={invalid || undefined}
             autoComplete="off"
-            placeholder={airports.length ? (city ? 'City' : 'City or airport') : 'Loading…'}
+            placeholder={airports.length ? (placeholder ?? (city ? 'City' : 'City or airport')) : 'Loading…'}
             className="w-full min-w-0 bg-transparent text-lg font-extrabold text-ink placeholder:text-base placeholder:font-medium placeholder:text-ink-faint focus:outline-none"
             value={open ? query : (selected?.name ?? query)}
             onFocus={() => {

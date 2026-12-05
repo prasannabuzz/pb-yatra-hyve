@@ -162,7 +162,7 @@ describe('circuit breaker against an unreachable supplier', () => {
     const q = { origin: 'KTM', destination: 'PKR', departureDate: futureDate(10), tripType: 'ONE_WAY', adults: 1, children: 0 };
     for (let i = 0; i < 3; i++) await h.post('/api/flights/search').send(q);
 
-    const view = (await mgr.get('/api/admin/suppliers')).body.suppliers[0];
+    const view = (await mgr.get('/api/admin/suppliers')).body.suppliers.find((s: { code: string }) => s.code === 'buddha-air');
     expect(view.circuit.state).toBe('OPEN');
     expect(view.health).toBe('DOWN');
     const logs = await db().select().from(schema.apiTransactions).where(eq(schema.apiTransactions.outcome, 'CIRCUIT_OPEN'));

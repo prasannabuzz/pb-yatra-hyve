@@ -25,7 +25,7 @@ import { useAdmin } from '../context';
 import { MessageCustomerDrawer, TicketChips } from './Support';
 import { Btn, DataTable, EmptyNote, ErrorNote, Loading, PageHeader, Pagination, Panel, SelectSm, Status, Table, Tabs, type Column } from '../ui';
 
-export const supplierWord = (p: ProductType | undefined) => (p === 'BUS' ? 'operator' : 'airline');
+export const supplierWord = (p: ProductType | undefined) => (p === 'BUS' ? 'operator' : p === 'ESIM' ? 'eSIM supplier' : 'airline');
 
 // ---------------------------------------------------------------- bus itinerary
 

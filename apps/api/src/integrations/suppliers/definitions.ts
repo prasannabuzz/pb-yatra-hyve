@@ -1,6 +1,8 @@
 import type { Env } from '../../config/env';
 import { BuddhaAirProvider } from '../airlines/buddha-air/buddha-air.provider';
 import { MockBusSupplier } from '../buses/mock/mock-bus.supplier';
+import { AiraloEsimSupplier } from '../esim/airalo/airalo.provider';
+import { MockEsimSupplier } from '../esim/mock/mock-esim.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -39,6 +41,38 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
     credentialFields: [],
     defaultEnabled: (env: Env) => env.BUS_MOCK_ENABLED && env.NODE_ENV !== 'production',
     build: () => new MockBusSupplier(),
+  },
+  {
+    // Built from Airalo's published API; off until its sandbox confirms each call (docs/esim.md).
+    code: 'airalo',
+    name: 'Airalo',
+    productType: 'ESIM',
+    adapter: 'airalo-v2',
+    credentialFields: [
+      { key: 'clientId', label: 'Client ID', secret: false, required: true, envVar: 'AIRALO_CLIENT_ID' },
+      { key: 'clientSecret', label: 'Client secret', secret: true, required: true, envVar: 'AIRALO_CLIENT_SECRET' },
+    ],
+    defaultEnabled: (env: Env) => env.AIRALO_ENABLED,
+    build: (env, c) =>
+      new AiraloEsimSupplier({
+        enabled: env.AIRALO_ENABLED,
+        mode: env.AIRALO_MODE,
+        baseUrl: env.AIRALO_BASE_URL,
+        clientId: c.clientId,
+        clientSecret: c.clientSecret,
+        timeoutMs: env.AIRALO_TIMEOUT_MS,
+        orderTimeoutMs: env.AIRALO_ORDER_TIMEOUT_MS,
+      }),
+  },
+  {
+    // TEST INVENTORY: eSIMs that can't be installed, until Airalo's sandbox is confirmed. Never on in production.
+    code: 'mock-esim',
+    name: 'Test eSIM supplier (mock)',
+    productType: 'ESIM',
+    adapter: 'mock-esim-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.ESIM_MOCK_ENABLED && env.NODE_ENV !== 'production',
+    build: () => new MockEsimSupplier(),
   },
 ];
 

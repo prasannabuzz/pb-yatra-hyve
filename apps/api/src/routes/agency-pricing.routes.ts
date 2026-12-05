@@ -17,7 +17,7 @@ import { busSearchSchema } from './bus.routes';
  * markups (Agency Admin), a live price explained line by line, and commission tracking (Admin, Accountant).
  */
 const ROUTE_CODE = z
-  .union([z.literal(''), z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter code')])
+  .union([z.literal(''), z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,40}$/, 'Use a place code')])
   .nullish()
   .transform((v) => v || null);
 
@@ -31,7 +31,10 @@ const markupSchema = z
     active: z.boolean().optional(),
   })
   .strict()
-  .refine((m) => !m.origin || m.origin !== m.destination, { path: ['destination'], message: 'Origin and destination must differ' });
+  .refine((m) => !m.origin || m.origin !== m.destination, { path: ['destination'], message: 'Origin and destination must differ' })
+  // Flights and buses: 3-letter airport / city codes. eSIM (6.2): a destination only (a country or region code).
+  .refine((m) => m.productType === 'ESIM' || [m.origin, m.destination].every((c) => !c || /^[A-Z]{3}$/.test(c)), { path: ['origin'], message: 'Use a 3-letter code' })
+  .refine((m) => m.productType !== 'ESIM' || !m.origin, { path: ['origin'], message: 'An eSIM markup is set per destination only' });
 
 const checkSchema = z.discriminatedUnion('productType', [
   z.object({ productType: z.literal('FLIGHT'), origin: z.string(), destination: z.string(), date: z.string(), adults: z.coerce.number().default(1), children: z.coerce.number().default(0) }),

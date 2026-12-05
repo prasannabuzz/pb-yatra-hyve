@@ -1,9 +1,10 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { paymentMethodName, statusLabel, type BookingStatus, type BookingSummary, type Channel, type FareBreakdown, type PaymentStatus, type ProductType } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { loadBusDetails } from '../buses/bus.service';
+import { loadEsimDetails } from '../esim/esim.service';
 import { documentView } from './travel-documents';
 
 export type BookingRow = typeof schema.bookings.$inferSelect;
@@ -42,7 +43,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * Consumer bookings are returned as they are.
  */
 export async function toCustomerSummary(ctx: AppContext, b: BookingRow): Promise<BookingSummary> {
-  const s = await toSummary(ctx, b);
+  const s = await toSummary(ctx, b, { revealEsim: true });
   if (b.channel !== 'B2B' || !b.agencyId) return s;
   const [a] = await db()
     .select({ legalName: schema.agencies.legalName, tradeName: schema.agencies.tradeName, phone: schema.agencies.phone, email: schema.agencies.email })
@@ -71,7 +72,11 @@ export async function refuseAgencyBooking(b: BookingRow): Promise<void> {
   throw new AppError('FORBIDDEN', `This booking was made through ${name}. Please contact them to pay for, change or cancel it.`);
 }
 
-export async function toSummary(ctx: AppContext, b: BookingRow): Promise<BookingSummary> {
+/**
+ * The booking as the API shows it. `revealEsim`: include eSIM activation details and QR codes (the customer and the
+ * agency see them; Operations sees ICCIDs only).
+ */
+export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEsim?: boolean } = {}): Promise<BookingSummary> {
   const parts = await loadBookingParts(b.id);
   // Pending bank transfer: show the payer the instructions they were given (1.7).
   const bank = parts.payments.find((p) => p.gateway === 'bank_transfer' && p.status === 'PENDING');
@@ -88,12 +93,13 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
   const [sent] = await db()
     .select({ id: schema.notifications.id })
     .from(schema.notifications)
-    .where(and(eq(schema.notifications.bookingId, b.id), eq(schema.notifications.template, 'TICKET_ISSUED'), eq(schema.notifications.status, 'SENT')))
+    .where(and(eq(schema.notifications.bookingId, b.id), inArray(schema.notifications.template, ['TICKET_ISSUED', 'ESIM_DELIVERED']), eq(schema.notifications.status, 'SENT')))
     .limit(1);
   const provider = ctx.airlines.all().find((p) => p.code === b.provider);
   const product = b.productType as ProductType;
   const busSupplier = product === 'BUS' ? ctx.buses.all().find((p) => p.code === b.provider) : undefined;
   const bus = product === 'BUS' ? await loadBusDetails(b.id) : null;
+  const esim = product === 'ESIM' ? await loadEsimDetails(b.id, { reveal: !!opts.revealEsim }) : null;
   const [agency] = b.agencyId
     ? await db().select({ code: schema.agencies.code, name: schema.agencies.legalName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId))
     : [];
@@ -171,6 +177,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       : null,
     ticketEmailSent: Boolean(sent),
     bus,
+    esim,
     capabilities: provider?.capabilities ??
       (busSupplier && {
         roundTrip: false,

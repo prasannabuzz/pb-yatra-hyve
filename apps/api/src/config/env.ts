@@ -72,6 +72,27 @@ const EnvSchema = z.object({
   /** Seat hold used when a bus supplier doesn't say how long it holds seats. */
   BUS_HOLD_MINUTES: z.coerce.number().int().positive().default(15),
 
+  // ---------- eSIM (6.2) ----------
+  /** The test eSIM supplier (test inventory). Ignored in production, where it can never run. */
+  ESIM_MOCK_ENABLED: bool(true),
+  /** How long an unpaid eSIM booking waits for payment. */
+  ESIM_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
+  /** Delivery attempts (with backoff) before a booking goes to Operations as a delivery problem. */
+  ESIM_DELIVERY_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
+  /** A delivery problem not fixed in this many hours is refunded (the refund still needs Finance's approval). */
+  ESIM_AUTO_REFUND_HOURS: z.coerce.number().int().min(1).max(24 * 14).default(24),
+  /** Hours between catalogue syncs. */
+  ESIM_SYNC_INTERVAL_HOURS: z.coerce.number().int().min(1).max(24 * 7).default(24),
+  /** Airalo partner API v2. Off until Airalo's sandbox confirms the integration (docs/esim.md). */
+  AIRALO_ENABLED: bool(false),
+  /** Which kind of Airalo account the credentials belong to (Airalo switches sandbox on its side). */
+  AIRALO_MODE: z.enum(['sandbox', 'production']).default('sandbox'),
+  AIRALO_BASE_URL: z.string().url().default('https://partners-api.airalo.com'),
+  AIRALO_CLIENT_ID: z.string().optional(),
+  AIRALO_CLIENT_SECRET: z.string().optional(),
+  AIRALO_TIMEOUT_MS: z.coerce.number().int().default(20000),
+  AIRALO_ORDER_TIMEOUT_MS: z.coerce.number().int().default(60000),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

@@ -49,8 +49,8 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
       </div>
       <p className="text-xs text-ink-faint">
         {money.commissionReversed
-          ? 'The ticket was refunded, so the commission has been taken back from your wallet.'
-          : 'Your price is paid from your wallet. The commission is credited when the ticket is issued, and taken back if the ticket is refunded.'}
+          ? 'The booking was refunded, so the commission has been taken back from your wallet.'
+          : 'Your price is paid from your wallet. The commission is credited when the booking is confirmed (ticket issued or eSIM delivered), and taken back if it is refunded.'}
         {money.agencyMarkup > 0 && ' Your markup is yours: you collect it from your customer. Their e-ticket shows it as part of the service charges.'}
       </p>
     </dl>

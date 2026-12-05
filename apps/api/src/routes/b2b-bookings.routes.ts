@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { B2B_BOOKING_FILTER_STAGES, PRODUCT_TYPES } from '@yatrahyve/shared';
-import { AppError, productNotSupported } from '../core/errors';
+import { B2B_BOOKING_FILTER_STAGES, MAX_ESIMS_PER_BOOKING, PRODUCT_TYPES } from '@yatrahyve/shared';
+import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
 import { requireAgency } from '../modules/identity/agency-auth';
@@ -14,14 +14,15 @@ import { searchFlights } from '../modules/search/search.service';
 import { createBusBooking, getSeatLayout, listBusCities, priceBusSelection, searchBuses } from '../modules/buses/bus.service';
 import { initiatePayment, payFromWallet, verifyLatestForBooking } from '../modules/payments/payment.service';
 import { methodsForBooking } from '../modules/payments/payment-methods.service';
-import { renderETicket } from '../modules/tickets/eticket-pdf';
-import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
+import { renderTravelDocument } from '../modules/tickets/documents';
 import { getInvoice } from '../modules/finance/invoices.service';
 import { renderInvoicePdf } from '../modules/finance/invoice-pdf';
 import { afterCustomerBooking, resolveBookingCustomer } from '../modules/b2b/agency-customers.service';
 import { agencyBookers, agencyBooking, agencyBookingDetail, b2bMoney, listAgencyBookings } from '../modules/b2b/b2b-bookings.service';
 import { createBookingSchema, flightSearchSchema } from './public.routes';
 import { busBookingSchema, busSearchSchema } from './bus.routes';
+import { esimBookingSchema, esimSearchSchema } from './esim.routes';
+import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelection, searchEsimPackages } from '../modules/esim/esim.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
 
 /**
@@ -56,6 +57,8 @@ const agencyCustomerFields = {
 };
 const flightBooking = createBookingSchema.omit({ saveTravellers: true, couponCode: true }).extend(agencyCustomerFields).strict();
 const busBooking = busBookingSchema.omit({ saveTravellers: true, couponCode: true }).extend(agencyCustomerFields).strict();
+/** eSIM (6.2): no travellers, so a saved customer is only the contact. */
+const esimBooking = esimBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
 
 /** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
 async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
@@ -209,6 +212,60 @@ export function b2bBookingRoutes(): Router {
     }),
   );
 
+  // ---------------- eSIM (6.2)
+  r.get(
+    '/esim/destinations',
+    book,
+    requireOffering('ESIM', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json({ destinations: await listEsimDestinations(req.ctx, sale(req)) });
+    }),
+  );
+  r.get(
+    '/esim/packages',
+    book,
+    requireOffering('ESIM', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await searchEsimPackages(req.ctx, parse(esimSearchSchema, req.query).destination, sale(req)));
+    }),
+  );
+  r.get(
+    '/esim/packages/:id',
+    book,
+    requireOffering('ESIM', 'B2B'),
+    asyncHandler(async (req, res) => {
+      res.json({ package: await getEsimPackage(req.ctx, String(req.params.id), sale(req)) });
+    }),
+  );
+  r.post(
+    '/esim/quote',
+    book,
+    requireOffering('ESIM', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      const body = parse(z.object({ packageId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(MAX_ESIMS_PER_BOOKING) }), req.body);
+      const { priced, currency } = await priceEsimSelection(req.ctx, body, owner(req));
+      res.json({ quote: quoteView(priced, currency) });
+    }),
+  );
+  r.post(
+    '/esim/bookings',
+    book,
+    requireOffering('ESIM', 'B2B'),
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const { customerId, saveCustomer, ...body } = parse(esimBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createEsimBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'ESIM', quantity: body.quantity, customerId: customer?.id ?? null });
+      res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
+    }),
+  );
+
   // ---------------- the agency's bookings
   r.get(
     '/bookings',
@@ -275,7 +332,7 @@ export function b2bBookingRoutes(): Router {
         const fresh = await getBookingByRef(b.reference);
         return res.json({
           payment: { id: p.id, method, status: p.status, amount: p.amount, walletJournal: p.gatewayReference },
-          booking: await toSummary(req.ctx, fresh),
+          booking: await toSummary(req.ctx, fresh, { revealEsim: true }),
           detail: await agencyBookingDetail(req.ctx, fresh),
           initiation: null,
         });
@@ -325,15 +382,11 @@ export function b2bBookingRoutes(): Router {
     view,
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
-      if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') {
-        throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed the seats.' : 'The e-ticket is available once the airline has issued the ticket.');
-      }
       // The e-ticket the agency gives its customer: the customer price, the agency's markup in the service fee (5.4).
       const summary = await toCustomerSummary(req.ctx, b);
-      if (b.productType !== 'FLIGHT' && b.productType !== 'BUS') throw productNotSupported(b.productType, 'An e-ticket');
-      const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
+      const { pdf, filename } = await renderTravelDocument(b, summary);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(pdf);
     }),

@@ -11,7 +11,7 @@ export const OFFERINGS = [
   { code: 'FLIGHT_DOMESTIC', productType: 'FLIGHT', label: 'Domestic flights', built: true, milestone: null },
   { code: 'BUS', productType: 'BUS', label: 'Buses', built: true, milestone: null },
   { code: 'FLIGHT_INTERNATIONAL', productType: 'FLIGHT', label: 'International flights', built: false, milestone: '6.3' },
-  { code: 'ESIM', productType: 'ESIM', label: 'Travel eSIM', built: false, milestone: '6.2' },
+  { code: 'ESIM', productType: 'ESIM', label: 'Travel eSIM', built: true, milestone: null },
   { code: 'HOTEL', productType: 'HOTEL', label: 'Hotels', built: false, milestone: '6.4' },
   { code: 'TOUR', productType: 'TOUR', label: 'Tours and activities', built: false, milestone: '6.5' },
   { code: 'INSURANCE', productType: 'INSURANCE', label: 'Travel insurance', built: false, milestone: '6.6' },

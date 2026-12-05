@@ -66,7 +66,7 @@ export async function agencyBookingDetail(ctx: AppContext, b: BookingRow): Promi
         .where(and(eq(schema.agencyCustomers.id, b.agencyCustomerId), eq(schema.agencyCustomers.agencyId, b.agencyId!)))
     : [];
   return {
-    booking: await toSummary(ctx, b),
+    booking: await toSummary(ctx, b, { revealEsim: true }),
     money: { ...b2bMoney(b), ...(reversed ? { commissionReversed: true } : {}) },
     bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
     agencyCustomer: saved ?? null,
@@ -137,7 +137,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
   for (const r of byStatus) stages[bookingStage(r.status as BookingStatus)] += r.n;
 
   const ids = rows.map((r) => r.id);
-  const [segments, trips, passengers, names] = ids.length
+  const [segments, trips, passengers, names, esims] = ids.length
     ? await Promise.all([
         db()
           .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, date: schema.bookingSegments.departureDate, direction: schema.bookingSegments.direction })
@@ -153,15 +153,17 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
           .where(inArray(schema.bookingPassengers.bookingId, ids))
           .orderBy(asc(schema.bookingPassengers.position)),
         userNames(rows.map((r) => r.agencyUserId)),
+        db().select({ bookingId: schema.bookingEsims.bookingId, destination: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(inArray(schema.bookingEsims.bookingId, ids)),
       ])
-    : [[], [], [], new Map<string, string>()];
+    : [[], [], [], new Map<string, string>(), []];
   const items: B2bBookingListItem[] = rows.map((b) => {
     const product = b.productType as ProductType;
     const status = b.status as BookingStatus;
     const out = segments.find((s) => s.bookingId === b.id && s.direction === 'OUTBOUND');
     const trip = trips.find((t) => t.bookingId === b.id);
     const pax = passengers.filter((p) => p.bookingId === b.id);
-    const route = trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
+    const esim = esims.find((e) => e.bookingId === b.id);
+    const route = esim ? `eSIM · ${esim.destination}` : trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
     return {
       reference: b.reference,
       productType: product,

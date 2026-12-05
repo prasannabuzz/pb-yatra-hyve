@@ -13,6 +13,7 @@ import { registerApprovalHandler, requestOrExecute } from '../modules/identity/a
 import { staffAccessRoutes } from './staff-access.routes';
 import { supplierRoutes } from './suppliers.routes';
 import { adminProductRoutes } from './products.routes';
+import { adminEsimRoutes } from './esim.routes';
 import { pricingRoutes } from './pricing.routes';
 import { quotesFor } from '../modules/pricing/pricing.service';
 import { syncBookingLedgerSafe } from '../modules/ledger/ledger.service';
@@ -126,6 +127,7 @@ export function adminRoutes(): Router {
   r.use('/pricing', pricingRoutes());
   r.use('/finance', financeRoutes());
   r.use(adminProductRoutes());
+  r.use(adminEsimRoutes());
   r.use('/notifications', notificationRoutes());
   r.use('/payment-methods', paymentMethodRoutes());
   r.use('/bank-transfers', bankTransferRoutes());

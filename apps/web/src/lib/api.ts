@@ -1,5 +1,5 @@
 import type {
-  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
+  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -106,9 +106,15 @@ export const api = {
     request<BusSearchResponse>('GET', `/bus/search?${new URLSearchParams({ origin: p.origin, destination: p.destination, date: p.date })}`),
   busSeats: (tripId: string) => request<BusSeatLayout>('GET', `/bus/trips/${encodeURIComponent(tripId)}/seats`),
   /** Checks a promo code against the trip about to be booked (4.1/4.2). Holds nothing. */
-  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] } }) =>
+  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] }; esim?: { packageId: string; quantity: number } }) =>
     request<{ coupon: CouponCheck }>('POST', '/coupons/check', body),
   createBusBooking: (body: BusBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/bus/bookings', body, { 'Idempotency-Key': idempotencyKey }),
+  // Travel eSIM (6.2).
+  esimDestinations: () => request<{ destinations: EsimDestination[] }>('GET', '/esim/destinations'),
+  esimPackages: (destination: string) => request<EsimSearchResponse>('GET', `/esim/packages?${new URLSearchParams({ destination })}`),
+  esimPackage: (id: string) => request<{ package: EsimPackageView }>('GET', `/esim/packages/${encodeURIComponent(id)}`),
+  createEsimBooking: (body: { packageId: string; quantity: number; contact: { name: string; email: string; phone: string }; couponCode?: string | null }, idempotencyKey: string) =>
+    request<{ booking: BookingSummary }>('POST', '/esim/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   cancellationQuote: (ref: string) => request<{ quote: CancellationQuote }>('GET', `/bookings/${ref}/cancellation`),
   booking: (ref: string) => request<{ booking: BookingSummary }>('GET', `/bookings/${ref}`),
   reserve: (ref: string) => request<{ booking: BookingSummary }>('POST', `/bookings/${ref}/reserve`, {}),

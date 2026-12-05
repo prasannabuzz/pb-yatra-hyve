@@ -152,7 +152,7 @@ async function bookingRows(f: CommissionFilter) {
 
 async function routes(ids: string[]) {
   if (!ids.length) return new Map<string, string>();
-  const [segs, trips] = await Promise.all([
+  const [segs, trips, esims] = await Promise.all([
     db()
       .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, direction: schema.bookingSegments.direction })
       .from(schema.bookingSegments)
@@ -161,8 +161,10 @@ async function routes(ids: string[]) {
       .select({ bookingId: schema.bookingBusTrips.bookingId, origin: schema.bookingBusTrips.originName, destination: schema.bookingBusTrips.destinationName })
       .from(schema.bookingBusTrips)
       .where(inArray(schema.bookingBusTrips.bookingId, ids)),
+    db().select({ bookingId: schema.bookingEsims.bookingId, destination: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(inArray(schema.bookingEsims.bookingId, ids)),
   ]);
   const out = new Map<string, string>();
+  for (const e of esims) out.set(e.bookingId, `eSIM · ${e.destination}`);
   for (const t of trips) out.set(t.bookingId, `${t.origin} → ${t.destination}`);
   for (const s of segs) if (s.direction === 'OUTBOUND') out.set(s.bookingId, `${s.origin} → ${s.destination}`);
   return out;

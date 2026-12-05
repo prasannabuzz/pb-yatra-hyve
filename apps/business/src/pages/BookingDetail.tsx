@@ -1,8 +1,8 @@
 /** One agency booking: pay it, download its documents, follow it, and cancel it under the supplier's rules. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Clock, Download, FileText, Wallet, XCircle } from 'lucide-react';
-import type { B2bBookingDetail, CancellationQuote, PaymentMethodOption } from '@yatrahyve/shared';
+import { ArrowLeft, Clock, Download, FileText, Smartphone, Wallet, XCircle } from 'lucide-react';
+import type { B2bBookingDetail, CancellationQuote, EsimBookingDetails, PaymentMethodOption } from '@yatrahyve/shared';
 import { StatusPill, npr } from '@yatrahyve/ui';
 import { day, dt, fileUrl, get, goToGateway, message, post, type PaymentInitiation } from '../api';
 import { useBusiness } from '../context';
@@ -10,6 +10,62 @@ import { Btn, ErrorNote, KV, Loading, Note, Panel, Textarea, cx } from '../ui';
 import { MoneyBreakdown, minutesLeft } from './book/parts';
 
 const PAYABLE = ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'];
+/** An eSIM is paid straight after booking (6.2); other products after the hold. */
+const payable = (b: { productType: string; status: string }) => PAYABLE.includes(b.status) || (b.productType === 'ESIM' && b.status === 'PASSENGER_DETAILS_SUBMITTED');
+const PRODUCT_LABEL: Record<string, string> = { BUS: 'Bus', FLIGHT: 'Flight', ESIM: 'eSIM' };
+
+/** The eSIM: what was bought, and once delivered, each QR code for the customer's phone. */
+function EsimPanel({ e }: { e: EsimBookingDetails }) {
+  return (
+    <Panel title="eSIM" flush>
+      <div className="space-y-3 p-4 text-sm">
+        <div>
+          <p className="font-semibold text-ink">
+            {e.quantity} × {e.dataLabel}, {e.validityDays} days · {e.destinationName}
+          </p>
+          <p className="text-ink-soft">
+            {e.operatorName}
+            {e.countries.length > 1 ? ` · ${e.countries.join(', ')}` : ''}
+            {e.testInventory ? ' · test eSIM, can’t be installed' : ''}
+          </p>
+        </div>
+        {e.delivery === 'DELIVERED' ? (
+          <>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {e.sims.map((s, i) => (
+                <li key={s.iccid} className="rounded-lg border border-line p-3">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">{e.sims.length > 1 ? `eSIM ${i + 1}` : 'QR code'}</p>
+                  {s.qrCodeImage && <img src={s.qrCodeImage} alt={`QR code for eSIM ${i + 1}`} className="h-40 w-40 rounded bg-white p-1 ring-1 ring-line" />}
+                  <dl className="mt-2 space-y-1 text-xs">
+                    {s.smdpAddress && (
+                      <div>
+                        <dt className="text-ink-faint">SM-DP+ address</dt>
+                        <dd className="break-all font-mono text-ink">{s.smdpAddress}</dd>
+                      </div>
+                    )}
+                    {s.activationCode && (
+                      <div>
+                        <dt className="text-ink-faint">Activation code</dt>
+                        <dd className="break-all font-mono text-ink">{s.activationCode}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="text-ink-faint">ICCID</dt>
+                      <dd className="font-mono text-ink-soft">{s.iccid}</dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-ink-faint">The QR codes and installation steps were emailed to your customer. Anyone with a QR code can install that eSIM, once: share it only with your customer.</p>
+          </>
+        ) : (
+          <p className="text-ink-soft">{e.delivery === 'FAILED' ? 'Delivery failed; YatraHyve’s team is on it.' : 'The QR code appears here once the eSIM is delivered (straight after payment).'}</p>
+        )}
+      </div>
+    </Panel>
+  );
+}
 const BEFORE_TICKET = ['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', ...PAYABLE, 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'];
 const REFUND_STATUS: Record<string, string> = { REQUESTED: 'waiting for YatraHyve Finance', PENDING: 'approved, being paid', PROCESSED: 'paid', REJECTED: 'declined' };
 const CANCELLATION_STATUS: Record<string, string> = { REQUESTED: 'requested, YatraHyve is handling it', APPROVED: 'done', REJECTED: 'declined' };
@@ -52,7 +108,9 @@ function PayPanel({ detail, onPaid }: { detail: B2bBookingDetail; onPaid: (d: B2
       <div className="space-y-4 p-4">
         {left != null && (
           <Note tone={left < 10 ? 'warning' : 'info'} icon={<Clock className="h-4 w-4" />}>
-            {left > 0 ? `Seats are held for ${left} more minute${left === 1 ? '' : 's'}. Pay before then or the hold is released.` : 'The hold has expired. Search again to book.'}
+            {left > 0
+              ? `${b.productType === 'ESIM' ? 'The price is' : 'Seats are'} held for ${left} more minute${left === 1 ? '' : 's'}. Pay before then or the hold is released.`
+              : 'The hold has expired. Search again to book.'}
           </Note>
         )}
         <ErrorNote msg={err} />
@@ -69,7 +127,7 @@ function PayPanel({ detail, onPaid }: { detail: B2bBookingDetail; onPaid: (d: B2
                 <input type="radio" name="method" className="mt-1" value={m.code} checked={choice === m.code} disabled={!m.available} onChange={() => setChoice(m.code)} />
                 <span className="min-w-0">
                   <span className="block font-semibold text-ink">{m.code === 'wallet' ? 'Agency wallet (balance and credit)' : m.name}</span>
-                  {m.reason ? <span className="block text-xs text-rhodo-700">{m.reason}</span> : m.code === 'wallet' && <span className="block text-xs text-ink-faint">Paid at once; the ticket is issued straight after.</span>}
+                  {m.reason ? <span className="block text-xs text-rhodo-700">{m.reason}</span> : m.code === 'wallet' && <span className="block text-xs text-ink-faint">Paid at once; the {b.productType === 'ESIM' ? 'eSIM is delivered' : 'ticket is issued'} straight after.</span>}
                 </span>
               </label>
             ))}
@@ -234,7 +292,7 @@ export function BookingDetailPage() {
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-ink-faint">{b.productType === 'BUS' ? 'Bus' : 'Flight'} booking</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-ink-faint">{PRODUCT_LABEL[b.productType] ?? 'Flight'} booking</p>
           <h1 className="font-mono text-2xl font-extrabold text-ink">{b.reference}</h1>
           <p className="mt-1 text-sm text-ink-soft">
             Booked {dt(b.createdAt)} by {d.bookedBy.name ?? '—'}
@@ -253,7 +311,7 @@ export function BookingDetailPage() {
             ? 'Checking the payment with the gateway…'
             : b.status === 'PAYMENT_FAILED'
               ? 'The payment didn’t go through. You can try again.'
-              : PAYABLE.includes(b.status)
+              : payable(b)
                 ? 'We haven’t received the payment yet.'
                 : 'Payment received.'}
           <button type="button" className="ml-2 font-semibold underline" onClick={() => setParams({}, { replace: true })}>
@@ -264,15 +322,19 @@ export function BookingDetailPage() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
-          {PAYABLE.includes(b.status) && can('b2b.booking.create') && <PayPanel detail={d} onPaid={setD} />}
+          {payable(b) && can('b2b.booking.create') && <PayPanel detail={d} onPaid={setD} />}
           {b.status === 'PAYMENT_PENDING' && (
             <Btn variant="secondary" loading={checking} onClick={verify}>
               Check payment status
             </Btn>
           )}
-          {(b.status === 'PAYMENT_SUCCESS' || b.status === 'TICKET_ISSUANCE_PENDING') && <Note tone="info">Paid. The {b.productType === 'BUS' ? 'operator is confirming the seats' : 'airline is issuing the ticket'}; this page updates by itself.</Note>}
-          {b.status === 'TICKETING_FAILED' && <Note tone="warning">The ticket couldn’t be issued automatically. YatraHyve’s team is on it and will contact you.</Note>}
+          {(b.status === 'PAYMENT_SUCCESS' || b.status === 'TICKET_ISSUANCE_PENDING') && <Note tone="info">Paid. {b.productType === 'ESIM' ? 'The eSIM is being delivered' : b.productType === 'BUS' ? 'The operator is confirming the seats' : 'The airline is issuing the ticket'}; this page updates by itself.</Note>}
+          {b.status === 'TICKETING_FAILED' && <Note tone="warning">{b.productType === 'ESIM' ? 'The eSIM couldn’t be delivered yet. YatraHyve’s team is on it; if it can’t be delivered, the full amount goes back to your wallet.' : 'The ticket couldn’t be issued automatically. YatraHyve’s team is on it and will contact you.'}</Note>}
+          {state.justBooked && b.productType === 'ESIM' && payable(b) && <Note tone="success">Booked. Pay below and the eSIM is delivered straight away.</Note>}
 
+          {b.esim && <EsimPanel e={b.esim} />}
+
+          {!b.esim && (
           <Panel title={b.productType === 'BUS' ? 'Trip' : 'Flights'} flush>
             <div className="p-4">
               {b.bus ? (
@@ -305,7 +367,9 @@ export function BookingDetailPage() {
               )}
             </div>
           </Panel>
+          )}
 
+          {b.passengers.length > 0 && (
           <Panel title="Passengers" flush>
             <ul className="divide-y divide-line text-sm">
               {b.passengers.map((p) => {
@@ -321,6 +385,7 @@ export function BookingDetailPage() {
               })}
             </ul>
           </Panel>
+          )}
 
           <Panel
             title="Your customer"
@@ -399,7 +464,7 @@ export function BookingDetailPage() {
               {DOCS.includes(b.status) ? (
                 <li>
                   <a href={fileUrl(`/bookings/${b.reference}/eticket.pdf`)} className="inline-flex items-center gap-2 font-semibold text-brand-700 hover:underline">
-                    <Download className="h-4 w-4" aria-hidden /> E-ticket (PDF)
+                    {b.esim ? <Smartphone className="h-4 w-4" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} {b.esim ? 'eSIM details with QR codes (PDF)' : 'E-ticket (PDF)'}
                   </a>
                 </li>
               ) : BEFORE_TICKET.includes(b.status) ? (

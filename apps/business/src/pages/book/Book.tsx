@@ -6,6 +6,7 @@ import type { B2bProductCode, B2bProductView } from '@yatrahyve/shared';
 import { get, message } from '../../api';
 import { ErrorNote, Loading, Note, cx } from '../../ui';
 import { BusBooking } from './BusBooking';
+import { EsimBooking } from './EsimBooking';
 import { FlightBooking } from './FlightBooking';
 
 const SLUG: Record<B2bProductCode, string> = {
@@ -91,6 +92,8 @@ export function BookPage() {
             </Note>
           ) : current.code === 'BUS' ? (
             <BusBooking key="bus" />
+          ) : current.code === 'ESIM' ? (
+            <EsimBooking key="esim" />
           ) : (
             <FlightBooking key="flights" />
           )}

@@ -261,6 +261,8 @@ export const BOOKING_STEPS = ['Flight', 'Passengers', 'Review', 'Payment', 'Tick
 
 export const BUS_BOOKING_STEPS = ['Bus', 'Seats', 'Passengers', 'Payment', 'Ticket'] as const;
 
+export const ESIM_BOOKING_STEPS = ['Destination', 'Plan', 'Details', 'Payment', 'eSIM'] as const;
+
 export function Stepper({ current, className, steps = BOOKING_STEPS as readonly string[] }: { current: 0 | 1 | 2 | 3 | 4; className?: string; steps?: readonly string[] }) {
   return (
     <nav aria-label="Booking progress" className={className}>

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
 import { setMarketingConsent, unsubscribeStatus, unsubscribeWithToken } from '../modules/marketing/consent.service';
 import { db, schema } from '../db/client';
-import { AppError, productNotSupported } from '../core/errors';
+import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import {
   CUSTOMER_COOKIE,
@@ -28,8 +28,7 @@ import { rememberTravellers, sendVerificationCode, toProfile } from '../modules/
 import { handleCallback, initiatePayment, reportBankDeposit, verifyLatestForBooking } from '../modules/payments/payment.service';
 import { liveMethods, methodsForBooking } from '../modules/payments/payment-methods.service';
 import { searchFlights } from '../modules/search/search.service';
-import { renderETicket } from '../modules/tickets/eticket-pdf';
-import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
+import { renderTravelDocument } from '../modules/tickets/documents';
 import { DevGateway } from '../integrations/payments/dev.gateway';
 import { notify } from '../modules/notifications/notification.service';
 import { liveChatConfig } from '../modules/support/live-chat';
@@ -323,14 +322,10 @@ export function publicRoutes(): Router {
     '/bookings/:ref/eticket.pdf',
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
-      if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') {
-        throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed your seats.' : 'The e-ticket is available once the airline has issued your ticket.');
-      }
       const summary = await toCustomerSummary(req.ctx, b);
-      if (b.productType !== 'FLIGHT' && b.productType !== 'BUS') throw productNotSupported(b.productType, 'An e-ticket');
-      const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
+      const { pdf, filename } = await renderTravelDocument(b, summary);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(pdf);
     }),

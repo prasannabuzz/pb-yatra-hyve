@@ -243,7 +243,8 @@ describe('product switches', () => {
     expect(portalCat).toHaveLength(8);
     const views = (await ops.get('/api/admin/products')).body.products as ProductSwitchView[];
     expect(views.find((v) => v.code === 'BUS')!.suppliers).toMatchObject([{ code: 'mock-bus', mode: 'mock' }]);
-    expect(views.find((v) => v.code === 'ESIM')).toMatchObject({ built: false, milestone: '6.2' });
+    expect(views.find((v) => v.code === 'ESIM')).toMatchObject({ built: true, milestone: null });
+    expect(views.find((v) => v.code === 'ESIM')!.suppliers).toMatchObject([{ code: 'mock-esim', mode: 'mock' }]);
   });
 
   it('switches a product off per channel, with a reason, and the API enforces it', async () => {

@@ -123,7 +123,8 @@ const BUS_TRANSITIONS: Machine = {
  * The payment window uses `hold_expires_at`, so expiry works the same way as for holds.
  */
 const ESIM_TRANSITIONS: Machine = {
-  PASSENGER_DETAILS_SUBMITTED: ['PAYMENT_PENDING', 'CANCELLED', 'FAILED'],
+  // 6.2: an unpaid eSIM booking lapses at the end of its payment window like any other.
+  PASSENGER_DETAILS_SUBMITTED: ['PAYMENT_PENDING', 'CANCELLED', 'FAILED', 'EXPIRED'],
   PAYMENT_PENDING: ['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'EXPIRED'],
   PAYMENT_FAILED: ['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'EXPIRED', 'CANCELLED'],
   PAYMENT_SUCCESS: ['TICKET_ISSUANCE_PENDING'],
@@ -204,13 +205,14 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
     'ESIM',
     ESIM_TRANSITIONS,
     {
+      PASSENGER_DETAILS_SUBMITTED: 'Awaiting payment',
       PAYMENT_SUCCESS: 'Paid — preparing your eSIM',
       TICKET_ISSUANCE_PENDING: 'Paid — eSIM being prepared',
       TICKETED: 'eSIM ready',
       TICKETING_FAILED: 'eSIM delivery problem — our team is on it',
       EXPIRED: 'Payment window expired',
     },
-    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+    ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
   ),
   HOTEL: lifecycle(
     'HOTEL',

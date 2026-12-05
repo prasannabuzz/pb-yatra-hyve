@@ -1599,6 +1599,17 @@ const routes: [string, RegExp, H][] = [
       return { csv: reportCsv(r, view), filename: `yatrahyve-${view}-${r.period.from}-to-${r.period.to}.csv` };
     },
   ],
+  // 6.2: travel eSIM (design preview only: test inventory, nothing real).
+  ['GET', /^\/esim\/packages$/, () => {
+    const now = new Date().toISOString();
+    const row = (id: string, dest: string, name: string, data: string, days: number, usd: number, hidden = false) => ({ id, supplier: 'mock-esim', supplierPackageId: `test-${dest.toLowerCase()}-${days}days-${data.replace(' ', '').toLowerCase()}`, title: `${name} ${data} · ${days} days`, kind: 'LOCAL' as const, destination: dest, destinationName: name, countries: [dest], dataLabel: data, validityDays: days, supplierCurrency: 'USD', supplierPrice: usd, retailPrice: Math.round(usd * 1.25 * 100) / 100, consumerPrice: Math.round(usd * 137 + 150), active: true, hidden, hiddenReason: hidden ? 'Network outage reported' : null, syncedAt: now });
+    const items = [row('demo-esim-1', 'TH', 'Thailand', '1 GB', 7, 3.6), row('demo-esim-2', 'TH', 'Thailand', '5 GB', 15, 9.5), row('demo-esim-3', 'IN', 'India', '3 GB', 15, 6.5, true), row('demo-esim-4', 'JP', 'Japan', '10 GB', 30, 18)];
+    return { items, total: items.length, page: 1, pageSize: 50, counts: { onSale: 3, hidden: 1, inactive: 0 } };
+  }],
+  ['PUT', /^\/esim\/packages\/([\w-]+)\/visibility$/, () => ({ ok: true })],
+  ['GET', /^\/esim\/sync-runs$/, () => ({ runs: [{ id: 'demo-sync-1', supplier: 'mock-esim', startedAt: new Date(Date.now() - 3600_000).toISOString(), finishedAt: new Date(Date.now() - 3599_000).toISOString(), status: 'OK', added: 0, updated: 26, removed: 0, priceChanges: 0, error: null, triggeredBy: null }] })],
+  ['POST', /^\/esim\/sync$/, () => ({ results: [{ supplier: 'mock-esim', ok: true, added: 0, updated: 26, removed: 0, priceChanges: 0 }], runs: [] })],
+  ['GET', /^\/esim\/orders$/, () => ({ items: [], total: 0, page: 1, pageSize: 50 })],
   // 6.1: products and exchange rates (design preview only).
   ['GET', /^\/products$/, () => ({ products: demoProducts })],
   ['PUT', /^\/products\/([A-Z_]+)$/, (m, _q, b: any) => {

@@ -7,10 +7,10 @@
  */
 import type { PricingCalc } from './pricing';
 
-export const AGENCY_MARKUP_PRODUCTS = ['FLIGHT', 'BUS'] as const;
+export const AGENCY_MARKUP_PRODUCTS = ['FLIGHT', 'BUS', 'ESIM'] as const;
 export type AgencyMarkupProduct = (typeof AGENCY_MARKUP_PRODUCTS)[number];
 
-/** Per passenger (flights) or per seat (buses), NPR. */
+/** Per passenger (flights), per seat (buses) or per eSIM, NPR. */
 export interface AgencyMarkupLimit {
   productType: AgencyMarkupProduct;
   minAmount: number;
@@ -23,6 +23,7 @@ export interface AgencyMarkupLimit {
 export const BUILT_IN_MARKUP_LIMITS: Record<AgencyMarkupProduct, { minAmount: number; maxAmount: number }> = {
   FLIGHT: { minAmount: 0, maxAmount: 2000 },
   BUS: { minAmount: 0, maxAmount: 500 },
+  ESIM: { minAmount: 0, maxAmount: 1000 },
 };
 
 export interface AgencyMarkupRule {

@@ -44,8 +44,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ✅ Done |
 | **Step 6 — Additional travel products** | In progress |
 | 6.1 — Product foundations: new product types, supplier prices in foreign currency | ✅ Done |
-| 6.2 — Travel eSIM (Airalo) | ⏭ Next |
-| 6.3 — International flights | Pending |
+| 6.2 — Travel eSIM (Airalo) | ✅ Done |
+| 6.3 — International flights | ⏭ Next |
 | 6.4 — Hotels | Pending |
 | 6.5 — Tours and activities | Pending |
 | 6.6 — Travel insurance | Pending |
@@ -3576,3 +3576,91 @@ Hotels, eSIM and international flights in the portal wait for Step 6.
 **External dependencies:** none.
 
 **Next:** 6.2 — Travel eSIM (Airalo).
+
+## 6.2 — Travel eSIM (Airalo)
+
+**Completed** (see [esim.md](esim.md))
+- **eSIM supplier contract** `IEsimSupplier`, shaped after Airalo's partner API v2: catalogue, order, order lookup
+  by our reference, data usage.
+  - **Test supplier** `mock-esim` (26 plans, QR codes that can't be installed, everything marked as a test;
+    production refuses it). This is what bookings use today.
+  - **Airalo adapter** written from the public docs (token cache, paging, exact lookup match, error mapping,
+    timeouts and throttling treated as pending, secrets masked in the call log). **Off** until checked in
+    Airalo's sandbox (checklist in esim.md).
+- **Catalogue:** synced into `esim_packages` every 24 h, at boot for an empty supplier, and on demand; packages
+  no longer listed go inactive; an empty sync changes nothing. Operations can hide a package with a reason.
+- **Pricing:** dollar price × Finance's exchange rate (with buffer), then the `ESIM` pricing rules; agency
+  commission and agency markup per destination (limit NPR 0–1,000). No rate → not on sale.
+- **Consumer site:** eSIM tab on the home page, `/esim` (destination search, sort and coverage filters, plan
+  cards), checkout (1–5 eSIMs, coupons), booking page with a QR code per eSIM, SM-DP+ address, activation
+  code, ICCID, steps and the PDF. My bookings lists eSIMs.
+- **Business portal:** Book → Travel eSIM (destination, plan, customer, review, wallet payment), booking detail
+  with the QR codes, Pricing → eSIM markup per destination.
+- **Delivery job** `esim.deliver`: looks the order up before ordering (reference per attempt), retries
+  retryable failures, marks **TICKETING_FAILED** on a permanent refusal or when attempts run out. Operations can
+  retry (lookup first). The hourly `esim.refund-undelivered` schedule does a last lookup and then requests the
+  refund after 24 h. No cancellation after delivery.
+- **Activation codes** encrypted at rest; only the customer and the booking agency see them. Operations sees
+  ICCIDs and can check data usage.
+- **Notifications:** `ESIM_DELIVERED` (email with the eSIM PDF) and `ESIM_DELIVERY_DELAYED`.
+- **Operations → Travel eSIM:** Orders (by delivery state), Packages (search, hide/show, cost and consumer
+  price), Catalogue sync (history, Sync now). The booking page has an eSIM panel.
+
+**Database changes** (migration `0031_esim`)
+- New `esim_packages` (unique supplier + package id; kind and price checks; hidden-by staff),
+  `esim_sync_runs`, `booking_esims` (package snapshot, quantity 1–5, delivery state and attempts) and
+  `booking_esim_sims` (ICCID unique, encrypted activation details, position per booking).
+
+**API changes**
+- **New (consumer):** `GET /api/esim/destinations`, `GET /api/esim/packages`, `GET /api/esim/packages/:id`,
+  `POST /api/esim/bookings` (idempotent).
+- **New (portal):** `GET /api/b2b/esim/destinations`, `/esim/packages`, `/esim/packages/:id`,
+  `POST /api/b2b/esim/quote`, `POST /api/b2b/esim/bookings`.
+- **New (Operations, under `/api/admin`):** `GET /esim/packages`, `PUT /esim/packages/:id/visibility` (audited
+  `esim.package.hide` / `.show`), `GET /esim/sync-runs`, `POST /esim/sync` (audited `esim.sync`),
+  `GET /esim/orders`, `GET /bookings/:ref/esim/usage/:iccid`.
+- **Changed:** booking views add `esim`; the e-ticket endpoint returns the eSIM PDF for eSIM bookings; coupon
+  check accepts `esim`; agency markup accepts `ESIM` (destination only); the `ESIM` offering is built.
+- **Config:** `ESIM_MOCK_ENABLED`, `ESIM_PAYMENT_MINUTES`, `ESIM_DELIVERY_ATTEMPTS`, `ESIM_AUTO_REFUND_HOURS`,
+  `ESIM_SYNC_INTERVAL_HOURS`, `AIRALO_*`.
+
+**Tests:** 520 in 52 files (6.1 had 505). New: `esim.test.ts` (10), `test/unit/airalo-mapper.test.ts` (5).
+- **`esim.test.ts` (10):** catalogue and search; hide/show and sync rules; book, pay, deliver, email with PDF,
+  Operations can't see activation codes, usage, no cancel after delivery; cancel before payment; busy supplier →
+  failed → Operations retry with a new reference; permanent refusal, automatic refund, late delivery found by
+  lookup; coupon and product switch; portal wallet booking with the dollar ledger entry; the Airalo adapter
+  against a stubbed API (token once, paging, exact lookup, masking, timeout and throttling).
+- **Unit `airalo-mapper.test.ts` (5).**
+- **Updated:** route coverage, offerings (eSIM built), B2B catalogue, agency pricing limits; the circuit-breaker
+  test finds Buddha Air by code now that more than one supplier is listed.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 520/520.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with generated test staff and a test agency on that database only:
+  - consumer: eSIM tab, Thailand plans with the test note, checkout of 2 eSIMs, dev test payment, booking page
+    with two QR codes, codes, ICCIDs and the PDF button;
+  - portal: Book → Travel eSIM end to end with a wallet payment, booking detail with the QR code;
+  - Operations: Travel eSIM orders and packages, booking page with ICCIDs and the usage check, no activation
+    codes.
+  - **Fixed from the check:** flight wording on eSIM bookings (status "Awaiting payment" before payment,
+    "the eSIM is sent" payment notes, "The price is held", the portal commission note, the Operations booking
+    header, delivery card and supplier transaction label; the empty passengers table is hidden).
+
+**Also fixed:** report periods (statements, audit log, SLA, reconciliation, invoices) defaulted to the **UTC**
+date read as Nepal midnight, so between 00:00 and 05:45 Nepal time the default range left out everything since
+midnight. `period()` now takes today's date in Nepal time. Found because the suite was run at 01:35 Nepal time.
+
+**Outstanding / notes**
+- **Airalo is not live.** Nothing has been sent to Airalo; the sandbox checklist (docs/esim.md) must be run
+  first, including whether orders accept JSON or need a form body.
+- Not used yet: Airalo webhooks and asynchronous orders, top-ups.
+- The Operations price breakdown still says "2 × adult" for eSIM quantity (shared quote lines).
+- New dependency `qrcode` (QR images in the API and PDF); `npm audit` reports 4 moderate findings not yet
+  reviewed.
+- The dev database gets migration 0031 on the next API start (already applied this session).
+- No consumer demo-mode eSIM data.
+
+**External dependencies:** Airalo partner sandbox credentials (not yet provided).
+
+**Next:** 6.3 — International flights.

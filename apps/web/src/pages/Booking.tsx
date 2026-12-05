@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Armchair, Building2, Bus, MapPin, Navigation, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
+import { Armchair, Building2, Bus, MapPin, Navigation, CheckCircle2, Circle, Clock, Copy, CreditCard, Smartphone, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
 import { paymentMethodName, type BookingSummary, type CancellationQuote, type PaymentMethodOption } from '@yatrahyve/shared';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
-import { Alert, BUS_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, onRadioGroupKeys, Spinner, Stepper } from '../components/ui';
+import { Alert, BUS_BOOKING_STEPS, ESIM_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, onRadioGroupKeys, Spinner, Stepper } from '../components/ui';
 import { busQueryString } from '../lib/bus-store';
+import { EsimBookingPanel } from './Esim';
 import { BookingHelp, RefundTracker } from '../components/RefundTracker';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
@@ -46,18 +47,25 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const bankPending = b.payments.some((p) => p.status === 'PENDING' && p.bankTransfer);
   const tickets = b.passengers.flatMap((p) => p.tickets).filter((t) => t.ticketNumber);
   const bus = b.productType === 'BUS';
+  const esim = b.productType === 'ESIM' ? b.esim : null;
   const supplier = bus ? 'operator' : 'airline';
   // A bus hold has no PNR: the operator gives one only when the ticket is confirmed.
   const reservation: StepState = (b.pnr || bus) && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', 'FAILED'].includes(s) ? 'done' : s === 'FAILED' ? 'failed' : 'active';
   // An agency booking (5.4): the agency pays YatraHyve; the traveller settles with the agency.
   const viaAgency = !!b.bookedThrough && ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'TICKETED', 'CANCELLATION_REQUESTED', 'TICKETING_FAILED'].includes(s);
-  const payment: StepState = paid || viaAgency ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) ? 'active' : 'pending';
+  const payment: StepState = paid || viaAgency ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) || (esim && s === 'PASSENGER_DETAILS_SUBMITTED') ? 'active' : 'pending';
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
-  const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = [
+  const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = esim
+    ? [
+        { title: 'Plan', state: ['CANCELLED', 'EXPIRED'].includes(s) ? 'failed' : 'done', Icon: Smartphone, detail: `${esim.quantity} × ${esim.dataLabel}, ${esim.validityDays} days` },
+        { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : viaAgency ? `Paid through ${b.bookedThrough!.name}` : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After you choose a plan' },
+        { title: 'eSIM delivery', state: esim.delivery === 'DELIVERED' ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending', Icon: Ticket, detail: esim.delivery === 'DELIVERED' ? `${esim.sims.length} QR code${esim.sims.length > 1 ? 's' : ''} ready` : s === 'TICKETING_FAILED' ? 'Needs attention — payment safe' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'Getting your eSIM…' : ['REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Not delivered — refunded' : 'After payment' },
+      ]
+    : [
     { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>{bus ? 'Seats confirmed' : 'Seat held'} · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? (bus ? 'Seats could not be held' : 'Seat could not be held') : reservation === 'done' ? `Seats ${b.bus?.seats.map((x) => x.seatNumber).join(', ')} held` : `Waiting for the ${supplier}` },
     { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : viaAgency ? `Paid through ${b.bookedThrough!.name}` : b.bookedThrough && payment !== 'pending' ? `Through ${b.bookedThrough.name}` : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After reservation' },
     { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? (bus ? 'Operator is confirming…' : 'Airline is issuing…') : tickets.length && ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Ticket cancelled' : 'After payment' },
-  ];
+      ];
   return (
     <ol className="grid gap-3 sm:grid-cols-3" aria-label="Booking confirmations">
       {items.map(({ title, state, detail, Icon }) => (
@@ -189,7 +197,7 @@ export function BookingPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
   const verifyTicks = useRef(0);
-  const countdown = useCountdown(b && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status) ? b.holdExpiresAt : null);
+  const countdown = useCountdown(b && payStatuses(b).includes(b.status) ? b.holdExpiresAt : null);
   const paymentParam = query.get('payment');
 
   const load = useCallback(async () => {
@@ -224,7 +232,7 @@ export function BookingPage() {
 
   // Per-booking options (limits, time left on the hold); the site-wide list until they arrive.
   const [options, setOptions] = useState<PaymentMethodOption[] | null>(null);
-  const canPay = !!b && !b.bookedThrough && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status);
+  const canPay = !!b && !b.bookedThrough && payStatuses(b).includes(b.status);
   useEffect(() => {
     if (!canPay) return;
     let live = true;
@@ -296,15 +304,16 @@ export function BookingPage() {
   const chosen = methods.find((m) => m.code === method);
   // An agency booking (5.4) is paid, changed and cancelled through the agency, not here.
   const agency = b.bookedThrough ?? null;
-  const payable = !agency && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status) && !countdown?.expired;
+  const payable = !agency && payStatuses(b).includes(b.status) && !countdown?.expired;
   const issuing = ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(b.status);
   const stepIndex = ticketed || issuing ? 4 : 3;
   const paxCount = b.passengers.length;
   const bus = b.productType === 'BUS' ? b.bus : undefined;
   const supplier = bus ? 'operator' : 'airline';
   const supplierName = bus ? bus.operatorName : b.segments[0]?.airlineName;
-  const searchAgain = bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : '/';
-  const seatWord = bus && bus.seats.length > 1 ? 'seats' : 'seat';
+  const searchAgain = bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : b.productType === 'ESIM' ? '/esim' : '/';
+  const esim = b.productType === 'ESIM' ? b.esim : null;
+  const seatWord = esim ? 'price' : bus && bus.seats.length > 1 ? 'seats' : 'seat';
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -316,7 +325,7 @@ export function BookingPage() {
             <StatusPill status={b.status} label={b.statusLabel} />
           </div>
         </div>
-        <Stepper current={stepIndex as 3 | 4} steps={bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
+        <Stepper current={stepIndex as 3 | 4} steps={esim ? ESIM_BOOKING_STEPS : bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
@@ -351,7 +360,7 @@ export function BookingPage() {
           )}
 
           {/* -------- fare change / not yet reserved -------- */}
-          {!agency && b.status === 'PASSENGER_DETAILS_SUBMITTED' && (
+          {!agency && !esim && b.status === 'PASSENGER_DETAILS_SUBMITTED' && (
             <Alert
               tone="warning"
               title={fareChange ? 'The airline changed the fare' : 'Your seat is not on hold yet'}
@@ -381,14 +390,14 @@ export function BookingPage() {
             <Card as="section" className="no-print overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-cloud px-5 py-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Reservation confirmed · not yet ticketed</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">{esim ? 'Pay now · your eSIM is delivered straight after' : 'Reservation confirmed · not yet ticketed'}</p>
                   <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink">
                     <Wallet className="h-5 w-5 text-brand-600" /> Complete payment · {npr(b.totalAmount)}
                   </h2>
                 </div>
                 {countdown && (
                   <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold tabular', countdown.urgent ? 'bg-rhodo-50 text-rhodo-700' : 'bg-marigold-50 text-marigold-700')} aria-live="polite">
-                    <Clock className="h-4 w-4" aria-hidden /> {bus ? 'Seats' : 'Seat'} held for {countdown.label}
+                    <Clock className="h-4 w-4" aria-hidden /> {esim ? 'Price' : bus ? 'Seats' : 'Seat'} held for {countdown.label}
                   </span>
                 )}
               </div>
@@ -435,8 +444,8 @@ export function BookingPage() {
                       <p className="flex items-start gap-2 text-xs text-ink-faint">
                         <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
                         {chosen?.kind === 'bank_transfer'
-                          ? 'We’ll show the account to pay into. Your ticket is issued once our finance team sees the money arrive.'
-                          : 'You’ll be redirected to the provider. Your ticket is issued only after we verify the payment with them directly.'}
+                          ? `We’ll show the account to pay into. Your ${b.productType === 'ESIM' ? 'eSIM is sent' : 'ticket is issued'} once our finance team sees the money arrive.`
+                          : `You’ll be redirected to the provider. Your ${b.productType === 'ESIM' ? 'eSIM is sent' : 'ticket is issued'} only after we verify the payment with them directly.`}
                       </p>
                       <Button
                         variant="accent"
@@ -460,14 +469,14 @@ export function BookingPage() {
             </Card>
           )}
 
-          {countdown?.expired && ['RESERVED', 'PAYMENT_FAILED'].includes(b.status) && (
+          {countdown?.expired && ['RESERVED', 'PAYMENT_FAILED', ...(esim ? ['PASSENGER_DETAILS_SUBMITTED'] : [])].includes(b.status) && (
             <Alert tone="error" title={`Your ${seatWord} hold has expired`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
-              The {supplier} released the {seatWord}. No payment was taken.
+              {esim ? 'Choose the plan again to see today’s price.' : `The ${supplier} released the ${seatWord}.`} No payment was taken.
             </Alert>
           )}
           {b.status === 'EXPIRED' && (
             <Alert tone="error" title={`Your ${seatWord} hold has expired`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
-              {b.payments.some((p) => p.status === 'SUCCESS') ? 'A payment was received after expiry — our team will refund it.' : `The ${supplier} released the ${seatWord}. No payment was taken.`}
+              {b.payments.some((p) => p.status === 'SUCCESS') ? 'A payment was received after expiry — our team will refund it.' : esim ? 'No payment was taken. Choose the plan again to book.' : `The ${supplier} released the ${seatWord}. No payment was taken.`}
             </Alert>
           )}
 
@@ -478,19 +487,36 @@ export function BookingPage() {
               </span>
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Payment confirmed</p>
-                <p className="text-lg font-bold text-ink">Issuing your e-ticket…</p>
-                <p className="mt-0.5 text-sm text-ink-soft">We’re waiting for {supplierName} to confirm. This usually takes under a minute. You can safely close this page and find it later under Manage booking.</p>
+                <p className="text-lg font-bold text-ink">{esim ? 'Getting your eSIM…' : 'Issuing your e-ticket…'}</p>
+                <p className="mt-0.5 text-sm text-ink-soft">
+                  {esim ? 'We’re ordering it from the eSIM supplier. This usually takes under a minute; if the supplier is slow we keep trying and email you the QR code as soon as it’s ready.' : `We’re waiting for ${supplierName} to confirm. This usually takes under a minute.`} You can safely close this page and find it later under Manage booking.
+                </p>
               </div>
             </Card>
           )}
-          {b.status === 'TICKETING_FAILED' && (
+          {b.status === 'TICKETING_FAILED' && esim && (
+            <Alert tone="error" title="Your payment is safe — your eSIM is delayed">
+              The supplier couldn’t deliver your eSIM yet. Our operations team is on it; if it can’t be delivered, you get a full refund. Reference: {b.reference}.
+            </Alert>
+          )}
+          {b.status === 'TICKETING_FAILED' && !esim && (
             <Alert tone="error" title="Your payment is safe — ticketing needs attention">
               The {supplier} didn’t confirm your ticket automatically. Our operations team has been alerted and will either issue it or refund you in full. Reference: {b.reference}.
             </Alert>
           )}
 
           {/* -------- ticketed: boarding-pass style confirmation -------- */}
-          {ticketed && (
+          {ticketed && esim && (
+            <section className="flex items-center gap-3 rounded-[28px] bg-brand-900 p-6 text-white shadow-[var(--shadow-float)]">
+              <CheckCircle2 className="h-10 w-10 shrink-0 text-emerald-300" aria-hidden />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">eSIM ready</p>
+                <p className="text-xl font-extrabold">Scan the QR code to install. Have a great trip!</p>
+                <p className="text-sm text-brand-200">{b.ticketEmailSent ? `Also emailed to ${b.contact.email}` : 'Install it on Wi-Fi before you travel.'}</p>
+              </div>
+            </section>
+          )}
+          {ticketed && !esim && (
             <section className="overflow-hidden rounded-[28px] bg-brand-900 text-white shadow-[var(--shadow-float)]">
               <div className="flex flex-wrap items-center justify-between gap-4 p-6">
                 <div className="flex items-center gap-3">
@@ -539,7 +565,9 @@ export function BookingPage() {
             </section>
           )}
 
-          {/* -------- itinerary & passengers -------- */}
+          {/* -------- itinerary & passengers (eSIM: the plan and its QR codes) -------- */}
+          {esim && <EsimBookingPanel b={b} e={esim} />}
+          {!esim && (
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
               {bus ? <Bus className="h-5 w-5 text-brand-600" /> : <Plane className="h-5 w-5 text-brand-600" />} Itinerary
@@ -575,12 +603,14 @@ export function BookingPage() {
               ))}
             </ul>
           </Card>
+          )}
 
           {/* -------- cancellation & refund progress (2.4) -------- */}
           <RefundTracker b={b} />
 
           {/* -------- cancel -------- */}
-          {!agency && ['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED', 'TICKETED'].includes(b.status) && (
+          {/* A delivered eSIM can't be cancelled. */}
+          {!agency && ['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED', ...(esim ? [] : ['TICKETED'])].includes(b.status) && (
             <div className="no-print">
               {!cancelOpen ? (
                 <button onClick={() => setCancelOpen(true)} className="inline-flex min-h-10 items-center text-sm font-semibold text-ink-soft underline hover:text-rhodo-600">
@@ -611,7 +641,7 @@ export function BookingPage() {
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">
-              Fare breakdown <span className="text-sm font-normal text-ink-faint">· {paxCount} {bus ? 'seat' : 'traveller'}{paxCount > 1 ? 's' : ''}</span>
+              Fare breakdown <span className="text-sm font-normal text-ink-faint">· {esim ? esim.quantity : paxCount} {esim ? 'eSIM' : bus ? 'seat' : 'traveller'}{(esim ? esim.quantity : paxCount) > 1 ? 's' : ''}</span>
             </h2>
             <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} agencyBooking={!!agency} />
           </Card>
@@ -656,6 +686,9 @@ export function BookingPage() {
     </div>
   );
 }
+
+/** eSIMs are paid straight after choosing a plan; other products after the hold. */
+const payStatuses = (b: BookingSummary) => (b.productType === 'ESIM' ? ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'] : ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING']);
 
 function busPaxNote(bus: NonNullable<BookingSummary['bus']>, passengerId: string, gender: string) {
   const seat = bus.seats.find((x) => x.passengerId === passengerId);

@@ -35,6 +35,8 @@ function suppliersFor(ctx: AppContext, code: OfferingCode): SupplierAdapter[] {
       return ctx.airlines.configured();
     case 'BUS':
       return ctx.buses.configured();
+    case 'ESIM':
+      return ctx.esims.configured();
     default:
       return [];
   }

@@ -19,7 +19,7 @@ export function RefundTracker({ b }: { b: BookingSummary }) {
   const c = b.cancellation;
   const r = b.refund;
   if (!c && !r) return null;
-  const supplier = b.productType === 'BUS' ? 'operator' : 'airline';
+  const supplier = b.productType === 'BUS' ? 'operator' : b.productType === 'ESIM' ? 'eSIM supplier' : 'airline';
   const steps: { title: string; state: State; detail: string }[] = [];
 
   if (c) {

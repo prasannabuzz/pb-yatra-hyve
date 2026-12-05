@@ -218,6 +218,13 @@
       "when": 1796485578452,
       "tag": "0030_products_fx",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796488190777,
+      "tag": "0031_esim",
+      "breakpoints": true
     }
   ]
 }
