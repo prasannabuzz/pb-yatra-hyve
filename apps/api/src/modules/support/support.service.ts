@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
+  PRODUCT_LIFECYCLES,
   STATUS_LABELS,
   SUPPORT_CATEGORY_LABELS,
   SUPPORT_STATUS_LABELS,
   type BookingStatus,
+  type ProductType,
   type SupportCategory,
   type SupportMessageView,
   type SupportPriority,
@@ -55,7 +57,9 @@ async function travelDateOf(bookingId: string): Promise<string | null> {
     .limit(1);
   if (seg) return String(seg.d);
   const [bus] = await db().select({ d: schema.bookingBusTrips.departureDate }).from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, bookingId));
-  return bus ? String(bus.d) : null;
+  if (bus) return String(bus.d);
+  const [stay] = await db().select({ d: schema.bookingHotels.checkIn }).from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, bookingId));
+  return stay ? String(stay.d) : null;
 }
 
 /** Trips in the next two days, and money questions on cancelled bookings, go to the top of the queue. */
@@ -493,7 +497,9 @@ export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDeta
       const [bus] = seg ? [] : await db().select({ o: schema.bookingBusTrips.originName, d: schema.bookingBusTrips.destinationName }).from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, b.id));
       const leg = seg ?? bus;
       const [esim] = leg ? [] : await db().select({ d: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, b.id));
-      booking = { reference: b.reference, status: b.status, statusLabel: STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : null };
+      const [stay] = leg || esim ? [] : await db().select({ name: schema.bookingHotels.hotelName, city: schema.bookingHotels.city }).from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, b.id));
+      const life = PRODUCT_LIFECYCLES[b.productType as ProductType];
+      booking = { reference: b.reference, status: b.status, statusLabel: life?.labels[b.status as BookingStatus] ?? STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : stay ? `${stay.name}, ${stay.city}` : null };
     }
   }
   const links: SupportLinks = { cancellation: null, refund: null };

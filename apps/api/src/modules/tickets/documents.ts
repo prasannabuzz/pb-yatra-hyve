@@ -5,6 +5,7 @@ import { renderBusETicket } from './bus-eticket-pdf';
 import { renderEsimPdf } from './esim-pdf';
 import { renderETicket } from './eticket-pdf';
 import { renderIntlETicket } from './intl-eticket-pdf';
+import { renderHotelVoucher } from './hotel-voucher';
 
 /** The booking's travel document (e-ticket, eSIM details), once it exists. Explicit per product (6.1). */
 export async function renderTravelDocument(b: BookingRow, summary: BookingSummary): Promise<{ pdf: Buffer; filename: string }> {
@@ -13,12 +14,15 @@ export async function renderTravelDocument(b: BookingRow, summary: BookingSummar
       'CONFLICT',
       b.productType === 'ESIM'
         ? 'The eSIM details are available once your eSIM has been delivered.'
-        : b.productType === 'BUS'
+        : b.productType === 'HOTEL'
+          ? 'The hotel voucher is available once the hotel has confirmed your stay.'
+          : b.productType === 'BUS'
           ? 'The e-ticket is available once the operator has confirmed the seats.'
           : 'The e-ticket is available once the airline has issued the ticket.',
     );
   }
   if (b.productType === 'ESIM') return { pdf: await renderEsimPdf(summary), filename: `YatraHyve-eSIM-${b.reference}.pdf` };
+  if (b.productType === 'HOTEL') return { pdf: await renderHotelVoucher(summary), filename: `YatraHyve-Hotel-${b.reference}.pdf` };
   if (b.productType === 'BUS') return { pdf: await renderBusETicket(summary), filename: `YatraHyve-${b.reference}.pdf` };
   if (b.productType === 'FLIGHT' && summary.intlFlight) return { pdf: await renderIntlETicket(summary), filename: `YatraHyve-${b.reference}.pdf` };
   if (b.productType === 'FLIGHT') return { pdf: await renderETicket(summary), filename: `YatraHyve-${b.reference}.pdf` };

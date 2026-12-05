@@ -39,6 +39,8 @@ function suppliersFor(ctx: AppContext, code: OfferingCode): SupplierAdapter[] {
       return ctx.esims.configured();
     case 'FLIGHT_INTERNATIONAL':
       return ctx.intlFlights.configured();
+    case 'HOTEL':
+      return ctx.hotels.configured();
     default:
       return [];
   }

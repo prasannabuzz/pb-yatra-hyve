@@ -172,6 +172,8 @@ export interface BookingSummary {
   esim?: import('./esim').EsimBookingDetails | null;
   /** International flight bookings only (6.3): itinerary, fare rules, baggage, the supplier's order. */
   intlFlight?: import('./intl-flights').IntlFlightDetails | null;
+  /** Hotels (6.4). */
+  hotel?: import('./hotels').HotelBookingDetails | null;
   /** True only when the e-ticket email was actually delivered to the mail server. */
   ticketEmailSent: boolean;
 }

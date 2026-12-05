@@ -7,6 +7,7 @@ import { priceFlightSelection } from '../modules/bookings/booking.service';
 import { priceBusSelection } from '../modules/buses/bus.service';
 import { priceEsimSelection } from '../modules/esim/esim.service';
 import { priceIntlSelection } from '../modules/intl-flights/intl-flights.service';
+import { priceHotelSelection } from '../modules/hotels/hotels.service';
 import { previewCoupon } from '../modules/pricing/coupons.service';
 
 const CODE = z.string().trim().min(1, 'Enter a code').max(40);
@@ -21,8 +22,9 @@ const checkSchema = z
     esim: z.object({ packageId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(MAX_ESIMS_PER_BOOKING) }).optional(),
     /** International flight offer (6.3). */
     intl: z.object({ offerId: z.string().uuid() }).optional(),
+    hotel: z.object({ offerId: z.string().uuid() }).optional(),
   })
-  .refine((b) => [b.flight, b.bus, b.esim, b.intl].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats or an eSIM first', path: ['flight'] });
+  .refine((b) => [b.flight, b.bus, b.esim, b.intl, b.hotel].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats, an eSIM or a hotel room first', path: ['flight'] });
 
 /**
  * Checkout coupon check (4.1): what a code would take off the trip the customer is about to book. Holds
@@ -46,6 +48,8 @@ export function couponRoutes(): Router {
           ? await priceBusSelection(req.ctx, body.bus, owner)
           : body.intl
             ? await priceIntlSelection(req.ctx, body.intl.offerId, owner)
+            : body.hotel
+              ? await priceHotelSelection(req.ctx, body.hotel.offerId, owner)
             : await priceEsimSelection(req.ctx, body.esim!, owner);
       const check = await previewCoupon(body.code, sel.target, sel.priced, { userId: owner.userId, email: body.email ?? null }, sel.currency);
       res.json({ coupon: check });

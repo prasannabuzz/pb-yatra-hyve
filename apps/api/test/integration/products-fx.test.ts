@@ -86,7 +86,8 @@ afterAll(async () => h.close());
 describe('product types', () => {
   it('gives hotels, rentals and insurance a confirm-on-payment lifecycle and tours a place hold', () => {
     for (const p of ['HOTEL', 'RENTAL', 'INSURANCE'] as const) {
-      expect(PRODUCT_LIFECYCLES[p].holdStatuses).toEqual(['PAYMENT_PENDING', 'PAYMENT_FAILED']);
+      // Awaiting payment (6.4): the payment window runs from booking, so it expires like a hold.
+      expect(PRODUCT_LIFECYCLES[p].holdStatuses).toEqual(['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_PENDING', 'PAYMENT_FAILED']);
       expect(canTransition('PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_PENDING', p)).toBe(true);
       expect(canTransition('PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', p)).toBe(false);
       expect(canTransition('TICKETED', 'CANCELLATION_REQUESTED', p)).toBe(true);
@@ -100,8 +101,8 @@ describe('product types', () => {
 
   it('accepts the new types in the database and never sends them down the flight path', async () => {
     const b = await unpaidFlight();
-    const [row] = await db().update(schema.bookings).set({ productType: 'HOTEL' }).where(eq(schema.bookings.reference, b.reference)).returning();
-    expect(row.productType).toBe('HOTEL');
+    const [row] = await db().update(schema.bookings).set({ productType: 'RENTAL' }).where(eq(schema.bookings.reference, b.reference)).returning();
+    expect(row.productType).toBe('RENTAL');
     await expect(db().update(schema.bookings).set({ productType: 'CRUISE' }).where(eq(schema.bookings.id, row.id))).rejects.toThrow();
     const r = await getBookingByRef(b.reference);
     await expect(cancelAnyBooking(h.ctx, r, null, { type: 'system' })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
@@ -238,7 +239,8 @@ describe('product switches', () => {
     const p = (await h.get('/api/products')).body.products as OfferingView[];
     expect(p.map((x) => x.code)).toEqual(['FLIGHT_DOMESTIC', 'BUS', 'FLIGHT_INTERNATIONAL', 'ESIM', 'HOTEL', 'TOUR', 'INSURANCE', 'RENTAL']);
     expect(p.find((x) => x.code === 'BUS')).toMatchObject({ available: true, reasonCode: null });
-    expect(p.find((x) => x.code === 'HOTEL')).toMatchObject({ available: false, reasonCode: 'NOT_BUILT', reason: 'Coming soon.' });
+    expect(p.find((x) => x.code === 'HOTEL')).toMatchObject({ available: true, reasonCode: null });
+    expect(p.find((x) => x.code === 'TOUR')).toMatchObject({ available: false, reasonCode: 'NOT_BUILT', reason: 'Coming soon.' });
     const portalCat = (await portal.get('/api/b2b/catalog')).body.products as OfferingView[];
     expect(portalCat).toHaveLength(8);
     const views = (await ops.get('/api/admin/products')).body.products as ProductSwitchView[];

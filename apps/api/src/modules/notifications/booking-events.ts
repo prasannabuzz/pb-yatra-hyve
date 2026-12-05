@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
-import type { BookingStatus } from '@yatrahyve/shared';
+import { BOARD_LABELS, type BoardType, type BookingStatus } from '@yatrahyve/shared';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { env } from '../../config/env';
 import { notify } from './notification.service';
@@ -23,6 +23,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
     .orderBy(asc(schema.bookingSegments.departureDate), asc(schema.bookingSegments.departureTime));
   const [bus] = await tx.select().from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, bookingId));
   const [esim] = b.productType === 'ESIM' ? await tx.select().from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, bookingId)) : [];
+  const [hotel] = b.productType === 'HOTEL' ? await tx.select().from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, bookingId)) : [];
   const busSeats = bus ? await tx.select({ n: schema.bookingBusSeats.seatNumber }).from(schema.bookingBusSeats).where(eq(schema.bookingBusSeats.bookingId, bookingId)) : [];
   const itinerary = [
     ...segs.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate}${s.departureTime ? ` ${s.departureTime}` : ''}`),
@@ -32,6 +33,11 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
         ]
       : []),
     ...(esim ? [`${esim.packageTitle} (${esim.operatorName}), ${esim.quantity} eSIM${esim.quantity === 1 ? '' : 's'}`] : []),
+    ...(hotel
+      ? [
+          `${hotel.hotelName}, ${hotel.city}: ${hotel.checkIn} to ${hotel.checkOut} (${hotel.nights} night${hotel.nights === 1 ? '' : 's'}), ${hotel.roomName}, ${BOARD_LABELS[hotel.board as BoardType] ?? hotel.board}, ${(hotel.rooms as unknown[]).length} room${(hotel.rooms as unknown[]).length === 1 ? '' : 's'}`,
+        ]
+      : []),
   ].join('\n');
   /** First departure, flight or bus (for travel reminders). */
   const departure = segs[0]
@@ -60,10 +66,14 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
 const esimEvent = (from: BookingStatus, to: BookingStatus) =>
   to === 'TICKETED' ? ('ESIM_DELIVERED' as const) : to === 'TICKETING_FAILED' && from === 'TICKET_ISSUANCE_PENDING' ? ('ESIM_DELIVERY_DELAYED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' ? ('BOOKING_CANCELLED' as const) : null;
 
+/** Hotels (6.4): confirmed (with the voucher), cancelled after payment. Payment needs no message: confirmation follows at once. */
+const hotelEvent = (from: BookingStatus, to: BookingStatus) =>
+  to === 'TICKETED' && from !== 'CANCELLATION_REQUESTED' ? ('HOTEL_CONFIRMED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' && from !== 'PAYMENT_FAILED' ? ('BOOKING_CANCELLED' as const) : null;
+
 /** Booking status changes that customers hear about. */
 export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus, productType?: string) {
   const product = productType ?? (await tx.select({ p: schema.bookings.productType }).from(schema.bookings).where(eq(schema.bookings.id, bookingId)))[0]?.p;
-  const event = product === 'ESIM' ? esimEvent(from, to) : to === 'RESERVED'
+  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : to === 'RESERVED'
       ? ('BOOKING_CONFIRMED' as const)
       : to === 'PAYMENT_SUCCESS'
         ? ('PAYMENT_CONFIRMED' as const)

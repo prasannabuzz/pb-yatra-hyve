@@ -3,6 +3,7 @@ import type { AppContext } from '../../context';
 import { cancelBusBooking, quoteBusCancellation } from '../buses/bus.service';
 import { cancelEsimBooking } from '../esim/esim.service';
 import { isIntlBooking, quoteIntlCancellation } from '../intl-flights/intl-flights.service';
+import { cancelHotelBooking, quoteHotelCancellation } from '../hotels/hotels.service';
 import { cancelBooking } from './booking.service';
 import type { BookingRow } from './booking-view';
 import type { Actor } from '../../core/state-machine';
@@ -23,6 +24,8 @@ export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise
     if (q.reason === 'This operator cancels through our support team.') return { mode: 'REQUEST', reason: q.reason, ...empty };
     return { mode: 'NONE', reason: q.reason, ...empty };
   }
+  // Hotels (6.4): the supplier quotes its charge under the rate's policy.
+  if (b.productType === 'HOTEL') return quoteHotelCancellation(ctx, b);
   // International flights (6.3): the supplier quotes the void or refund.
   if (isIntlBooking(ctx, b)) return quoteIntlCancellation(ctx, b);
   // Domestic flights: no airline cancellation API; Operations handles the request under the fare rules.
@@ -34,5 +37,6 @@ export async function cancelAnyBooking(ctx: AppContext, b: BookingRow, reason: s
   if (b.productType === 'BUS') return cancelBusBooking(ctx, b.reference, reason, actor);
   if (b.productType === 'FLIGHT') return cancelBooking(ctx, b.reference, reason, actor);
   if (b.productType === 'ESIM') return cancelEsimBooking(b.reference, reason, actor);
+  if (b.productType === 'HOTEL') return cancelHotelBooking(ctx, b.reference, reason, actor);
   throw productNotSupported(b.productType, 'Cancelling online');
 }

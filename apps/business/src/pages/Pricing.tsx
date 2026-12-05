@@ -24,8 +24,10 @@ interface Place {
   label: string;
 }
 
-const PRODUCT_LABEL: Record<string, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses', ESIM: 'Travel eSIM' };
-const unit = (p: string) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : 'passenger');
+const PRODUCT_LABEL: Record<string, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses', ESIM: 'Travel eSIM', HOTEL: 'Hotels' };
+const unit = (p: string) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : p === 'HOTEL' ? 'room' : 'passenger');
+/** Products priced by destination only (no origin). */
+const destinationOnly = (p: string) => p === 'ESIM' || p === 'HOTEL';
 const route = (o: string | null, d: string | null) => (!o && !d ? 'Any route' : !o && d && !/^[A-Z]{3}$/.test(d) ? `Travelling to ${d}` : `${o ?? 'Anywhere'} → ${d ?? 'anywhere'}`);
 const amount = (calc: PricingCalc, value: number, p: string) => (calc === 'PERCENT' ? `${value}% of your price` : `${npr(value)} per ${unit(p)}`);
 
@@ -125,7 +127,7 @@ const blank: Form = { id: null, productType: 'FLIGHT', origin: '', destination: 
 
 /** Airports for flights, cities for buses, eSIM destinations: what a markup can be set on. */
 function usePlaces() {
-  const [places, setPlaces] = useState<Record<AgencyMarkupProduct, Place[]>>({ FLIGHT: [], BUS: [], ESIM: [] });
+  const [places, setPlaces] = useState<Record<AgencyMarkupProduct, Place[]>>({ FLIGHT: [], BUS: [], ESIM: [], HOTEL: [] });
   useEffect(() => {
     get<{ airports: { code: string; name: string; city?: string | null }[] }>('/airports')
       .then((r) => setPlaces((p) => ({ ...p, FLIGHT: r.airports.map((a) => ({ code: a.code, label: `${a.city ?? a.name} (${a.code})` })).sort((a, b) => a.label.localeCompare(b.label)) })))
@@ -135,6 +137,9 @@ function usePlaces() {
       .catch(() => undefined);
     get<{ destinations: { code: string; name: string }[] }>('/esim/destinations')
       .then((r) => setPlaces((p) => ({ ...p, ESIM: r.destinations.map((d) => ({ code: d.code.toUpperCase(), label: d.name })) })))
+      .catch(() => undefined);
+    get<{ destinations: { code: string; name: string; countryName: string }[] }>('/hotels/destinations')
+      .then((r) => setPlaces((p) => ({ ...p, HOTEL: r.destinations.map((d) => ({ code: d.code, label: `${d.name}, ${d.countryName}` })) })))
       .catch(() => undefined);
   }, []);
   return places;
@@ -279,12 +284,12 @@ function MarkupForm({ form, setForm, places, limit, busy, onSubmit }: { form: Fo
             </Select>
           )}
         </Field>
-        {form.productType !== 'ESIM' && (
+        {!destinationOnly(form.productType) && (
           <Field label="From" filter>
             {(p) => placeSelect(form.origin, (v) => set({ origin: v }), p)}
           </Field>
         )}
-        <Field label={form.productType === 'ESIM' ? 'Destination' : 'To'} filter>
+        <Field label={destinationOnly(form.productType) ? 'Destination' : 'To'} filter>
           {(p) => placeSelect(form.destination, (v) => set({ destination: v }), p)}
         </Field>
         <Field label="Markup type" required>
@@ -347,7 +352,7 @@ function PriceCheck() {
         <Field label="Product" filter>
           {(p) => (
             <Select {...p} value={q.productType} onChange={(e) => setQ({ ...q, productType: e.target.value as AgencyMarkupProduct, origin: '', destination: '' })}>
-              {AGENCY_MARKUP_PRODUCTS.filter((x) => x !== 'ESIM').map((x) => (
+              {AGENCY_MARKUP_PRODUCTS.filter((x) => !destinationOnly(x)).map((x) => (
                 <option key={x} value={x}>
                   {PRODUCT_LABEL[x]}
                 </option>

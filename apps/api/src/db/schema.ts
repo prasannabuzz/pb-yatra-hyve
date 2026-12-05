@@ -1016,6 +1016,96 @@ export const bookingEsimSims = pgTable(
   (t) => [uniqueIndex('booking_esim_sims_iccid_uq').on(t.iccid), uniqueIndex('booking_esim_sims_position_uq').on(t.bookingId, t.position)],
 );
 
+// ---------------------------------------------------------------- hotels (6.4)
+
+/**
+ * Hotel rates shown to a customer or an agency (6.4), one row per rate: what the browser books by id. The supplier's
+ * rate (with its rate key and cancellation charges), the hotel as shown, the search, and the rules and exchange rate
+ * its price came from, so booking charges exactly what was shown. Rows expire with the rate.
+ */
+export const hotelOffers = pgTable(
+  'hotel_offers',
+  {
+    id: id(),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    supplierHotelId: varchar('supplier_hotel_id', { length: 80 }).notNull(),
+    channel: varchar('channel', { length: 3 }).notNull(),
+    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'cascade' }),
+    query: jsonb('query').notNull(),
+    hotel: jsonb('hotel').notNull(),
+    rate: jsonb('rate').notNull(),
+    view: jsonb('view').notNull(),
+    pricing: jsonb('pricing').notNull(),
+    fx: jsonb('fx'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('hotel_offers_expires_idx').on(t.expiresAt), check('hotel_offers_channel_chk', sql`${t.channel} in ('B2C','B2B')`)],
+);
+
+/**
+ * The stay a hotel booking is for (one per booking), as booked: hotel, dates, room and board, the rooms with their
+ * lead guests, the cancellation charges in the supplier's currency, and the supplier's booking once confirmed.
+ */
+export const bookingHotels = pgTable(
+  'booking_hotels',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    supplierHotelId: varchar('supplier_hotel_id', { length: 80 }).notNull(),
+    hotelName: varchar('hotel_name', { length: 200 }).notNull(),
+    stars: integer('stars').notNull(),
+    address: varchar('address', { length: 300 }).notNull(),
+    city: varchar('city', { length: 120 }).notNull(),
+    country: varchar('country', { length: 2 }).notNull(),
+    destination: varchar('destination', { length: 20 }).notNull(),
+    phone: varchar('phone', { length: 40 }),
+    photo: text('photo'),
+    checkIn: date('check_in').notNull(),
+    checkOut: date('check_out').notNull(),
+    nights: integer('nights').notNull(),
+    checkInFrom: varchar('check_in_from', { length: 5 }).notNull(),
+    checkOutUntil: varchar('check_out_until', { length: 5 }).notNull(),
+    roomName: varchar('room_name', { length: 120 }).notNull(),
+    beds: varchar('beds', { length: 120 }),
+    board: varchar('board', { length: 20 }).notNull(),
+    /** The supplier's rate key; replaced when the rate check returns a new one. */
+    rateKey: text('rate_key').notNull(),
+    refundable: boolean('refundable').notNull(),
+    /** [{ adults, childAges, leadGuest: { title, firstName, lastName } }] in search order. */
+    rooms: jsonb('rooms').notNull(),
+    /** [{ from (ISO), amount }] in `supplier_currency`, the whole booking. */
+    cancellation: jsonb('cancellation').notNull(),
+    payAtHotel: jsonb('pay_at_hotel'),
+    specialRequests: varchar('special_requests', { length: 500 }),
+    nationality: varchar('nationality', { length: 2 }).notNull(),
+    supplierCurrency: varchar('supplier_currency', { length: 3 }).notNull(),
+    supplierTotal: numeric('supplier_total', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    testInventory: boolean('test_inventory').notNull().default(false),
+    hotelSnapshot: jsonb('hotel_snapshot').notNull(),
+    supplierBookingId: varchar('supplier_booking_id', { length: 80 }),
+    hotelConfirmation: varchar('hotel_confirmation', { length: 80 }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    /** Set when cancelled with the supplier: its reference, its charge and its refund (supplier currency). */
+    cancellationReference: varchar('cancellation_reference', { length: 80 }),
+    supplierCharge: numeric('supplier_charge', { precision: 12, scale: 2, mode: 'number' }),
+    supplierRefund: numeric('supplier_refund', { precision: 12, scale: 2, mode: 'number' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('booking_hotels_supplier_booking_uq').on(t.supplier, t.supplierBookingId),
+    index('booking_hotels_check_in_idx').on(t.checkIn),
+    check('booking_hotels_board_chk', sql`${t.board} in ('ROOM_ONLY','BED_AND_BREAKFAST','HALF_BOARD','FULL_BOARD','ALL_INCLUSIVE')`),
+    check('booking_hotels_nights_chk', sql`${t.nights} between 1 and 30 and ${t.checkOut} > ${t.checkIn}`),
+    check('booking_hotels_total_chk', sql`${t.supplierTotal} > 0`),
+    check('booking_hotels_stars_chk', sql`${t.stars} between 0 and 5`),
+  ],
+);
+
 export const reservations = pgTable(
   'reservations',
   {

@@ -15,7 +15,7 @@ policy, eSIM details).
 | --- | --- |
 | Flight | Held fare, payment, ticketing (unchanged) |
 | Bus, tour | Places held, payment, confirmation (tours hold places like seats) |
-| Hotel, rental, insurance | `CONFIRM_ON_PAYMENT_TRANSITIONS`: no hold; booked with the supplier after payment; cancellable once confirmed |
+| Hotel, rental, insurance | `CONFIRM_ON_PAYMENT_TRANSITIONS`: no hold; booked with the supplier after payment; cancellable once confirmed. "Awaiting payment" (`PASSENGER_DETAILS_SUBMITTED`) counts as a hold status, so an unpaid booking expires when its payment window ends (6.4) |
 
 Code that issues, reconciles, cancels or prints documents dispatches on the product explicitly. A product
 without its own handler yet gets `CAPABILITY_NOT_SUPPORTED` instead of being treated as a flight.
@@ -35,7 +35,8 @@ An offering is **available** on a channel (consumer site B2C, Business portal B2
 | No supplier open for it | `NO_SUPPLIER` |
 
 Today domestic flights use the configured airlines, buses the configured bus operators, eSIMs the eSIM
-suppliers and international flights the international flight suppliers (6.3); each later milestone adds its own
+suppliers, international flights the international flight suppliers (6.3) and hotels the hotel suppliers (6.4,
+[hotels.md](hotels.md)); each later milestone adds its own
 supplier lookup.
 
 **Switches** (Operations → **Products**, `product.manage`, Operations Manager by default):

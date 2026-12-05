@@ -101,6 +101,12 @@ const EnvSchema = z.object({
   /** Passports must be valid this many months after the trip (0 = until the end of the trip). */
   INTL_PASSPORT_VALIDITY_MONTHS: z.coerce.number().int().min(0).max(12).default(6),
 
+  // ---------- Hotels (6.4) ----------
+  /** The test hotel supplier (test inventory). Ignored in production, where it can never run. */
+  HOTELS_MOCK_ENABLED: bool(true),
+  /** How long an unpaid hotel booking waits for payment (the rate is checked again before booking). */
+  HOTEL_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

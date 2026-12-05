@@ -99,7 +99,7 @@ describe('B2B catalogue and search (5.2)', () => {
     const r = await booker.get('/api/b2b/catalog');
     expect(r.status).toBe(200);
     const by = Object.fromEntries(r.body.products.map((p: { code: string; available: boolean }) => [p.code, p.available]));
-    expect(by).toEqual({ FLIGHT_DOMESTIC: true, BUS: true, FLIGHT_INTERNATIONAL: true, HOTEL: false, ESIM: true, TOUR: false, INSURANCE: false, RENTAL: false });
+    expect(by).toEqual({ FLIGHT_DOMESTIC: true, BUS: true, FLIGHT_INTERNATIONAL: true, HOTEL: true, ESIM: true, TOUR: false, INSURANCE: false, RENTAL: false });
   });
 
   it('prices flights for the agency: B2B markup and its commission; the consumer site is unchanged', async () => {

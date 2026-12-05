@@ -1,5 +1,5 @@
 import type {
-  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse } from '@yatrahyve/shared';
+  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -79,6 +79,15 @@ export interface IntlPassengerInput {
   document: { type: 'PASSPORT'; number: string; country: string; expiry: string };
 }
 
+export interface HotelBookingRequest {
+  offerId: string;
+  rooms: { leadGuest: HotelGuestInput }[];
+  nationality: string;
+  specialRequests?: string | null;
+  contact: { name: string; email: string; phone: string };
+  couponCode?: string | null;
+}
+
 export interface IntlBookingRequest {
   offerId: string;
   passengers: IntlPassengerInput[];
@@ -125,7 +134,7 @@ export const api = {
     request<BusSearchResponse>('GET', `/bus/search?${new URLSearchParams({ origin: p.origin, destination: p.destination, date: p.date })}`),
   busSeats: (tripId: string) => request<BusSeatLayout>('GET', `/bus/trips/${encodeURIComponent(tripId)}/seats`),
   /** Checks a promo code against the trip about to be booked (4.1/4.2). Holds nothing. */
-  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] }; esim?: { packageId: string; quantity: number }; intl?: { offerId: string } }) =>
+  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] }; esim?: { packageId: string; quantity: number }; intl?: { offerId: string }; hotel?: { offerId: string } }) =>
     request<{ coupon: CouponCheck }>('POST', '/coupons/check', body),
   createBusBooking: (body: BusBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/bus/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   // Travel eSIM (6.2).
@@ -135,6 +144,11 @@ export const api = {
   createEsimBooking: (body: { packageId: string; quantity: number; contact: { name: string; email: string; phone: string }; couponCode?: string | null }, idempotencyKey: string) =>
     request<{ booking: BookingSummary }>('POST', '/esim/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   // International flights (6.3).
+  hotelDestinations: () => request<{ destinations: HotelDestination[] }>('GET', '/hotels/destinations'),
+  hotelSearch: (q: HotelSearchRequest) => request<HotelSearchResponse>('POST', '/hotels/search', q),
+  hotelRates: (hotelId: string, q: HotelSearchRequest) => request<HotelRatesResponse>('POST', `/hotels/${encodeURIComponent(hotelId)}/rates`, q),
+  hotelCheck: (offerId: string) => request<HotelRateCheck>('POST', `/hotels/rates/${encodeURIComponent(offerId)}/check`, {}),
+  createHotelBooking: (body: HotelBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/hotels/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   intlPlaces: () => request<{ airports: Airport[] }>('GET', '/intl-flights/places'),
   intlSearch: (q: IntlSearchRequest) => request<IntlSearchResponse>('POST', '/intl-flights/search', q),
   intlPrice: (offerId: string) => request<IntlPriceCheck>('POST', `/intl-flights/offers/${encodeURIComponent(offerId)}/price`, {}),

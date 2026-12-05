@@ -145,7 +145,8 @@ const ESIM_TRANSITIONS: Machine = {
  * cancelled under the supplier's terms (a hotel's deadline, an insurer's free-look period).
  */
 const CONFIRM_ON_PAYMENT_TRANSITIONS: Machine = {
-  PASSENGER_DETAILS_SUBMITTED: ['PAYMENT_PENDING', 'CANCELLED', 'FAILED'],
+  // 6.4: an unpaid booking lapses at the end of its payment window, as an eSIM does.
+  PASSENGER_DETAILS_SUBMITTED: ['PAYMENT_PENDING', 'CANCELLED', 'FAILED', 'EXPIRED'],
   PAYMENT_PENDING: ['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'EXPIRED'],
   PAYMENT_FAILED: ['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'EXPIRED', 'CANCELLED'],
   PAYMENT_SUCCESS: ['TICKET_ISSUANCE_PENDING'],
@@ -218,6 +219,7 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
     'HOTEL',
     CONFIRM_ON_PAYMENT_TRANSITIONS,
     {
+      PASSENGER_DETAILS_SUBMITTED: 'Awaiting payment',
       PAYMENT_SUCCESS: 'Paid — confirming with the hotel',
       TICKET_ISSUANCE_PENDING: 'Paid — awaiting hotel confirmation',
       TICKETED: 'Hotel confirmed',
@@ -225,7 +227,7 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
       CANCELLATION_REQUESTED: 'Cancellation requested',
       EXPIRED: 'Payment window expired',
     },
-    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+    ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
   ),
   // Tours hold places on a departure, like bus seats, while the customer pays.
   TOUR: lifecycle(
@@ -253,7 +255,7 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
       CANCELLATION_REQUESTED: 'Cancellation requested',
       EXPIRED: 'Payment window expired',
     },
-    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+    ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
   ),
   RENTAL: lifecycle(
     'RENTAL',
@@ -266,7 +268,7 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
       CANCELLATION_REQUESTED: 'Cancellation requested',
       EXPIRED: 'Payment window expired',
     },
-    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+    ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
   ),
 };
 

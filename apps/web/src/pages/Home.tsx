@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Bus, Globe2, Smartphone, Plane, Sparkles, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { ArrowRight, BadgeCheck, BedDouble, Bus, Globe2, Smartphone, Plane, Sparkles, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
 import { articleFormat, articlePath, type HomeSection, type HomeSectionKey, type PublicEntry, type PublicHomepage } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
@@ -8,6 +8,7 @@ import { SearchForm } from '../components/SearchForm';
 import { BusSearchForm, useBusAvailability, useBusCities } from '../components/BusSearchForm';
 import { EsimSearchForm, useEsimAvailability } from '../components/EsimSearchForm';
 import { IntlSearchForm, useIntlAvailability } from '../components/IntlSearchForm';
+import { HotelSearchForm, useHotelAvailability } from '../components/HotelSearchForm';
 import { onRadioGroupKeys, SectionTitle } from '../components/ui';
 import { CmsImg, CmsLink, CmsPicture, FeatureIcon, PromoCard } from '../components/CmsBlocks';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
@@ -69,9 +70,10 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
   const busOpen = available && hp?.hero?.data.busSearch !== false;
   const esimOpen = useEsimAvailability().available;
   const intlOpen = useIntlAvailability().available;
+  const hotelOpen = useHotelAvailability().available;
   const [chosen, setMode] = useHomeProduct();
   const fallback: Product = busOpen && hp?.hero?.data.defaultProduct === 'bus' ? 'bus' : 'flight';
-  const mode: Product = chosen === 'bus' ? (busOpen ? 'bus' : fallback) : chosen === 'esim' ? (esimOpen ? 'esim' : fallback) : chosen === 'intl' ? (intlOpen ? 'intl' : fallback) : (chosen ?? fallback);
+  const mode: Product = chosen === 'bus' ? (busOpen ? 'bus' : fallback) : chosen === 'esim' ? (esimOpen ? 'esim' : fallback) : chosen === 'intl' ? (intlOpen ? 'intl' : fallback) : chosen === 'hotel' ? (hotelOpen ? 'hotel' : fallback) : (chosen ?? fallback);
   const busQuick = useBusQuickSearch();
   const busRoutes = useBusRoutes(hp?.routes);
   const flightRoutes = hp?.routes.filter((r) => !isBus(r)) ?? [];
@@ -114,8 +116,8 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
         </div>
         {/* Search is part of the booking app, not CMS content. Buses appear only while a bus supplier is open. */}
         <div className="relative z-10 mt-8 sm:mt-10">
-          {(busOpen || esimOpen || intlOpen) && <ProductTabs value={mode} onChange={setMode} bus={busOpen} esim={esimOpen} intl={intlOpen} />}
-          {mode === 'bus' ? <BusSearchForm /> : mode === 'esim' ? <EsimSearchForm /> : mode === 'intl' ? <IntlSearchForm /> : <SearchForm />}
+          {(busOpen || esimOpen || intlOpen || hotelOpen) && <ProductTabs value={mode} onChange={setMode} bus={busOpen} esim={esimOpen} intl={intlOpen} hotel={hotelOpen} />}
+          {mode === 'bus' ? <BusSearchForm /> : mode === 'esim' ? <EsimSearchForm /> : mode === 'intl' ? <IntlSearchForm /> : mode === 'hotel' ? <HotelSearchForm /> : <SearchForm />}
         </div>
         {shortcuts && mode === 'bus' && !!busRoutes.length && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -662,13 +664,14 @@ export function HomePage() {
   );
 }
 
-type Product = 'flight' | 'intl' | 'bus' | 'esim';
+type Product = 'flight' | 'intl' | 'hotel' | 'bus' | 'esim';
 const PRODUCT_KEY = 'yatrahyve.home-product';
 
-function ProductTabs({ value, onChange, bus, esim, intl }: { value: Product; onChange: (v: Product) => void; bus: boolean; esim: boolean; intl: boolean }) {
+function ProductTabs({ value, onChange, bus, esim, intl, hotel }: { value: Product; onChange: (v: Product) => void; bus: boolean; esim: boolean; intl: boolean; hotel: boolean }) {
   const tabs: { v: Product; label: string; Icon: typeof Plane }[] = [
     { v: 'flight', label: intl ? 'Flights in Nepal' : 'Flights', Icon: Plane },
     ...(intl ? [{ v: 'intl' as const, label: 'International', Icon: Globe2 }] : []),
+    ...(hotel ? [{ v: 'hotel' as const, label: 'Hotels', Icon: BedDouble }] : []),
     ...(bus ? [{ v: 'bus' as const, label: 'Buses', Icon: Bus }] : []),
     ...(esim ? [{ v: 'esim' as const, label: 'Travel eSIM', Icon: Smartphone }] : []),
   ];
@@ -696,7 +699,7 @@ function useHomeProduct(): [Product | null, (p: Product) => void] {
   const [mode, setMode] = useState<Product | null>(() => {
     try {
       const v = sessionStorage.getItem(PRODUCT_KEY);
-      return v === 'bus' || v === 'flight' || v === 'esim' || v === 'intl' ? v : null;
+      return v === 'bus' || v === 'flight' || v === 'esim' || v === 'intl' || v === 'hotel' ? v : null;
     } catch {
       return null;
     }

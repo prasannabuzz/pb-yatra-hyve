@@ -70,6 +70,13 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     body: 'Namaste {{name}},\n\nWe’re sorry: we couldn’t get your eSIM from our supplier yet.\n\n{{itinerary}}\n\nOur team is on it. If we can’t deliver it within {{refundHours}} hours, we’ll refund you in full. You don’t need to do anything; we’ll email you either way.\n\n{{manageUrl}}' + SIGN,
   },
   {
+    event: 'HOTEL_CONFIRMED',
+    channel: 'EMAIL',
+    subject: 'Your hotel is confirmed ({{reference}})',
+    body: 'Namaste {{name}},\n\nThe hotel has confirmed your stay.\n\n{{itinerary}}\n\nConfirmation: {{pnr}}\nBooking: {{reference}}\n\nYour hotel voucher is attached: show it, with a photo ID, at check-in. The cancellation terms are on the voucher and in Manage booking:\n{{manageUrl}}' + SIGN,
+  },
+  { event: 'HOTEL_CONFIRMED', channel: 'SMS', body: 'YatraHyve: your hotel for {{reference}} is confirmed, ref {{pnr}}. {{manageUrl}}', enabled: false },
+  {
     event: 'BOOKING_CANCELLED',
     channel: 'EMAIL',
     subject: 'Booking {{reference}} is cancelled',

@@ -4,7 +4,7 @@ import { Download, Filter, X } from 'lucide-react';
 import { BOOKING_STATUSES, CHANNEL_LABELS, CHANNELS, PRODUCT_LABELS, PRODUCT_TYPES, STATUS_LABELS, statusLabel, type BookingStatus } from '@yatrahyve/shared';
 import { d, dt, get, npr } from '../api';
 import { Btn, DataTable, ErrorNote, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, type Column } from '../ui';
-import { travelOfRow, type BookingRow } from './Dashboard';
+import { routeText, travelOfRow, type BookingRow } from './Dashboard';
 
 /** Payment / ticket state implied by a booking status (used when the list endpoint omits them). */
 export function paymentOf(r: BookingRow) {
@@ -55,7 +55,7 @@ export const bookingColumns: Column<BookingRow>[] = [
     sort: (r) => `${travelOfRow(r)?.origin}${travelOfRow(r)?.destination}`,
     render: (r) => {
       const t = travelOfRow(r);
-      return t ? <span className="font-semibold" title={[t.originName, t.destinationName].filter(Boolean).join(' → ') || undefined}>{t.origin} {t.roundTrip ? '⇄' : '→'} {t.destination}</span> : '—';
+      return t ? <span className="font-semibold" title={[t.originName, t.destinationName].filter(Boolean).join(' → ') || undefined}>{routeText(t, false)}</span> : '—';
     },
   },
   {

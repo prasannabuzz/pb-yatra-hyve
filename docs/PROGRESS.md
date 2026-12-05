@@ -46,8 +46,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.1 — Product foundations: new product types, supplier prices in foreign currency | ✅ Done |
 | 6.2 — Travel eSIM (Airalo) | ✅ Done |
 | 6.3 — International flights | ✅ Done |
-| 6.4 — Hotels | ⏭ Next |
-| 6.5 — Tours and activities | Pending |
+| 6.4 — Hotels | ✅ Done |
+| 6.5 — Tours and activities | ⏭ Next |
 | 6.6 — Travel insurance | Pending |
 | 6.7 — Vehicle rentals | Pending |
 | 6.8 — Step 6 acceptance | Pending |
@@ -3755,3 +3755,99 @@ midnight. `period()` now takes today's date in Nepal time. Found because the sui
 **External dependencies:** a GDS or aggregator account (sandbox and production) and its billing arrangement.
 
 **Next:** 6.4 — Hotels.
+
+## 6.4 — Hotels
+
+**Completed** (see [hotels.md](hotels.md))
+- **Hotel contract** `IHotelSupplier` for a bedbank or channel manager: destinations, search by destination,
+  dates, rooms and guests (children's ages), hotel content (description, amenities, photos, house rules), room
+  rates with board and cancellation charges, rate check, booking, lookup by id and by our reference,
+  cancellation quote then cancel. New `HotelRegistry`, wired through `SupplierManager` (`of('HOTEL')`).
+- **Test supplier** `mock-hotels`: 9 cities (Kathmandu, Pokhara, Chitwan, New Delhi, Dubai, Bangkok, Singapore,
+  Kuala Lumpur, London), made-up hotels in USD, Standard/Deluxe/Family rooms by occupancy, boards by stars,
+  flexible (free until 3 days before) and non-refundable rates, Dubai city tax paid at the hotel, generated SVG
+  photos, fault injection. Never in production. **No live adapter**: checklist in the doc.
+- **Booking flow (confirm on payment):** rates stored with the pricing rules and exchange-rate snapshot; rate
+  check before booking (a higher price updates the stored rate); booking validates one lead guest per room and
+  duplicates; it starts "Awaiting payment" with a `HOTEL_PAYMENT_MINUTES` window and expires after it. Payment →
+  booked with the supplier: confirmed (supplier booking id and hotel confirmation number), unclear answers found
+  by our reference or left to reconciliation, refusals → `TICKETING_FAILED`. A price change at booking returns
+  `FARE_CHANGED` at the new price.
+- **Cancellation:** unpaid → cancelled; confirmed → the supplier's quote, free before the deadline, the
+  supplier's charge after it (converted at the booking's rate), our service fee kept; refund queued, ledger
+  synced. A refusal leaves the booking confirmed.
+- **Pricing:** per room (rules apply per room); agency markup per room by destination (default limit NPR
+  0–3,000); coupons for hotels.
+- **Voucher:** hotel voucher PDF on the shared voucher layout; **HOTEL_CONFIRMED** email with the voucher
+  attached (SMS template off).
+- **Consumer site:** "Hotels" tab on the home page; `/hotels` results with filters and sorting;
+  `/hotels/:hotelId` with photos, amenities, rooms and every rate's terms; `/hotels/checkout`; booking page stay
+  panel, payment, confirmation with the hotel's number and voucher, cancellation quote with "Hotel charge"; My
+  bookings show the hotel and dates; the fare table is per room.
+- **Business portal:** Book → Hotels (search, hotels with commission, rooms, lead guests and customer, review,
+  wallet payment); booking detail with the stay and voucher; hotel markups by destination on Pricing.
+- **Operations:** "Hotel" panel on the booking page; bookings list, dashboard and cancellation queue show
+  "Hotel, City" with the check-in date; markup limits for hotels.
+- **Lists and reports:** B2B bookings, agency commissions and support tickets label a stay "Hotel, City" with
+  the check-in as the travel date.
+- **Masking:** supplier logs mask lead guest names, contact details and special requests.
+
+**Database changes** (migration `0033_hotels`)
+- New `hotel_offers` (one row per searched rate: supplier, hotel, rate key, room, board, refundable,
+  cancellation charges, totals and currency, pricing and exchange-rate snapshot, query, expiry).
+- New `booking_hotels` (one per booking): hotel snapshot, stay, rate key, room and board, rooms with lead
+  guests, cancellation policy, pay-at-hotel taxes, requests, nationality, supplier currency and total, test flag,
+  supplier booking id (unique per supplier), hotel confirmation, confirmed at, cancellation reference, supplier
+  charge and refund, cancelled at.
+
+**API changes**
+- **New (consumer):** `GET /api/hotels/destinations`, `POST /api/hotels/search`,
+  `POST /api/hotels/:hotelId/rates`, `POST /api/hotels/rates/:id/check`, `POST /api/hotels/bookings`
+  (idempotent; audited `hotel.booking.create`).
+- **New (portal):** the same five under `/api/b2b/hotels/…` (booking audited `b2b.booking.create`).
+- **Changed:** booking views add `hotel`; ticketing, reconciliation, the cancellation quote and cancel, and
+  `eticket.pdf` dispatch hotel bookings; the coupon check accepts `hotel: { offerId }`; HOTEL is in the agency
+  markup products; `TravelLine.stay` in Operations lists; `ROOM_UNAVAILABLE` (409); HOTEL is built.
+- **Lifecycle:** for hotels, rentals and insurance, "Awaiting payment" can expire and counts as a hold status.
+- **Config:** `HOTELS_MOCK_ENABLED`, `HOTEL_PAYMENT_MINUTES` (30).
+
+**Tests:** 565 in 56 files (6.3 had 545). New: `hotels.test.ts` (15), `test/unit/hotels.test.ts` (5).
+- **Integration (15):** destinations and search in rupees at Finance's rate; bad stays and a supplier outage;
+  hotel page, rates and the rate check; Dubai pay-at-hotel tax; two rooms for a family confirmed after payment
+  with voucher and email; price change at booking; unclear answer found by reference, on-request left to
+  reconciliation, refusal → failed; unpaid cancel and payment-window expiry; free cancellation; charge inside
+  the deadline and non-refundable; refusal leaves the booking confirmed; coupon; portal wallet booking with
+  commission; masking; product switch.
+- **Unit (5):** nights and rooms labels, the cancellation policy in words (free, late, non-refundable), the test
+  supplier's deterministic per-room rates, occupancy and deadlines.
+- **Updated:** built offerings and the product list, the B2B catalogue, hotel hold statuses, markup limits.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 565/565.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a test USD rate and generated test staff and agency on that database only:
+  - consumer: Hotels tab, Dubai for two adults and a child, results, hotel page with photos and rates (AED city
+    tax), checkout, test payment, "Room confirmed" with the hotel's number, voucher PDF, cancellation quote and
+    cancellation with the refund in progress;
+  - portal: Chitwan, two rooms, lead guests and customer, review with commission, wallet payment, confirmed,
+    voucher link;
+  - Operations: bookings list with both stays, booking page with the hotel panel.
+  - **Fixed from the check:** the destination icon was hidden behind the select; addresses repeated the city;
+    the cancellation box said "ticket", "Operator charge" and had no supplier name; the terms still showed after
+    cancelling; "(optional)" on the portal's room counters; the portal's commission note; Operations labelled the
+    hotel's number "Supplier booking" and the reference "Airline transaction_id".
+
+**Outstanding / notes**
+- **No live supplier.** The adapter waits for a bedbank or channel manager; see the checklist (remote photos
+  will need the image host in the consumer and portal CSP).
+- Operations' price quote lists a room as "2 × adult"; the ledger and timeline still say "Ticket issued" /
+  "Issuing ticket" for a confirmed stay.
+- Travel reminders don't cover hotel stays yet; changes after booking go through support; the portal's "Check
+  a price" tool covers flights and buses only.
+- The dev database gets migration 0033 on the next API start (applied this session).
+- No consumer demo-mode data for hotels.
+
+**External dependencies:** a hotel supplier account (sandbox and production) and its payment terms (deposit or
+credit).
+
+**Next:** 6.5 — Tours and activities.

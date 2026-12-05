@@ -232,6 +232,13 @@
       "when": 1796501839633,
       "tag": "0032_intl_flights",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796505165479,
+      "tag": "0033_hotels",
+      "breakpoints": true
     }
   ]
 }

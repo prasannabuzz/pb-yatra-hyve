@@ -107,7 +107,7 @@ export async function expireHolds(now = new Date()): Promise<number> {
     }
     try {
       await db().transaction(async (tx) => {
-        await transition(tx, c.id, status, 'EXPIRED', { type: 'system' }, life.product === 'ESIM' ? 'Payment window expired' : 'Hold expired');
+        await transition(tx, c.id, status, 'EXPIRED', { type: 'system' }, life.product === 'ESIM' || status === 'PASSENGER_DETAILS_SUBMITTED' ? 'Payment window expired' : 'Hold expired');
         await tx.update(schema.reservations).set({ status: 'EXPIRED' }).where(and(eq(schema.reservations.bookingId, c.id), eq(schema.reservations.status, 'HELD')));
         // Bus seats on hold go back on sale on our side too.
         await tx

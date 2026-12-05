@@ -632,8 +632,8 @@ export interface LimitsView {
   defaults: AgencyMarkupLimit[];
   overrides: { agencyId: string; agencyName: string; productType: AgencyMarkupProduct; minAmount: number; maxAmount: number; updatedAt: string }[];
 }
-const PRODUCT_LABEL: Record<AgencyMarkupProduct, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses', ESIM: 'Travel eSIM' };
-const per = (p: AgencyMarkupProduct) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : 'passenger');
+const PRODUCT_LABEL: Record<AgencyMarkupProduct, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses', ESIM: 'Travel eSIM', HOTEL: 'Hotels' };
+const per = (p: AgencyMarkupProduct) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : p === 'HOTEL' ? 'room' : 'passenger');
 
 /** Edit one product's limits for an agency (`agencyId`) or the default for all (`null`). */
 export function LimitEditor({

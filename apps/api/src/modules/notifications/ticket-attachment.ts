@@ -3,6 +3,7 @@ import { renderETicket } from '../tickets/eticket-pdf';
 import { renderBusETicket } from '../tickets/bus-eticket-pdf';
 import { renderEsimPdf } from '../tickets/esim-pdf';
 import { renderIntlETicket } from '../tickets/intl-eticket-pdf';
+import { renderHotelVoucher } from '../tickets/hotel-voucher';
 import { registerAttachments } from './notification.service';
 
 /** The e-ticket PDF goes with every TICKET_ISSUED email, rendered fresh at delivery time. */
@@ -23,4 +24,13 @@ registerAttachments('ESIM_DELIVERED', async (ctx, o) => {
   if (row.productType !== 'ESIM') return undefined;
   const b = await toCustomerSummary(ctx, row);
   return [{ filename: `YatraHyve-eSIM-${b.reference}.pdf`, content: await renderEsimPdf(b), contentType: 'application/pdf' }];
+});
+
+/** Hotels (6.4): the hotel voucher goes with the "hotel confirmed" email. */
+registerAttachments('HOTEL_CONFIRMED', async (ctx, o) => {
+  if (!o.bookingId) return undefined;
+  const row = await getBookingById(o.bookingId);
+  if (row.productType !== 'HOTEL') return undefined;
+  const b = await toCustomerSummary(ctx, row);
+  return [{ filename: `YatraHyve-Hotel-${b.reference}.pdf`, content: await renderHotelVoucher(b), contentType: 'application/pdf' }];
 });

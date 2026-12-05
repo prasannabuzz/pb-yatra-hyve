@@ -12,7 +12,7 @@ export const OFFERINGS = [
   { code: 'BUS', productType: 'BUS', label: 'Buses', built: true, milestone: null },
   { code: 'FLIGHT_INTERNATIONAL', productType: 'FLIGHT', label: 'International flights', built: true, milestone: null },
   { code: 'ESIM', productType: 'ESIM', label: 'Travel eSIM', built: true, milestone: null },
-  { code: 'HOTEL', productType: 'HOTEL', label: 'Hotels', built: false, milestone: '6.4' },
+  { code: 'HOTEL', productType: 'HOTEL', label: 'Hotels', built: true, milestone: null },
   { code: 'TOUR', productType: 'TOUR', label: 'Tours and activities', built: false, milestone: '6.5' },
   { code: 'INSURANCE', productType: 'INSURANCE', label: 'Travel insurance', built: false, milestone: '6.6' },
   { code: 'RENTAL', productType: 'RENTAL', label: 'Vehicle rentals', built: false, milestone: '6.7' },

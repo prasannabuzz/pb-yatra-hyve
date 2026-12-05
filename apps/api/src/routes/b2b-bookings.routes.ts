@@ -25,6 +25,7 @@ import { esimBookingSchema, esimSearchSchema } from './esim.routes';
 import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelection, searchEsimPackages } from '../modules/esim/esim.service';
 import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlSearchSchema, reserveIntlBooking, searchIntlFlights } from '../modules/intl-flights/intl-flights.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
+import { checkHotelRate, createHotelBooking, hotelBookingSchema, hotelDestinations, hotelRates, hotelSearchSchema, searchHotels } from '../modules/hotels/hotels.service';
 
 /**
  * YatraHyve Business booking engine (5.2), mounted under /api/b2b. Approved agencies only (`requireAgency`).
@@ -63,6 +64,9 @@ const esimBooking = esimBookingSchema.omit({ couponCode: true }).extend({ custom
 
 /** International flights (6.3): travellers with passports; no consumer coupons. */
 const intlBooking = intlBookingSchema.omit({ couponCode: true }).extend(agencyCustomerFields).strict();
+
+/** Hotels (6.4): lead guests per room; a saved customer is the contact. No consumer coupons. */
+const hotelBooking = hotelBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
 
 /** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
 async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
@@ -323,6 +327,59 @@ export function b2bBookingRoutes(): Router {
         ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))),
         reservationError: reservationError ? { code: reservationError.code, message: reservationError.message, details: reservationError.details } : null,
       });
+    }),
+  );
+
+  // ---------------- hotels (6.4)
+  r.get(
+    '/hotels/destinations',
+    book,
+    requireOffering('HOTEL', 'B2B'),
+    asyncHandler(async (req, res) => {
+      res.json({ destinations: await hotelDestinations(req.ctx) });
+    }),
+  );
+  r.post(
+    '/hotels/search',
+    book,
+    requireOffering('HOTEL', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await searchHotels(req.ctx, parse(hotelSearchSchema, req.body), sale(req)));
+    }),
+  );
+  r.post(
+    '/hotels/:hotelId/rates',
+    book,
+    requireOffering('HOTEL', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await hotelRates(req.ctx, String(req.params.hotelId), parse(hotelSearchSchema, req.body), sale(req)));
+    }),
+  );
+  /** The rate check before booking; the rate comes back with the agency's commission and markup. */
+  r.post(
+    '/hotels/rates/:id/check',
+    book,
+    requireOffering('HOTEL', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await checkHotelRate(req.ctx, String(req.params.id), sale(req)));
+    }),
+  );
+  r.post(
+    '/hotels/bookings',
+    book,
+    requireOffering('HOTEL', 'B2B'),
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const { customerId, saveCustomer, ...body } = parse(hotelBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createHotelBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'HOTEL', rooms: body.rooms.length, customerId: customer?.id ?? null });
+      res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
     }),
   );
 

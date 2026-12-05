@@ -18,6 +18,7 @@ export const NOTIFICATION_EVENTS = [
   'TICKET_ISSUED',
   'ESIM_DELIVERED',
   'ESIM_DELIVERY_DELAYED',
+  'HOTEL_CONFIRMED',
   'BOOKING_CANCELLED',
   'REFUND_UPDATE',
   'TRAVEL_REMINDER',
@@ -77,6 +78,12 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'An eSIM couldn’t be delivered after every automatic attempt; Operations is looking into it',
     audience: 'customer',
     variables: { ...BOOKING_VARS, pnr: '', itinerary: 'Thailand 3 GB · 15 days (Test Siam Mobile), 1 eSIM', refundHours: '24' },
+  },
+  HOTEL_CONFIRMED: {
+    label: 'Hotel confirmed',
+    trigger: 'The hotel supplier confirms a paid hotel booking. The hotel voucher PDF is attached to emails.',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: 'HTL-4471902', itinerary: 'Hotel Yak & Yeti, Kathmandu: 2026-12-18 to 2026-12-21 (3 nights), Deluxe Room, Breakfast included, 1 room' },
   },
   BOOKING_CANCELLED: { label: 'Booking cancelled', trigger: 'A booking is cancelled', audience: 'customer', variables: BOOKING_VARS },
   REFUND_UPDATE: {

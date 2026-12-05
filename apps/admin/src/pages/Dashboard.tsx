@@ -52,6 +52,12 @@ export interface BookingRow {
   travel?: TravelLine | null;
 }
 
+/** A row's route in words: "KTM → PKR", or for a stay (6.4) "Hotel, City". */
+export function routeText(t: TravelLine, names = true): string {
+  if (t.stay) return `${t.stay.hotel}, ${t.stay.city}`;
+  return names ? `${t.originName ?? t.origin} → ${t.destinationName ?? t.destination}` : `${t.origin} ${t.roundTrip ? '⇄' : '→'} ${t.destination}`;
+}
+
 /** The travel line of a row, falling back to the first flight segment for older data. */
 export function travelOfRow(r: BookingRow): TravelLine | null {
   if (r.travel !== undefined) return r.travel;
@@ -199,7 +205,7 @@ export function DashboardPage() {
               columns={[
                 { key: 'ref', label: 'Booking', hideOnCard: true, render: (r) => <Link to={`/bookings/${r.reference}`} className="font-bold text-brand-700">{r.reference}</Link> },
                 { key: 'cust', label: 'Customer', render: (r) => r.contactName },
-                { key: 'route', label: 'Route', render: (r) => { const t = travelOfRow(r); return t ? `${t.originName ?? t.origin} → ${t.destinationName ?? t.destination}` : '—'; } },
+                { key: 'route', label: 'Route', render: (r) => { const t = travelOfRow(r); return t ? routeText(t) : '—'; } },
                 { key: 'amt', label: 'Amount', className: 'text-right', render: (r) => <span className="tabular">{npr(r.totalAmount)}</span> },
                 { key: 'st', label: 'Status', render: (r) => <Status s={r.status} /> },
                 { key: 'at', label: 'Created', render: (r) => <span className="text-ink-faint">{ago(r.createdAt)}</span> },
@@ -252,14 +258,14 @@ export function DashboardPage() {
               {departing.map((b) => {
                 const seg = b.segments.find((x) => x.departureDate === (depDay === 'today' ? todayNPT() : addDaysISO(todayNPT(), 1)));
                 const t = travelOfRow(b);
-                const sg = seg ? { departureTime: seg.departureTime, flightNumber: seg.flightNumber, origin: seg.origin, destination: seg.destination } : { departureTime: t?.departureTime, flightNumber: b.productType === 'BUS' ? 'Bus' : t?.detail, origin: t?.originName ?? t?.origin, destination: t?.destinationName ?? t?.destination };
+                const sg = seg ? { departureTime: seg.departureTime, flightNumber: seg.flightNumber, origin: seg.origin, destination: seg.destination } : { departureTime: t?.departureTime, flightNumber: b.productType === 'BUS' ? 'Bus' : t?.detail, origin: t?.originName ?? t?.origin, destination: t?.destinationName ?? t?.destination, stay: t?.stay ?? null };
                 return (
                   <li key={b.reference}>
                     <Link to={`/bookings/${b.reference}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-cloud">
                       <span className="w-12 text-sm font-extrabold tabular text-ink">{sg?.departureTime ?? '—'}</span>
                       <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800">{sg?.flightNumber}</span>
                       <span className="flex-1 truncate text-sm text-ink">
-                        {sg?.origin} → {sg?.destination} · {b.contactName}
+                        {'stay' in sg && sg.stay ? `${sg.stay.hotel}, ${sg.stay.city}` : `${sg?.origin} → ${sg?.destination}`} · {b.contactName}
                       </span>
                       <span className="text-xs text-ink-faint">{b.adults + b.children} pax</span>
                       <span className="hidden font-mono text-xs text-ink-faint sm:inline">{b.pnr}</span>

@@ -18,12 +18,15 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
 /** `total` is what is paid; a coupon (4.2) is shown as its own line, taken off the booking as a whole. */
 export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agencyBooking = false, international = false }: { breakdown: FareBreakdown[]; total: number; product?: string; coupon?: { code: string; discount: number } | null; agencyBooking?: boolean; international?: boolean }) {
   const bus = product === 'BUS';
+  // Hotels (6.4) are priced per room, like bus seats.
+  const hotel = product === 'HOTEL';
+  const unit = bus ? 'seat' : hotel ? 'room' : null;
   // Markup is shown with our service fee: to the traveller both are simply YatraHyve's fee.
   // Bookings made before pricing rules (1.4) have no markup/discount fields, hence `?? 0`.
   const rows: [string, (b: FareBreakdown) => number, 'minus' | 'plus'][] = [
-    [bus ? 'Seat fare' : 'Base fare', (b) => b.fareCharge, 'plus'],
+    [bus ? 'Seat fare' : hotel ? 'Room rate' : 'Base fare', (b) => b.fareCharge, 'plus'],
     ['Fuel surcharge', (b) => b.surcharge, 'plus'],
-    [bus ? 'Operator discount' : 'Airline discount', (b) => b.commission, 'minus'],
+    [bus ? 'Operator discount' : hotel ? 'Hotel discount' : 'Airline discount', (b) => b.commission, 'minus'],
     ['VAT (13%)', (b) => b.vat, 'plus'],
     ['GST', (b) => b.gst, 'plus'],
     [international ? 'Taxes and airport charges' : 'Passenger service charge', (b) => b.psc, 'plus'],
@@ -34,12 +37,12 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agency
   return (
     <div className="space-y-4 text-sm">
       {breakdown.map((b, i) => (
-        <div key={bus ? i : b.paxType}>
+        <div key={unit ? i : b.paxType}>
           <p className="mb-1.5 flex items-center justify-between font-bold text-ink">
             <span>
-              {bus ? 'Seat' : b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
+              {unit ? (unit === 'seat' ? 'Seat' : 'Room') : b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
             </span>
-            <span className="text-xs font-semibold text-ink-faint">{bus ? 'per seat' : 'per traveller'}</span>
+            <span className="text-xs font-semibold text-ink-faint">{unit ? `per ${unit}` : 'per traveller'}</span>
           </p>
           <dl className="space-y-1 text-ink-soft">
             {rows

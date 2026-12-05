@@ -4,6 +4,7 @@ import { MockBusSupplier } from '../buses/mock/mock-bus.supplier';
 import { AiraloEsimSupplier } from '../esim/airalo/airalo.provider';
 import { MockEsimSupplier } from '../esim/mock/mock-esim.supplier';
 import { MockIntlFlightSupplier } from '../flights-intl/mock/mock-intl-flights.supplier';
+import { MockHotelSupplier } from '../hotels/mock/mock-hotels.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -86,6 +87,16 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
     credentialFields: [],
     defaultEnabled: (env: Env) => env.INTL_FLIGHTS_MOCK_ENABLED && env.NODE_ENV !== 'production',
     build: () => new MockIntlFlightSupplier(),
+  },
+  {
+    // TEST INVENTORY: made-up hotels until a bedbank or channel manager is chosen (docs/hotels.md). Never on in production.
+    code: 'mock-hotels',
+    name: 'Test hotels (mock)',
+    productType: 'HOTEL',
+    adapter: 'mock-hotels-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.HOTELS_MOCK_ENABLED && env.NODE_ENV !== 'production',
+    build: () => new MockHotelSupplier(),
   },
 ];
 
