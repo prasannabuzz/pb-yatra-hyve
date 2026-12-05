@@ -43,10 +43,10 @@ export function PerformanceFigures({ p }: { p: SubAgentPerformance }) {
 }
 
 /** A temporary password, shown once. */
-export function TemporaryPassword({ email, password, onClose }: { email: string; password: string; onClose: () => void }) {
+export function TemporaryPassword({ email, password, onClose, title }: { email: string; password: string; onClose: () => void; title?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Note tone="success" title={`Account created for ${email}`}>
+    <Note tone="success" title={title ?? `Account created for ${email}`}>
       <p>Give them this temporary password. It won’t be shown again; they can change it with “Forgot password” after signing in.</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <code className="rounded-md bg-white px-2 py-1 font-mono text-sm font-bold text-ink ring-1 ring-line" aria-label="Temporary password">

@@ -43,6 +43,12 @@ The design preview (`/preview/admin`) builds facts from its demo bookings and us
 This is fine at current volumes (a 366-day window is a few thousand rows). If volumes grow by orders of
 magnitude, move to a nightly per-day summary table; the response shape wouldn't change.
 
+## Agencies' own reports (5.7)
+
+The Business portal's dashboard and reports use the same facts, filtered to one agency's B2B bookings (or its
+sub-agents'), and show only the agency's side: sales, commission, its markup, refunds. See
+[agency-reports.md](agency-reports.md).
+
 ## API
 
 All under `/api/admin`, `report.view`.

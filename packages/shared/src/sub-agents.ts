@@ -19,6 +19,7 @@ export const SUBAGENT_GRANTABLE_PERMISSIONS = [
   'b2b.wallet.topup',
   'b2b.markup.manage',
   'b2b.report.view',
+  'b2b.users.manage',
   'b2b.subagent.manage',
 ] as const satisfies readonly Permission[];
 export type SubAgentPermission = (typeof SUBAGENT_GRANTABLE_PERMISSIONS)[number];
@@ -34,6 +35,7 @@ export const DEFAULT_SUBAGENT_PERMISSIONS: readonly SubAgentPermission[] = [
   'b2b.wallet.topup',
   'b2b.markup.manage',
   'b2b.report.view',
+  'b2b.users.manage',
 ];
 
 export const SUBAGENT_PERMISSION_LABELS: Record<SubAgentPermission, string> = {
@@ -46,6 +48,7 @@ export const SUBAGENT_PERMISSION_LABELS: Record<SubAgentPermission, string> = {
   'b2b.wallet.topup': 'Top up and repay YatraHyve directly',
   'b2b.markup.manage': 'Set its own markup',
   'b2b.report.view': 'See its reports and commissions',
+  'b2b.users.manage': 'Manage its own staff accounts',
   'b2b.subagent.manage': 'Create sub-agents of its own',
 };
 

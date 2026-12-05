@@ -145,4 +145,4 @@ Migration `0027_agency_pricing`: `agency_markups`, `agency_markup_limits` (agenc
 - **Pricing rules a parent sets for its whole branch.** Sub-agents get the generic B2B rules, their own
   agency rules and their own markup, not the parent's rules. Commission sharing (5.6) is in
   [sub-agents.md](sub-agents.md).
-- **Commission on the B2B dashboard:** 5.7.
+- Commission is on the B2B dashboard and in Reports since 5.7 ([agency-reports.md](agency-reports.md)).

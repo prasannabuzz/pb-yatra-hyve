@@ -32,7 +32,8 @@ effective = role permissions ∩ allowed(sub) ∩ allowed(its parent, if that is
 - `b2b.subagent.manage` is removed at the deepest level.
 - A parent can only allow what it can do itself (`grantable`), and `b2b.subagent.manage` only when the
   sub-agent could still have sub-agents of its own.
-- Default for a new sub-agent: everything grantable except `b2b.subagent.manage`.
+- Default for a new sub-agent: everything grantable except `b2b.subagent.manage`. Since 5.7 that includes
+  `b2b.users.manage` (managing its own staff).
 - **If any ancestor is not APPROVED, the sub-agent's users are refused** with a message naming the parent.
   Suspending a parent stops its whole branch.
 
@@ -98,7 +99,7 @@ ticketed and its commission is credited (`BOOKING_TICKETED`), in the same transa
 - **Detail:** wallet tiles, transfers, credit limit, six months of figures, the sub-agent's bookings
   (read-only: only the sub-agent changes them), its statement as CSV, settings, users, details and history.
 - Users with `b2b.report.view` but not `b2b.subagent.manage` can read the list, details, bookings and statements
-  but change nothing (5.7 builds reports on them).
+  but change nothing. Reports → *By sub-agent* (5.7) puts them side by side.
 
 ## Suspension
 
@@ -133,5 +134,5 @@ balance, limit, credit in use and share).
 ## Not built yet
 
 - Emails to a sub-agent on creation or suspension (the parent passes on the temporary password).
-- The 5.4 commission report doesn't show shares; they appear on both statements. Reports by sub-agent are 5.7.
+- The 5.4 commission report doesn't show shares; they appear on both statements and in Reports → *By sub-agent* ([agency-reports.md](agency-reports.md)).
 - Pricing rules a parent sets for its whole branch; hierarchies deeper or wider than the env setting (Step 7).

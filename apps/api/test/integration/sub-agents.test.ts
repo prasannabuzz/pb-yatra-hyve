@@ -159,7 +159,7 @@ describe('Creating sub-agents (5.6)', () => {
     expect(me.user.agency.parentAgencyId).toBe(parentId);
     expect(me.user.permissions).toContain('b2b.booking.create');
     expect(me.user.permissions).not.toContain('b2b.subagent.manage');
-    expect(me.user.permissions).not.toContain('b2b.users.manage');
+    expect(me.user.permissions).toContain('b2b.users.manage'); // its own staff (5.7), unless the parent says otherwise
 
     // One level by default: a sub-agent can't have sub-agents, and Operations can't put one under it either.
     expect((await subAdmin.post('/api/b2b/subagents').set(H).send(newSub('Deep'))).status).toBe(403);

@@ -239,6 +239,8 @@ export interface SalesFact {
   productType: ProductType;
   channel: Channel;
   agencyId: string | null;
+  /** The agency user who made a B2B booking. */
+  agencyUserId: string | null;
   provider: string;
   status: string;
   pax: number;
@@ -248,6 +250,8 @@ export interface SalesFact {
   fee: number;
   discount: number;
   agencyCommission: number;
+  /** The agency's own markup (5.4), collected by the agency. */
+  agencyMarkup: number;
   supplierCommission: number;
   /** Reached TICKETED at some point. */
   sold: boolean;

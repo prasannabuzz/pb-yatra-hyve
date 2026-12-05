@@ -142,9 +142,10 @@ sub-agents with their wallets, credit and share. See [sub-agents.md](sub-agents.
   root and served sandboxed. Add a scanner before accepting files from unknown agencies at scale.
 - **No external check of the PAN/VAT number** (for example against the Inland Revenue Department). Staff verify
   it against the certificate.
-- **Agency staff management** in the portal (inviting users, roles) is 5.7. Until then Operations adds users
-  from the agency's page (*People → Add user*, with a temporary password the person replaces through *Forgot
-  your password?*).
+- **Invitations by email.** Since 5.7 the agency manages its own staff in the portal (**Staff**, see
+  [agency-reports.md](agency-reports.md)) and Operations can still add users from the agency's page (*People →
+  Add user*); either way the person gets a temporary password by hand and replaces it through *Forgot your
+  password?*.
 - **Creating an agency from Operations** is API only (`POST /api/admin/agencies`); agencies normally register
   themselves.
 

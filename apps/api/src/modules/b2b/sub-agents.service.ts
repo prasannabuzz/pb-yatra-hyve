@@ -112,7 +112,8 @@ export interface NewSubAgent {
   commissionSharePercent?: number;
 }
 
-const tempPassword = () => randomBytes(12).toString('base64url');
+/** A one-time password the creator passes on; the user replaces it with *Forgot password*. */
+export const tempPassword = () => randomBytes(12).toString('base64url');
 
 /** Can this agency have sub-agents (one more level below it)? */
 export async function canHaveSubAgents(agencyId: string, d: Tx | Db = db()) {

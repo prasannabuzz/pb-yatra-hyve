@@ -93,6 +93,8 @@ and since 5.1 `agency_documents`, `agency_contracts` and `agency_password_resets
 - **Every change is logged** with who made it (staff, or the agency user who sent the application) and the
   reason.
 - **Registration, documents, review, contracts and the Operations API:** [agencies.md](agencies.md).
+- **Agency staff (5.7):** agencies manage their own accounts with `b2b.users.manage` (roles, disable, new
+  temporary password), keeping an active Agency Admin. See [agency-reports.md](agency-reports.md#staff-staff-apib2bstaff).
 - **Sub-agents (5.6):** a sub-agent's users get their role's permissions limited to what its parent allows
   (`sub_agent_settings`), and are refused while any ancestor isn't APPROVED. See [sub-agents.md](sub-agents.md).
 - **Permission `b2b.profile.manage`** (edit the agency's details and documents) was added in 5.1. Agency Admin

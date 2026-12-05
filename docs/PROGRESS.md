@@ -34,15 +34,15 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 4.4 — SEO management | ✅ Done |
 | 4.5 — Marketing consent and email campaigns | ✅ Done |
 | 4.6 — CMS users and CMS acceptance | ✅ Done |
-| **Step 5 — YatraHyve Business (B2B portal)** | In progress |
+| **Step 5 — YatraHyve Business (B2B portal)** | ✅ Done |
 | 5.1 — Business app, agency registration and verification | ✅ Done |
 | 5.2 — B2B booking engine: flights and buses | ✅ Done |
 | 5.3 — Agency customers | ✅ Done |
 | 5.4 — Agency pricing, own markup and commissions | ✅ Done |
 | 5.5 — Wallet, credit, invoices and statements in the portal | ✅ Done |
 | 5.6 — Sub-agents | ✅ Done |
-| 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ⏭ Next |
-| Steps 6–7 | Pending |
+| 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ✅ Done |
+| Steps 6–7 — Products & expansion | ⏭ Next (plan first) |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -3303,3 +3303,105 @@ online top-ups.
 **External dependencies:** none.
 
 **Next:** 5.7 — Dashboard, reports, staff and acceptance.
+
+## 5.7 — Dashboard, reports, staff and acceptance
+
+**Completed** (see [agency-reports.md](agency-reports.md))
+- **B2B dashboard** (the portal's home page), for a period chosen by preset or dates (this month by default):
+  - bookings today, this month and in the period, with the change on the period before;
+  - pending, ticketed, needing attention, cancelled and lapsed bookings, linking to the filtered list;
+  - sales, commission, the agency's own markup, average booking, and refund status;
+  - sales analytics: a chart by day, week or month with the figures in a table, and the split by product;
+  - the wallet (available, balance, credit, outstanding) and its latest transactions;
+  - CSV export.
+  - A Booking Agent sees counts without money, and the wallet needs `b2b.wallet.view`.
+- **Reports** by product, route, staff member and sub-agent (with the agency's share of each sub-agent's
+  commission), with totals and CSV.
+  - Built on the same per-booking facts as Operations' reports (3.2), so the figures agree.
+  - Agencies never see YatraHyve's costs or margin.
+- **Agency staff management** (`b2b.users.manage`, **Staff** page):
+  - add a staff member with a role and a temporary password shown once;
+  - change roles (pick, then save; applies on the next request);
+  - disable (signs out) and re-enable;
+  - issue a new temporary password.
+  - Nobody changes their own access, and the agency keeps an active Agency Admin.
+  - Sub-agents manage their own staff when their parent allows it (allowed by default).
+- **Isolation tests:** no agency, staff member or sub-agent sees bookings, figures, wallet, invoices, staff or
+  sub-agents outside its scope; each role reaches only what it allows.
+- **Step 5 acceptance test**, end to end over HTTP, on the Buddha Air stub and the mock bus operator. In order:
+  1. registration, documents and approval;
+  2. staff;
+  3. a bank top-up with its slip, and credit through maker-checker;
+  4. a flight for a saved customer at the agency's own markup, paid from the wallet, with e-ticket, invoice
+     and commission;
+  5. a bus seat;
+  6. cancellation, refund to the wallet and the commission taken back;
+  7. a sub-agent that is funded, books, and shares its commission;
+  8. the dashboard, reports and statement, a clean ledger check and the audit trail.
+- **Portal mobile and accessibility pass** (see Checks).
+
+**Database changes:** none.
+
+**API changes**
+- **New, `/api/b2b`:**
+  - `GET /dashboard?from&to[&format=csv]`;
+  - `GET /reports?by=product|route|staff|subagent&from&to[&format=csv]` (exports audited `b2b.report.export`);
+  - `GET`/`POST /staff`, `PUT /staff/:userId/role`, `POST /staff/:userId/enable|disable`,
+    `POST /staff/:userId/reset-password` (audited `b2b.staff.*`).
+- **Changed:**
+  - `SalesFact` adds `agencyUserId` and `agencyMarkup`;
+  - `facts()` takes an agency filter and is exported;
+  - `b2b.users.manage` can be allowed to sub-agents, and is by default for new ones;
+  - changing a role clears the permission cache.
+
+**Tests:** 484 in 48 files (5.6 had 464). New: `agency-reports.test.ts` (12), `b2b-acceptance.test.ts` (8).
+- **`agency-reports.test.ts` (12):** dashboard figures, stages, refunds, wallet and recent transactions; date
+  filters, comparison, limits and CSV; a booking agent without money; reports by product, route, staff and
+  sub-agent agreeing with the dashboard, with CSV; staff (add, duplicate and invalid roles, role change in the
+  same session, disable signs out, new password, last admin, own access, another agency's user); a sub-agent's
+  own staff and the parent taking that away; isolation between agencies, sub-agent and parent, and roles.
+- **`b2b-acceptance.test.ts` (8):** the Step 5 acceptance scenario above.
+- **`sub-agents.test.ts`:** a sub-agent admin now has `b2b.users.manage` by default.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 484/484.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with generated test agency users on that database only, and bookings made through the local API
+  on the stub airline and mock bus operator:
+  - the dashboard (figures, stages, chart, products, wallet and transactions);
+  - Reports by staff member and sub-agent;
+  - Staff: validation, adding, changing a role, a new password, disabling;
+  - phone width (375 px, no sideways scroll) for the dashboard, Reports and Staff;
+  - a scripted check of 13 portal pages for unlabelled controls, nameless buttons and links, images without
+    text, heading order and duplicate ids (none found).
+  - **Fixed from the check:**
+    - the chart's axis amounts were clipped (now "20k", with exact amounts in the tooltip and table);
+    - the role menu changed the role on every selection, which a keyboard user moving through the list would
+      trigger repeatedly; it now needs *Save role*;
+    - staff rows laid out inconsistently.
+
+**Outstanding / notes**
+- **Staff get temporary passwords by hand**, as sub-agents do. There is no invitation email with a
+  set-your-password link.
+- **Last-admin guard:** with today's roles only an Agency Admin can manage staff and nobody can change their own
+  access, so an agency can't lose its last admin through the portal. The guard is there for roles added later.
+- **"Sales" is YatraHyve's selling price** to the agency. The agency's markup, collected from its own customer,
+  is shown separately.
+- Not checked in the browser: a booking agent's money-free dashboard, and keyboard-only operation of the period
+  picker and chart. The first is covered by the integration test; the chart's figures are in a table.
+- **Not built:** saved or scheduled reports, an agency-side activity log, invitation emails.
+
+**External dependencies:** none.
+
+**Step 5 complete.** Against the plan:
+- registration and verification (5.1);
+- B2B booking for flights and buses (5.2);
+- agency customers (5.3);
+- the agency's pricing, markup and commissions (5.4);
+- wallet, credit, invoices and statements (5.5);
+- sub-agents (5.6);
+- the dashboard, reports and staff, with the acceptance test (5.7).
+
+Hotels, eSIM and international flights in the portal wait for Step 6.
+
+**Next:** Step 6 — Products & expansion (plan first).

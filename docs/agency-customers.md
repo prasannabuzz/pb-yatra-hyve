@@ -83,4 +83,4 @@ Audited: `b2b.customer.create`, `.update`, `.delete`, `.export`, `b2b.customer.t
 - **Passport numbers on airline bookings.** Buddha Air domestic bookings don't take one; international flights
   (Step 6) will use the saved document.
 - **Agency-side activity log.** The audit entries are in YatraHyve's audit trail (Operations), not shown in the
-  portal yet (5.7).
+  portal yet.

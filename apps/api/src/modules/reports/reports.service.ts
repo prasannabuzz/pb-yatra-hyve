@@ -43,11 +43,15 @@ type Fact = SalesFact;
 
 const num = (v: unknown) => Number(v ?? 0);
 
-async function facts(from: string, to: string, filter: { product?: ProductType | null; channel?: Channel | null }): Promise<Fact[]> {
+export async function facts(from: string, to: string, filter: { product?: ProductType | null; channel?: Channel | null; agencyIds?: string[] }): Promise<Fact[]> {
   const B = schema.bookings;
   const where: SQL[] = [gte(B.createdAt, startOf(from)), lt(B.createdAt, startOf(addDays(to, 1)))];
   if (filter.product) where.push(eq(B.productType, filter.product));
   if (filter.channel) where.push(eq(B.channel, filter.channel));
+  if (filter.agencyIds) {
+    if (!filter.agencyIds.length) return [];
+    where.push(eq(B.channel, 'B2B'), inArray(B.agencyId, filter.agencyIds));
+  }
   const rows = await db()
     .select({
       id: B.id,
@@ -55,6 +59,7 @@ async function facts(from: string, to: string, filter: { product?: ProductType |
       productType: B.productType,
       channel: B.channel,
       agencyId: B.agencyId,
+      agencyUserId: B.agencyUserId,
       provider: B.provider,
       status: B.status,
       pax: sql<number>`(bookings.adults + bookings.children)`,
@@ -64,6 +69,7 @@ async function facts(from: string, to: string, filter: { product?: ProductType |
       fee: B.serviceFeeTotal,
       discount: B.discountTotal,
       agencyCommission: B.agencyCommissionTotal,
+      agencyMarkup: B.agencyMarkupTotal,
       supplierCommission: sql<number>`coalesce((select sum(coalesce((e->>'commission')::numeric, 0) * coalesce((e->>'count')::numeric, 1)) from jsonb_array_elements(case when jsonb_typeof(bookings.fare_breakdown) = 'array' then bookings.fare_breakdown else '[]'::jsonb end) e), 0)::float`,
       sold: sql<boolean>`exists (select 1 from booking_status_history h where h.booking_id = bookings.id and h.to_status = 'TICKETED')`,
       held: sql<boolean>`exists (select 1 from booking_status_history h where h.booking_id = bookings.id and h.to_status = 'RESERVED')`,
