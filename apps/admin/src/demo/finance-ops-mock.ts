@@ -118,9 +118,9 @@ const settlementOf = (sid: string) => {
 // ---------------------------------------------------------------- payables and receivables
 
 const suppliers: (SupplierPayableRow & { statement: StatementLine[] })[] = [
-  { code: 'buddha-air', name: 'Buddha Air', productType: 'FLIGHT', payable: 1_284_600, issued30d: 2_412_800, paid30d: 2_000_000, lastPayment: { at: iso(8), amount: 1_000_000, bankReference: 'NIBL-OUT-5521' }, terms: { model: 'POSTPAID', cycle: 'WEEKLY', paymentTermsDays: 7, creditLimit: 3_000_000 }, pendingApprovals: 1, statement: [] },
-  { code: 'yeti-bus', name: 'Yeti Bus Sewa (demo)', productType: 'BUS', payable: 86_400, issued30d: 142_900, paid30d: 120_000, lastPayment: { at: iso(12), amount: 120_000, bankReference: 'NIBL-OUT-5498' }, terms: { model: 'POSTPAID', cycle: 'MONTHLY', paymentTermsDays: 15, creditLimit: null }, pendingApprovals: 0, statement: [] },
-  { code: 'shree-air', name: 'Shree Airlines (demo)', productType: 'FLIGHT', payable: -150_000, issued30d: 0, paid30d: 150_000, lastPayment: { at: iso(3), amount: 150_000, bankReference: 'NIBL-OUT-5560' }, terms: { model: 'PREPAID', cycle: null, paymentTermsDays: null, creditLimit: null }, pendingApprovals: 0, statement: [] },
+  { code: 'buddha-air', name: 'Buddha Air', productType: 'FLIGHT', payable: 1_284_600, issued30d: 2_412_800, paid30d: 2_000_000, lastPayment: { at: iso(8), amount: 1_000_000, bankReference: 'NIBL-OUT-5521' }, terms: { model: 'POSTPAID', cycle: 'WEEKLY', paymentTermsDays: 7, creditLimit: 3_000_000 }, pendingApprovals: 1, currency: 'NPR', foreign: null, statement: [] },
+  { code: 'yeti-bus', name: 'Yeti Bus Sewa (demo)', productType: 'BUS', payable: 86_400, issued30d: 142_900, paid30d: 120_000, lastPayment: { at: iso(12), amount: 120_000, bankReference: 'NIBL-OUT-5498' }, terms: { model: 'POSTPAID', cycle: 'MONTHLY', paymentTermsDays: 15, creditLimit: null }, pendingApprovals: 0, currency: 'NPR', foreign: null, statement: [] },
+  { code: 'shree-air', name: 'Shree Airlines (demo)', productType: 'FLIGHT', payable: -150_000, issued30d: 0, paid30d: 150_000, lastPayment: { at: iso(3), amount: 150_000, bankReference: 'NIBL-OUT-5560' }, terms: { model: 'PREPAID', cycle: null, paymentTermsDays: null, creditLimit: null }, pendingApprovals: 0, currency: 'NPR', foreign: null, statement: [] },
 ];
 for (const s of suppliers) {
   let bal = r2(s.payable - s.issued30d + s.paid30d);

@@ -4,6 +4,7 @@ import { cancelBusBooking, quoteBusCancellation } from '../buses/bus.service';
 import { cancelBooking } from './booking.service';
 import type { BookingRow } from './booking-view';
 import type { Actor } from '../../core/state-machine';
+import { productNotSupported } from '../../core/errors';
 
 const UNPAID: BookingStatus[] = ['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED'];
 const empty = { chargePercent: null, operatorCharge: 0, serviceFee: 0, refundAmount: 0 };
@@ -24,6 +25,8 @@ export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise
 }
 
 /** Customer cancellation, dispatched to the product. */
-export function cancelAnyBooking(ctx: AppContext, b: BookingRow, reason: string | null, actor: Actor) {
-  return b.productType === 'BUS' ? cancelBusBooking(ctx, b.reference, reason, actor) : cancelBooking(ctx, b.reference, reason, actor);
+export async function cancelAnyBooking(ctx: AppContext, b: BookingRow, reason: string | null, actor: Actor) {
+  if (b.productType === 'BUS') return cancelBusBooking(ctx, b.reference, reason, actor);
+  if (b.productType === 'FLIGHT') return cancelBooking(ctx, b.reference, reason, actor);
+  throw productNotSupported(b.productType, 'Cancelling online');
 }

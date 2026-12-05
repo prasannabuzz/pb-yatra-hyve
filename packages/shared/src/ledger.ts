@@ -17,6 +17,7 @@ export const LEDGER_ACCOUNT_TYPES = [
   'MANUAL_ADJUSTMENTS',
   'GATEWAY_FEES',
   'PROMOTIONAL_DISCOUNTS',
+  'FX_GAIN_LOSS',
 ] as const;
 export type LedgerAccountType = (typeof LEDGER_ACCOUNT_TYPES)[number];
 
@@ -32,6 +33,7 @@ export const LEDGER_ACCOUNT_INFO: Record<LedgerAccountType, { label: string; nor
   MANUAL_ADJUSTMENTS: { label: 'Manual adjustments', normal: 'DEBIT', help: 'Approved manual wallet corrections.' },
   GATEWAY_FEES: { label: 'Gateway fees', normal: 'DEBIT', help: 'Fees a payment gateway kept from a settlement (an expense).' },
   PROMOTIONAL_DISCOUNTS: { label: 'Coupon discounts', normal: 'DEBIT', help: 'What coupon codes took off issued tickets (a marketing cost, set against revenue).' },
+  FX_GAIN_LOSS: { label: 'Exchange gain or loss', normal: 'DEBIT', help: 'Difference between the rupee value of a foreign-currency supplier payable when booked and what paying it cost. Positive is a loss.' },
 };
 
 export const JOURNAL_KINDS = [

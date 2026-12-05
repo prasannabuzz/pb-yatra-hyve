@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, FileText, UserCog, Users, X } from 'lucide-react';
+import { Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, ArrowLeftRight, Boxes, FileText, UserCog, Users, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -97,6 +97,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { to: '/refunds', label: 'Refunds', Icon: Undo2, badge: alerts?.refundsToApprove, perm: ['payment.view'] },
         { to: '/reconciliation', label: 'Reconciliation', Icon: Scale, perm: ['finance.ledger.view', 'payment.view'] },
         { to: '/payables', label: 'Payables & receivables', Icon: HandCoins, perm: ['finance.ledger.view'] },
+        { to: '/exchange-rates', label: 'Exchange rates', Icon: ArrowLeftRight, perm: ['finance.ledger.view'] },
         { to: '/invoices', label: 'Invoices', Icon: FileText, perm: ['finance.ledger.view'] },
         { to: '/ledger', label: 'Ledger', Icon: BookOpenCheck, perm: ['finance.ledger.view'] },
         { to: '/wallets', label: 'Agency wallets', Icon: Wallet, perm: ['finance.ledger.view'] },
@@ -104,7 +105,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { to: '/payment-methods', label: 'Payment methods', Icon: SlidersHorizontal, perm: ['payment.view', 'payment.config.manage'] },
         { to: '/pricing', label: 'Pricing', Icon: Tags, perm: ['pricing.view', 'pricing.manage'] },
         { to: '/coupons', label: 'Coupons', Icon: TicketPercent, perm: ['pricing.view', 'pricing.manage'] },
-        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'refund.approve', 'finance.supplier.pay', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage'] },
+        { to: '/approvals', label: 'Approvals', Icon: ShieldCheck, perm: ['approval.decide', 'refund.process', 'refund.approve', 'finance.supplier.pay', 'finance.wallet.adjust', 'finance.credit.manage', 'pricing.manage', 'finance.fx.manage'] },
       ],
     },
     {
@@ -118,6 +119,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
     {
       title: 'Platform',
       items: [
+        { to: '/products', label: 'Products', Icon: Boxes, perm: ['supplier.view'] },
         { to: '/suppliers', label: 'Suppliers', Icon: PlugZap, badge: alerts?.apiFailures24h, perm: ['supplier.view', 'integration.logs.view'] },
         { to: '/notifications', label: 'Notifications', Icon: Mail, perm: ['notification.view', 'notification.manage'] },
         { to: '/jobs', label: 'Background jobs', Icon: Timer, perm: ['system.view', 'system.operate'] },

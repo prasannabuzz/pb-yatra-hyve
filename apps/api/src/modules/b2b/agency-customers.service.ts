@@ -7,7 +7,7 @@
  * - ID and passport numbers are encrypted (AES-256-GCM, AGENCY_DATA_KEY) and bound to the traveller's row; only
  *   the last four characters are kept in clear. Showing a full number is a separate, audited call.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import {
   MAX_AGENCY_CUSTOMER_TRAVELLERS,
@@ -18,8 +18,7 @@ import {
   type AgencyTravellerDocumentType,
   type AgencyTravellerInput,
 } from '@yatrahyve/shared';
-import { env } from '../../config/env';
-import { SecretBox } from '../../core/secret-box';
+import { personalDataBox } from '../../core/personal-data';
 import { AppError } from '../../core/errors';
 import { db, schema, type Tx } from '../../db/client';
 import { logger } from '../../core/logger';
@@ -31,15 +30,7 @@ type TravellerRow = typeof T.$inferSelect;
 
 // ---------------------------------------------------------------- encryption
 
-/** Development and tests only: production refuses to start without AGENCY_DATA_KEY (config/env.ts). */
-const DEV_KEY = createHash('sha256').update('yatrahyve-dev-only-agency-data-key').digest('hex');
-let box: { key: string | undefined; box: SecretBox } | null = null;
-function dataBox(): SecretBox {
-  const e = env();
-  const key = e.AGENCY_DATA_KEY ?? (e.NODE_ENV === 'production' ? undefined : DEV_KEY);
-  if (!box || box.key !== key) box = { key, box: new SecretBox(key, e.AGENCY_DATA_KEY_PREVIOUS) };
-  return box.box;
-}
+const dataBox = personalDataBox;
 const docContext = (agencyId: string, travellerId: string) => `agency-traveller-document:${agencyId}:${travellerId}`;
 
 /** Spaces and dashes don't matter in an ID number; letters are kept upper case. */

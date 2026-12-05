@@ -77,6 +77,8 @@ Flags are warnings in the UI. Publishing a pricing rule isn't blocked.
   - cycle: daily, weekly, fortnightly or monthly;
   - pay within N days (0 to 120);
   - credit limit (credit only);
+  - **paid in:** the settlement currency (rupees by default; 6.1). It can be changed only while nothing is owed.
+    See [products-and-fx.md](products-and-fx.md);
   - notes.
 - **Shown beside the terms:**
   - **We owe now:** the balance of the ledger account `SUPPLIER_PAYABLE:<code>` (see

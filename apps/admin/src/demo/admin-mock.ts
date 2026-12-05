@@ -9,7 +9,7 @@
  */
 import { auditDemo } from './audit-mock';
 import { couponDemo } from './coupons-mock';
-import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity, SUPPLIER_VERIFICATION_LABELS, agreementMismatches, agreementState, type SettlementTerms, type SupplierAgreementInput, type SupplierContactInput, type SupplierManagementView, type SupplierVerificationStatus } from '@yatrahyve/shared';
+import { APPROVAL_ACTIONS, PRICING_RULE_KIND_LABELS, type PriceQuoteLine, type PricingRuleView, DEFAULT_ROLES, DEFAULT_SUPPLIER_SETTINGS, SUPPLIER_MODE_LABELS, type SupplierView, PERMISSIONS, STATUS_LABELS, permissionsFor, statusLabel, hoursUntilDeparture, dedupeTimeline, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingStatus, type BookingSummary, type BusBookingDetails, type CancellationQueueRow, type FareBreakdown, type NotificationEvent, type TimelineEvent, type TravelLine, CHANNEL_LABELS, PRODUCT_LABELS, REPORT_EXPORTS, REPORT_MAX_DAYS, cancellationReasonsOf, funnelOf, groupFacts, reportCsv, salesRates, seriesOf, summariseFacts, supplierRowsOf, type Channel, type DashboardPerformance, type ProductType, type ReportExport, type ReportGranularity, type SalesFact, type SalesReport, ACCOUNT_REASON_MIN, type AdminCustomerPayment, type AdminCustomerRefund, type AdminCustomerRow, type CustomerAccountEvent, type CustomerAccountInfo, type CustomerActivity, SUPPLIER_VERIFICATION_LABELS, agreementMismatches, agreementState, type SettlementTerms, type SupplierAgreementInput, type SupplierContactInput, type SupplierManagementView, type SupplierVerificationStatus, OFFERINGS, appliedFxRate, type ProductSwitchView, type ExchangeRateView, type FxCurrency } from '@yatrahyve/shared';
 import { ApiError } from '../api';
 import { demoPendingTopups, financeDemoRoutes } from './finance-mock';
 import { demoInvoicesFor, financeOpsDemoRoutes } from './finance-ops-mock';
@@ -1109,7 +1109,7 @@ const demoMgmt: Record<string, SupplierManagementView> = {
       { id: 'demo-ag0', reference: 'BA-AGT-2025', calc: 'FIXED', value: 120, capPerPax: null, paxType: null, validFrom: '2025-07-16', validTo: '2026-07-15', notes: null, state: 'ENDED', createdByName: 'Bikash Shrestha', createdAt: '2025-07-12T05:00:00.000Z', mismatches: [] },
     ],
     commissionRules: [],
-    settlement: { terms: { model: 'PREPAID_DEPOSIT', cycle: 'WEEKLY', paymentTermsDays: 0, creditLimit: null, notes: 'Top up the agent deposit by bank transfer before it falls under NPR 200,000.' }, payable: 0, issued30d: 0, creditUsed: null },
+    settlement: { terms: { model: 'PREPAID_DEPOSIT', cycle: 'WEEKLY', paymentTermsDays: 0, creditLimit: null, notes: 'Top up the agent deposit by bank transfer before it falls under NPR 200,000.', currency: 'NPR' }, payable: 0, issued30d: 0, creditUsed: null },
     availability: { source: 'bookings', routes: [], otherPauses: [] },
   },
   'mock-bus': {
@@ -1118,7 +1118,7 @@ const demoMgmt: Record<string, SupplierManagementView> = {
     contacts: [],
     agreements: [],
     commissionRules: [],
-    settlement: { terms: { model: null, cycle: null, paymentTermsDays: null, creditLimit: null, notes: null }, payable: 0, issued30d: 0, creditUsed: null },
+    settlement: { terms: { model: null, cycle: null, paymentTermsDays: null, creditLimit: null, notes: null, currency: 'NPR' }, payable: 0, issued30d: 0, creditUsed: null },
     availability: { source: 'bookings', routes: [], otherPauses: [] },
   },
 };
@@ -1323,6 +1323,21 @@ function demoContact(body: unknown) {
   if (phone && !/^\+?[0-9 ()-]{7,20}$/.test(phone)) throw bad('Enter a valid phone number');
   return { name: b.name.trim(), role: b.role, email: email?.toLowerCase() ?? null, phone, isPrimary: !!b.isPrimary };
 }
+
+
+// ---------------------------------------------------------------- 6.1 products and exchange rates
+
+const demoProducts: ProductSwitchView[] = OFFERINGS.map((o) => {
+  const suppliers = o.code === 'FLIGHT_DOMESTIC' ? [{ code: 'buddha-air', name: 'Buddha Air', mode: 'sandbox' }] : o.code === 'BUS' ? [{ code: 'mock-bus', name: 'Test bus operator (mock)', mode: 'mock' }] : [];
+  const st = o.built ? { available: true, reason: null } : { available: false, reason: 'NOT_BUILT' as const };
+  return { code: o.code, productType: o.productType, label: o.label, built: o.built, milestone: o.milestone, enabled: { B2C: true, B2B: true }, suppliers, status: { B2C: { ...st }, B2B: { ...st } }, note: null, updatedAt: null, updatedByName: null };
+});
+const fxRow = (currency: FxCurrency, rate: number, days: number, ageDays: number): ExchangeRateView => {
+  const from = new Date(Date.now() - ageDays * 86_400_000);
+  const stale = new Date(from.getTime() + days * 86_400_000);
+  return { id: `demo-fx-${currency}`, currency, rate, bufferPercent: 2, appliedRate: appliedFxRate(rate, 2), maxAgeDays: days, effectiveFrom: from.toISOString(), staleAt: stale.toISOString(), state: stale.getTime() <= Date.now() ? 'STALE' : 'CURRENT', source: 'Nepal Rastra Bank selling rate', note: null, setByName: 'Sunita Karki', approvedByName: 'Bikash Shrestha' };
+};
+const demoRates: ExchangeRateView[] = [fxRow('USD', 136.25, 7, 2), fxRow('INR', 1.6015, 7, 2), fxRow('EUR', 147.9, 7, 9)];
 
 const routes: [string, RegExp, H][] = [
   ['GET', /^\/auth\/me$/, () => ({ admin: demoAdmin })],
@@ -1584,6 +1599,20 @@ const routes: [string, RegExp, H][] = [
       return { csv: reportCsv(r, view), filename: `yatrahyve-${view}-${r.period.from}-to-${r.period.to}.csv` };
     },
   ],
+  // 6.1: products and exchange rates (design preview only).
+  ['GET', /^\/products$/, () => ({ products: demoProducts })],
+  ['PUT', /^\/products\/([A-Z_]+)$/, (m, _q, b: any) => {
+    const p = demoProducts.find((x) => x.code === m[1])!;
+    p.enabled = { B2C: b.B2C ?? p.enabled.B2C, B2B: b.B2B ?? p.enabled.B2B };
+    for (const c of ['B2C', 'B2B'] as const) p.status[c] = !p.built ? { available: false, reason: 'NOT_BUILT' } : !p.enabled[c] ? { available: false, reason: 'SWITCHED_OFF' } : p.suppliers.length ? { available: true, reason: null } : { available: false, reason: 'NO_SUPPLIER' };
+    p.note = b.note ?? null;
+    p.updatedAt = new Date().toISOString();
+    p.updatedByName = demoAdmin.fullName;
+    return { product: p };
+  }],
+  ['GET', /^\/exchange-rates$/, () => ({ current: demoRates, pending: [] })],
+  ['GET', /^\/exchange-rates\/([A-Z]{3})$/, (m) => ({ history: demoRates.filter((r) => r.currency === m[1]) })],
+  ['POST', /^\/exchange-rates$/, () => ({ status: 'PENDING_APPROVAL', approval: { id: 'demo-fx' } })],
   ...financeOpsDemoRoutes,
   ...financeDemoRoutes,
   ...notificationDemoRoutes,

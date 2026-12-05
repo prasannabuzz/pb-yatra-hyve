@@ -18,7 +18,7 @@ import {
   type StatementLine,
   type SupplierPayableRow,
 } from '@yatrahyve/shared';
-import { d, download, dt, get, npr, post } from '../api';
+import { d, download, dt, fx, get, npr, post } from '../api';
 import { useAdmin } from '../context';
 import { MessageCustomerDrawer, TicketChips } from './Support';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, StatCard, Tabs, Tag, cx } from '../ui';
@@ -763,7 +763,18 @@ export function PayablesPage() {
                 { key: 't', label: 'Terms', render: (s) => <span className="text-xs">{[s.terms.model, s.terms.cycle, s.terms.paymentTermsDays != null ? `${s.terms.paymentTermsDays} days` : null].filter(Boolean).join(' · ') || 'Not set'}</span>, hideOnCard: true },
                 { key: 'i', label: 'Issued, 30 days', render: (s) => <span className="tabular">{npr(s.issued30d)}</span>, className: 'text-right' },
                 { key: 'pd', label: 'Paid, 30 days', render: (s) => <span className="tabular">{npr(s.paid30d)}</span>, className: 'text-right' },
-                { key: 'o', label: 'Owed now', render: (s) => <span className={cx('tabular font-bold', s.payable < 0 && 'text-emerald-700')}>{s.payable < 0 ? `${npr(-s.payable)} ahead` : npr(s.payable)}</span>, className: 'text-right', sort: (s) => s.payable },
+                {
+                  key: 'o',
+                  label: 'Owed now',
+                  render: (s) => (
+                    <span className={cx('tabular font-bold', s.payable < 0 && 'text-emerald-700')}>
+                      {s.payable < 0 ? `${npr(-s.payable)} ahead` : npr(s.payable)}
+                      {s.foreign && <span className="block text-xs font-normal text-ink-soft">{fx(s.currency, s.foreign.payable)}</span>}
+                    </span>
+                  ),
+                  className: 'text-right',
+                  sort: (s) => s.payable,
+                },
                 { key: 'l', label: 'Last payment', render: (s) => <span className="text-xs">{s.lastPayment ? `${npr(s.lastPayment.amount)}, ${d(s.lastPayment.at)}` : '—'}</span> },
                 { key: 'a', label: '', render: (s) => (s.pendingApprovals ? <Tag tone="warning">{s.pendingApprovals} awaiting approval</Tag> : null) },
               ]}
@@ -818,6 +829,7 @@ function SupplierDrawer({ supplier: s, canPay, onClose, onPaid }: { supplier: Su
   const [to, setTo] = useState(nepalToday());
   const [st, setSt] = useState<{ openingBalance: number; closingBalance: number; totalIn: number; totalOut: number; lines: StatementLine[] } | null>(null);
   const [amount, setAmount] = useState('');
+  const [foreignAmount, setForeignAmount] = useState('');
   const [bankRef, setBankRef] = useState('');
   const [paidOn, setPaidOn] = useState(nepalToday());
   const [note, setNote] = useState('');
@@ -830,14 +842,25 @@ function SupplierDrawer({ supplier: s, canPay, onClose, onPaid }: { supplier: Su
       .catch((e) => setErr(e.message));
   }, [s.code, from, to]);
   const n = Number(amount);
-  const ok = /^\d+(\.\d{1,2})?$/.test(amount) && n > 0 && bankRef.trim().length >= 3;
+  const fn = Number(foreignAmount);
+  const money = (v: string) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0;
+  const ok = money(amount) && bankRef.trim().length >= 3 && (!s.foreign || money(foreignAmount));
+  // What the payment would clear at the booked rate, and the exchange difference (positive = loss).
+  const estimate = s.foreign && money(amount) && money(foreignAmount) && s.foreign.bookedRate ? Math.round((n - Math.min(fn, s.foreign.payable) * s.foreign.bookedRate - Math.max(0, fn - s.foreign.payable) * (n / fn)) * 100) / 100 : null;
   const pay = async () => {
-    if (!confirm(`Record ${npr(n)} paid to ${s.name} (bank ref ${bankRef.trim()})?\n\nOnly once the transfer shows on our bank statement.`)) return;
+    const what = s.foreign ? `${fx(s.currency, fn)} (${npr(n)} from our bank)` : npr(n);
+    if (!confirm(`Record ${what} paid to ${s.name} (bank ref ${bankRef.trim()})?\n\nOnly once the transfer shows on our bank statement.`)) return;
     setBusy(true);
     setErr(null);
     try {
-      const r = await post<{ status: string }>(`/finance/payables/${s.code}/payments`, { amount: n, bankReference: bankRef.trim(), paidOn, ...(note.trim() ? { note: note.trim() } : {}) });
-      onPaid(r.status === 'PENDING_APPROVAL' ? APPROVAL_SENT : `${npr(n)} paid to ${s.name} recorded.`);
+      const r = await post<{ status: string }>(`/finance/payables/${s.code}/payments`, {
+        amount: n,
+        ...(s.foreign ? { foreignAmount: fn } : {}),
+        bankReference: bankRef.trim(),
+        paidOn,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      });
+      onPaid(r.status === 'PENDING_APPROVAL' ? APPROVAL_SENT : `${s.foreign ? fx(s.currency, fn) : npr(n)} paid to ${s.name} recorded.`);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -851,6 +874,13 @@ function SupplierDrawer({ supplier: s, canPay, onClose, onPaid }: { supplier: Su
         <KV
           items={[
             ['Owed now', <span className="font-bold">{s.payable < 0 ? `${npr(-s.payable)} paid ahead` : npr(s.payable)}</span>],
+            ...(s.foreign
+              ? ([
+                  ['Paid in', s.currency],
+                  ['Owed in ' + s.currency, <span className="font-bold">{fx(s.currency, s.foreign.payable)}</span>],
+                  ['Booked at', s.foreign.bookedRate ? `NPR ${s.foreign.bookedRate} per ${s.currency} (average)` : '—'],
+                ] as [string, ReactNode][])
+              : []),
             ['Settlement', [s.terms.model, s.terms.cycle].filter(Boolean).join(' · ') || 'Not set'],
             ['Payment terms', s.terms.paymentTermsDays != null ? `${s.terms.paymentTermsDays} days` : '—'],
             ['Credit limit', s.terms.creditLimit != null ? npr(s.terms.creditLimit) : '—'],
@@ -861,7 +891,12 @@ function SupplierDrawer({ supplier: s, canPay, onClose, onPaid }: { supplier: Su
             <h3 className="font-bold text-ink">Record a payment to {s.name}</h3>
             {s.pendingApprovals > 0 && <p className="text-sm text-amber-800">{s.pendingApprovals} payment{s.pendingApprovals === 1 ? ' is' : 's are'} already waiting in Approvals.</p>}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Amount (NPR)">
+              {s.foreign && (
+                <Field label={`Amount the supplier received (${s.currency})`}>
+                  <input className={input} inputMode="decimal" value={foreignAmount} onChange={(e) => setForeignAmount(e.target.value.trim())} />
+                </Field>
+              )}
+              <Field label={s.foreign ? 'Rupees that left our bank (NPR)' : 'Amount (NPR)'}>
                 <input className={input} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
               </Field>
               <Field label="Paid on">
@@ -874,6 +909,11 @@ function SupplierDrawer({ supplier: s, canPay, onClose, onPaid }: { supplier: Su
             <Field label="Note (optional)">
               <input className={input} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
             </Field>
+            {estimate != null && (
+              <p className="text-sm text-ink-soft" aria-live="polite">
+                Paid at NPR {Math.round((n / fn) * 10000) / 10000} per {s.currency}. Exchange {estimate > 0 ? 'loss' : 'gain'} of about {npr(Math.abs(estimate))} against the booked rate.
+              </p>
+            )}
             <Btn onClick={pay} loading={busy} disabled={!ok}>
               Record payment
             </Btn>

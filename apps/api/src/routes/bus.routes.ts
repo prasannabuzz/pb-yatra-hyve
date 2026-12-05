@@ -10,6 +10,7 @@ import { contactSchema } from '../modules/bookings/passenger-validation';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
 import { rememberTravellers } from '../modules/customers/account.service';
 import { createBusBooking, getSeatLayout, listBusCities, searchBuses } from '../modules/buses/bus.service';
+import { requireOffering } from '../modules/products/products.service';
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CITY = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,8}$/, 'Unknown city');
@@ -62,6 +63,7 @@ export function busRoutes(): Router {
   r.get(
     '/bus/search',
     searchLimiter,
+    requireOffering('BUS', 'B2C'),
     asyncHandler(async (req, res) => {
       res.json(await searchBuses(req.ctx, parse(busSearchSchema, req.query)));
     }),
@@ -83,6 +85,7 @@ export function busRoutes(): Router {
   r.post(
     '/bus/bookings',
     limiter(60_000, 15),
+    requireOffering('BUS', 'B2C'),
     asyncHandler(async (req, res) => {
       const key = req.get('idempotency-key');
       if (!key || !/^[A-Za-z0-9-]{16,80}$/.test(key)) throw new AppError('VALIDATION_ERROR', 'Idempotency-Key header is required');

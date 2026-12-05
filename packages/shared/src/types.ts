@@ -141,6 +141,8 @@ export interface BookingSummary {
     lastName: string;
     gender: string;
     nationality: string;
+    /** Passport, for products that need one (6.1): never the full number. */
+    document?: import('./products').TravelDocumentView | null;
     tickets: { segmentId: string; ticketNumber: string | null; status: string }[];
   }[];
   contact: { name: string; email: string; phone: string };

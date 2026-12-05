@@ -1,7 +1,7 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
-import { AppError, isAppError } from '../../core/errors';
+import { AppError, isAppError, productNotSupported } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { IssueResult } from '../../integrations/airlines/types';
@@ -18,6 +18,7 @@ import { confirmBusBooking, reconcileBusConfirmation } from '../buses/bus.servic
 export async function issueTickets(ctx: AppContext, bookingId: string, actor: Actor): Promise<void> {
   const booking = await getBookingById(bookingId);
   if (booking.productType === 'BUS') return confirmBusBooking(ctx, bookingId, actor);
+  if (booking.productType !== 'FLIGHT') throw productNotSupported(booking.productType, 'Issuing');
   const provider = ctx.airlines.get(booking.provider);
 
   // Retrying after a failure: ask the airline first — it may have issued after all.
@@ -125,6 +126,7 @@ async function recordIssued(ctx: AppContext, bookingId: string, result: IssueRes
 export async function reconcileIssuance(ctx: AppContext, bookingId: string, actor: Actor = { type: 'system' }): Promise<string> {
   const booking = await getBookingById(bookingId);
   if (booking.productType === 'BUS') return reconcileBusConfirmation(ctx, bookingId, actor);
+  if (booking.productType !== 'FLIGHT') throw productNotSupported(booking.productType, 'Reconciling issuance');
   if (booking.status === 'PAYMENT_SUCCESS') {
     await issueTickets(ctx, bookingId, actor);
     return (await getBookingById(bookingId)).status;

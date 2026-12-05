@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { B2B_BOOKING_FILTER_STAGES, PRODUCT_TYPES } from '@yatrahyve/shared';
-import { AppError } from '../core/errors';
+import { AppError, productNotSupported } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
 import { requireAgency } from '../modules/identity/agency-auth';
@@ -19,9 +19,10 @@ import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
 import { getInvoice } from '../modules/finance/invoices.service';
 import { renderInvoicePdf } from '../modules/finance/invoice-pdf';
 import { afterCustomerBooking, resolveBookingCustomer } from '../modules/b2b/agency-customers.service';
-import { agencyBookers, agencyBooking, agencyBookingDetail, b2bCatalog, b2bMoney, listAgencyBookings } from '../modules/b2b/b2b-bookings.service';
+import { agencyBookers, agencyBooking, agencyBookingDetail, b2bMoney, listAgencyBookings } from '../modules/b2b/b2b-bookings.service';
 import { createBookingSchema, flightSearchSchema } from './public.routes';
 import { busBookingSchema, busSearchSchema } from './bus.routes';
+import { catalog, requireOffering } from '../modules/products/products.service';
 
 /**
  * YatraHyve Business booking engine (5.2), mounted under /api/b2b. Approved agencies only (`requireAgency`).
@@ -88,9 +89,13 @@ export function b2bBookingRoutes(): Router {
   const book = requireAgency('b2b.booking.create');
   const view = requireAgency('b2b.booking.view');
 
-  r.get('/catalog', requireAgency(), (req, res) => {
-    res.json({ products: b2bCatalog(req.ctx) });
-  });
+  r.get(
+    '/catalog',
+    requireAgency(),
+    asyncHandler(async (req, res) => {
+      res.json({ products: await catalog(req.ctx, 'B2B') });
+    }),
+  );
 
   // ---------------- flights
   r.get(
@@ -104,6 +109,7 @@ export function b2bBookingRoutes(): Router {
   r.post(
     '/flights/search',
     book,
+    requireOffering('FLIGHT_DOMESTIC', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
       const q = parse(flightSearchSchema, req.body);
@@ -114,6 +120,7 @@ export function b2bBookingRoutes(): Router {
   r.post(
     '/flights/quote',
     book,
+    requireOffering('FLIGHT_DOMESTIC', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ outboundOfferId: z.string().uuid(), inboundOfferId: z.string().uuid().nullish() }), req.body);
@@ -124,6 +131,7 @@ export function b2bBookingRoutes(): Router {
   r.post(
     '/flights/bookings',
     book,
+    requireOffering('FLIGHT_DOMESTIC', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
@@ -160,6 +168,7 @@ export function b2bBookingRoutes(): Router {
   r.get(
     '/bus/search',
     book,
+    requireOffering('BUS', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
       res.json(await searchBuses(req.ctx, parse(busSearchSchema, req.query), sale(req)));
@@ -176,6 +185,7 @@ export function b2bBookingRoutes(): Router {
   r.post(
     '/bus/quote',
     book,
+    requireOffering('BUS', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ tripId: z.string().uuid(), seatNumbers: z.array(z.string().trim().min(1).max(8)).min(1).max(10) }), req.body);
@@ -186,6 +196,7 @@ export function b2bBookingRoutes(): Router {
   r.post(
     '/bus/bookings',
     book,
+    requireOffering('BUS', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
@@ -319,6 +330,7 @@ export function b2bBookingRoutes(): Router {
       }
       // The e-ticket the agency gives its customer: the customer price, the agency's markup in the service fee (5.4).
       const summary = await toCustomerSummary(req.ctx, b);
+      if (b.productType !== 'FLIGHT' && b.productType !== 'BUS') throw productNotSupported(b.productType, 'An e-ticket');
       const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);

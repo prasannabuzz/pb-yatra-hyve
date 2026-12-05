@@ -72,6 +72,7 @@ async function profileOf(supplierId: string): Promise<{ profile: SupplierProfile
       paymentTermsDays: x?.paymentTermsDays ?? null,
       creditLimit: x?.creditLimit ?? null,
       notes: x?.settlementNotes ?? null,
+      currency: x?.settlementCurrency ?? 'NPR',
     },
   };
 }
@@ -241,6 +242,15 @@ export async function updateSettlement(code: string, patch: Partial<SettlementTe
   if (patch.paymentTermsDays !== undefined) set.paymentTermsDays = patch.paymentTermsDays;
   if (patch.creditLimit !== undefined) set.creditLimit = patch.creditLimit;
   if (patch.notes !== undefined) set.settlementNotes = patch.notes;
+  if (patch.currency !== undefined) {
+    // The payable's rupees were booked against the old currency: change it only once nothing is owed either way.
+    const [acc] = await db().select({ balance: schema.ledgerAccounts.cachedBalance }).from(schema.ledgerAccounts).where(eq(schema.ledgerAccounts.code, `SUPPLIER_PAYABLE:${code}`));
+    const [cur] = await db().select({ c: schema.supplierProfiles.settlementCurrency }).from(schema.supplierProfiles).where(eq(schema.supplierProfiles.supplierId, s.id));
+    if ((cur?.c ?? 'NPR') !== patch.currency && acc && Math.abs(acc.balance) >= 0.005) {
+      throw new AppError('CONFLICT', 'Settle what is owed to this supplier (or what it holds for us) before changing its currency');
+    }
+    set.settlementCurrency = patch.currency;
+  }
   await upsertProfile(s.id, set, staffId);
 }
 

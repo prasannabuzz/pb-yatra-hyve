@@ -7,7 +7,8 @@ import { registerAttachments } from './notification.service';
 registerAttachments('TICKET_ISSUED', async (ctx, o) => {
   if (!o.bookingId) return undefined;
   const row = await getBookingById(o.bookingId);
-  if (row.productType === 'ESIM') return undefined;
+  // Flights and buses attach their e-ticket; other products attach their voucher once built.
+  if (row.productType !== 'FLIGHT' && row.productType !== 'BUS') return undefined;
   const b = await toCustomerSummary(ctx, row);
   const content = await (row.productType === 'BUS' ? renderBusETicket(b) : renderETicket(b));
   return [{ filename: `YatraHyve-${b.reference}.pdf`, content, contentType: 'application/pdf' }];

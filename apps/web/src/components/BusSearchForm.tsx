@@ -30,7 +30,9 @@ export function useBusCities() {
 export function useBusAvailability() {
   const { meta } = useApp();
   const open = meta?.buses?.filter((b) => b.configured) ?? [];
-  return { ready: meta !== null, available: open.length > 0, test: open.length > 0 && open.every((b) => b.testInventory) };
+  // Operations can switch buses off for the consumer site (6.1).
+  const switchedOn = meta?.products?.find((p) => p.code === 'BUS')?.reasonCode !== 'SWITCHED_OFF';
+  return { ready: meta !== null, available: open.length > 0 && switchedOn, test: open.length > 0 && open.every((b) => b.testInventory) };
 }
 
 export function TestInventoryNote({ className }: { className?: string }) {

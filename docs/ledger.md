@@ -38,9 +38,13 @@ Each journal's entries sum to zero. An account's balance is the sum of its entri
 | `GATEWAY_FEES` | GATEWAY_FEES | debit | Fees gateways deducted from settlements (3.5). |
 | `CANCELLATION_SUSPENSE` | CANCELLATION_SUSPENSE | debit | Refunds on issued tickets, to recover from the supplier. |
 | `MANUAL_ADJUSTMENTS` | MANUAL_ADJUSTMENTS | debit | Offset for approved manual wallet corrections. |
+| `FX_GAIN_LOSS` | FX_GAIN_LOSS | debit | Difference between the booked and paid rupee cost of supplier payments in foreign currency (6.1, [products-and-fx.md](products-and-fx.md)). Positive = loss. |
 | `PROMOTIONAL_DISCOUNTS` | PROMOTIONAL_DISCOUNTS | debit | Coupon discounts on issued tickets, a marketing cost set against revenue (4.1, [coupons.md](coupons.md)). |
 
 Accounts are created on first use.
+
+Entries can also carry `foreign_currency` and `foreign_amount` (same sign as the rupee amount), used on supplier
+payable lines for suppliers paid in another currency (6.1).
 
 ## Posting rules
 

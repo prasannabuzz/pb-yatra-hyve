@@ -43,6 +43,7 @@ export const ACCOUNTS = {
   gatewayClearing: (gateway: string): AccountSpec => ({ code: `GATEWAY_CLEARING:${gateway}`, type: 'GATEWAY_CLEARING', name: `Gateway clearing — ${gateway}` }),
   gatewayFees: (): AccountSpec => ({ code: 'GATEWAY_FEES', type: 'GATEWAY_FEES', name: 'Payment gateway fees' }),
   promotionalDiscounts: (): AccountSpec => ({ code: 'PROMOTIONAL_DISCOUNTS', type: 'PROMOTIONAL_DISCOUNTS', name: 'Coupon discounts' }),
+  fxGainLoss: (): AccountSpec => ({ code: 'FX_GAIN_LOSS', type: 'FX_GAIN_LOSS', name: 'Exchange gain or loss' }),
   agencyWallet: (agencyId: string, label: string): AccountSpec => ({ code: `AGENCY_WALLET:${agencyId}`, type: 'AGENCY_WALLET', name: `Wallet — ${label}`, agencyId }),
 };
 
@@ -65,6 +66,8 @@ export interface JournalLine {
   /** NPR, signed: + debit, − credit. Zero lines are dropped. */
   amount: number;
   memo?: string;
+  /** The same movement in a foreign supplier's currency, same sign (6.1). Informational: rupees balance. */
+  foreign?: { currency: string; amount: number } | null;
 }
 
 export interface JournalInput {
@@ -123,7 +126,8 @@ export async function postJournal(tx: Tx, input: JournalInput): Promise<{ journa
   }
   for (const l of lines) {
     const accountId = await ensureAccount(tx, l.account);
-    await tx.insert(schema.ledgerEntries).values({ journalId: journal.id, accountId, amount: npr(l.p), memo: l.memo?.slice(0, 200) ?? null });
+    const foreign = l.foreign && paisa(l.foreign.amount) !== 0 ? { foreignCurrency: l.foreign.currency, foreignAmount: npr(paisa(l.foreign.amount)) } : {};
+    await tx.insert(schema.ledgerEntries).values({ journalId: journal.id, accountId, amount: npr(l.p), memo: l.memo?.slice(0, 200) ?? null, ...foreign });
   }
   // Low-balance and credit alerts (5.5) for every wallet this journal moved.
   for (const agencyId of new Set(lines.filter((l) => l.account.type === 'AGENCY_WALLET' && l.account.agencyId).map((l) => l.account.agencyId!))) {
@@ -520,7 +524,13 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     const lines: JournalLine[] = [
       { account: ACCOUNTS.customerFunds(), amount: npr(totalP), memo: b.reference },
       ...(couponP > 0 ? [{ account: ACCOUNTS.promotionalDiscounts(), amount: npr(couponP), memo: `Coupon ${b.couponCode ?? ''} ${b.reference}`.replace('  ', ' ') }] : []),
-      { account: ACCOUNTS.supplierPayable(b.provider), amount: -npr(netP), memo: `${b.reference} net fare` },
+      {
+        account: ACCOUNTS.supplierPayable(b.provider),
+        amount: -npr(netP),
+        memo: `${b.reference} net fare`,
+        // A foreign-currency supplier (6.1): we owe its own amount; the rupees are at the quote's rate.
+        foreign: b.supplierCurrency && b.supplierAmount != null ? { currency: b.supplierCurrency, amount: -b.supplierAmount } : null,
+      },
       { account: ACCOUNTS.platformRevenue(), amount: -npr(revenueP), memo: b.reference },
     ];
     if (commissionP > 0) lines.push({ account: await walletSpec(db(), b.agencyId!), amount: -npr(commissionP), memo: `Commission ${b.reference}` });
@@ -535,7 +545,13 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
         bookingId: b.id,
         agencyId: b.agencyId,
         actor: system,
-        metadata: { netFare: npr(netP), revenue: npr(revenueP), agencyCommission: npr(commissionP), ...(couponP > 0 ? { coupon: b.couponCode, couponDiscount: npr(couponP) } : {}) },
+        metadata: {
+          netFare: npr(netP),
+          revenue: npr(revenueP),
+          agencyCommission: npr(commissionP),
+          ...(couponP > 0 ? { coupon: b.couponCode, couponDiscount: npr(couponP) } : {}),
+          ...(b.supplierCurrency ? { supplierCurrency: b.supplierCurrency, supplierAmount: b.supplierAmount, fxRate: b.fxRate } : {}),
+        },
         lines,
       });
       if (t.created && share) {

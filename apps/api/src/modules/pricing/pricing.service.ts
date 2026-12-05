@@ -7,6 +7,7 @@ import type {
   PricingRuleStatus,
   PricingRuleView,
   ProductType,
+  FxSnapshot,
 } from '@yatrahyve/shared';
 import type { Env } from '../../config/env';
 import type { Db, Tx } from '../../db/client';
@@ -109,7 +110,16 @@ export async function syncPricing(env: Env, d: Db = db()): Promise<number> {
 
 export async function recordQuote(
   tx: Tx,
-  input: { bookingId: string; reason: 'BOOKING' | 'REVALIDATION'; currency: string; priced: PricedResult; basis: PricingBasis; coupon?: { code: string; discount: number } | null },
+  input: {
+    bookingId: string;
+    reason: 'BOOKING' | 'REVALIDATION';
+    currency: string;
+    priced: PricedResult;
+    basis: PricingBasis;
+    coupon?: { code: string; discount: number } | null;
+    /** A foreign-currency supplier's price and the rate that converted it (6.1). */
+    fx?: FxSnapshot | null;
+  },
 ) {
   const t = input.priced.totals;
   const [q] = await tx
@@ -124,6 +134,10 @@ export async function recordQuote(
       rules: input.basis,
       couponCode: input.coupon?.code ?? null,
       couponDiscount: input.coupon?.discount ?? 0,
+      supplierCurrency: input.fx?.currency ?? null,
+      supplierAmount: input.fx?.supplierAmount ?? null,
+      fxRate: input.fx?.appliedRate ?? null,
+      fxRateId: input.fx?.rateId ?? null,
     })
     .returning({ id: schema.priceQuotes.id });
   if (input.priced.lines.length) {

@@ -43,8 +43,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.6 — Sub-agents | ✅ Done |
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ✅ Done |
 | **Step 6 — Additional travel products** | In progress |
-| 6.1 — Product foundations: new product types, supplier prices in foreign currency | ⏭ Next |
-| 6.2 — Travel eSIM (Airalo) | Pending |
+| 6.1 — Product foundations: new product types, supplier prices in foreign currency | ✅ Done |
+| 6.2 — Travel eSIM (Airalo) | ⏭ Next |
 | 6.3 — International flights | Pending |
 | 6.4 — Hotels | Pending |
 | 6.5 — Tours and activities | Pending |
@@ -3478,3 +3478,101 @@ online top-ups.
 Hotels, eSIM and international flights in the portal wait for Step 6.
 
 **Next:** Step 6 — Additional travel products (plan above), starting with 6.1.
+
+## 6.1 — Product foundations
+
+**Completed** (see [products-and-fx.md](products-and-fx.md))
+- **New product types** HOTEL, TOUR, INSURANCE and RENTAL, with labels, document names and status machines:
+  - tours hold places like bus seats;
+  - hotels, rentals and insurance are booked after payment, with no hold.
+  - Issuing, reconciling, cancelling and e-ticket documents now dispatch on the product explicitly; a product
+    without its handler gets `CAPABILITY_NOT_SUPPORTED` instead of the flight path.
+- **Offerings and product switches.**
+  - Eight offerings (domestic and international flights, buses, eSIM, hotels, tours, insurance, rentals), each
+    available only when built, switched on for the channel and with a supplier open.
+  - Operations → **Products**: a switch per offering for the consumer site and the Business portal, a reason
+    required to switch off, audited.
+  - Flight and bus search, quote and booking on both channels answer 503 `PRODUCT_UNAVAILABLE` when off.
+  - The consumer site (via `/api/meta` and `GET /api/products`) hides switched-off buses; the portal's Book page
+    marks offerings *Soon* or *Unavailable*. The old fixed B2B product list is replaced by the shared one.
+- **Exchange rates.**
+  - Operations → **Exchange rates**: 12 currencies, rate with a buffer and a validity, a live preview and
+    history.
+  - Setting a rate goes through maker-checker (`finance.fx.set`); a change over 5% needs a note; history is
+    append-only.
+  - An expired rate stops quoting in that currency (503 `FX_RATE_UNAVAILABLE`).
+  - Quotes and bookings keep the supplier currency, amount, applied rate and rate id.
+- **Suppliers paid in foreign currency.**
+  - Settlement currency on the supplier's terms, changeable only while nothing is owed.
+  - The payable line records the foreign amount; Payables show what is owed in that currency and the booked
+    rate.
+  - A payment needs both amounts; the difference from the booked rate posts to the new `FX_GAIN_LOSS` account,
+    under a row lock. The payment form estimates it.
+- **Travel documents:** passport type, number (encrypted, last four shown), country and expiry on passengers;
+  key rotation at boot; a validity rule (six months after the trip by default).
+- **Voucher PDF** for products without an e-ticket, with the test-supplier banner and watermark.
+- `personalDataBox` moved to `core/personal-data.ts`, shared by agency customers and passengers.
+
+**Database changes** (migration `0030_products_fx`)
+- New `exchange_rates` (append-only trigger) and `product_switches`.
+- `bookings`: `supplier_currency`, `supplier_amount`, `fx_rate`, `fx_rate_id` (all or none); the product type
+  check accepts the new types.
+- `price_quotes`: the same FX columns.
+- `booking_passengers`: `document_type`, `document_number_encrypted`, `document_number_last4`,
+  `document_country`, `document_expiry`.
+- `ledger_entries`: `foreign_currency`, `foreign_amount` (both or neither).
+- `supplier_profiles.settlement_currency` (default `NPR`).
+
+**API changes**
+- **New:**
+  - `GET /api/products`;
+  - `GET /api/admin/products`, `PUT /api/admin/products/:code` (audited `product.switch`);
+  - `GET /api/admin/exchange-rates`, `GET /api/admin/exchange-rates/:currency`,
+    `POST /api/admin/exchange-rates` (202 pending approval; audited `finance.fx.request`).
+- **Changed:**
+  - `/api/meta` adds `products`; `GET /api/b2b/catalog` returns the shared offerings with reason codes;
+  - flight and bus search and booking routes (consumer and B2B) can answer 503 `PRODUCT_UNAVAILABLE`;
+  - supplier payables add `currency` and `foreign`; supplier payments accept `foreignAmount`;
+  - settlement terms add `currency`;
+  - booking passengers add `document`.
+- **Permissions:** `finance.fx.manage` (Finance Manager, sensitive) with the approval action `finance.fx.set`;
+  `product.manage` (Operations Manager).
+
+**Tests:** 505 in 50 files (5.7 had 484). New: `products-fx.test.ts` (17), `test/unit/products.test.ts` (4).
+- **`products-fx.test.ts` (17):** lifecycles of the new types, which the database accepts and which never take
+  the flight path; rates (a second person, conversion with the buffer and the snapshot, the big-change note,
+  bad input and permissions, history and stale rates); the settlement currency and its guard; the payable in
+  foreign currency, payments with the exchange difference, part payments and deposits; offerings with reasons,
+  per-channel switches enforced by the API, unknown offerings; passport numbers encrypted, bound to the
+  passenger, masked and re-sealed on key rotation; the voucher with its test marking; the shared buffer rule.
+- **Unit (4):** passport validity and number normalisation, a lifecycle for every product type, conversion to
+  the paisa.
+- **Updated:** the B2B catalog (8 offerings), the unknown product type, route coverage (product switch audited
+  in the service), supplier terms (currency).
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 505/505.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with generated test staff on that database only:
+  - Products: buses switched off with a reason, then `/api/meta` showing `SWITCHED_OFF` and bus search 503;
+  - Exchange rates: a USD rate, an expired EUR rate, a EUR change sent for approval with the note rule and the
+    preview;
+  - Payables with a supplier owed USD 100, the drawer and the payment form's FX estimate.
+  - **Fixed from the check:** the Products and Exchange rates tables overflowed at 800 px (the last-change
+    column moved into the drawer; only currencies with a rate or pending change are listed, with the expiry in
+    the status).
+
+**Outstanding / notes**
+- **Nothing is priced in a foreign currency yet.** The conversion and foreign payables are exercised in tests
+  with the stub airline given foreign columns; eSIM (6.2) is the first real use.
+- Each new offering adds its own supplier lookup as its milestone lands; until then it shows *Soon*.
+- Passport fields exist but no flow collects them yet (international flights, 6.3). Vouchers are not used by a
+  product yet.
+- The dev database gets migration 0030 on the next API start.
+- Rates are entered by hand; no bank or Nepal Rastra Bank feed.
+- Not checked in the browser: the portal's Book tabs, the supplier settlement currency select, and the consumer
+  site hiding the bus tab (covered by tests and the `/api/meta` check).
+
+**External dependencies:** none.
+
+**Next:** 6.2 — Travel eSIM (Airalo).

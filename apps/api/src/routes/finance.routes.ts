@@ -321,14 +321,22 @@ export function financeRoutes(): Router {
     requirePermission('finance.supplier.pay'),
     asyncHandler(async (req, res) => {
       const code = parse(supplierCode, req.params.code);
-      const b = parse(z.object({ amount, bankReference: z.string().trim().min(3).max(100), paidOn: isoDate, note: z.string().trim().max(300).optional() }).strict(), req.body);
+      const b = parse(
+        z.object({ amount, foreignAmount: z.number().positive().max(100_000_000).multipleOf(0.01).optional(), bankReference: z.string().trim().min(3).max(100), paidOn: isoDate, note: z.string().trim().max(300).optional() }).strict(),
+        req.body,
+      );
       if (b.paidOn > new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)) throw new AppError('VALIDATION_ERROR', 'The payment date is in the future');
       const s = await supplierPayable(code);
+      // Checked here too, so a payment that can't be posted never waits in Approvals (6.1).
+      if (s.foreign && !b.foreignAmount) throw new AppError('VALIDATION_ERROR', `${s.name} is paid in ${s.currency}: give the amount in ${s.currency} as well`);
+      if (!s.foreign && b.foreignAmount) throw new AppError('VALIDATION_ERROR', `${s.name} is paid in rupees`);
       const out = await requestOrExecute(req, 'finance.supplier.pay', {
-        payload: { code, amount: b.amount, bankReference: b.bankReference, paidOn: b.paidOn, note: b.note || null } satisfies SupplierPaymentPayload,
+        payload: { code, amount: b.amount, foreignAmount: b.foreignAmount ?? null, bankReference: b.bankReference, paidOn: b.paidOn, note: b.note || null } satisfies SupplierPaymentPayload,
         amount: b.amount,
         entity: { type: 'supplier', id: code },
-        summary: `Pay ${s.name} NPR ${b.amount.toLocaleString('en-IN')} (bank ref ${b.bankReference}, ${b.paidOn}). Owed now: NPR ${s.payable.toLocaleString('en-IN')}`,
+        summary: s.foreign
+          ? `Pay ${s.name} ${s.currency} ${(b.foreignAmount ?? 0).toLocaleString('en-IN')} = NPR ${b.amount.toLocaleString('en-IN')} (bank ref ${b.bankReference}, ${b.paidOn}). Owed now: ${s.currency} ${s.foreign.payable.toLocaleString('en-IN')}`
+          : `Pay ${s.name} NPR ${b.amount.toLocaleString('en-IN')} (bank ref ${b.bankReference}, ${b.paidOn}). Owed now: NPR ${s.payable.toLocaleString('en-IN')}`,
         note: b.note ?? null,
       });
       if (out.status === 'PENDING_APPROVAL') return res.status(202).json({ status: out.status, approval: out.approval });

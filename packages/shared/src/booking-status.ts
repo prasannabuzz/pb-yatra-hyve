@@ -66,11 +66,30 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
 /**
  * Products a booking can be for. Every product shares one status vocabulary (so payments, refunds and
  * operations queues work the same everywhere); each product allows its own subset and transitions.
- * "TICKETED" means *fulfilled*: an airline/bus ticket issued, or an eSIM delivered.
+ * "TICKETED" means *fulfilled*: an airline/bus ticket issued, an eSIM delivered, a hotel, tour or rental
+ * confirmed by the supplier, or an insurance policy issued.
  */
-export const PRODUCT_TYPES = ['FLIGHT', 'BUS', 'ESIM'] as const;
+export const PRODUCT_TYPES = ['FLIGHT', 'BUS', 'ESIM', 'HOTEL', 'TOUR', 'INSURANCE', 'RENTAL'] as const;
 export type ProductType = (typeof PRODUCT_TYPES)[number];
-export const PRODUCT_LABELS: Record<ProductType, string> = { FLIGHT: 'Flight', BUS: 'Bus', ESIM: 'eSIM' };
+export const PRODUCT_LABELS: Record<ProductType, string> = {
+  FLIGHT: 'Flight',
+  BUS: 'Bus',
+  ESIM: 'eSIM',
+  HOTEL: 'Hotel',
+  TOUR: 'Tour or activity',
+  INSURANCE: 'Travel insurance',
+  RENTAL: 'Vehicle rental',
+};
+/** What "the ticket" is called for each product, in documents and messages. */
+export const PRODUCT_DOCUMENT_LABELS: Record<ProductType, string> = {
+  FLIGHT: 'E-ticket',
+  BUS: 'E-ticket',
+  ESIM: 'eSIM details',
+  HOTEL: 'Hotel voucher',
+  TOUR: 'Tour voucher',
+  INSURANCE: 'Insurance policy',
+  RENTAL: 'Rental voucher',
+};
 
 export const CHANNELS = ['B2C', 'B2B'] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -111,6 +130,28 @@ const ESIM_TRANSITIONS: Machine = {
   TICKET_ISSUANCE_PENDING: ['TICKETED', 'TICKETING_FAILED'],
   TICKETED: [],
   TICKETING_FAILED: ['TICKET_ISSUANCE_PENDING', 'TICKETED', 'REFUND_PENDING'],
+  CANCELLED: ['REFUND_PENDING'],
+  EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
+  FAILED: [],
+  // A rejected refund (3.5) puts the booking back where it was.
+  REFUND_PENDING: ['REFUNDED', 'CANCELLED', 'TICKETING_FAILED', 'EXPIRED'],
+  REFUNDED: [],
+};
+
+/**
+ * Book-on-payment products with a cancellation window (6.1): hotels, rentals and insurance. Nothing is held
+ * before payment (rates are re-checked instead); after payment the supplier confirms. A confirmed booking can be
+ * cancelled under the supplier's terms (a hotel's deadline, an insurer's free-look period).
+ */
+const CONFIRM_ON_PAYMENT_TRANSITIONS: Machine = {
+  PASSENGER_DETAILS_SUBMITTED: ['PAYMENT_PENDING', 'CANCELLED', 'FAILED'],
+  PAYMENT_PENDING: ['PAYMENT_SUCCESS', 'PAYMENT_FAILED', 'EXPIRED'],
+  PAYMENT_FAILED: ['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'EXPIRED', 'CANCELLED'],
+  PAYMENT_SUCCESS: ['TICKET_ISSUANCE_PENDING'],
+  TICKET_ISSUANCE_PENDING: ['TICKETED', 'TICKETING_FAILED'],
+  TICKETED: ['CANCELLATION_REQUESTED'],
+  TICKETING_FAILED: ['TICKET_ISSUANCE_PENDING', 'TICKETED', 'REFUND_PENDING'],
+  CANCELLATION_REQUESTED: ['CANCELLED', 'TICKETED'],
   CANCELLED: ['REFUND_PENDING'],
   EXPIRED: ['PAYMENT_SUCCESS', 'REFUND_PENDING'],
   FAILED: [],
@@ -167,6 +208,60 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
       TICKET_ISSUANCE_PENDING: 'Paid — eSIM being prepared',
       TICKETED: 'eSIM ready',
       TICKETING_FAILED: 'eSIM delivery problem — our team is on it',
+      EXPIRED: 'Payment window expired',
+    },
+    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  ),
+  HOTEL: lifecycle(
+    'HOTEL',
+    CONFIRM_ON_PAYMENT_TRANSITIONS,
+    {
+      PAYMENT_SUCCESS: 'Paid — confirming with the hotel',
+      TICKET_ISSUANCE_PENDING: 'Paid — awaiting hotel confirmation',
+      TICKETED: 'Hotel confirmed',
+      TICKETING_FAILED: 'Hotel confirmation problem — our team is on it',
+      CANCELLATION_REQUESTED: 'Cancellation requested',
+      EXPIRED: 'Payment window expired',
+    },
+    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  ),
+  // Tours hold places on a departure, like bus seats, while the customer pays.
+  TOUR: lifecycle(
+    'TOUR',
+    BUS_TRANSITIONS,
+    {
+      RESERVATION_PENDING: 'Holding places',
+      RESERVED: 'Places on hold — awaiting payment',
+      PAYMENT_SUCCESS: 'Paid — confirming the tour',
+      TICKET_ISSUANCE_PENDING: 'Paid — tour being confirmed',
+      TICKETED: 'Tour confirmed',
+      TICKETING_FAILED: 'Tour confirmation problem — our team is on it',
+      EXPIRED: 'Place hold expired',
+    },
+    ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  ),
+  INSURANCE: lifecycle(
+    'INSURANCE',
+    CONFIRM_ON_PAYMENT_TRANSITIONS,
+    {
+      PAYMENT_SUCCESS: 'Paid — issuing your policy',
+      TICKET_ISSUANCE_PENDING: 'Paid — policy being issued',
+      TICKETED: 'Policy issued',
+      TICKETING_FAILED: 'Policy issue problem — our team is on it',
+      CANCELLATION_REQUESTED: 'Cancellation requested',
+      EXPIRED: 'Payment window expired',
+    },
+    ['PAYMENT_PENDING', 'PAYMENT_FAILED'],
+  ),
+  RENTAL: lifecycle(
+    'RENTAL',
+    CONFIRM_ON_PAYMENT_TRANSITIONS,
+    {
+      PAYMENT_SUCCESS: 'Paid — confirming the vehicle',
+      TICKET_ISSUANCE_PENDING: 'Paid — awaiting rental confirmation',
+      TICKETED: 'Rental confirmed',
+      TICKETING_FAILED: 'Rental confirmation problem — our team is on it',
+      CANCELLATION_REQUESTED: 'Cancellation requested',
       EXPIRED: 'Payment window expired',
     },
     ['PAYMENT_PENDING', 'PAYMENT_FAILED'],

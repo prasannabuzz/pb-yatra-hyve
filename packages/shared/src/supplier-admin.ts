@@ -123,6 +123,8 @@ export interface SettlementTerms {
   paymentTermsDays: number | null;
   creditLimit: number | null;
   notes: string | null;
+  /** The currency we pay the supplier in (6.1): NPR, or one of FX_CURRENCIES. */
+  currency: string;
 }
 
 export interface SupplierSettlement {

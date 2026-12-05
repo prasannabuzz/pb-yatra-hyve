@@ -27,3 +27,5 @@ export * from './agency-customers';
 export * from './agency-pricing';
 export * from './sub-agents';
 export * from './agency-reports';
+export * from './products';
+export * from './exchange-rates';

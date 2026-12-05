@@ -79,6 +79,7 @@ export const PERMISSIONS = [
 
   { code: 'supplier.view', audience: 'STAFF', group: 'Suppliers', label: 'View suppliers and integration health' },
   { code: 'supplier.manage', audience: 'STAFF', group: 'Suppliers', label: 'Configure suppliers and credentials' },
+  { code: 'product.manage', audience: 'STAFF', group: 'Suppliers', label: 'Switch products on or off for the consumer site and the Business portal' },
 
   { code: 'finance.ledger.view', audience: 'STAFF', group: 'Finance', label: 'View ledgers, wallets and statements' },
   { code: 'finance.wallet.adjust', audience: 'STAFF', group: 'Finance', label: 'Manual wallet adjustment', sensitive: true },
@@ -86,6 +87,7 @@ export const PERMISSIONS = [
   { code: 'finance.topup.verify', audience: 'STAFF', group: 'Finance', label: 'Record and verify agency wallet top-ups', sensitive: true },
   { code: 'finance.settlement.manage', audience: 'STAFF', group: 'Finance', label: 'Import and post gateway settlements', sensitive: true },
   { code: 'finance.supplier.pay', audience: 'STAFF', group: 'Finance', label: 'Record payments to suppliers', sensitive: true },
+  { code: 'finance.fx.manage', audience: 'STAFF', group: 'Finance', label: 'Set exchange rates for foreign-currency suppliers', sensitive: true },
   { code: 'pricing.view', audience: 'STAFF', group: 'Finance', label: 'View pricing rules and booking price quotes' },
   { code: 'pricing.manage', audience: 'STAFF', group: 'Finance', label: 'Draft, publish and retire pricing, markup and commission rules', sensitive: true },
 
@@ -167,7 +169,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,
@@ -177,7 +179,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'FINANCE_MANAGER', name: 'Finance Manager', audience: 'STAFF', system: true,
     description: 'Owns refunds, settlements, wallets and credit; approves sensitive financial actions.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.approve', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'finance.settlement.manage', 'finance.supplier.pay', 'payment.bank.verify', 'payment.config.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.note.add', 'payment.view', 'refund.initiate', 'refund.approve', 'refund.process', 'customer.view', 'agency.view', 'finance.ledger.view', 'finance.wallet.adjust', 'finance.credit.manage', 'finance.topup.verify', 'finance.settlement.manage', 'finance.supplier.pay', 'finance.fx.manage', 'payment.bank.verify', 'payment.config.manage', 'pricing.view', 'pricing.manage', 'report.view', 'approval.decide'],
   },
   {
     code: 'FINANCE_EXECUTIVE', name: 'Finance Executive', audience: 'STAFF', system: true,
@@ -255,6 +257,7 @@ export const APPROVAL_ACTIONS = {
   'finance.credit.manage': { label: 'Change agency credit limit', permission: 'finance.credit.manage', defaultEnabled: true },
   'finance.supplier.pay': { label: 'Record a payment to a supplier', permission: 'finance.supplier.pay', defaultEnabled: true },
   'pricing.rule.publish': { label: 'Publish or retire a pricing rule', permission: 'pricing.manage', defaultEnabled: true },
+  'finance.fx.set': { label: 'Set an exchange rate', permission: 'finance.fx.manage', defaultEnabled: true },
 } as const satisfies Record<string, { label: string; permission: Permission; defaultEnabled: boolean }>;
 export type ApprovalAction = keyof typeof APPROVAL_ACTIONS;
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'FAILED'] as const;

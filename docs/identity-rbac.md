@@ -66,7 +66,7 @@ new route is covered automatically.
 
 ## Maker-checker approvals
 
-Sensitive actions (`APPROVAL_ACTIONS`: `refund.process`, `finance.wallet.adjust`, `finance.credit.manage`, `finance.supplier.pay`)
+Sensitive actions (`APPROVAL_ACTIONS`: `refund.process`, `finance.wallet.adjust`, `finance.credit.manage`, `finance.supplier.pay`, `finance.fx.set`)
 go through `requestOrExecute`:
 
 1. If the action's policy is enabled (and the amount is at or above its `min_amount`), the request is stored
@@ -84,6 +84,10 @@ Wallet and credit handlers arrive with the ledger in 1.5.
 `finance.supplier.pay` (Finance Manager and Finance Executive), all sensitive, and the `finance.supplier.pay`
 approval policy (on by default). Approving a refund is a separate step from paying it, and someone other than
 the person who started the refund does it. See [finance.md](finance.md).
+
+6.1 adds `finance.fx.manage` (Finance Manager, sensitive), whose `finance.fx.set` approval policy is on by
+default, and `product.manage` (Operations Manager) for product switches. See
+[products-and-fx.md](products-and-fx.md).
 
 ## Agencies
 

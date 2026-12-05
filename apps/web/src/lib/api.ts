@@ -1,5 +1,5 @@
 import type {
-  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
+  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -42,6 +42,8 @@ export interface Meta {
   airlines: { code: string; airlineCode: string; name: string; configured: boolean; environment: string; capabilities: ProviderCapabilities }[];
   /** Bus suppliers (2.2+). `testInventory` = mock operator: trips aren't real. */
   buses?: { code: string; name: string; configured: boolean; testInventory: boolean; capabilities: BusCapabilities }[];
+  /** What the site sells now (6.1). A product Operations switched off shows as unavailable. */
+  products?: OfferingView[];
   paymentMethods: { code: string; name: string; environment: string }[];
   nonProduction: boolean;
   /** Live chat (2.4): null until a chat provider is connected. */

@@ -4,6 +4,7 @@ import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { loadBusDetails } from '../buses/bus.service';
+import { documentView } from './travel-documents';
 
 export type BookingRow = typeof schema.bookings.$inferSelect;
 
@@ -131,6 +132,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       lastName: p.lastName,
       gender: p.gender,
       nationality: p.nationality,
+      document: documentView(p),
       tickets: bus
         ? // Bus: the confirmed seat is the ticket (no flight segment); segmentId is "bus".
           bus.seats

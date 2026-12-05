@@ -187,10 +187,10 @@ describe('settlement', () => {
     await waitFor(async () => mgmt(await mgr.get('/api/admin/suppliers/buddha-air/management')).settlement, (s) => s.payable > before.payable);
 
     expect((await mgr.patch('/api/admin/suppliers/buddha-air/settlement').send({ model: 'BARTER' })).status).toBe(400);
-    const r = await mgr.patch('/api/admin/suppliers/buddha-air/settlement').send({ model: 'CREDIT', cycle: 'FORTNIGHTLY', paymentTermsDays: 7, creditLimit: 500000, notes: 'BSP-style fortnightly statement' });
+    const r = await mgr.patch('/api/admin/suppliers/buddha-air/settlement').send({ model: 'CREDIT', cycle: 'FORTNIGHTLY', paymentTermsDays: 7, creditLimit: 500000, notes: 'BSP-style fortnightly statement', currency: 'NPR' });
     expect(r.status).toBe(200);
     const s = mgmt(r).settlement;
-    expect(s.terms).toEqual({ model: 'CREDIT', cycle: 'FORTNIGHTLY', paymentTermsDays: 7, creditLimit: 500000, notes: 'BSP-style fortnightly statement' });
+    expect(s.terms).toEqual({ model: 'CREDIT', cycle: 'FORTNIGHTLY', paymentTermsDays: 7, creditLimit: 500000, notes: 'BSP-style fortnightly statement', currency: 'NPR' });
     expect(s.payable).toBeCloseTo(before.payable + row.netFareTotal, 2);
     expect(s.issued30d).toBeGreaterThanOrEqual(row.netFareTotal);
     expect(s.creditUsed).toBeCloseTo(s.payable / 500000, 4);

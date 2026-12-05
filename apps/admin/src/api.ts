@@ -56,6 +56,8 @@ export const put = <T = any>(u: string, b: unknown) => api<T>('PUT', u, b);
 export const patch = <T = any>(u: string, b: unknown) => api<T>('PATCH', u, b);
 
 export const npr = (n: number | null | undefined) => (n == null ? '—' : `NPR ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+/** An amount in a foreign currency (6.1), e.g. "USD 1,250.50". */
+export const fx = (currency: string, n: number | null | undefined) => (n == null ? '—' : `${currency} ${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const nprCompact = (n: number | null | undefined) => {
   if (n == null) return '—';
   if (Math.abs(n) >= 1e7) return `NPR ${(n / 1e7).toFixed(2)} Cr`;

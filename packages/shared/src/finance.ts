@@ -304,6 +304,13 @@ export interface SupplierPayableRow {
   terms: { model: string | null; cycle: string | null; paymentTermsDays: number | null; creditLimit: number | null };
   /** Payments waiting for a second person in Approvals. */
   pendingApprovals: number;
+  /** The currency we pay this supplier in (6.1). NPR for most. */
+  currency: string;
+  /**
+   * For a foreign-currency supplier: what we owe in its currency, and the average rupee rate it was booked at.
+   * A payment clears the rupee value at that rate; the rest is an exchange gain or loss.
+   */
+  foreign: { payable: number; bookedRate: number | null } | null;
 }
 
 export const RECEIVABLE_BUCKETS = ['0-15', '16-30', '31-60', '61+'] as const;

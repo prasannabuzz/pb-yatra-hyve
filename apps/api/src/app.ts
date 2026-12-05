@@ -24,6 +24,7 @@ import { agencyReportRoutes } from './routes/agency-reports.routes';
 import { publicRoutes } from './routes/public.routes';
 import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
+import { publicProductRoutes } from './routes/products.routes';
 
 export function createApp(ctx: AppContext) {
   const app = express();
@@ -73,6 +74,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', busRoutes());
   app.use('/api', couponRoutes());
   app.use('/api', supportRoutes());
+  app.use('/api', publicProductRoutes());
   app.use('/api', publicRoutes());
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'Not found')));
   app.use(errorHandler);

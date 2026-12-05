@@ -598,7 +598,7 @@ export const bookings = pgTable(
     id: id(),
     reference: varchar('reference', { length: 12 }).notNull().unique(), // YHxxxxxx (legacy EYxxxxxx)
     idempotencyKey: varchar('idempotency_key', { length: 80 }).notNull().unique(),
-    /** FLIGHT | BUS | ESIM — selects the status machine (packages/shared PRODUCT_LIFECYCLES). */
+    /** FLIGHT | BUS | ESIM | HOTEL | TOUR | INSURANCE | RENTAL — selects the status machine (packages/shared PRODUCT_LIFECYCLES). */
     productType: varchar('product_type', { length: 16 }).notNull().default('FLIGHT'),
     /** B2C (consumer site) or B2B (agency portal / API). */
     channel: varchar('channel', { length: 8 }).notNull().default('B2C'),
@@ -622,6 +622,14 @@ export const bookings = pgTable(
     contactPhone: varchar('contact_phone', { length: 20 }).notNull(),
     currency: varchar('currency', { length: 3 }).notNull().default('NPR'),
     netFareTotal: money('net_fare_total').notNull(), // owed to airline
+    /**
+     * Foreign-currency suppliers (6.1): the supplier's net price in its currency and the applied rate (rupees per
+     * unit, buffer included) that turned it into `net_fare_total`. All three set, or none (a rupee supplier).
+     */
+    supplierCurrency: varchar('supplier_currency', { length: 3 }),
+    supplierAmount: money('supplier_amount'),
+    fxRate: numeric('fx_rate', { precision: 14, scale: 4, mode: 'number' }),
+    fxRateId: uuid('fx_rate_id').references(() => exchangeRates.id),
     serviceFeeTotal: money('service_fee_total').notNull(),
     /** Pricing-rule components (1.4); total = net + markup + service fee − discount. */
     markupTotal: money('markup_total').notNull().default(0),
@@ -657,7 +665,11 @@ export const bookings = pgTable(
     // An agency's bookings by the staff member who made them (5.2).
     index('bookings_agency_user_idx').on(t.agencyUserId, t.createdAt),
     index('bookings_agency_customer_idx').on(t.agencyCustomerId, t.createdAt),
-    check('bookings_product_type_chk', sql`${t.productType} in ('FLIGHT','BUS','ESIM')`),
+    check('bookings_product_type_chk', sql`${t.productType} in ('FLIGHT','BUS','ESIM','HOTEL','TOUR','INSURANCE','RENTAL')`),
+    check(
+      'bookings_fx_chk',
+      sql`(${t.supplierCurrency} is null and ${t.supplierAmount} is null and ${t.fxRate} is null) or (${t.supplierCurrency} is not null and ${t.supplierAmount} is not null and ${t.fxRate} is not null and ${t.fxRate} > 0)`,
+    ),
     check(
       'bookings_channel_chk',
       sql`(${t.channel} = 'B2C' and ${t.agencyId} is null and ${t.agencyUserId} is null) or (${t.channel} = 'B2B' and ${t.agencyId} is not null)`,
@@ -709,6 +721,15 @@ export const bookingPassengers = pgTable(
     nationality: varchar('nationality', { length: 2 }).notNull(),
     dateOfBirth: date('date_of_birth'),
     royalClubCardNumber: varchar('royal_club_card_number', { length: 30 }),
+    /**
+     * Travel document (6.1), when the product needs one (international flights, insurance…). The number is
+     * encrypted (AGENCY_DATA_KEY, bound to this row); only its last four characters are kept in clear.
+     */
+    documentType: varchar('document_type', { length: 16 }),
+    documentNumberEncrypted: text('document_number_encrypted'),
+    documentNumberLast4: varchar('document_number_last4', { length: 4 }),
+    documentCountry: varchar('document_country', { length: 2 }),
+    documentExpiry: date('document_expiry'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1202,6 +1223,51 @@ export const cmsSettings = pgTable('cms_settings', {
   updatedAt: updatedAt(),
 });
 
+/* ------------------------------------------------------------------ exchange rates and products (6.1) */
+
+/**
+ * Exchange rates: rupees for one unit of a supplier currency, set by Finance through maker-checker. Append-only
+ * history; the newest row per currency is in force. Quotes keep the row they used.
+ */
+export const exchangeRates = pgTable(
+  'exchange_rates',
+  {
+    id: id(),
+    currency: varchar('currency', { length: 3 }).notNull(),
+    rate: numeric('rate', { precision: 14, scale: 4, mode: 'number' }).notNull(),
+    bufferPercent: numeric('buffer_percent', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    /** Quotes are refused once the rate is older than this. */
+    maxAgeDays: integer('max_age_days').notNull(),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),
+    /** Where the rate came from, e.g. "NRB 2026-12-05" or a bank's selling rate. */
+    source: varchar('source', { length: 120 }).notNull(),
+    note: text('note'),
+    setBy: uuid('set_by').references(() => staffUsers.id),
+    approvedBy: uuid('approved_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('exchange_rates_currency_idx').on(t.currency, t.effectiveFrom),
+    check('exchange_rates_rate_chk', sql`${t.rate} > 0`),
+    check('exchange_rates_buffer_chk', sql`${t.bufferPercent} >= 0 and ${t.bufferPercent} <= 10`),
+    check('exchange_rates_age_chk', sql`${t.maxAgeDays} between 1 and 31`),
+    check('exchange_rates_not_npr_chk', sql`${t.currency} <> 'NPR'`),
+  ],
+);
+
+/**
+ * Product switches: whether an offering (packages/shared OFFERINGS) is sold on the consumer site and the Business
+ * portal. No row = on for both.
+ */
+export const productSwitches = pgTable('product_switches', {
+  offering: varchar('offering', { length: 24 }).primaryKey(),
+  b2cEnabled: boolean('b2c_enabled').notNull().default(true),
+  b2bEnabled: boolean('b2b_enabled').notNull().default(true),
+  note: varchar('note', { length: 300 }),
+  updatedBy: uuid('updated_by').references(() => staffUsers.id),
+  updatedAt: updatedAt(),
+});
+
 /* ------------------------------------------------------------------ suppliers (1.3) */
 
 /** One row per supplier connection (e.g. buddha-air). Endpoint and mode stay in deployment config. */
@@ -1335,6 +1401,11 @@ export const priceQuotes = pgTable(
     /** Coupon (4.1): the code and its part of `discount`. */
     couponCode: varchar('coupon_code', { length: 24 }),
     couponDiscount: money('coupon_discount').notNull().default(0),
+    /** Foreign-currency supplier (6.1): its price in its currency and the rate that converted it. */
+    supplierCurrency: varchar('supplier_currency', { length: 3 }),
+    supplierAmount: money('supplier_amount'),
+    fxRate: numeric('fx_rate', { precision: 14, scale: 4, mode: 'number' }),
+    fxRateId: uuid('fx_rate_id').references(() => exchangeRates.id),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1536,6 +1607,12 @@ export const ledgerEntries = pgTable(
       .references(() => ledgerAccounts.id),
     /** + debit, − credit. */
     amount: money('amount').notNull(),
+    /**
+     * The same movement in a supplier's own currency (6.1), same sign as `amount`. Only on foreign-currency
+     * supplier payable lines; `amount` (rupees) is what balances.
+     */
+    foreignCurrency: varchar('foreign_currency', { length: 3 }),
+    foreignAmount: money('foreign_amount'),
     memo: varchar('memo', { length: 200 }),
     createdAt: createdAt(),
   },
@@ -1543,6 +1620,7 @@ export const ledgerEntries = pgTable(
     index('ledger_entries_account_idx').on(t.accountId, t.createdAt),
     index('ledger_entries_journal_idx').on(t.journalId),
     check('ledger_entries_nonzero_chk', sql`${t.amount} <> 0`),
+    check('ledger_entries_foreign_chk', sql`(${t.foreignCurrency} is null) = (${t.foreignAmount} is null)`),
   ],
 );
 
@@ -1955,6 +2033,8 @@ export const supplierProfiles = pgTable(
     /** Days after the cycle closes that payment is due. */
     paymentTermsDays: integer('payment_terms_days'),
     creditLimit: money('credit_limit'),
+    /** The currency we pay this supplier in (6.1). Foreign ones need an exchange rate to sell. */
+    settlementCurrency: varchar('settlement_currency', { length: 3 }).notNull().default('NPR'),
     settlementNotes: text('settlement_notes'),
     notes: text('notes'),
     updatedBy: uuid('updated_by').references(() => staffUsers.id),

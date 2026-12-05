@@ -1,15 +1,33 @@
-/** "New booking": pick a product, then its booking flow. Products not built yet show as coming soon (Step 6). */
+/** "New booking": pick a product, then its booking flow. Products not built, switched off or without a supplier show why (6.1). */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { BedDouble, Bus, Globe2, Plane, Smartphone, type LucideIcon } from 'lucide-react';
+import { BedDouble, Bus, Car, Globe2, Mountain, Plane, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react';
 import type { B2bProductCode, B2bProductView } from '@yatrahyve/shared';
 import { get, message } from '../../api';
 import { ErrorNote, Loading, Note, cx } from '../../ui';
 import { BusBooking } from './BusBooking';
 import { FlightBooking } from './FlightBooking';
 
-const SLUG: Record<B2bProductCode, string> = { FLIGHT_DOMESTIC: 'flights', BUS: 'bus', FLIGHT_INTERNATIONAL: 'international', HOTEL: 'hotels', ESIM: 'esim' };
-const ICON: Record<B2bProductCode, LucideIcon> = { FLIGHT_DOMESTIC: Plane, BUS: Bus, FLIGHT_INTERNATIONAL: Globe2, HOTEL: BedDouble, ESIM: Smartphone };
+const SLUG: Record<B2bProductCode, string> = {
+  FLIGHT_DOMESTIC: 'flights',
+  BUS: 'bus',
+  FLIGHT_INTERNATIONAL: 'international',
+  ESIM: 'esim',
+  HOTEL: 'hotels',
+  TOUR: 'tours',
+  INSURANCE: 'insurance',
+  RENTAL: 'rentals',
+};
+const ICON: Record<B2bProductCode, LucideIcon> = {
+  FLIGHT_DOMESTIC: Plane,
+  BUS: Bus,
+  FLIGHT_INTERNATIONAL: Globe2,
+  ESIM: Smartphone,
+  HOTEL: BedDouble,
+  TOUR: Mountain,
+  INSURANCE: ShieldCheck,
+  RENTAL: Car,
+};
 
 export function BookPage() {
   const { product = 'flights' } = useParams();
@@ -56,7 +74,9 @@ export function BookPage() {
                       )}
                     >
                       <Icon className="h-4 w-4" aria-hidden /> {p.label}
-                      {!p.available && <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', on ? 'bg-white/20' : 'bg-mist')}>Soon</span>}
+                      {!p.available && (
+                        <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', on ? 'bg-white/20' : 'bg-mist')}>{p.reasonCode === 'NOT_BUILT' ? 'Soon' : 'Unavailable'}</span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -66,8 +86,8 @@ export function BookPage() {
           {!current ? (
             <Note tone="warning">That product doesn’t exist. Choose one above.</Note>
           ) : !current.available ? (
-            <Note tone="info" title={`${current.label}: not yet available`}>
-              {current.reason} We’ll let you know when you can book {current.label.toLowerCase()} here.
+            <Note tone="info" title={`${current.label}: ${current.reasonCode === 'NOT_BUILT' ? 'not yet available' : 'unavailable'}`}>
+              {current.reason} {current.reasonCode === 'NOT_BUILT' ? `We’ll let you know when you can book ${current.label.toLowerCase()} here.` : 'Please try again later, or contact YatraHyve.'}
             </Note>
           ) : current.code === 'BUS' ? (
             <BusBooking key="bus" />

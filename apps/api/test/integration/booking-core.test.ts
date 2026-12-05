@@ -81,7 +81,7 @@ describe('booking core', () => {
     // Flight missing flight fields
     await expect(db().insert(schema.bookings).values({ ...base, productType: 'FLIGHT', channel: 'B2C' })).rejects.toThrow();
     // Unknown product
-    await expect(db().insert(schema.bookings).values({ ...base, productType: 'HOTEL', channel: 'B2C' })).rejects.toThrow();
+    await expect(db().insert(schema.bookings).values({ ...base, productType: 'CRUISE', channel: 'B2C' })).rejects.toThrow();
     // Control: the same row is fine as a consumer bus booking (no flight fields needed)
     await expect(db().insert(schema.bookings).values({ ...base, productType: 'BUS', channel: 'B2C' })).resolves.toBeDefined();
   });

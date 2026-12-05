@@ -118,6 +118,9 @@ The `SUPPLIER_PAYABLE:<code>` account grows with each ticket issued (net fare) a
   - give the amount, bank reference, date paid and an optional note;
   - it posts `SUPPLIER_PAYMENT`: Dr supplier payable, Cr `BANK`;
   - each (supplier, bank reference) can be recorded once, so a retry gives 409.
+- **Suppliers paid in foreign currency (6.1):** the list shows what is owed in their currency and the booked
+  rate; a payment needs the amount in both currencies, and the difference from the booked rate goes to
+  `FX_GAIN_LOSS`. See [products-and-fx.md](products-and-fx.md).
 
 ## Agency receivables
 
@@ -168,7 +171,8 @@ bucket (0–15, 16–30, 31–60, 61+ days) and the last approved top-up.
 | `refund.process` | Finance Manager, Finance Executive |
 | `finance.settlement.manage` (sensitive) | Finance Manager, Finance Executive |
 | `finance.supplier.pay` (sensitive, maker-checker) | Finance Manager, Finance Executive |
-| `finance.ledger.view` | Payables, receivables, invoices, settlements (read) |
+| `finance.fx.manage` (sensitive, maker-checker `finance.fx.set`) | Finance Manager: set exchange rates (6.1) |
+| `finance.ledger.view` | Payables, receivables, invoices, settlements, exchange rates (read) |
 | `payment.view` | Refund list, reconciliation |
 
 At boot, `syncRbac` grants each new permission once to the built-in roles that list it.

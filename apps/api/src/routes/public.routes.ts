@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
 import { setMarketingConsent, unsubscribeStatus, unsubscribeWithToken } from '../modules/marketing/consent.service';
 import { db, schema } from '../db/client';
-import { AppError } from '../core/errors';
+import { AppError, productNotSupported } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import {
   CUSTOMER_COOKIE,
@@ -33,6 +33,7 @@ import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
 import { notify } from '../modules/notifications/notification.service';
 import { liveChatConfig } from '../modules/support/live-chat';
+import { catalog, requireOffering } from '../modules/products/products.service';
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
@@ -119,6 +120,8 @@ export function publicRoutes(): Router {
       })),
       // Methods offered to customers (enabled in Operations and configured on this server).
       paymentMethods: await liveMethods(ctx, 'B2C'),
+      // What the consumer site sells now (6.1): built, switched on in Operations, with a supplier open.
+      products: await catalog(ctx, 'B2C'),
       nonProduction:
         ctx.env.NODE_ENV !== 'production' ||
         ctx.airlines.all().some((p) => p.environment() !== 'production') ||
@@ -137,6 +140,7 @@ export function publicRoutes(): Router {
   r.post(
     '/flights/search',
     searchLimiter,
+    requireOffering('FLIGHT_DOMESTIC', 'B2C'),
     asyncHandler(async (req, res) => {
       const q = parse(flightSearchSchema, req.body);
       const result = await searchFlights(req.ctx, { ...q, returnDate: q.tripType === 'ROUND_TRIP' ? q.returnDate : null }, req.customer?.sub);
@@ -162,6 +166,7 @@ export function publicRoutes(): Router {
   r.post(
     '/bookings',
     bookingLimiter,
+    requireOffering('FLIGHT_DOMESTIC', 'B2C'),
     asyncHandler(async (req, res) => {
       const key = req.get('idempotency-key');
       if (!key || !/^[A-Za-z0-9-]{16,80}$/.test(key)) throw new AppError('VALIDATION_ERROR', 'Idempotency-Key header is required');
@@ -322,6 +327,7 @@ export function publicRoutes(): Router {
         throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed your seats.' : 'The e-ticket is available once the airline has issued your ticket.');
       }
       const summary = await toCustomerSummary(req.ctx, b);
+      if (b.productType !== 'FLIGHT' && b.productType !== 'BUS') throw productNotSupported(b.productType, 'An e-ticket');
       const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);

@@ -1,12 +1,10 @@
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
 import {
-  B2B_PRODUCTS,
   bookingStage,
   statusLabel,
   type B2bBookingDetail,
   type B2bBookingListItem,
   type B2bMoney,
-  type B2bProductView,
   type BookingStage,
   type BookingStatus,
   type ProductType,
@@ -23,17 +21,6 @@ import { invoicesForBooking } from '../finance/invoices.service';
  * B2B rules for that agency. This module adds what only agencies need: the catalogue, the booking list
  * with filters, and money views with the agency's commission.
  */
-
-/** What the portal can sell right now. International flights, hotels and eSIM come in Step 6. */
-export function b2bCatalog(ctx: AppContext): B2bProductView[] {
-  const flights = ctx.airlines.configured().length > 0;
-  const buses = ctx.buses.configured().length > 0;
-  return B2B_PRODUCTS.map((p) => {
-    if (p.availability === 'step6') return { code: p.code, label: p.label, available: false, reason: 'Coming soon.' };
-    const live = p.code === 'BUS' ? buses : flights;
-    return { code: p.code, label: p.label, available: live, reason: live ? null : 'No supplier is connected yet.' };
-  });
-}
 
 const round = (n: number) => Math.round(n * 100) / 100;
 

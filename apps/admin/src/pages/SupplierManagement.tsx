@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, BadgeCheck, Ban, Pause, Pencil, Play, Plus, ShieldAlert, Star, Trash2 } from 'lucide-react';
 import {
+  FX_CURRENCIES,
+  FX_CURRENCY_NAMES,
+  type FxCurrency,
   SETTLEMENT_CYCLE_LABELS,
   SETTLEMENT_CYCLES,
   SETTLEMENT_MODEL_LABELS,
@@ -445,6 +448,7 @@ function CommercialSection({ m, s, manage, open, close, run, quick }: SectionPro
               ['Cycle', t.cycle ? SETTLEMENT_CYCLE_LABELS[t.cycle] : '—'],
               ['Pay within', t.paymentTermsDays == null ? '—' : t.paymentTermsDays === 0 ? 'When the cycle ends' : `${t.paymentTermsDays} days of the cycle ending`],
               ['Credit limit', t.creditLimit != null ? npr(t.creditLimit) : '—'],
+              ['Paid in', t.currency === 'NPR' ? 'Nepali rupees' : `${t.currency} (${FX_CURRENCY_NAMES[t.currency as FxCurrency] ?? t.currency}), converted at Finance’s exchange rate`],
             ]}
           />
           {t.notes && <p className="mt-3 whitespace-pre-line rounded-lg bg-mist px-3 py-2 text-sm text-ink">{t.notes}</p>}
@@ -537,7 +541,7 @@ function AgreementDrawer({ s, onClose, run }: { s: SupplierView; onClose: () => 
 
 function SettlementDrawer({ m, s, onClose, run }: { m: SupplierManagementView; s: SupplierView; onClose: () => void; run: Run }) {
   const t = m.settlement.terms;
-  const [v, setV] = useState({ model: t.model ?? '', cycle: t.cycle ?? '', paymentTermsDays: t.paymentTermsDays?.toString() ?? '', creditLimit: t.creditLimit?.toString() ?? '', notes: t.notes ?? '' });
+  const [v, setV] = useState({ model: t.model ?? '', cycle: t.cycle ?? '', paymentTermsDays: t.paymentTermsDays?.toString() ?? '', creditLimit: t.creditLimit?.toString() ?? '', notes: t.notes ?? '', currency: t.currency });
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const num = (x: string) => (x.trim() === '' ? null : Number(x));
   const save = () =>
@@ -548,6 +552,7 @@ function SettlementDrawer({ m, s, onClose, run }: { m: SupplierManagementView; s
         paymentTermsDays: num(v.paymentTermsDays),
         creditLimit: v.model === 'CREDIT' ? num(v.creditLimit) : null,
         notes: v.notes,
+        ...(v.currency !== t.currency ? { currency: v.currency } : {}),
       }),
     );
   return (
@@ -580,6 +585,20 @@ function SettlementDrawer({ m, s, onClose, run }: { m: SupplierManagementView; s
           <input type="number" min={0} max={120} value={v.paymentTermsDays} onChange={set('paymentTermsDays')} className={inputCls} />
         </label>
       </div>
+      <label className="block">
+        {label('Paid in')}
+        <select value={v.currency} onChange={set('currency')} className={inputCls} aria-describedby="settlement-currency-help">
+          <option value="NPR">NPR — Nepali rupee</option>
+          {FX_CURRENCIES.map((c) => (
+            <option key={c} value={c}>
+              {c} — {FX_CURRENCY_NAMES[c]}
+            </option>
+          ))}
+        </select>
+        <span id="settlement-currency-help" className="mt-1 block text-xs text-ink-soft">
+          A foreign currency needs a current exchange rate before its prices can be sold. It can only change while nothing is owed either way.
+        </span>
+      </label>
       {v.model === 'CREDIT' && (
         <label className="block">
           {label('Credit limit (NPR)')}

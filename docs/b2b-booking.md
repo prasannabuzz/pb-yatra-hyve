@@ -9,13 +9,15 @@ portal screens in `apps/business/src/pages/book/`, `Bookings.tsx`, `BookingDetai
 
 ## What an agency can sell
 
-`GET /api/b2b/catalog` lists the products. A product is available only when a supplier is connected for it.
+`GET /api/b2b/catalog` lists the eight offerings (6.1). An offering is available when it is built, switched on
+for the Business portal in Operations, and a supplier is open for it; otherwise it carries a reason code
+(`NOT_BUILT`, `SWITCHED_OFF`, `NO_SUPPLIER`). See [products-and-fx.md](products-and-fx.md).
 
 | Product | Status |
 |---|---|
 | Domestic flights | Live (Buddha Air) |
 | Buses | Live (connected bus operators) |
-| International flights, hotels, travel eSIM | Shown as *not yet available*; Step 6 |
+| International flights, travel eSIM, hotels, tours, insurance, rentals | Shown as *Soon*; Step 6 |
 
 ## Prices, commission and net
 

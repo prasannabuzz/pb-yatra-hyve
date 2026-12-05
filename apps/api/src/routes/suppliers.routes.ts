@@ -5,6 +5,7 @@ import { AppError } from '../core/errors';
 import { requirePermission } from '../modules/identity/staff-auth';
 import {
   SETTLEMENT_CYCLES,
+  FX_CURRENCIES,
   SETTLEMENT_MODELS,
   SUPPLIER_CONTACT_ROLES,
   SUPPLIER_VERIFICATION_STATUSES,
@@ -198,6 +199,7 @@ export function supplierRoutes(): Router {
             paymentTermsDays: z.number().int().min(0).max(120).nullable().optional(),
             creditLimit: z.number().min(0).max(1_000_000_000).nullable().optional(),
             notes: text(2000).optional(),
+            currency: z.enum(['NPR', ...FX_CURRENCIES]).optional(),
           })
           .strict(),
         req.body,

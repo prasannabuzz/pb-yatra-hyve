@@ -20,6 +20,8 @@ export type ErrorCode =
   | 'PAYMENT_GATEWAY_NOT_CONFIGURED'
   | 'PAYMENT_VERIFICATION_FAILED'
   | 'COUPON_NOT_VALID'
+  | 'PRODUCT_UNAVAILABLE'
+  | 'FX_RATE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 const STATUS: Record<ErrorCode, number> = {
@@ -44,8 +46,15 @@ const STATUS: Record<ErrorCode, number> = {
   PAYMENT_GATEWAY_NOT_CONFIGURED: 503,
   PAYMENT_VERIFICATION_FAILED: 402,
   COUPON_NOT_VALID: 422,
+  PRODUCT_UNAVAILABLE: 503,
+  FX_RATE_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 };
+
+/** A product type whose fulfilment isn't built yet (6.1): new types never fall into the flight path. */
+export function productNotSupported(productType: string, what: string): AppError {
+  return new AppError('CAPABILITY_NOT_SUPPORTED', `${what} isn't available for ${productType.toLowerCase()} bookings yet`);
+}
 
 export class AppError extends Error {
   readonly status: number;
