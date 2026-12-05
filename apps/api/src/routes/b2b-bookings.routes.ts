@@ -18,6 +18,7 @@ import { renderETicket } from '../modules/tickets/eticket-pdf';
 import { renderBusETicket } from '../modules/tickets/bus-eticket-pdf';
 import { getInvoice } from '../modules/finance/invoices.service';
 import { renderInvoicePdf } from '../modules/finance/invoice-pdf';
+import { afterCustomerBooking, resolveBookingCustomer } from '../modules/b2b/agency-customers.service';
 import { agencyBookers, agencyBooking, agencyBookingDetail, b2bCatalog, b2bMoney, listAgencyBookings } from '../modules/b2b/b2b-bookings.service';
 import { createBookingSchema, flightSearchSchema } from './public.routes';
 import { busBookingSchema, busSearchSchema } from './bus.routes';
@@ -34,19 +35,44 @@ const idempotencyKey = (req: Request) => {
   return key;
 };
 
-const owner = (req: Request): Extract<BookingOwner, { channel: 'B2B' }> => ({ channel: 'B2B', agencyId: req.agencyUser!.agency.id, agencyUserId: req.agencyUser!.id });
+const owner = (req: Request, agencyCustomerId?: string | null): Extract<BookingOwner, { channel: 'B2B' }> => ({
+  channel: 'B2B',
+  agencyId: req.agencyUser!.agency.id,
+  agencyUserId: req.agencyUser!.id,
+  agencyCustomerId: agencyCustomerId ?? null,
+});
 const actor = (req: Request) => ({ type: 'agency' as const, id: req.agencyUser!.id });
 const sale = (req: Request) => ({ channel: 'B2B' as const, agencyId: req.agencyUser!.agency.id });
 
-/** Agencies book for their customers: no saved travellers or consumer coupons. */
-const flightBooking = createBookingSchema.omit({ saveTravellers: true, couponCode: true }).strict();
-const busBooking = busBookingSchema.omit({ saveTravellers: true, couponCode: true }).strict();
+/**
+ * Agencies book for their customers (5.3): optionally a saved customer (`customerId`), or save the contact as a new
+ * one (`saveCustomer`), and save the passengers as that customer's travellers (`saveTravellers`). No consumer coupons.
+ */
+const agencyCustomerFields = {
+  customerId: z.string().uuid().nullish(),
+  saveCustomer: z.boolean().optional(),
+  saveTravellers: z.boolean().optional(),
+};
+const flightBooking = createBookingSchema.omit({ saveTravellers: true, couponCode: true }).extend(agencyCustomerFields).strict();
+const busBooking = busBookingSchema.omit({ saveTravellers: true, couponCode: true }).extend(agencyCustomerFields).strict();
+
+/** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
+async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
+  if (!body.customerId && !body.saveCustomer) return null;
+  if (!req.agencyUser!.permissions.has('b2b.customer.manage')) throw new AppError('FORBIDDEN', 'You do not have permission to use saved customers');
+  return resolveBookingCustomer(req.agencyUser!.agency.id, req.agencyUser!.id, body);
+}
+
+/** Bus passengers give an age, not a date of birth. */
+const busPassengers = (ps: { title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; nationality: string }[]) =>
+  ps.map(({ title, firstName, lastName, gender, nationality }) => ({ title, firstName, lastName, gender, nationality }));
 
 const listQuery = z.object({
   stage: z.enum(B2B_BOOKING_FILTER_STAGES).optional(),
   product: z.enum(PRODUCT_TYPES).optional(),
   bookedBy: z.union([z.literal('me'), z.string().uuid()]).optional(),
   q: z.string().trim().max(80).optional(),
+  customer: z.string().uuid().optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -101,8 +127,10 @@ export function b2bBookingRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
-      const body = parse(flightBooking, req.body);
-      const booking = await createBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req) }, actor(req));
+      const { customerId, saveCustomer, saveTravellers, ...body } = parse(flightBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, body.passengers, !!saveTravellers);
       let reservationError: AppError | null = null;
       if (booking.status === 'PASSENGER_DETAILS_SUBMITTED') {
         try {
@@ -112,7 +140,7 @@ export function b2bBookingRoutes(): Router {
           else throw e;
         }
       }
-      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'FLIGHT', passengers: body.passengers.length });
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'FLIGHT', passengers: body.passengers.length, customerId: customer?.id ?? null });
       const fresh = await getBookingByRef(booking.reference);
       res.status(201).json({
         ...(await agencyBookingDetail(req.ctx, fresh)),
@@ -161,9 +189,11 @@ export function b2bBookingRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
-      const body = parse(busBooking, req.body);
-      const booking = await createBusBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req) }, actor(req));
-      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'BUS', seats: body.passengers.length });
+      const { customerId, saveCustomer, saveTravellers, ...body } = parse(busBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createBusBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, busPassengers(body.passengers), !!saveTravellers);
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'BUS', seats: body.passengers.length, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
     }),
   );
@@ -182,6 +212,7 @@ export function b2bBookingRoutes(): Router {
         product: f.product,
         bookedBy: f.bookedBy === 'me' ? req.agencyUser!.id : f.bookedBy,
         q: f.q || undefined,
+        customerId: f.customer,
         from: f.from ? nepalDayStart(f.from) : undefined,
         to: f.to ? new Date(nepalDayStart(f.to).getTime() + 86_400_000) : undefined,
         page: f.page,

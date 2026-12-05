@@ -322,7 +322,17 @@ export function BookingDetailPage() {
             </ul>
           </Panel>
 
-          <Panel title="Your customer" flush>
+          <Panel
+            title="Your customer"
+            actions={
+              d.agencyCustomer && can('b2b.customer.manage') ? (
+                <Link to={`/customers/${d.agencyCustomer.id}`} className="text-sm font-semibold text-brand-700 hover:underline">
+                  Saved customer: {d.agencyCustomer.fullName}
+                </Link>
+              ) : undefined
+            }
+            flush
+          >
             <div className="p-4">
               <dl className="grid gap-3 text-sm sm:grid-cols-3">
                 {[

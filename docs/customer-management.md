@@ -37,6 +37,9 @@ deactivate and reactivate accounts.
   sign-in, registration date, and `events` (deactivations and reactivations, newest first, with staff name and
   reason).
 - **`bookings`:** up to 100, by contact email or the account.
+- **Consumers only (5.3):** bookings made by agencies on YatraHyve Business are left out of the list, the
+  search and the detail. Their contacts are the agency's customers, not YatraHyve's
+  ([agency-customers.md](agency-customers.md)).
 - **`payments`:** every attempt, with booking, product, gateway, status, amount and failure reason.
 - **`refunds`:** booking, status, amount, reason, raised and paid-out dates.
 - **`support`:** the customer's support requests, matched by account or contact email.

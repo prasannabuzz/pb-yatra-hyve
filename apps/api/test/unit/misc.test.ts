@@ -85,12 +85,15 @@ describe('config', () => {
         COOKIE_SECURE: 'true',
         BUDDHA_AIR_ENV: 'production',
         SUPPLIER_CREDENTIALS_KEY: 'ab'.repeat(32),
+        AGENCY_DATA_KEY: 'cd'.repeat(32),
       }),
     ).not.toThrow();
   });
   it('requires a well-formed supplier credentials key', () => {
     expect(() => loadEnv({ SUPPLIER_CREDENTIALS_KEY: 'too-short' })).toThrow(/SUPPLIER_CREDENTIALS_KEY/);
     expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/SUPPLIER_CREDENTIALS_KEY must be set/);
+    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/AGENCY_DATA_KEY must be set/);
+    expect(() => loadEnv({ AGENCY_DATA_KEY: 'too-short' })).toThrow(/AGENCY_DATA_KEY/);
     expect(loadEnv({ SUPPLIER_CREDENTIALS_KEY: Buffer.alloc(32, 7).toString('base64') }).SUPPLIER_CREDENTIALS_KEY).toBeTruthy();
   });
   it('parses CSV lists', () => {

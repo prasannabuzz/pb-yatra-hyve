@@ -95,6 +95,13 @@ const EnvSchema = z.object({
   SUPPLIER_CREDENTIALS_KEY: z.string().optional(),
   /** The previous key during rotation: still decrypts, never encrypts. */
   SUPPLIER_CREDENTIALS_KEY_PREVIOUS: z.string().optional(),
+  /**
+   * Key for agency customers' ID and passport numbers (5.3): 32 bytes as base64 or 64 hex chars. Required in
+   * production; development and tests fall back to a fixed dev-only key.
+   */
+  AGENCY_DATA_KEY: z.string().optional(),
+  /** The previous key during rotation: still decrypts, never encrypts. */
+  AGENCY_DATA_KEY_PREVIOUS: z.string().optional(),
   SUPPLIER_HEALTH_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(300),
   /** How often the ledger is verified (and missed booking journals posted). */
   LEDGER_CHECK_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
@@ -180,7 +187,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid configuration:\n  ${issues}`);
   }
   const env = parsed.data;
-  for (const k of ['SUPPLIER_CREDENTIALS_KEY', 'SUPPLIER_CREDENTIALS_KEY_PREVIOUS'] as const) {
+  for (const k of ['SUPPLIER_CREDENTIALS_KEY', 'SUPPLIER_CREDENTIALS_KEY_PREVIOUS', 'AGENCY_DATA_KEY', 'AGENCY_DATA_KEY_PREVIOUS'] as const) {
     const v = env[k];
     if (!v) continue;
     const buf = /^[0-9a-fA-F]{64}$/.test(v.trim()) ? Buffer.from(v.trim(), 'hex') : Buffer.from(v.trim(), 'base64');
@@ -194,6 +201,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.DEV_PAYMENT_GATEWAY_ENABLED) problems.push('DEV_PAYMENT_GATEWAY_ENABLED must be false');
     if (env.BUDDHA_AIR_ENV === 'stub') problems.push('BUDDHA_AIR_ENV=stub is not allowed');
     if (!env.SUPPLIER_CREDENTIALS_KEY) problems.push('SUPPLIER_CREDENTIALS_KEY must be set');
+    if (!env.AGENCY_DATA_KEY) problems.push('AGENCY_DATA_KEY must be set');
+    if (env.AGENCY_DATA_KEY && env.AGENCY_DATA_KEY === env.SUPPLIER_CREDENTIALS_KEY) problems.push('AGENCY_DATA_KEY must differ from SUPPLIER_CREDENTIALS_KEY');
     if (!env.DATABASE_URL?.startsWith('postgres')) problems.push('DATABASE_URL must be a postgres:// URL');
     if (!env.COOKIE_SECURE) problems.push('COOKIE_SECURE must be true');
     if (!env.RATE_LIMIT_ENABLED) problems.push('RATE_LIMIT_ENABLED must be true');

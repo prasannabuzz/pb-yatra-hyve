@@ -60,6 +60,8 @@ export interface B2bBookingListItem {
   leadPassenger: string | null;
   passengers: number;
   customer: { name: string; email: string; phone: string };
+  /** The saved agency customer it was booked for (5.3), when one was chosen. */
+  agencyCustomerId: string | null;
   money: B2bMoney;
   bookedBy: { id: string | null; name: string | null };
   holdExpiresAt: string | null;
@@ -70,6 +72,8 @@ export interface B2bBookingDetail {
   booking: BookingSummary;
   money: B2bMoney;
   bookedBy: { id: string | null; name: string | null };
+  /** The saved agency customer (5.3), when one was chosen; null if none or since deleted. */
+  agencyCustomer: { id: string; fullName: string } | null;
   /** Our tax invoice and credit notes for this booking (issued once the ticket is). */
   invoices: { id: string; number: string; kind: 'INVOICE' | 'CREDIT_NOTE'; issuedAt: string; total: number }[];
 }

@@ -6,7 +6,8 @@ import type { Airport, B2bMoney, PricedOffer, SearchResponse } from '@yatrahyve/
 import { AirlineMonogram, npr } from '@yatrahyve/ui';
 import { ApiError, day, get, idempotencyKey, message, nepalToday, post, postOnce } from '../../api';
 import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '../../ui';
-import { ContactFields, MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
+import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
+import { CustomerSection, TravellerFill, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
 
 type Pax = { paxType: 'ADULT' | 'CHILD'; title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; nationality: string; dateOfBirth: string };
 const TITLES = { ADULT: ['Mr', 'Mrs', 'Ms', 'Miss'], CHILD: ['Mstr', 'Miss'] } as const;
@@ -80,6 +81,7 @@ export function FlightBooking() {
   const [back, setBack] = useState<PricedOffer | null>(null);
   const [pax, setPax] = useState<Pax[]>([]);
   const [contact, setContact] = useState<Contact>(emptyContact);
+  const [cust, setCust] = useState<CustomerChoice>(noCustomer);
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [quote, setQuote] = useState<B2bMoney | null>(null);
   const [key, setKey] = useState(idempotencyKey);
@@ -134,6 +136,7 @@ export function FlightBooking() {
           inboundOfferId: back?.offerId ?? null,
           passengers: pax.map((p) => ({ ...p, dateOfBirth: p.dateOfBirth || null })),
           contact,
+          ...customerFields(cust),
         },
         key,
       );
@@ -293,6 +296,9 @@ export function FlightBooking() {
             void toReview();
           }}
         >
+          <Section title="Your customer" aside={<span className="text-xs text-ink-faint">Tickets and updates go to the customer</span>}>
+            <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
+          </Section>
           <Section title="Passengers" aside={<span className="text-xs text-ink-faint">Names exactly as on their ID, in English letters</span>}>
             <div className="space-y-5">
               {pax.map((p, i) => {
@@ -303,6 +309,19 @@ export function FlightBooking() {
                     <legend className="mb-2 text-sm font-bold text-ink sm:col-span-6">
                       Passenger {i + 1} · {p.paxType === 'ADULT' ? 'Adult' : 'Child'}
                     </legend>
+                    <TravellerFill
+                      className="sm:col-span-6"
+                      travellers={cust.customer?.travellers ?? []}
+                      onPick={(t) =>
+                        set({
+                          title: (TITLES[p.paxType] as readonly string[]).includes(t.title) ? t.title : p.title,
+                          firstName: t.firstName,
+                          lastName: t.lastName,
+                          gender: t.gender,
+                          dateOfBirth: t.dateOfBirth ?? '',
+                        })
+                      }
+                    />
                     <Field label="Title" required className="sm:col-span-1" error={e('title')}>
                       {(f) => (
                         <Select {...f} value={p.title} onChange={(ev) => set({ title: ev.target.value })}>
@@ -338,9 +357,6 @@ export function FlightBooking() {
                 );
               })}
             </div>
-          </Section>
-          <Section title="Your customer">
-            <ContactFields value={contact} onChange={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex flex-wrap justify-between gap-2">
             <Btn type="button" variant="secondary" onClick={() => setStep(1)}>

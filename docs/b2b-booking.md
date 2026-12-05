@@ -55,7 +55,9 @@ portal screens in `apps/business/src/pages/book/`, `Bookings.tsx`, `BookingDetai
    - **flights:** a flight (and a return with the same airline);
    - **buses:** a bus, seats on the seat map (women-only seats marked), boarding and dropping points.
 3. **Passengers and customer:** the passengers' names as on their ID, and the **agency's customer** as the
-   contact. Tickets and booking emails go to the customer's email.
+   contact. Tickets and booking emails go to the customer's email. A saved customer and their travellers can
+   fill these in, and new ones can be saved (`customerId`, `saveCustomer`, `saveTravellers`; 5.3,
+   [agency-customers.md](agency-customers.md)).
 4. **Review:** itinerary, passengers, fare rules or the operator's cancellation bands, and the quote.
 5. **Hold:**
    - `POST /flights/bookings` holds the seats with the airline straight away. If the hold fails, the response
@@ -121,6 +123,7 @@ methods), each with whether it can be used now and why not.
 - **Product:** `product` = `FLIGHT` or `BUS`.
 - **Who booked:** `bookedBy` = `me` or a user id. The list of the agency's users comes back as `bookers`.
 - **Text:** `q` = reference, PNR, customer name, email or phone.
+- **Saved customer:** `customer` = an agency customer's id (5.3).
 - **Dates:** `from` and `to` are booking dates in Nepal time.
 
 Each row shows:
@@ -148,6 +151,5 @@ Every booking, payment and cancellation is audited (`b2b.booking.create`, `b2b.b
 
 - **The agency's own markup** on top of the B2B price (the fare its customer pays) is 5.4. Today the customer
   fare is YatraHyve's B2B price.
-- **Saved agency customers** to pick passengers and contacts from are 5.3.
 - **Sub-agents** booking on a parent's wallet: 5.6.
 - **Infants** can't be added online (as on the consumer site).

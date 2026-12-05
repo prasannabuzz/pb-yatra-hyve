@@ -37,8 +37,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | **Step 5 — YatraHyve Business (B2B portal)** | In progress |
 | 5.1 — Business app, agency registration and verification | ✅ Done |
 | 5.2 — B2B booking engine: flights and buses | ✅ Done |
-| 5.3 — Agency customers | ⏭ Next |
-| 5.4 — Agency pricing, own markup and commissions | Pending |
+| 5.3 — Agency customers | ✅ Done |
+| 5.4 — Agency pricing, own markup and commissions | ⏭ Next |
 | 5.5 — Wallet, credit, invoices and statements in the portal | Pending |
 | 5.6 — Sub-agents | Pending |
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | Pending |
@@ -2973,3 +2973,92 @@ Featured packages wait for tours (Step 6), and SMS campaigns for an SMS provider
 before Finance switches any gateway on for B2B.
 
 **Next:** 5.3 — Agency customers.
+
+---
+
+## 5.3 — Agency customers
+
+**Completed**
+- **The agency's customers** on YatraHyve Business (see [agency-customers.md](agency-customers.md)):
+  - **Customers:** name, email, mobile, address, notes, who added them, last booked. Add, edit, delete; one
+    customer per email within an agency.
+  - **Travellers** for each customer (up to 30): names as on the ID, gender, date of birth, nationality, and an
+    ID document (passport, citizenship, national ID, driving licence, other) with number, country and expiry.
+  - **ID numbers are encrypted** (AES-256-GCM, new `AGENCY_DATA_KEY`, bound to the agency and traveller). Only
+    the last four characters are returned; showing the full number is a separate, rate-limited, audited call.
+    Key rotation re-encrypts at boot, like supplier credentials.
+  - **Search** by name, email, phone or a traveller's name; sort by last booked, name or newest; **CSV export**
+    (no ID numbers, formula-safe, audited).
+  - **Deleting** a customer removes them and their travellers; their bookings stay, unlinked.
+- **Chosen at booking** (flights and buses): find a saved customer to fill the contact, fill each passenger
+  from a saved traveller (bus ages worked out from the date of birth; women-only seats offer female travellers
+  only), or save a new customer from the contact. New passengers are saved to the customer by default. The
+  booking records the customer.
+- **Booking history:** the agency's booking list filters by customer; the customer page shows their latest
+  bookings; the booking page links to the saved customer.
+- **Kept apart from YatraHyve:** agency customers are not accounts and are never used for marketing. Operations
+  → Customers (3.3) now counts consumer bookings only; before 5.3 an agency booking's contact appeared there as
+  a YatraHyve guest customer.
+- **Portal:** *Customers* in the menu (`b2b.customer.manage`), the list (cards on phones, a table from 768px),
+  and the customer page (details, travellers, bookings).
+
+**Database changes:** migration `0026_agency_customers`.
+- **New tables:** `agency_customers`; `agency_customer_travellers` (with `document_number_encrypted` and
+  `document_number_last4`).
+- **`bookings.agency_customer_id`** (set null when the customer is deleted), with an index on it and
+  `created_at`.
+
+**API changes**
+- **New, `/api/b2b`:** `GET`/`POST /customers`; `GET /customers/export.csv`; `GET`/`PATCH`/`DELETE
+  /customers/:id`; `POST /customers/:id/travellers`; `PATCH`/`DELETE /customers/:id/travellers/:tid`;
+  `POST /customers/:id/travellers/:tid/document`.
+- **Changed:**
+  - `POST /flights/bookings` and `/bus/bookings` accept `customerId`, `saveCustomer` and `saveTravellers`
+    (these need `b2b.customer.manage`);
+  - `GET /bookings` accepts `customer`; list items carry `agencyCustomerId`; the booking detail carries
+    `agencyCustomer`;
+  - `/api/admin/customers` (Operations) counts consumer bookings only.
+- **New env:** `AGENCY_DATA_KEY` (required in production, different from `SUPPLIER_CREDENTIALS_KEY`) and
+  `AGENCY_DATA_KEY_PREVIOUS`.
+
+**Tests:** 443 in 43 files (5.2 had 437), all passing. New: `agency-customers.test.ts` (6). `misc.test.ts` now also checks that production refuses to start without `AGENCY_DATA_KEY`.
+- **`agency-customers.test.ts` (6):**
+  - customers: add, edit, list, search by phone digits and email, duplicate email (409), validation; another
+    agency and the accountant can't see them; signed out is 401; audited;
+  - travellers: ID number encrypted and bound to its row, last four only, full number shown and audited
+    without the number, blank keeps it, null removes it; duplicates and bad input refused; deleting the
+    customer removes the travellers;
+  - at booking: a flight for a saved customer saves the passenger and updates last booked; the history filter;
+    a bus booking saving a new customer, retried with the same key (one booking, one customer); another
+    agency's customer refused; deleting the customer keeps the booking, unlinked;
+  - CSV export: formula-safe, no ID numbers, only this agency, audited, accountant refused;
+  - Operations → Customers leaves agency booking contacts out, and no YatraHyve account is created;
+  - key rotation re-encrypts with the new key and opens with the previous one.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a generated test agency:
+  - added a customer and a traveller with a passport; the number showed as `•••• 3456` and in full on *Show
+    number*;
+  - booked a flight: found the customer on the passengers step, filled the passenger from the saved
+    traveller, held the seats; the booking links to the customer, and the customer page and the filtered
+    booking list show it;
+  - CSV export downloaded without ID numbers;
+  - customer list and page at 375px with no sideways scroll.
+  - **Fixed from the check:** the price overflowing the customer page's bookings panel; the bookings list
+    filters and table cramped at 1024px with the sidebar (cards and stacked filters now up to 1280px); a note
+    that pointed to an activity log agencies can't see.
+
+**Outstanding / notes**
+- **Operations screens** were not checked in a browser (no local staff account I may use, as in 4.2–5.2); the
+  change there is the consumer-only filter, covered by the tests.
+- **Not built:** importing customers, merging duplicates, an agency-side activity log (5.7), passport numbers
+  on airline bookings (international flights, Step 6).
+- **The time-of-day test failures from 5.1 and 5.2 didn't occur:** this run was at 08:31 Nepal time, outside
+  00:00–05:45. Their date handling is still a separate fix.
+
+**External dependencies:** a production `AGENCY_DATA_KEY` in the secret manager, separate from the supplier
+credentials key.
+
+**Next:** 5.4 — Agency pricing, own markup and commissions.

@@ -143,4 +143,4 @@ They go to the agency's email. Links use `PUBLIC_BUSINESS_URL`.
   themselves.
 
 Booking for customers (search, book, pay, cancel, documents, the booking list) is described in
-[b2b-booking.md](b2b-booking.md) (5.2).
+[b2b-booking.md](b2b-booking.md) (5.2); the agency's own customers in [agency-customers.md](agency-customers.md) (5.3).

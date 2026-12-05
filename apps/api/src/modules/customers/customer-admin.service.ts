@@ -59,12 +59,14 @@ const customersCte = sql`
       from bookings bk
       left join booking_segments s on s.booking_id = bk.id and s.direction = 'OUTBOUND'
       left join booking_bus_trips bt on bt.booking_id = bk.id
+     -- Consumers only: an agency's bookings are for the agency's customers, who aren't YatraHyve's (5.3).
+     where bk.channel = 'B2C'
      group by 1
   ),
   spent as (
     select lower(bk.contact_email) as email, sum(coalesce(p.verified_amount, p.amount))::float as total
       from payments p join bookings bk on bk.id = p.booking_id
-     where p.status = 'SUCCESS'
+     where p.status = 'SUCCESS' and bk.channel = 'B2C'
      group by 1
   ),
   c as (
@@ -121,7 +123,7 @@ function searchCondition(q: string): SQL {
   const digits = q.replace(/\D/g, '');
   return sql`(c.name ilike ${like} or c.email ilike ${like} or c.phone ilike ${like}
     ${digits.length >= 6 ? sql`or regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g') like ${`%${digits}%`}` : sql``}
-    or exists (select 1 from bookings bq where lower(bq.contact_email) = c.email
+    or exists (select 1 from bookings bq where lower(bq.contact_email) = c.email and bq.channel = 'B2C'
                  and (upper(bq.reference) = ${exact} or upper(bq.pnr) = ${exact}
                       or exists (select 1 from tickets tq where tq.booking_id = bq.id and upper(tq.ticket_number) = ${exact})
                       or exists (select 1 from booking_bus_seats sq where sq.booking_id = bq.id and upper(sq.ticket_number) = ${exact}))))`;
@@ -188,7 +190,7 @@ export async function getCustomer(email: string) {
   if (!row) return null;
   const customer = toRow(row);
   const B = schema.bookings;
-  const byEmail = sql`lower(${B.contactEmail}) = ${email}`;
+  const byEmail = sql`(lower(${B.contactEmail}) = ${email} and ${B.channel} = 'B2C')`;
   const bookings = await bookingRows({ where: row.user_id ? sql`(${byEmail} or ${B.userId} = ${row.user_id})` : byEmail, limit: 100, offset: 0 });
   const ids = bookings.map((r) => r.id);
   const refOf = new Map(bookings.map((r) => [r.id, r]));

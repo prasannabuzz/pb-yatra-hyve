@@ -65,10 +65,17 @@ export async function agencyBookingDetail(ctx: AppContext, b: BookingRow): Promi
     .from(schema.ledgerJournals)
     .where(eq(schema.ledgerJournals.idempotencyKey, `booking:${b.id}:commission-reversed`))
     .limit(1);
+  const [saved] = b.agencyCustomerId
+    ? await db()
+        .select({ id: schema.agencyCustomers.id, fullName: schema.agencyCustomers.fullName })
+        .from(schema.agencyCustomers)
+        .where(and(eq(schema.agencyCustomers.id, b.agencyCustomerId), eq(schema.agencyCustomers.agencyId, b.agencyId!)))
+    : [];
   return {
     booking: await toSummary(ctx, b),
     money: { ...b2bMoney(b), ...(reversed ? { commissionReversed: true } : {}) },
     bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
+    agencyCustomer: saved ?? null,
     invoices: invoices.map((i) => ({ id: i.id, number: i.number, kind: i.kind, issuedAt: i.issuedAt, total: i.total })),
   };
 }
@@ -91,6 +98,8 @@ export interface AgencyBookingFilter {
   bookedBy?: string;
   /** Reference, PNR, customer name, email or phone. */
   q?: string;
+  /** Only bookings for this saved agency customer (5.3). */
+  customerId?: string;
   /** Booked on or after / before (exclusive) these instants. */
   from?: Date;
   to?: Date;
@@ -102,6 +111,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
   const where: SQL[] = [eq(schema.bookings.channel, 'B2B'), eq(schema.bookings.agencyId, f.agencyId)];
   if (f.product) where.push(eq(schema.bookings.productType, f.product));
   if (f.bookedBy) where.push(eq(schema.bookings.agencyUserId, f.bookedBy));
+  if (f.customerId) where.push(eq(schema.bookings.agencyCustomerId, f.customerId));
   if (f.from) where.push(gte(schema.bookings.createdAt, f.from));
   if (f.to) where.push(lt(schema.bookings.createdAt, f.to));
   if (f.q) {
@@ -170,6 +180,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
       leadPassenger: pax[0] ? `${pax[0].firstName} ${pax[0].lastName}` : null,
       passengers: pax.length,
       customer: { name: b.contactName, email: b.contactEmail, phone: b.contactPhone },
+      agencyCustomerId: b.agencyCustomerId,
       money: b2bMoney(b),
       bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
       holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,

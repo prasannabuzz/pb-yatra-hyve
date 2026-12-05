@@ -309,6 +309,65 @@ export const agencyDocuments = pgTable(
   (t) => [index('agency_documents_agency_idx').on(t.agencyId, t.createdAt)],
 );
 
+/**
+ * The agency's own customers (5.3): its data, not YatraHyve accounts. They can't sign in, are never matched to
+ * consumer accounts and are never used for YatraHyve marketing.
+ */
+export const agencyCustomers = pgTable(
+  'agency_customers',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    fullName: varchar('full_name', { length: 120 }).notNull(),
+    email: varchar('email', { length: 254 }),
+    phone: varchar('phone', { length: 20 }),
+    address: text('address'),
+    notes: text('notes'),
+    createdBy: uuid('created_by').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    lastBookedAt: timestamp('last_booked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('agency_customers_agency_idx').on(t.agencyId, t.fullName), index('agency_customers_agency_email_idx').on(t.agencyId, t.email)],
+);
+
+/**
+ * People an agency customer books for (themselves, family, a group). ID or passport numbers are encrypted at rest
+ * (AGENCY_DATA_KEY); only the last four characters are kept in clear, for display.
+ */
+export const agencyCustomerTravellers = pgTable(
+  'agency_customer_travellers',
+  {
+    id: id(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => agencyCustomers.id, { onDelete: 'cascade' }),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    title: varchar('title', { length: 8 }).notNull(),
+    firstName: varchar('first_name', { length: 40 }).notNull(),
+    lastName: varchar('last_name', { length: 40 }).notNull(),
+    gender: varchar('gender', { length: 6 }).notNull(),
+    dateOfBirth: date('date_of_birth'),
+    nationality: varchar('nationality', { length: 2 }).notNull(),
+    documentType: varchar('document_type', { length: 12 }), // AgencyTravellerDocumentType
+    documentNumberEncrypted: text('document_number_encrypted'),
+    documentNumberLast4: varchar('document_number_last4', { length: 4 }),
+    documentCountry: varchar('document_country', { length: 2 }),
+    documentExpiry: date('document_expiry'),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('agency_customer_travellers_customer_idx').on(t.customerId),
+    check('agency_customer_travellers_gender_chk', sql`${t.gender} in ('MALE','FEMALE')`),
+  ],
+);
+
 /** Contracts and agreements with an agency (5.1): commission agreement, NDA, and so on, with the signed copy. */
 export const agencyContracts = pgTable(
   'agency_contracts',
@@ -500,6 +559,8 @@ export const bookings = pgTable(
     discountTotal: money('discount_total').notNull().default(0),
     /** Earned by the agency on B2B bookings; not part of what the customer pays. */
     agencyCommissionTotal: money('agency_commission_total').notNull().default(0),
+    /** The agency customer the booking is for (5.3); cleared if the agency deletes the customer. */
+    agencyCustomerId: uuid('agency_customer_id').references(() => agencyCustomers.id, { onDelete: 'set null' }),
     /** Coupon (4.1): the code used and its part of `discountTotal`. */
     couponCode: varchar('coupon_code', { length: 24 }),
     couponDiscountTotal: money('coupon_discount_total').notNull().default(0),
@@ -524,6 +585,7 @@ export const bookings = pgTable(
     index('bookings_agency_idx').on(t.agencyId, t.createdAt),
     // An agency's bookings by the staff member who made them (5.2).
     index('bookings_agency_user_idx').on(t.agencyUserId, t.createdAt),
+    index('bookings_agency_customer_idx').on(t.agencyCustomerId, t.createdAt),
     check('bookings_product_type_chk', sql`${t.productType} in ('FLIGHT','BUS','ESIM')`),
     check(
       'bookings_channel_chk',

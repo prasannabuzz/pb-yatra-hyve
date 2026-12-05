@@ -6,7 +6,8 @@ import type { B2bMoney, BusCity, BusSeat, BusSeatLayout, BusSearchResponse, BusT
 import { npr } from '@yatrahyve/ui';
 import { ApiError, day, get, idempotencyKey, message, nepalToday, post, postOnce } from '../../api';
 import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '../../ui';
-import { ContactFields, MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
+import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
+import { CustomerSection, TravellerFill, ageOn, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
 
 type SeatPax = { seatNumber: string; title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; age: string };
 const STEPS = ['Search', 'Choose a bus', 'Seats', 'Passengers', 'Review and pay'];
@@ -73,6 +74,7 @@ export function BusBooking() {
   const [dropping, setDropping] = useState('');
   const [pax, setPax] = useState<SeatPax[]>([]);
   const [contact, setContact] = useState<Contact>(emptyContact);
+  const [cust, setCust] = useState<CustomerChoice>(noCustomer);
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [quote, setQuote] = useState<B2bMoney | null>(null);
   const [key, setKey] = useState(idempotencyKey);
@@ -141,7 +143,7 @@ export function BusBooking() {
       try {
         const r = await postOnce<{ booking: { reference: string } }>(
           '/bus/bookings',
-          { tripId: trip!.tripId, boardingPointId: boarding, droppingPointId: dropping, passengers: pax.map((p) => ({ ...p, age: Number(p.age) })), contact },
+          { tripId: trip!.tripId, boardingPointId: boarding, droppingPointId: dropping, passengers: pax.map((p) => ({ ...p, age: Number(p.age) })), contact, ...customerFields(cust) },
           key,
         );
         nav(`/bookings/${r.booking.reference}`, { state: { justBooked: true } });
@@ -319,6 +321,9 @@ export function BusBooking() {
             void toReview();
           }}
         >
+          <Section title="Your customer" aside={<span className="text-xs text-ink-faint">Tickets and updates go to the customer</span>}>
+            <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
+          </Section>
           <Section title="Passengers" aside={<span className="text-xs text-ink-faint">Names in English letters</span>}>
             <div className="space-y-5">
               {pax.map((p, i) => {
@@ -331,6 +336,19 @@ export function BusBooking() {
                       Seat {p.seatNumber}
                       {womenOnly && <span className="ml-2 text-xs font-semibold text-rhodo-700">Women only</span>}
                     </legend>
+                    <TravellerFill
+                      className="sm:col-span-6"
+                      travellers={(cust.customer?.travellers ?? []).filter((t) => !womenOnly || t.gender === 'FEMALE')}
+                      onPick={(t) =>
+                        set({
+                          title: t.title,
+                          firstName: t.firstName,
+                          lastName: t.lastName,
+                          gender: womenOnly ? 'FEMALE' : t.gender,
+                          age: t.dateOfBirth && trip ? String(Math.max(1, ageOn(t.dateOfBirth, trip.departureDate))) : p.age,
+                        })
+                      }
+                    />
                     <Field label="Title" required error={e('title')}>
                       {(f) => (
                         <Select {...f} value={p.title} onChange={(ev) => set({ title: ev.target.value })}>
@@ -361,9 +379,6 @@ export function BusBooking() {
                 );
               })}
             </div>
-          </Section>
-          <Section title="Your customer">
-            <ContactFields value={contact} onChange={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex flex-wrap justify-between gap-2">
             <Btn type="button" variant="secondary" onClick={() => setStep(2)}>

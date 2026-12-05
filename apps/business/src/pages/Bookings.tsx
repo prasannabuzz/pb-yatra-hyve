@@ -17,7 +17,7 @@ interface ListResponse {
   bookers: { id: string; name: string }[];
 }
 
-const FILTERS = ['product', 'bookedBy', 'q', 'from', 'to'] as const;
+const FILTERS = ['product', 'bookedBy', 'q', 'from', 'to', 'customer'] as const;
 
 export function BookingsPage() {
   const { can } = useBusiness();
@@ -81,7 +81,7 @@ export function BookingsPage() {
       </nav>
 
       <form
-        className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]"
+        className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]"
         onSubmit={(e) => {
           e.preventDefault();
           set({ q: text.trim() || null });
@@ -91,7 +91,7 @@ export function BookingsPage() {
         <Field filter label="Search" hint="Reference, PNR, customer name, email or phone">
           {(p) => <Input {...p} value={text} onChange={(e) => setText(e.target.value)} placeholder="YH…, PNR or customer" />}
         </Field>
-        <Field filter label="Product" className={cx(!more && 'hidden lg:block')}>
+        <Field filter label="Product" className={cx(!more && 'hidden xl:block')}>
           {(p) => (
             <Select {...p} value={params.get('product') ?? ''} onChange={(e) => set({ product: e.target.value || null })}>
               <option value="">All</option>
@@ -100,7 +100,7 @@ export function BookingsPage() {
             </Select>
           )}
         </Field>
-        <Field filter label="Booked by" className={cx(!more && 'hidden lg:block')}>
+        <Field filter label="Booked by" className={cx(!more && 'hidden xl:block')}>
           {(p) => (
             <Select {...p} value={params.get('bookedBy') ?? ''} onChange={(e) => set({ bookedBy: e.target.value || null })}>
               <option value="">Anyone</option>
@@ -113,14 +113,14 @@ export function BookingsPage() {
             </Select>
           )}
         </Field>
-        <Field filter label="Booked from" className={cx(!more && 'hidden lg:block')}>
+        <Field filter label="Booked from" className={cx(!more && 'hidden xl:block')}>
           {(p) => <Input {...p} type="date" value={params.get('from') ?? ''} onChange={(e) => set({ from: e.target.value || null })} />}
         </Field>
-        <Field filter label="Booked to" className={cx(!more && 'hidden lg:block')}>
+        <Field filter label="Booked to" className={cx(!more && 'hidden xl:block')}>
           {(p) => <Input {...p} type="date" value={params.get('to') ?? ''} onChange={(e) => set({ to: e.target.value || null })} />}
         </Field>
         <div className="flex items-end gap-2">
-          <Btn type="button" variant="secondary" className="h-11 lg:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
+          <Btn type="button" variant="secondary" className="h-11 xl:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
             {more ? 'Fewer filters' : 'More filters'}
           </Btn>
           <Btn type="submit" className="h-11">
@@ -142,6 +142,7 @@ export function BookingsPage() {
         </div>
       </form>
 
+      {params.get('customer') && <CustomerFilter id={params.get('customer')!} onClear={() => set({ customer: null })} />}
       <ErrorNote msg={err} />
       {!data ? (
         <Loading rows={5} />
@@ -156,8 +157,8 @@ export function BookingsPage() {
         </div>
       ) : (
         <>
-          {/* Cards up to tablets, a table from lg up. */}
-          <ul className="space-y-2 lg:hidden">
+          {/* Cards up to small laptops (the sidebar takes room), a table from xl up. */}
+          <ul className="space-y-2 xl:hidden">
             {data.items.map((b) => (
               <li key={b.reference}>
                 <Link to={`/bookings/${b.reference}`} className="block rounded-xl border border-line bg-white p-4 hover:border-brand-300">
@@ -182,7 +183,7 @@ export function BookingsPage() {
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-x-auto rounded-xl border border-line bg-white lg:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-line bg-white xl:block">
             <table className="w-full text-sm">
               <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                 <tr>
@@ -248,5 +249,32 @@ export function BookingsPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** Shown while the list is filtered to one saved customer (from the customer's page). */
+function CustomerFilter({ id, onClear }: { id: string; onClear: () => void }) {
+  const { can } = useBusiness();
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!can('b2b.customer.manage')) return;
+    get<{ customer: { fullName: string } }>(`/customers/${id}`)
+      .then((r) => setName(r.customer.fullName))
+      .catch(() => setName(null));
+  }, [id, can]);
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+      Showing bookings for{' '}
+      {name ? (
+        <Link to={`/customers/${id}`} className="font-semibold text-brand-800 hover:underline">
+          {name}
+        </Link>
+      ) : (
+        'one customer'
+      )}
+      <Btn variant="ghost" size="sm" onClick={onClear}>
+        Show all
+      </Btn>
+    </p>
   );
 }

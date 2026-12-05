@@ -25,12 +25,13 @@ export type BookingHeader = typeof schema.bookings.$inferInsert;
 /** Who is booking. B2C bookings may carry a customer account; B2B bookings belong to an agency. */
 export type BookingOwner =
   | { channel: 'B2C'; userId?: string | null }
-  | { channel: 'B2B'; agencyId: string; agencyUserId: string };
+  /** `agencyCustomerId`: the agency's saved customer the booking is for (5.3), already checked to be the agency's. */
+  | { channel: 'B2B'; agencyId: string; agencyUserId: string; agencyCustomerId?: string | null };
 
-export function ownerColumns(owner: BookingOwner): Pick<BookingHeader, 'channel' | 'userId' | 'agencyId' | 'agencyUserId'> {
+export function ownerColumns(owner: BookingOwner): Pick<BookingHeader, 'channel' | 'userId' | 'agencyId' | 'agencyUserId' | 'agencyCustomerId'> {
   return owner.channel === 'B2B'
-    ? { channel: 'B2B', userId: null, agencyId: owner.agencyId, agencyUserId: owner.agencyUserId }
-    : { channel: 'B2C', userId: owner.userId ?? null, agencyId: null, agencyUserId: null };
+    ? { channel: 'B2B', userId: null, agencyId: owner.agencyId, agencyUserId: owner.agencyUserId, agencyCustomerId: owner.agencyCustomerId ?? null }
+    : { channel: 'B2C', userId: owner.userId ?? null, agencyId: null, agencyUserId: null, agencyCustomerId: null };
 }
 
 /** An agency can book only while APPROVED, through one of its own active users. */
