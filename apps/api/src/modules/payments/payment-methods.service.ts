@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { PAYMENT_METHOD_INFO, type PaymentChannel, type PaymentMethodConfigView, type PaymentMethodKind, type PaymentMethodOption } from '@yatrahyve/shared';
+import { PAYMENT_METHOD_INFO, TOPUP_GATEWAYS, type PaymentChannel, type PaymentMethodConfigView, type PaymentMethodKind, type PaymentMethodOption } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -193,4 +193,20 @@ export async function assertMethodAllowed(ctx: AppContext, b: BookingRow, method
   const reason = await blocker(c, b, new Date(), d);
   if (reason) throw new AppError('VALIDATION_ERROR', reason);
   return c;
+}
+
+/**
+ * Online wallet top-ups (5.5): the gateways Finance has live on the B2B configuration, among those that take a
+ * top-up (eSewa, Khalti; the development gateway outside production). Their amount limits apply.
+ */
+export async function topupGatewayRows(ctx: AppContext, d: Tx | Db = db()) {
+  return (await configRows('B2B', d))
+    .filter((c) => (TOPUP_GATEWAYS as readonly string[]).includes(c.gateway) && live(ctx, c))
+    .map((c) => ({ code: c.gateway, name: nameOf(c, c.gateway), minAmount: c.minAmount, maxAmount: c.maxAmount }));
+}
+
+/** YatraHyve's bank details for agency deposits: the bank-transfer method's instructions (B2B, else the site's). */
+export async function bankInstructionsForAgencies(d: Tx | Db = db()) {
+  const rows = (await configRows(undefined, d)).filter((c) => c.gateway === 'bank_transfer' && c.instructions?.trim());
+  return (rows.find((c) => c.channel === 'B2B') ?? rows[0])?.instructions?.trim() ?? null;
 }

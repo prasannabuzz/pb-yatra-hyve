@@ -1,8 +1,8 @@
 /** Home for an approved agency: shortcuts to book and to its bookings, its wallet, and the agency. */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, Bus, ListChecks, Plane, Wallet } from 'lucide-react';
-import type { WalletSummary } from '@yatrahyve/shared';
+import { AlertTriangle, Building2, Bus, ListChecks, Plane, Wallet } from 'lucide-react';
+import type { AgencyWalletView, WalletSummary } from '@yatrahyve/shared';
 import { npr } from '@yatrahyve/ui';
 import { get, message } from '../api';
 import { useBusiness } from '../context';
@@ -10,10 +10,14 @@ import { ErrorNote, KV, Loading, Panel } from '../ui';
 
 function WalletPanel() {
   const [w, setW] = useState<WalletSummary | null>(null);
+  const [alerts, setAlerts] = useState<AgencyWalletView['alerts']>([]);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    get<{ wallet: WalletSummary }>('/wallet')
-      .then((r) => setW(r.wallet))
+    get<AgencyWalletView>('/wallet')
+      .then((r) => {
+        setW(r.wallet);
+        setAlerts(r.alerts);
+      })
       .catch((e) => setErr(message(e)));
   }, []);
   return (
@@ -28,10 +32,23 @@ function WalletPanel() {
             ['Available to spend', <span className="text-lg font-extrabold tabular-nums">{npr(w.available)}</span>],
             ['Balance', <span className="tabular-nums">{npr(w.balance)}</span>],
             ['Credit limit', <span className="tabular-nums">{npr(w.creditLimit)}</span>],
-            ['Top-ups waiting', <span className="tabular-nums">{npr(w.pendingTopups)}</span>],
+            ['Credit in use', <span className="tabular-nums">{npr(w.outstanding)}</span>],
           ]}
         />
       ) : null}
+      {alerts.map((a) => (
+        <p key={a.kind} className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-marigold-700">
+          <AlertTriangle className="h-4 w-4" aria-hidden /> {a.message}
+        </p>
+      ))}
+      {w && (
+        <p className="mt-3 text-sm text-ink-soft">
+          {w.pendingTopups > 0 && `${w.pendingTopups} top-up${w.pendingTopups === 1 ? '' : 's'} being verified. `}
+          <Link to="/wallet" className="font-semibold text-brand-700 hover:underline">
+            Top up, repay and statements
+          </Link>
+        </p>
+      )}
     </Panel>
   );
 }

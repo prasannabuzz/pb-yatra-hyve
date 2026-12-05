@@ -107,6 +107,10 @@ function addTopup(agId: string, amount: number, method: TopupView['method'], ban
     decisionNote: null,
     journalReference: null,
     createdAt: iso(daysAgo, 10),
+    purpose: 'TOPUP',
+    gateway: null,
+    gatewayReference: null,
+    slip: null,
   };
   topups.unshift(t);
   if (status === 'APPROVED') approveTopup(t, people.finance, iso(daysAgo, 14));

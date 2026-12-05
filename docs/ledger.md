@@ -6,7 +6,9 @@ transaction has a unique reference and an audit trail, and no balance is ever ov
 ledger entry.
 
 Code: `apps/api/src/modules/ledger/` (`ledger.service.ts` for posting, `ledger-views.ts` for read models),
-routes in `routes/finance.routes.ts` and `routes/agencies.routes.ts` (portal wallet).
+routes in `routes/finance.routes.ts` and `routes/agency-wallet.routes.ts` (portal wallet). The Business portal's
+wallet screens, online top-ups, deposit slips, statements as PDF and alerts (5.5) are in
+[agency-wallet.md](agency-wallet.md).
 
 ## Model
 
@@ -91,12 +93,15 @@ outstanding = max(0, −balance)                (what it owes us)
 
 ## Top-ups
 
-1. The agency transfers money to our bank, then tells us: Business portal `POST /api/b2b/wallet/topups`
-   (needs `b2b.wallet.topup`). Finance can also record a deposit on its behalf.
+1. The agency transfers money to our bank, then tells us with the deposit slip: Business portal
+   `POST /api/b2b/wallet/topups` (needs `b2b.wallet.topup`). Finance can also record a deposit on its behalf.
 2. Finance checks the bank statement and verifies it in **Operations → Top-ups** (`finance.topup.verify`).
    - Verify posts Dr Bank / Cr wallet. Reject needs a reason, which the agency sees.
    - If staff recorded the deposit, **someone else** must verify it.
 3. The agency can withdraw a pending request.
+
+Since 5.5 agencies can also top up online (eSewa, Khalti), credited automatically once the gateway confirms
+the payment, and repay credit the same ways. See [agency-wallet.md](agency-wallet.md).
 
 Only APPROVED agencies can top up.
 
@@ -114,7 +119,7 @@ debit may take a wallet beyond its available balance (the drawer warns the reque
 ## Statements
 
 `GET /api/admin/finance/wallets/:agencyId/statement?from=YYYY-MM-DD&to=YYYY-MM-DD[&format=csv]` and the
-portal's `GET /api/b2b/wallet/statement`:
+portal's `GET /api/b2b/wallet/statement` (also `format=pdf` there):
 - Dates are whole days in Nepal time (UTC+05:45), `to` inclusive. Default: the last 30 days.
 - Opening balance, each line with its running balance, money in/out, closing balance.
 - The CSV escapes values that spreadsheets would read as formulas.
@@ -138,7 +143,8 @@ The first run after upgrading backfills journals for existing bookings.
 - **Agency wallets**: totals held and owed, one row per agency.
 - **Wallet detail**: balance, credit limit, available, outstanding; statement with CSV; top-ups; credit-limit
   history; recent journals. Actions: Record deposit, Adjust, Credit limit.
-- **Top-ups**: To verify / Credited / Rejected / Withdrawn; a badge shows the pending count.
+- **Top-ups**: To verify / Credited / Rejected / Withdrawn / Online, unpaid / Online, failed; a badge shows the
+  pending count. Rows link the agency's deposit slip and flag deposits sent without one.
 - **Booking detail**: a Ledger panel with the booking's journals.
 
 ## Permissions
@@ -169,10 +175,10 @@ Operations (`/api/admin/finance`):
 | `GET /topups?status=` | ledger.view or topup.verify |
 | `POST /topups` `{agencyId, amount, method, bankReference, depositedAt?, note?}` | topup.verify |
 | `POST /topups/:id/approve`, `/reject` `{note}` | topup.verify |
+| `GET /topups/:id/slip` (audited) | ledger.view or topup.verify |
 | `GET /checks`, `POST /checks` | ledger.view |
 
-Business portal (`/api/b2b`, always the signed-in user's own agency): `GET /wallet`, `GET /wallet/statement`,
-`POST /wallet/topups`, `POST /wallet/topups/:id/cancel`.
+Business portal (`/api/b2b`, always the signed-in user's own agency): see [agency-wallet.md](agency-wallet.md#api-apib2b-the-signed-in-users-own-agency).
 
 `GET /api/admin/dashboard` adds `totals.pendingTopups`.
 
@@ -184,7 +190,6 @@ that this stays outside Nepal Rastra Bank's payment-service licensing before off
 
 ## Not covered yet
 
-- Paying for bookings from the wallet (1.7) and the portal wallet screens (Step 5).
 - Recovering ticketed refunds from the supplier (cancellation suspense).
 - Gateway settlements, supplier payments, receivables and invoices arrived in 3.5: see
   [finance.md](finance.md).

@@ -15,7 +15,7 @@ Every way to pay is a **method**. All of them implement `IPaymentGateway`
 | connectIPS | `connectips` | gateway (form POST) | **Built from the published spec, not certified** on connectIPS UAT. Off by default | B2C, B2B (5.2) |
 | Bank transfer | `bank_transfer` | manual; finance confirms | Off until account details are entered | B2C |
 | Agency wallet | `wallet` | instant debit | On | B2B |
-| Test payment | `dev` | simulated | Development only; refused in production | B2C, B2B (5.2) |
+| Test payment | `dev` | simulated | Development only; refused in production. Its checkout page may post back to the Web and Business origins (`form-action`) | B2C, B2B (5.2), wallet top-ups (5.5) |
 
 `PAYMENT_METHOD_INFO` in `packages/shared/src/payments.ts` lists them with a one-line description that
 Operations shows.
@@ -133,6 +133,7 @@ See [ledger.md](ledger.md).
 | `POST /api/bookings/:ref/payments {gateway}`: initiation `redirect`, `form` or `instructions` | Booking owner |
 | `POST /api/bookings/:ref/payments/:paymentId/bank-deposit {bankReference, depositDate?, note?}` | Booking owner |
 | `GET /api/payments/callback/:gateway?…` (gateways with one fixed return URL) | Gateway |
+| `GET /api/payments/callback/:gateway/:mref` also completes agency wallet top-ups (`TU…` references, 5.5): see [agency-wallet.md](agency-wallet.md#online-esewa-khalti) | Gateway |
 | `GET /api/b2b/bookings/:ref/payment-methods` | Agency, `b2b.booking.view` |
 | `POST /api/b2b/bookings/:ref/pay {method:"wallet"}` | Agency, `b2b.booking.create` |
 | `GET /api/admin/payment-methods` | `payment.view` or `payment.config.manage` |

@@ -5,7 +5,10 @@ export interface PaymentInitiationInput {
   contact: { name: string; email: string; phone: string };
   successUrl: string;
   failureUrl: string;
-  bookingId: string;
+  /** For provider call logs; null for an agency wallet top-up (5.5). */
+  bookingId: string | null;
+  /** What the payer sees at the gateway, when not a booking ("YatraHyve wallet top-up TU…"). */
+  description?: string;
   /** Bank transfer: account details from the method's settings. */
   instructions?: string | null;
 }
@@ -32,7 +35,7 @@ export interface VerificationInput {
   merchantReference: string;
   gatewayReference: string | null;
   amount: number;
-  bookingId: string;
+  bookingId: string | null;
 }
 
 export interface VerificationResult {

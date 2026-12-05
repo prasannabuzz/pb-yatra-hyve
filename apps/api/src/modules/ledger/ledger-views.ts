@@ -7,6 +7,7 @@ import {
   type LedgerAccountView,
   type LedgerCheckView,
   type TopupMethod,
+  type TopupPurpose,
   type TopupStatus,
   type TopupView,
   type WalletSummary,
@@ -178,6 +179,10 @@ export async function topupViews(f: { status?: TopupStatus; agencyId?: string; l
     decisionNote: t.decisionNote,
     journalReference: journalRef,
     createdAt: t.createdAt.toISOString(),
+    purpose: t.purpose as TopupPurpose,
+    gateway: t.gateway,
+    gatewayReference: t.gatewayReference,
+    slip: t.slipStorageKey ? { fileName: t.slipFileName ?? 'deposit-slip', contentType: t.slipContentType ?? 'application/octet-stream', size: t.slipSize ?? 0 } : null,
   }));
 }
 

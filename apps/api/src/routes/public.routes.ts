@@ -1,4 +1,5 @@
 import { Router, type Request } from 'express';
+import { handleTopupCallback, topupByMerchantReference } from '../modules/b2b/agency-wallet.service';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
@@ -366,6 +367,19 @@ export function publicRoutes(): Router {
       const gateway = String(req.params.gateway);
       const merchantRef = String(req.params.merchantRef);
       let target: string;
+      // An agency's online wallet top-up (5.5) comes back here too; it returns to the portal's wallet.
+      const topup = await topupByMerchantReference(merchantRef);
+      if (topup) {
+        const business = req.ctx.env.PUBLIC_BUSINESS_URL.replace(/\/$/, '');
+        try {
+          const t = await handleTopupCallback(req.ctx, topup, gateway, req.query as Record<string, unknown>);
+          const result = t.status === 'APPROVED' ? 'credited' : t.status === 'FAILED' ? 'failed' : 'pending';
+          return res.redirect(303, `${business}/wallet?topup=${encodeURIComponent(t.reference)}&result=${result}`);
+        } catch (e) {
+          if (!(e instanceof AppError)) throw e;
+          return res.redirect(303, `${business}/wallet?topup=${encodeURIComponent(topup.reference)}&result=error`);
+        }
+      }
       try {
         const out = await handleCallback(req.ctx, gateway, merchantRef, req.query as Record<string, unknown>);
         target = await bookingPageUrl(req, out.bookingReference, out.status.toLowerCase());
@@ -384,7 +398,9 @@ export function publicRoutes(): Router {
     const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const ref = esc(String(req.params.merchantRef));
     const amount = esc(String(req.query.amount ?? ''));
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
+    // form-action also covers where the redirects after the POST end up: the site, or YatraHyve Business (5.2, 5.5).
+    const origins = [req.ctx.env.PUBLIC_WEB_URL, req.ctx.env.PUBLIC_BUSINESS_URL].map((u) => new URL(u).origin).join(' ');
+    res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${origins}`);
     res.send(`<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>Test payment</title></head>
 <body style="font-family:system-ui;max-width:420px;margin:48px auto;padding:0 16px">
 <div style="background:#FFF4D6;border:1px solid #E7C35A;padding:12px;border-radius:8px;margin-bottom:16px"><b>Development test gateway</b><br/>No real money moves. Disabled in production.</div>
@@ -401,9 +417,11 @@ export function publicRoutes(): Router {
       if (!dev || !dev.isConfigured()) throw new AppError('NOT_FOUND', 'Not found');
       const merchantRef = String(req.params.merchantRef);
       const [p] = await db().select().from(schema.payments).where(eq(schema.payments.merchantReference, merchantRef));
-      if (!p || p.gateway !== 'dev') throw new AppError('NOT_FOUND', 'Payment not found');
+      const t = p ? null : await topupByMerchantReference(merchantRef);
+      const found = p ?? (t ? { gateway: t.gateway, amount: t.amount } : null);
+      if (!found || found.gateway !== 'dev') throw new AppError('NOT_FOUND', 'Payment not found');
       const outcome = req.body?.outcome === 'SUCCESS' ? 'SUCCESS' : 'FAILED';
-      dev.simulate(merchantRef, outcome, p.amount);
+      dev.simulate(merchantRef, outcome, found.amount);
       res.redirect(303, `/api/payments/callback/dev/${encodeURIComponent(merchantRef)}${outcome === 'FAILED' ? '?result=failure' : ''}`);
     }),
   );

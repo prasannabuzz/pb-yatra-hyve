@@ -76,6 +76,8 @@ statement (CSV) and posts it:
    reference and the CSV. The file is read in the browser for a preview, then sent as text (up to about
    1.9 MB, 5,000 rows). Each row is matched:
    - a positive amount is matched to a payment by merchant reference, or by the gateway's reference;
+     an agency's online wallet top-up (5.5) matches the same way and shows as an **agency top-up** line
+     (`kind: TOPUP`);
    - a negative amount is matched to a paid refund by its gateway refund reference;
    - each line gets a result: `MATCHED`, `AMOUNT_MISMATCH`, `NOT_FOUND`, `ALREADY_SETTLED` (in another posted
      settlement) or `DUPLICATE` (twice in this file).

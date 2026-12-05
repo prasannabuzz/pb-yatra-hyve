@@ -136,6 +136,12 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     body: 'Namaste,\n\n{{what}} on the {{agencyName}} wallet.\n\nAmount: {{amount}}\nBalance now: {{balance}}\nReference: {{reference}}\n{{note}}\n\nThe full statement is in YatraHyve Business.' + SIGN,
   },
   {
+    event: 'WALLET_ALERT',
+    channel: 'EMAIL',
+    subject: 'Wallet alert: {{alert}} ({{agencyCode}})',
+    body: 'Namaste,\n\n{{alert}} on the {{agencyName}} wallet.\n\nAvailable to spend: {{available}}\nBalance: {{balance}}\nCredit limit: {{creditLimit}}\nCredit in use: {{outstanding}}\n\nTop up or repay in YatraHyve Business: {{portalUrl}}\n\nYou can change these alerts on the Wallet page.' + SIGN,
+  },
+  {
     event: 'MARKETING_CAMPAIGN',
     channel: 'EMAIL',
     subject: '{{subject}}',

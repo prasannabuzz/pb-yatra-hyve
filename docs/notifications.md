@@ -47,7 +47,8 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 | `AGENCY_APPROVED` / `AGENCY_REJECTED` | Operations decides an agency application; *approved* also on reactivation | Agency email | Email |
 | `AGENCY_SUSPENDED` / `AGENCY_DEACTIVATED` | Operations suspends or closes an agency, with the reason (5.1) | Agency email | Email |
 | `AGENCY_PASSWORD_RESET_CODE` | An agency user asks to reset their YatraHyve Business password (5.1). Sensitive: wiped once delivered | Agency user | Email |
-| `WALLET_TRANSACTION` | A top-up is credited or rejected, or a manual adjustment is posted | Agency email | Email |
+| `WALLET_TRANSACTION` | A top-up or repayment is credited (deposit verified, or online payment confirmed) or rejected, or a manual adjustment is posted | Agency email | Email |
+| `WALLET_ALERT` | An agency wallet crosses into a low-balance or credit-use alert it set (5.5); once per crossing. See [agency-wallet.md](agency-wallet.md#alerts) | Agency email | Email |
 | `MARKETING_CAMPAIGN` | A CMS email campaign is sent (4.5). The template must keep `{{unsubscribeUrl}}`; a delivery hook skips customers who unsubscribed and adds `List-Unsubscribe` headers. See [marketing.md](marketing.md) | Consenting customers | Email |
 
 Booking messages hook into `transition()` in `core/state-machine.ts`, so every path that changes a booking's

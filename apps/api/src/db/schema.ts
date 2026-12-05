@@ -1562,6 +1562,20 @@ export const topupRequests = pgTable(
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     decisionNote: text('decision_note'),
     journalId: uuid('journal_id').references(() => ledgerJournals.id),
+    /** 5.5: TOPUP or REPAYMENT (of credit used). Both credit the wallet. */
+    purpose: varchar('purpose', { length: 10 }).notNull().default('TOPUP'),
+    /** 5.5 online top-ups (method GATEWAY): the gateway, our reference sent to it, and what it confirmed. */
+    gateway: varchar('gateway', { length: 20 }),
+    merchantReference: varchar('merchant_reference', { length: 60 }).unique(),
+    gatewayReference: varchar('gateway_reference', { length: 100 }),
+    verifiedAmount: money('verified_amount'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    verificationAttempts: integer('verification_attempts').notNull().default(0),
+    /** 5.5: the deposit slip, in private agency storage. */
+    slipStorageKey: varchar('slip_storage_key', { length: 200 }),
+    slipContentType: varchar('slip_content_type', { length: 60 }),
+    slipFileName: varchar('slip_file_name', { length: 200 }),
+    slipSize: integer('slip_size'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1570,8 +1584,30 @@ export const topupRequests = pgTable(
     index('topup_requests_agency_idx').on(t.agencyId, t.createdAt),
     uniqueIndex('topup_requests_deposit_uq').on(t.method, t.bankReference).where(sql`status in ('PENDING','APPROVED')`),
     check('topup_requests_amount_chk', sql`${t.amount} > 0`),
-    check('topup_requests_status_chk', sql`${t.status} in ('PENDING','APPROVED','REJECTED','CANCELLED')`),
+    check('topup_requests_status_chk', sql`${t.status} in ('PENDING','APPROVED','REJECTED','CANCELLED','UNPAID','FAILED')`),
     check('topup_requests_requester_chk', sql`${t.requestedByAgencyUser} is not null or ${t.requestedByStaff} is not null`),
+    check('topup_requests_purpose_chk', sql`${t.purpose} in ('TOPUP','REPAYMENT')`),
+    check('topup_requests_gateway_chk', sql`(${t.method} = 'GATEWAY') = (${t.gateway} is not null and ${t.merchantReference} is not null)`),
+  ],
+);
+
+/** Low-balance and credit alerts an agency has chosen (5.5), and whether each is armed (re-armed once it clears). */
+export const agencyWalletAlerts = pgTable(
+  'agency_wallet_alerts',
+  {
+    agencyId: uuid('agency_id')
+      .primaryKey()
+      .references(() => agencies.id),
+    lowBalanceBelow: money('low_balance_below'),
+    creditUsePercent: integer('credit_use_percent'),
+    lowBalanceArmed: boolean('low_balance_armed').notNull().default(true),
+    creditUseArmed: boolean('credit_use_armed').notNull().default(true),
+    updatedBy: uuid('updated_by').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('agency_wallet_alerts_low_chk', sql`${t.lowBalanceBelow} is null or ${t.lowBalanceBelow} >= 0`),
+    check('agency_wallet_alerts_pct_chk', sql`${t.creditUsePercent} is null or ${t.creditUsePercent} between 1 and 100`),
   ],
 );
 
@@ -2034,6 +2070,8 @@ export const gatewaySettlementLines = pgTable(
     match: varchar('match', { length: 16 }).notNull(),
     paymentId: uuid('payment_id').references(() => payments.id),
     refundId: uuid('refund_id').references(() => refunds.id),
+    /** 5.5: an agency's online wallet top-up through this gateway. */
+    topupId: uuid('topup_id').references(() => topupRequests.id),
     expectedAmount: money('expected_amount'),
   },
   (t) => [

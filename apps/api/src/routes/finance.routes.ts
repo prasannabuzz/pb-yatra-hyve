@@ -6,6 +6,8 @@ import { limiter } from '../core/rate-limit';
 import { asyncHandler, audit, parse } from '../core/http';
 import { AppError } from '../core/errors';
 import { requirePermission } from '../modules/identity/staff-auth';
+import { topupSlip } from '../modules/b2b/agency-wallet.service';
+import { sendPrivateFile } from './agencies.routes';
 import { registerApprovalHandler, requestOrExecute } from '../modules/identity/approvals.service';
 import {
   decideTopup,
@@ -163,6 +165,17 @@ export function financeRoutes(): Router {
     asyncHandler(async (req, res) => {
       const q = parse(z.object({ status: z.enum(TOPUP_STATUSES).optional() }), req.query);
       res.json({ topups: await topupViews({ status: q.status }) });
+    }),
+  );
+
+  /** The deposit slip the agency attached (5.5), to check against the bank statement. */
+  r.get(
+    '/topups/:id/slip',
+    requirePermission('finance.ledger.view', 'finance.topup.verify'),
+    asyncHandler(async (req, res) => {
+      const slip = await topupSlip(parse(uuid, req.params.id), null);
+      await audit(req, 'finance.topup.slip.view', { type: 'topup', id: String(req.params.id) }, { agencyId: slip.agencyId });
+      await sendPrivateFile(req, res, slip);
     }),
   );
 

@@ -163,8 +163,9 @@ export interface SettlementLineView {
   match: SettlementLineMatch;
   /** Our amount for the matched payment or refund (negative for a refund). */
   expectedAmount: number | null;
+  /** The booking, or for an agency's online wallet top-up (5.5) the top-up's reference. */
   bookingReference: string | null;
-  kind: 'PAYMENT' | 'REFUND' | null;
+  kind: 'PAYMENT' | 'REFUND' | 'TOPUP' | null;
 }
 
 export interface SettlementView {

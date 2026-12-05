@@ -171,7 +171,10 @@ function isoDay(d: Date, exclusiveEnd = false) {
 
 export async function createSettlement(input: { gateway: string; settlementDate: string; bankReference: string; csv: string; note: string | null; staffId: string }) {
   if (!SETTLES_IN_BATCHES(input.gateway)) throw new AppError('VALIDATION_ERROR', 'Bank transfers and wallet payments have no gateway settlement');
-  const known = await db().select({ g: schema.payments.gateway }).from(schema.payments).where(eq(schema.payments.gateway, input.gateway)).limit(1);
+  const known = [
+    ...(await db().select({ g: schema.payments.gateway }).from(schema.payments).where(eq(schema.payments.gateway, input.gateway)).limit(1)),
+    ...(await db().select({ g: schema.topupRequests.gateway }).from(schema.topupRequests).where(eq(schema.topupRequests.gateway, input.gateway)).limit(1)),
+  ];
   if (!known.length) throw new AppError('VALIDATION_ERROR', `No payments have been taken through "${input.gateway}"`);
   const parsed = readSettlementCsv(input.csv);
   if (parsed.errors.length) throw new AppError('VALIDATION_ERROR', `The file can't be read: ${parsed.errors.slice(0, 5).join('; ')}${parsed.errors.length > 5 ? ` (and ${parsed.errors.length - 5} more)` : ''}`, { errors: parsed.errors.slice(0, 50) });
@@ -188,14 +191,19 @@ export async function createSettlement(input: { gateway: string; settlementDate:
     .from(schema.refunds)
     .innerJoin(schema.payments, eq(schema.payments.id, schema.refunds.paymentId))
     .where(and(eq(schema.payments.gateway, input.gateway), inArray(schema.refunds.gatewayReference, refs)));
+  // Agencies' online wallet top-ups (5.5) through this gateway, credited once the gateway confirmed them.
+  const topups = await db()
+    .select({ id: schema.topupRequests.id, mref: schema.topupRequests.merchantReference, gref: schema.topupRequests.gatewayReference, amount: schema.topupRequests.verifiedAmount, status: schema.topupRequests.status })
+    .from(schema.topupRequests)
+    .where(and(eq(schema.topupRequests.gateway, input.gateway), sql`(${schema.topupRequests.merchantReference} in ${refs} or ${schema.topupRequests.gatewayReference} in ${refs})`));
   const settledIds = new Set(
     (
       await db()
-        .select({ p: schema.gatewaySettlementLines.paymentId, r: schema.gatewaySettlementLines.refundId })
+        .select({ p: schema.gatewaySettlementLines.paymentId, r: schema.gatewaySettlementLines.refundId, t: schema.gatewaySettlementLines.topupId })
         .from(schema.gatewaySettlementLines)
         .innerJoin(schema.gatewaySettlements, eq(schema.gatewaySettlements.id, schema.gatewaySettlementLines.settlementId))
         .where(and(eq(schema.gatewaySettlements.status, 'POSTED'), eq(schema.gatewaySettlementLines.match, 'MATCHED')))
-    ).flatMap((x) => [x.p, x.r].filter((v): v is string => !!v)),
+    ).flatMap((x) => [x.p, x.r, x.t].filter((v): v is string => !!v)),
   );
 
   const seen = new Set<string>();
@@ -203,14 +211,21 @@ export async function createSettlement(input: { gateway: string; settlementDate:
     let match: SettlementLineMatch = 'NOT_FOUND';
     let paymentId: string | null = null;
     let refundId: string | null = null;
+    let topupId: string | null = null;
     let expected: number | null = null;
     if (row.amount > 0) {
       const p = pays.find((x) => (row.merchantReference && x.mref === row.merchantReference) || (row.gatewayReference && x.gref === row.gatewayReference));
+      const t = p ? undefined : topups.find((x) => (row.merchantReference && x.mref === row.merchantReference) || (row.gatewayReference && x.gref === row.gatewayReference));
       if (p && (p.status === 'SUCCESS' || p.status === 'REFUNDED') && p.amount != null) {
         paymentId = p.id;
         expected = p.amount;
         match = seen.has(p.id) ? 'DUPLICATE' : settledIds.has(p.id) ? 'ALREADY_SETTLED' : Math.round(p.amount * 100) === Math.round(row.amount * 100) ? 'MATCHED' : 'AMOUNT_MISMATCH';
         seen.add(p.id);
+      } else if (t && t.status === 'APPROVED' && t.amount != null) {
+        topupId = t.id;
+        expected = t.amount;
+        match = seen.has(t.id) ? 'DUPLICATE' : settledIds.has(t.id) ? 'ALREADY_SETTLED' : Math.round(t.amount * 100) === Math.round(row.amount * 100) ? 'MATCHED' : 'AMOUNT_MISMATCH';
+        seen.add(t.id);
       }
     } else {
       // A negative line is a refund the gateway took back out of this settlement.
@@ -222,7 +237,7 @@ export async function createSettlement(input: { gateway: string; settlementDate:
         seen.add(r.id);
       }
     }
-    return { ...row, match, paymentId, refundId, expected };
+    return { ...row, match, paymentId, refundId, topupId, expected };
   });
   const gross = p2(lines.reduce((s, l) => s + l.amount, 0));
   const fees = p2(lines.reduce((s, l) => s + l.fee, 0));
@@ -234,7 +249,7 @@ export async function createSettlement(input: { gateway: string; settlementDate:
         .returning();
       for (let i = 0; i < lines.length; i += 500) {
         await tx.insert(schema.gatewaySettlementLines).values(
-          lines.slice(i, i + 500).map((l) => ({ settlementId: st.id, rowNumber: l.rowNumber, merchantReference: l.merchantReference, gatewayReference: l.gatewayReference, amount: l.amount, fee: l.fee, match: l.match, paymentId: l.paymentId, refundId: l.refundId, expectedAmount: l.expected })),
+          lines.slice(i, i + 500).map((l) => ({ settlementId: st.id, rowNumber: l.rowNumber, merchantReference: l.merchantReference, gatewayReference: l.gatewayReference, amount: l.amount, fee: l.fee, match: l.match, paymentId: l.paymentId, refundId: l.refundId, topupId: l.topupId, expectedAmount: l.expected })),
         );
       }
       return st.id;
@@ -256,12 +271,12 @@ export async function postSettlement(id: string, staffId: string) {
     const bad = lines.filter((l) => l.match !== 'MATCHED');
     if (bad.length) throw new AppError('CONFLICT', `${bad.length} line${bad.length === 1 ? '' : 's'} didn't match. Resolve them with the gateway, discard this import and import a corrected file.`);
     // A payment may have been settled by another import since this one was matched.
-    const ids = lines.flatMap((l) => [l.paymentId, l.refundId]).filter((v): v is string => !!v);
+    const ids = lines.flatMap((l) => [l.paymentId, l.refundId, l.topupId]).filter((v): v is string => !!v);
     const clash = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(schema.gatewaySettlementLines)
       .innerJoin(schema.gatewaySettlements, eq(schema.gatewaySettlements.id, schema.gatewaySettlementLines.settlementId))
-      .where(and(eq(schema.gatewaySettlements.status, 'POSTED'), eq(schema.gatewaySettlementLines.match, 'MATCHED'), sql`(${schema.gatewaySettlementLines.paymentId} in ${ids} or ${schema.gatewaySettlementLines.refundId} in ${ids})`));
+      .where(and(eq(schema.gatewaySettlements.status, 'POSTED'), eq(schema.gatewaySettlementLines.match, 'MATCHED'), sql`(${schema.gatewaySettlementLines.paymentId} in ${ids} or ${schema.gatewaySettlementLines.refundId} in ${ids} or ${schema.gatewaySettlementLines.topupId} in ${ids})`));
     if (Number(clash[0].n) > 0) throw new AppError('CONFLICT', 'Some of these payments were settled by another import since this one was checked. Discard it and import again.');
     const { journal } = await postJournal(tx, {
       idempotencyKey: `settlement:${st.id}`,
@@ -346,11 +361,11 @@ async function toViews(rows: (typeof schema.gatewaySettlements.$inferSelect)[], 
     };
     if (withLines) {
       const lines = await db()
-        .select({ l: schema.gatewaySettlementLines, pref: sql<string | null>`(select b.reference from payments p join bookings b on b.id = p.booking_id where p.id = gateway_settlement_lines.payment_id)`, rref: sql<string | null>`(select b.reference from refunds x join bookings b on b.id = x.booking_id where x.id = gateway_settlement_lines.refund_id)` })
+        .select({ l: schema.gatewaySettlementLines, pref: sql<string | null>`(select b.reference from payments p join bookings b on b.id = p.booking_id where p.id = gateway_settlement_lines.payment_id)`, rref: sql<string | null>`(select b.reference from refunds x join bookings b on b.id = x.booking_id where x.id = gateway_settlement_lines.refund_id)`, tref: sql<string | null>`(select t.reference from topup_requests t where t.id = gateway_settlement_lines.topup_id)` })
         .from(schema.gatewaySettlementLines)
         .where(eq(schema.gatewaySettlementLines.settlementId, r.id))
         .orderBy(sql`case when ${schema.gatewaySettlementLines.match} = 'MATCHED' then 1 else 0 end`, schema.gatewaySettlementLines.rowNumber);
-      v.lines = lines.map(({ l, pref, rref }): SettlementLineView => ({
+      v.lines = lines.map(({ l, pref, rref, tref }): SettlementLineView => ({
         rowNumber: l.rowNumber,
         merchantReference: l.merchantReference,
         gatewayReference: l.gatewayReference,
@@ -358,8 +373,8 @@ async function toViews(rows: (typeof schema.gatewaySettlements.$inferSelect)[], 
         fee: l.fee,
         match: l.match as SettlementLineMatch,
         expectedAmount: l.expectedAmount,
-        bookingReference: pref ?? rref,
-        kind: l.paymentId ? 'PAYMENT' : l.refundId ? 'REFUND' : null,
+        bookingReference: pref ?? rref ?? tref,
+        kind: l.paymentId ? 'PAYMENT' : l.refundId ? 'REFUND' : l.topupId ? 'TOPUP' : null,
       }));
     }
     out.push(v);

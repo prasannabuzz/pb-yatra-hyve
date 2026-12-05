@@ -9,7 +9,6 @@ import { maskValue } from '../core/mask';
 import { requirePermission } from '../modules/identity/staff-auth';
 import { changeAgencyStatus, createAgency, createAgencyUser } from '../modules/identity/agency.service';
 import { TOPUP_METHODS } from '@yatrahyve/shared';
-import { cancelTopup, requestTopup, statementCsv, statementDates, walletStatement } from '../modules/ledger/ledger.service';
 import { topupViews, walletSummary } from '../modules/ledger/ledger-views';
 import { period } from './finance.routes';
 import { agencyLogin, agencyPrincipal, clearAgencySession, requireAgency, requireAgencySession, startAgencySession } from '../modules/identity/agency-auth';
@@ -69,8 +68,8 @@ const EMAIL = z.string().trim().toLowerCase().email().max(254);
 const OTP = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
 
 /** Raw file uploads (agency documents, signed contracts): bytes in the body, the name in X-File-Name. */
-const rawFile = express.raw({ type: () => true, limit: `${AGENCY_FILE_MAX_MB + 1}mb` });
-function uploaded(req: Request) {
+export const rawFile = express.raw({ type: () => true, limit: `${AGENCY_FILE_MAX_MB + 1}mb` });
+export function uploaded(req: Request) {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new AppError('VALIDATION_ERROR', 'Send the file as the request body');
   const h = req.get('x-file-name');
   let name = 'document';
@@ -83,7 +82,7 @@ function uploaded(req: Request) {
 }
 
 /** Private files go out with no caching, no sniffing and no scripts, inline (for review) or as a download. */
-async function sendPrivateFile(req: Request, res: Response, f: { storageKey: string; contentType: string; fileName: string }) {
+export async function sendPrivateFile(req: Request, res: Response, f: { storageKey: string; contentType: string; fileName: string }) {
   const bytes = await readAgencyFile(f.storageKey);
   res.setHeader('Content-Type', f.contentType);
   res.setHeader('Cache-Control', 'private, no-store');
@@ -498,59 +497,6 @@ export function b2bAuthRoutes(): Router {
 
   // Booking, paying and cancelling (5.2) are in b2b-bookings.routes.ts.
 
-  // ---------------- wallet (1.5). Always scoped to the signed-in user's own agency.
-  r.get(
-    '/wallet',
-    requireAgency('b2b.wallet.view'),
-    asyncHandler(async (req, res) => {
-      const agencyId = req.agencyUser!.agency.id;
-      res.json({ wallet: await walletSummary(agencyId), topups: await topupViews({ agencyId, limit: 20 }) });
-    }),
-  );
-  r.get(
-    '/wallet/statement',
-    requireAgency('b2b.wallet.view'),
-    asyncHandler(async (req, res) => {
-      const { from, to } = period(req.query);
-      const s = await walletStatement(req.agencyUser!.agency.id, from, to);
-      if (req.query.format === 'csv') {
-        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="statement-${s.agency.code}-${statementDates(s).from}-to-${statementDates(s).to}.csv"`);
-        return res.send(statementCsv(s));
-      }
-      res.json({ statement: s });
-    }),
-  );
-  r.post(
-    '/wallet/topups',
-    requireAgency('b2b.wallet.topup'),
-    asyncHandler(async (req, res) => {
-      const b = parse(
-        z
-          .object({
-            amount: z.number().positive().max(100_000_000).multipleOf(0.01),
-            method: z.enum(TOPUP_METHODS),
-            bankReference: z.string().trim().min(3).max(80),
-            depositedAt: z.iso.date().optional(),
-            note: z.string().trim().max(500).optional(),
-          })
-          .strict(),
-        req.body,
-      );
-      const agencyId = req.agencyUser!.agency.id;
-      const t = await requestTopup({ ...b, agencyId, depositedAt: b.depositedAt ? new Date(`${b.depositedAt}T00:00:00+05:45`) : null, note: b.note ?? null, by: { agencyUserId: req.agencyUser!.id } });
-      await audit(req, 'b2b.topup.request', { type: 'topup', id: t.id }, { amount: t.amount });
-      res.status(201).json({ topup: (await topupViews({ agencyId, limit: 50 })).find((x) => x.id === t.id) });
-    }),
-  );
-  r.post(
-    '/wallet/topups/:id/cancel',
-    requireAgency('b2b.wallet.topup'),
-    asyncHandler(async (req, res) => {
-      const t = await cancelTopup(parse(z.string().uuid(), req.params.id), req.agencyUser!.agency.id);
-      await audit(req, 'b2b.topup.cancel', { type: 'topup', id: t.id });
-      res.json({ ok: true });
-    }),
-  );
+  // The wallet (1.5, 5.5) is in agency-wallet.routes.ts.
   return r;
 }

@@ -691,7 +691,7 @@ function SettlementDrawer({ id, canManage, onClose, onChanged }: { id: string | 
             columns={[
               { key: 'n', label: 'Row', render: (l) => l.rowNumber, sort: (l) => l.rowNumber },
               { key: 'ref', label: 'Reference', render: (l) => <span className="font-mono text-xs">{l.merchantReference ?? l.gatewayReference}</span> },
-              { key: 'b', label: 'Booking', render: (l) => (l.bookingReference ? <Link to={`/bookings/${l.bookingReference}`} className="font-bold text-brand-700">{l.bookingReference}</Link> : '—') },
+              { key: 'b', label: 'Booking', render: (l) => (l.kind === 'TOPUP' ? <span><span className="font-mono font-bold">{l.bookingReference}</span> <span className="text-xs text-ink-soft">agency top-up</span></span> : l.bookingReference ? <Link to={`/bookings/${l.bookingReference}`} className="font-bold text-brand-700">{l.bookingReference}</Link> : '—') },
               { key: 'a', label: 'Amount', render: (l) => <span className="tabular">{npr(l.amount)}</span>, className: 'text-right' },
               { key: 'f', label: 'Fee', render: (l) => <span className="tabular">{npr(l.fee)}</span>, className: 'text-right', hideOnCard: true },
               { key: 'm', label: 'Match', render: (l) => <Tag tone={l.match === 'MATCHED' ? 'success' : 'danger'}>{SETTLEMENT_LINE_MATCH_LABELS[l.match]}{l.match === 'AMOUNT_MISMATCH' && l.expectedAmount != null ? `: ours ${npr(l.expectedAmount)}` : ''}</Tag>, sort: (l) => l.match },

@@ -39,8 +39,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.2 — B2B booking engine: flights and buses | ✅ Done |
 | 5.3 — Agency customers | ✅ Done |
 | 5.4 — Agency pricing, own markup and commissions | ✅ Done |
-| 5.5 — Wallet, credit, invoices and statements in the portal | ⏭ Next |
-| 5.6 — Sub-agents | Pending |
+| 5.5 — Wallet, credit, invoices and statements in the portal | ✅ Done |
+| 5.6 — Sub-agents | ⏭ Next |
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | Pending |
 | Steps 6–7 | Pending |
 
@@ -3145,3 +3145,78 @@ credentials key.
 **External dependencies:** none.
 
 **Next:** 5.5 — Wallet, credit and statements in the portal.
+
+
+## 5.5 — Wallet, credit and statements in the portal
+
+**Completed** (see [agency-wallet.md](agency-wallet.md))
+- **Wallet page** (Business portal): available to spend, balance, credit limit, credit in use (with the share of
+  the limit); active alerts; top-ups and repayments with status, references, slip and the journal each was
+  credited as; statement for any period up to 366 days with CSV and **PDF**; alert settings.
+- **Top-up by bank deposit with the slip:** the agency sees YatraHyve's bank details (the B2B bank-transfer
+  instructions), sends the reference and date with a PDF/JPEG/PNG slip (stored privately under the agency's
+  `slips/`), and can add or replace the slip while Finance hasn't decided. Operations → Top-ups links the slip
+  (audited) and flags deposits sent without one.
+- **Top-up online (eSewa, Khalti):** on the gateways Finance has switched on for B2B. The top-up starts UNPAID;
+  the shared gateway callback recognises `TU…` references, verifies the payment **server to server**, credits
+  the wallet in the same transaction (Dr gateway clearing, Cr wallet, idempotent by top-up) and returns the agency
+  to its Wallet page with the result. The agency can re-check a payment; reconciliation re-checks unpaid ones
+  after 2 minutes and fails them after a day. Gateway settlement import matches top-ups (shown as *agency
+  top-up*).
+- **Repaying credit:** the same two ways with purpose REPAYMENT; shown and journalled as a credit repayment.
+- **Invoices page:** YatraHyve's invoices and credit notes for the agency's bookings, filtered by type,
+  reference and date, each as PDF. Only the agency's own (checked through the booking).
+- **Low-balance and credit alerts:** the agency sets *available below NPR x* (default off) and *credit in use
+  reaches x%* (default 80%). Each emails WALLET_ALERT once per crossing and re-arms when the wallet recovers;
+  checked with every wallet journal, credit-limit change and settings change.
+- **Overview:** the wallet panel shows credit in use and alerts, and links to Wallet.
+- **Operations → Top-ups:** tabs for online unpaid and failed; rows show online payments, repayments and the slip.
+
+**Database changes:** migration `0028_wallet_portal`.
+- **`topup_requests`:** `purpose`, `gateway`, `merchant_reference` (unique), `gateway_reference`,
+  `verified_amount`, `verified_at`, `verification_attempts`, slip fields; statuses add UNPAID and FAILED; check
+  that method GATEWAY ⇔ gateway and merchant reference set.
+- **New table `agency_wallet_alerts`.**
+- **`gateway_settlement_lines.topup_id`.**
+
+**API changes**
+- **New, `/api/b2b`:** `GET /wallet` (now `AgencyWalletView`), `GET /wallet/statement?format=csv|pdf` (export
+  audited), `POST /wallet/topups` (adds `purpose`), `POST /wallet/topups/online` (rate-limited),
+  `POST /wallet/topups/:id/verify`, `POST`/`GET /wallet/topups/:id/slip`, `POST /wallet/topups/:id/cancel`,
+  `PUT /wallet/alerts`, `GET /invoices`, `GET /invoices/:id/pdf`. The wallet routes moved from
+  `agencies.routes.ts` to the new `agency-wallet.routes.ts`.
+- **New, `/api/admin/finance`:** `GET /topups/:id/slip` (audited `finance.topup.slip.view`).
+- **Changed:** `GET /api/payments/callback/:gateway/:mref` completes top-ups; the dev gateway's checkout and
+  POST find top-ups; `TopupView` adds `purpose`, `gateway`, `gatewayReference`, `slip`; settlement lines add
+  kind `TOPUP`. New notification event `WALLET_ALERT`.
+
+**Tests:** 455 in 45 files (5.4 had 449). New: `agency-wallet.test.ts` (6).
+- **`agency-wallet.test.ts` (6):** wallet view and permissions; deposit with slip, Finance viewing the slip and
+  approving, repayment; online top-up (pending, credited, repeated callback credits once, failed, closed after a
+  day, settlement matched as a top-up, ledger check clean); statement JSON, CSV and PDF; invoices scoped to the
+  agency; alerts (defaults, crossing, one email per crossing, re-arming, settings).
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 455/455.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a generated test agency user on that database only: Wallet page; an online top-up through
+  the development gateway, credited, with the return banner; a bank deposit with a slip; the slip and statement
+  PDF/CSV downloads; saving a low-balance alert and seeing it on Wallet and Overview; Invoices; phone width
+  (375 px, no sideways scroll).
+  - **Fixed from the check:** the dev gateway's checkout page had `form-action 'self'`, which blocked its
+    redirect back to the Business portal (also affected 5.2 agency gateway payments); the Overview showed the
+    *number* of waiting top-ups as an NPR amount; "Money out" showed −0; radio choices had no accessible name.
+
+**Outstanding / notes**
+- **eSewa and Khalti must be switched on for B2B** by Finance (Operations → Payment methods → agencies) before
+  agencies can top up online; Fonepay and connectIPS aren't offered for top-ups.
+- **The amount credited is the amount the gateway reports as paid**, not the amount the agency typed.
+- **The default 80% credit alert** is a placeholder for the business to confirm.
+- Repayment wasn't exercised in the browser (the test agency had no credit in use); it is covered by the
+  integration test. Operations → Top-ups was checked by typecheck and the API test, not in the browser.
+- **Not built:** connectIPS or card top-ups, automatic bank-statement matching, SMS alerts, sub-agent wallets (5.6).
+
+**External dependencies:** live eSewa and Khalti merchant credentials (already needed since 1.7) to take real
+online top-ups.
+
+**Next:** 5.6 — Sub-agents.

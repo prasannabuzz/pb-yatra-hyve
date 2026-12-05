@@ -41,7 +41,7 @@ export class KhaltiGateway implements IPaymentGateway {
         website_url: this.cfg.PUBLIC_WEB_URL,
         amount: Math.round(i.amount * 100),
         purchase_order_id: i.merchantReference,
-        purchase_order_name: `YatraHyve booking ${i.bookingReference}`,
+        purchase_order_name: i.description ?? `YatraHyve booking ${i.bookingReference}`,
         customer_info: { name: i.contact.name, email: i.contact.email, phone: i.contact.phone },
       },
       timeoutMs: 15000,

@@ -137,11 +137,31 @@ export interface WalletStatement {
   lines: StatementLine[];
 }
 
+/** Deposits that Finance checks against the bank statement. */
 export const TOPUP_METHODS = ['BANK_TRANSFER', 'CHEQUE', 'CASH', 'OTHER'] as const;
-export type TopupMethod = (typeof TOPUP_METHODS)[number];
-export const TOPUP_METHOD_LABELS: Record<TopupMethod, string> = { BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CASH: 'Cash deposit', OTHER: 'Other' };
-export const TOPUP_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
+export type ManualTopupMethod = (typeof TOPUP_METHODS)[number];
+/** GATEWAY (5.5): paid online through eSewa or Khalti and credited once the gateway confirms it to our server. */
+export type TopupMethod = ManualTopupMethod | 'GATEWAY';
+export const TOPUP_METHOD_LABELS: Record<TopupMethod, string> = { BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CASH: 'Cash deposit', OTHER: 'Other', GATEWAY: 'Online payment' };
+/**
+ * PENDING: waiting for Finance to verify the deposit. UNPAID: an online top-up the agency hasn't
+ * finished paying (or the gateway hasn't confirmed yet). FAILED: the online payment failed or never arrived.
+ */
+export const TOPUP_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'UNPAID', 'FAILED'] as const;
 export type TopupStatus = (typeof TOPUP_STATUSES)[number];
+export const TOPUP_STATUS_LABELS: Record<TopupStatus, string> = {
+  PENDING: 'Being verified',
+  APPROVED: 'Credited',
+  REJECTED: 'Rejected',
+  CANCELLED: 'Withdrawn',
+  UNPAID: 'Awaiting payment',
+  FAILED: 'Payment failed',
+};
+/** A top-up, or a repayment of credit used (5.5). Both credit the wallet; the purpose is for the agency's records. */
+export const TOPUP_PURPOSES = ['TOPUP', 'REPAYMENT'] as const;
+export type TopupPurpose = (typeof TOPUP_PURPOSES)[number];
+/** Gateways an agency may top up through, when Finance has them live on the B2B configuration. */
+export const TOPUP_GATEWAYS = ['esewa', 'khalti', 'dev'] as const;
 
 export interface TopupView {
   id: string;
@@ -159,6 +179,40 @@ export interface TopupView {
   decisionNote: string | null;
   journalReference: string | null;
   createdAt: string;
+  purpose: TopupPurpose;
+  /** GATEWAY top-ups: the gateway's code and its reference once confirmed. */
+  gateway: string | null;
+  gatewayReference: string | null;
+  /** The deposit slip the agency uploaded (bank transfer, cheque, cash). */
+  slip: { fileName: string; contentType: string; size: number } | null;
+}
+
+/** Low-balance and credit alerts (5.5). Null switches that alert off. */
+export interface WalletAlertSettings {
+  /** Alert when available funds fall below this (NPR). */
+  lowBalanceBelow: number | null;
+  /** Alert when this share of the credit limit is in use (1–100). */
+  creditUsePercent: number | null;
+}
+export const DEFAULT_WALLET_ALERTS: WalletAlertSettings = { lowBalanceBelow: null, creditUsePercent: 80 };
+export type WalletAlertKind = 'LOW_BALANCE' | 'CREDIT_USE';
+export interface WalletAlert {
+  kind: WalletAlertKind;
+  message: string;
+}
+
+/** The portal wallet (5.5). */
+export interface AgencyWalletView {
+  wallet: WalletSummary;
+  /** Share of the credit limit in use, 0–100 (null with no limit). */
+  creditUsedPercent: number | null;
+  alerts: WalletAlert[];
+  alertSettings: WalletAlertSettings;
+  topups: TopupView[];
+  /** Online top-up: the gateways live on the B2B configuration, with their limits. */
+  gateways: { code: string; name: string; minAmount: number | null; maxAmount: number | null }[];
+  /** Where to send a bank transfer (the B2B bank-transfer method's instructions), when Finance has set them. */
+  bankInstructions: string | null;
 }
 
 export interface LedgerCheckView {

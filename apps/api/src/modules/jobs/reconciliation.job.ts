@@ -4,6 +4,7 @@ import { db, schema } from '../../db/client';
 import { logger } from '../../core/logger';
 import { expireHolds } from '../bookings/booking.service';
 import { reconcilePayments } from '../payments/payment.service';
+import { reconcileTopups } from '../b2b/agency-wallet.service';
 import { purgeExpiredOffers } from '../search/search.service';
 import { reconcileTicketing } from '../tickets/ticketing.service';
 import { runLedgerCheck } from '../ledger/ledger.service';
@@ -21,11 +22,12 @@ export async function runJobsOnce(ctx: AppContext) {
   running = true;
   try {
     const payments = await reconcilePayments(ctx);
+    const topups = await reconcileTopups(ctx);
     const ticketing = await reconcileTicketing(ctx);
     const expired = await expireHolds();
     const purgedOffers = await purgeExpiredOffers();
-    const out = { payments, ticketing, expired, purgedOffers };
-    if (payments || ticketing || expired) logger.info(out, 'Reconciliation run');
+    const out = { payments, topups, ticketing, expired, purgedOffers };
+    if (payments || topups || ticketing || expired) logger.info(out, 'Reconciliation run');
     return out;
   } finally {
     running = false;

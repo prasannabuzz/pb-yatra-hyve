@@ -678,8 +678,15 @@ function TopupTable({ topups, compact = false, onDecide, busy }: { topups: Topup
           render: (t) => (
             <span>
               <span className="block">
-                {TOPUP_METHOD_LABELS[t.method]} · <span className="font-mono">{t.bankReference}</span>
+                {t.method === 'GATEWAY' ? `Online · ${t.gateway}` : TOPUP_METHOD_LABELS[t.method]} · <span className="font-mono">{t.method === 'GATEWAY' ? (t.gatewayReference ?? t.bankReference) : t.bankReference}</span>
+                {t.purpose === 'REPAYMENT' && <span className="ml-1.5 text-xs font-semibold text-ink-soft">Credit repayment</span>}
               </span>
+              {t.slip && (
+                <a className="block text-xs font-semibold text-brand-700 hover:underline" href={`/api/admin/finance/topups/${t.id}/slip`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                  View deposit slip ({t.slip.fileName})
+                </a>
+              )}
+              {!t.slip && t.status === 'PENDING' && t.method !== 'GATEWAY' && t.requestedBy.type === 'agency' && <span className="block text-xs text-marigold-700">No slip attached</span>}
               <span className="block text-xs text-ink-soft">
                 {t.depositedAt ? `Deposited ${d(t.depositedAt)} · ` : ''}by {t.requestedBy.name ?? '—'} ({t.requestedBy.type === 'staff' ? 'staff' : 'agency'})
               </span>
@@ -859,7 +866,7 @@ export function TopupsPage() {
   };
 
   const counts = useMemo(() => {
-    const c = { PENDING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0 } as Record<TopupStatus, number>;
+    const c = { PENDING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0, UNPAID: 0, FAILED: 0 } as Record<TopupStatus, number>;
     topups?.forEach((t) => c[t.status]++);
     return c;
   }, [topups]);
@@ -868,7 +875,7 @@ export function TopupsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Wallet top-ups"
-        subtitle="Agencies pay by bank transfer, cheque or cash, then tell us. Check each deposit against the bank statement before crediting the wallet."
+        subtitle="Agencies pay by bank transfer, cheque or cash and attach the slip; check each deposit against the bank statement before crediting the wallet. Online top-ups (eSewa, Khalti) are credited automatically once the gateway confirms them."
         actions={
           canVerify &&
           wallets.length > 0 && (
@@ -891,6 +898,8 @@ export function TopupsPage() {
               { value: 'APPROVED', label: 'Credited', count: counts.APPROVED },
               { value: 'REJECTED', label: 'Rejected', count: counts.REJECTED },
               { value: 'CANCELLED', label: 'Withdrawn', count: counts.CANCELLED },
+              { value: 'UNPAID', label: 'Online, unpaid', count: counts.UNPAID },
+              { value: 'FAILED', label: 'Online, failed', count: counts.FAILED },
             ]}
           />
         }

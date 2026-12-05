@@ -6,6 +6,7 @@ import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { notify } from '../notifications/notification.service';
+import { checkWalletAlerts } from './wallet-alerts';
 import { bookingsMissingInvoices, syncBookingInvoicesSafe } from '../finance/invoices.service';
 
 /**
@@ -122,6 +123,10 @@ export async function postJournal(tx: Tx, input: JournalInput): Promise<{ journa
   for (const l of lines) {
     const accountId = await ensureAccount(tx, l.account);
     await tx.insert(schema.ledgerEntries).values({ journalId: journal.id, accountId, amount: npr(l.p), memo: l.memo?.slice(0, 200) ?? null });
+  }
+  // Low-balance and credit alerts (5.5) for every wallet this journal moved.
+  for (const agencyId of new Set(lines.filter((l) => l.account.type === 'AGENCY_WALLET' && l.account.agencyId).map((l) => l.account.agencyId!))) {
+    await checkWalletAlerts(tx, agencyId);
   }
   return { journal, created: true };
 }
@@ -277,6 +282,7 @@ export async function setCreditLimit(p: CreditLimitPayload, who: { requestedBy: 
     .insert(schema.creditLimits)
     .values({ agencyId: p.agencyId, amount: p.amount, reason: p.reason, requestedBy: who.requestedBy, approvedBy: who.approvedBy === who.requestedBy ? null : who.approvedBy })
     .returning();
+  await db().transaction((tx) => checkWalletAlerts(tx, p.agencyId));
   return row;
 }
 
@@ -290,6 +296,7 @@ export async function requestTopup(input: {
   depositedAt: Date | null;
   note: string | null;
   by: { agencyUserId?: string; staffId?: string };
+  purpose?: 'TOPUP' | 'REPAYMENT';
 }) {
   const a = await agencyLabel(db(), input.agencyId);
   if (a.status !== 'APPROVED') throw new AppError('CONFLICT', 'Only approved agencies can top up');
@@ -306,6 +313,7 @@ export async function requestTopup(input: {
         note: input.note,
         requestedByAgencyUser: input.by.agencyUserId ?? null,
         requestedByStaff: input.by.staffId ?? null,
+        purpose: input.purpose ?? 'TOPUP',
       })
       .returning();
     return t;
@@ -331,7 +339,7 @@ export async function decideTopup(topupId: string, approve: boolean, staffId: st
       const { journal } = await postJournal(tx, {
         idempotencyKey: `topup:${t.id}`,
         kind: 'WALLET_TOPUP',
-        description: `Top-up ${t.reference} (${t.method.toLowerCase().replace('_', ' ')} ${t.bankReference})`,
+        description: `${t.purpose === 'REPAYMENT' ? 'Credit repayment' : 'Top-up'} ${t.reference} (${t.method.toLowerCase().replace('_', ' ')} ${t.bankReference})`,
         agencyId: t.agencyId,
         topupId: t.id,
         actor: t.requestedByStaff ? { type: 'staff', id: t.requestedByStaff } : { type: 'agency', id: t.requestedByAgencyUser },
@@ -349,7 +357,7 @@ export async function decideTopup(topupId: string, approve: boolean, staffId: st
       .where(and(eq(schema.topupRequests.id, topupId), eq(schema.topupRequests.status, 'PENDING')))
       .returning();
     await notifyWallet(tx, t.agencyId, {
-      what: approve ? 'Top-up credited' : 'Top-up rejected',
+      what: approve ? (t.purpose === 'REPAYMENT' ? 'Repayment credited' : 'Top-up credited') : t.purpose === 'REPAYMENT' ? 'Repayment rejected' : 'Top-up rejected',
       amount: t.amount,
       reference: t.reference,
       note: approve ? `Deposit ${t.bankReference}` : `Deposit ${t.bankReference} was not credited: ${note}`,

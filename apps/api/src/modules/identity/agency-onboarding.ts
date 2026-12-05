@@ -50,7 +50,7 @@ const FILE_SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean
 ];
 
 /** Checks the bytes (not the name or the declared type) and stores them under a server-generated key. */
-export async function storeAgencyFile(agencyId: string, folder: 'documents' | 'contracts', bytes: Buffer, fileName: string) {
+export async function storeAgencyFile(agencyId: string, folder: 'documents' | 'contracts' | 'slips', bytes: Buffer, fileName: string) {
   if (!bytes.length) throw new AppError('VALIDATION_ERROR', 'The file is empty');
   if (bytes.length > AGENCY_FILE_MAX_MB * 1024 * 1024) throw new AppError('VALIDATION_ERROR', `Files can be up to ${AGENCY_FILE_MAX_MB} MB`);
   const sig = FILE_SIGNATURES.find((s) => s.test(bytes));

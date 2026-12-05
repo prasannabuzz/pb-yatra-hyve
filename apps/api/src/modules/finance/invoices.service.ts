@@ -231,11 +231,14 @@ export interface InvoiceFilter {
   to: Date;
   kind?: InvoiceKind;
   q?: string;
+  /** 5.5: one agency's invoices and credit notes (its bookings), for the Business portal. */
+  agencyId?: string;
 }
 
 function invoiceWhere(f: InvoiceFilter) {
   const where: SQL[] = [gte(schema.invoices.issuedAt, f.from), lt(schema.invoices.issuedAt, f.to)];
   if (f.kind) where.push(eq(schema.invoices.kind, f.kind));
+  if (f.agencyId) where.push(eq(schema.bookings.agencyId, f.agencyId));
   if (f.q) {
     const like = `%${f.q.replace(/[%_]/g, '')}%`;
     where.push(or(ilike(schema.invoices.number, like), eq(schema.bookings.reference, f.q.toUpperCase()), ilike(schema.invoices.buyerName, like), eq(schema.invoices.buyerPan, f.q))!);

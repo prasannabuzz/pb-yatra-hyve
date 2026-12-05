@@ -85,8 +85,8 @@ methods), each with whether it can be used now and why not.
 - **A gateway enabled for B2B:** `POST /bookings/:ref/pay {method:"<gateway>"}`.
   - **Which gateways:** eSewa, Khalti, Fonepay and connectIPS each now have a B2B settings row. Each starts
     **off** for agencies, and Finance switches it on in Operations → Payment methods (agencies tab). Bank
-    transfer stays consumer-only: agencies top up their wallet by bank transfer instead (1.5), and the portal
-    has no deposit-reporting screen.
+    transfer stays consumer-only: agencies top up their wallet by bank deposit (with the slip) or online
+    instead, from the portal's Wallet page (5.5, [agency-wallet.md](agency-wallet.md)).
   - The response carries the gateway's `initiation`, which the portal follows.
   - **The gateway's return now goes to the Business portal** (`PUBLIC_BUSINESS_URL/bookings/<ref>?payment=…`)
     for an agency booking. Before 5.2 it went to the customer site.
