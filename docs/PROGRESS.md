@@ -42,7 +42,16 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.5 — Wallet, credit, invoices and statements in the portal | ✅ Done |
 | 5.6 — Sub-agents | ✅ Done |
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ✅ Done |
-| Steps 6–7 — Products & expansion | ⏭ Next (plan first) |
+| **Step 6 — Additional travel products** | In progress |
+| 6.1 — Product foundations: new product types, supplier prices in foreign currency | ⏭ Next |
+| 6.2 — Travel eSIM (Airalo) | Pending |
+| 6.3 — International flights | Pending |
+| 6.4 — Hotels | Pending |
+| 6.5 — Tours and activities | Pending |
+| 6.6 — Travel insurance | Pending |
+| 6.7 — Vehicle rentals | Pending |
+| 6.8 — Step 6 acceptance | Pending |
+| Step 7 — Platform expansion | Later (plan first) |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -204,6 +213,70 @@ Gaps against the spec's Step 5 list:
 - legal confirmation that agency deposits aren't regulated stored value (noted in 1.5);
 - Buddha Air confirming whether agency bookings need their own agent credentials or fares (the stub is used
   until then).
+
+
+**Step 6 plan.** The spec's list: *international flights, hotels, eSIM through Airalo, travel insurance, vehicle
+rentals, and tours and activities. Each new product must use the common booking, pricing, payment, supplier and
+reporting infrastructure wherever applicable.* Every product is offered on the consumer site and in the Business
+portal, and managed in Operations.
+
+Already in place from Steps 1–5:
+- **Booking engine** (1.2): bookings carry a product type, and each product has its own status machine. eSIM's
+  machine already exists (pay, then delivery, no cancelling once delivered). The orchestrator handles expiry,
+  payment, compensating refunds and cancellation for any product.
+- **Supplier framework** (1.3, 3.4): adapters per product contract, stored credentials, modes (production,
+  sandbox, test inventory), health checks, enable and disable, and production refusing test inventory.
+- **Pricing** (1.4, 4.1, 5.4): rules scoped by product, channel, route and agency; coupons; agency commission and
+  own markup; quotes snapshotted on the booking.
+- **Payments, ledger, finance** (1.5, 1.7, 3.5): gateways, wallet and credit, supplier payables, invoices and
+  credit notes, refunds and reconciliation, all independent of the product.
+- **Reports** (3.2, 5.7) have a product dimension; the portal catalog already lists international flights,
+  hotels and eSIM as *not yet available*; airports carry a country.
+
+Gaps:
+- **only three product types** (flight, bus, eSIM). Hotels, insurance, rentals and tours have no type, status
+  machine or detail tables;
+- **everything is in rupees.** Nothing records a supplier price in dollars, an exchange rate or the difference
+  when a foreign supplier is paid;
+- **flights are domestic only.** There is no contract for a GDS or aggregator (offers, fare rules, passports,
+  connections, void);
+- **no eSIM, hotel, insurance, rental or tour contract, adapter, screen or document;**
+- **no supplier credentials** for any Step 6 product (see External dependencies). As with buses, each product
+  gets a clearly labelled test supplier, never presented as live and refused in production.
+
+| Milestone | Scope |
+|---|---|
+| 6.1 | **Product foundations.** New product types HOTEL, INSURANCE, RENTAL and TOUR, with status machines, detail tables and labels everywhere a product is shown (Operations, reports, invoices, notifications, the portal). Supplier prices in foreign currency: an exchange-rate table set by Finance through maker-checker, with a buffer, and the rate snapshotted on the quote; customers and agencies still pay in rupees. The supplier payable is recorded in the supplier's currency, and the difference at settlement goes to an exchange gain-or-loss ledger account. Product switches per channel in Operations, so the catalog shows what is really available. Shared pieces for the products that follow: traveller documents (passport and expiry), vouchers as PDF, and supplier booking references |
+| 6.2 | **Travel eSIM (Airalo).** An eSIM contract shaped after Airalo's published partner API (packages by country or region, data, validity, networks, order, QR code and installation details, order status), checked against Airalo's sandbox before anything is called live; a test supplier until then. Consumer and portal: search by destination, compare packages, buy, and receive the QR code and installation steps by email and on the booking. Delivery runs as a job with retries; a failed delivery goes to Operations and is refunded if not fixed. Operations: package sync, pricing and order follow-up |
+| 6.3 | **International flights.** A contract for a GDS or aggregator: offer-based search (one-way, return, connections), fare rules and baggage, a price check before booking, order with passport details, ticketing, void and cancellation, and refunds under the fare rules. A test supplier; the live adapter waits for a provider. Consumer and portal search, results, passengers with passport validation, review and pay, e-ticket. Domestic routes keep going to the domestic airlines |
+| 6.4 | **Hotels.** A hotel contract: search by destination, dates, rooms and guests; hotel details, amenities and photos; room rates with board and cancellation deadlines; a rate check, booking, voucher, cancellation and retrieval. A test supplier. Consumer and portal search, hotel page, rooms, guests, pay, voucher; free cancellation until the deadline, the supplier's charge after it |
+| 6.5 | **Tours and activities.** YatraHyve's own inventory and partner tour operators, managed in Operations: packages (tours, treks, adventure, local experiences) with itineraries, inclusions, departures with capacity, group and child prices, and optional guides; content and photos through the CMS. It goes through the supplier layer as an own-inventory supplier, so the booking, pricing, payments and reports are the same. Consumer and portal: browse, departure, travellers, pay, voucher. The homepage's featured packages section (waiting since 4.3) |
+| 6.6 | **Travel insurance.** An insurer contract: a quote by destination, dates and travellers' ages; cover options; the policy issued with its document; cancellation within the free-look period. Offered on its own and as an add-on to international flights and tours. A test insurer, and switched off until YatraHyve may sell insurance (see Decisions) |
+| 6.7 | **Vehicle rentals.** Rentals from partner companies: vehicle categories, pickup and drop-off, dates, with driver, the driver's requirements, price and cancellation terms. A rental contract and a test supplier, with partners' fleets managed in Operations where they have no API. Consumer and portal booking, voucher, booking management |
+| 6.8 | **Step 6 acceptance.** End-to-end tests per product on both channels: search, quote, book, pay (gateway and wallet), deliver, cancel and refund, with invoices, commission, ledger checks and reports. Regression of flights and buses, isolation for agencies, a mobile and accessibility pass on the new screens, and an activation checklist per supplier |
+
+**Decisions in this plan** (to confirm before the milestone that depends on each):
+- **Order.** eSIM comes first because its lifecycle already exists and Airalo publishes its API. International
+  flights and hotels follow, then tours, insurance and rentals. Any milestone can move up when its supplier's
+  credentials arrive.
+- **Rupees only (6.1).** Customers and agencies pay in NPR, at Finance's exchange rate plus a buffer, fixed when
+  the quote is made. Selling in other currencies is Step 7.
+- **Airalo (6.2).** The contract follows Airalo's public documentation, but nothing is called live until the
+  sandbox confirms each call. Until then it is the test supplier.
+- **Tours are YatraHyve's own inventory (6.5),** run through the supplier layer, and are confirmed at once while
+  a departure has places. If operators must confirm each booking instead, a booking waits for them as a request.
+- **Insurance stays switched off (6.6)** until it is confirmed that YatraHyve may sell it (Nepal's insurance
+  regulator, or an insurer's agency agreement).
+- **Rentals come with a driver (6.7).** Self-drive can be added later.
+
+**External dependencies:**
+- **Airalo** partner account and sandbox credentials;
+- **international flights:** a GDS or aggregator account, plus IATA or consolidator ticketing arrangements;
+- **hotels:** a hotel supplier account (a bedbank or a channel manager);
+- **insurance:** an insurer partnership and the regulator's permission;
+- **rentals and tours:** partner agreements, and partners' fleets or APIs;
+- **foreign payments:** how suppliers are paid in foreign currency under Nepal Rastra Bank rules, and whether
+  card payments in foreign currency are needed.
 
 ---
 
@@ -3404,4 +3477,4 @@ online top-ups.
 
 Hotels, eSIM and international flights in the portal wait for Step 6.
 
-**Next:** Step 6 — Products & expansion (plan first).
+**Next:** Step 6 — Additional travel products (plan above), starting with 6.1.
