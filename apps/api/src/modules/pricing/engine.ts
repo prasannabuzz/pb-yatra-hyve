@@ -12,7 +12,7 @@ import {
   type ProductType,
 } from '@yatrahyve/shared';
 import type { ProviderFare } from '../../integrations/airlines/types';
-import { calculateNetFare, taxRegimeFor } from '../fares/fare-calculator';
+import { calculateNetFare, taxRegimeFor, type NetFare } from '../fares/fare-calculator';
 
 /**
  * Pricing engine (pure, deterministic). Given the supplier's fares, a set of rules and the context of
@@ -109,12 +109,7 @@ export function priceFlightOffer(
   opts: { gstSectors: string[]; rules: readonly RuleSnapshot[]; context: PricingContext },
 ): PricedResult {
   const isAvt = (offer.fareType ?? '').toUpperCase().includes('AVT');
-  const ctx = { ...opts.context, origin: offer.origin, destination: offer.destination };
-  const breakdown: FareBreakdown[] = [];
-  const lines: PriceQuoteLine[] = [];
-  const used = new Set<string>();
-  const t = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0 };
-
+  const groups: PaxGroup[] = [];
   for (const [paxType, count] of [
     ['ADULT', pax.adults],
     ['CHILD', pax.children],
@@ -122,7 +117,65 @@ export function priceFlightOffer(
     if (count === 0) continue;
     const fare = offer.fares.find((f) => f.paxType === paxType);
     if (!fare) throw new Error(`No ${paxType} fare on offer`);
-    const pick = (k: PricingRuleKind) => selectRule(opts.rules, k, ctx, paxType);
+    groups.push({
+      paxType,
+      count,
+      net: (commissionRule) =>
+        calculateNetFare({
+          fareCharge: fare.fareCharge,
+          surcharge: fare.surcharge,
+          psc: fare.psc,
+          commission: toNpr(ruleAmount(commissionRule, toPaisa(fare.fareCharge) + toPaisa(fare.surcharge))),
+          taxRegime: taxRegimeFor(offer.origin, offer.destination, fare.taxRegime, opts.gstSectors),
+          isAvtFare: isAvt,
+        }),
+    });
+  }
+  return pricePaxGroups(groups, opts.rules, { ...opts.context, origin: offer.origin, destination: offer.destination });
+}
+
+/**
+ * International fares (6.3): per passenger type a base fare and the supplier's taxes, already in rupees. The taxes
+ * are the airline's own (no Nepali VAT on top); a SUPPLIER_COMMISSION rule applies to the base fare only. The rest
+ * (markup, service fee, discount, agency commission) works as for domestic flights.
+ */
+export function priceAirFares(
+  fares: readonly { paxType: 'ADULT' | 'CHILD'; count: number; base: number; taxes: number }[],
+  opts: { rules: readonly RuleSnapshot[]; context: PricingContext },
+): PricedResult {
+  const groups: PaxGroup[] = fares
+    .filter((f) => f.count > 0)
+    .map((f) => ({
+      paxType: f.paxType,
+      count: f.count,
+      net: (commissionRule) => {
+        if (![f.base, f.taxes].every((v) => Number.isFinite(v) && v >= 0)) throw new Error('Fare components must be non-negative numbers');
+        const base = toPaisa(f.base);
+        const commission = Math.min(ruleAmount(commissionRule, base), base);
+        const taxes = toPaisa(f.taxes);
+        return { fareCharge: f.base, surcharge: 0, commission: toNpr(commission), vat: 0, gst: 0, psc: f.taxes, netFare: toNpr(base - commission + taxes) };
+      },
+    }));
+  if (!groups.length) throw new Error('Nothing to price');
+  return pricePaxGroups(groups, opts.rules, opts.context);
+}
+
+interface PaxGroup {
+  paxType: 'ADULT' | 'CHILD';
+  count: number;
+  /** The supplier's net fare per passenger, given the commission rule that applies. */
+  net: (commissionRule: RuleSnapshot | null) => NetFare;
+}
+
+/** Markup, service fee, discount and agency commission on per-passenger net fares (flights, domestic or not). */
+function pricePaxGroups(groups: readonly PaxGroup[], rules: readonly RuleSnapshot[], ctx: PricingContext): PricedResult {
+  const breakdown: FareBreakdown[] = [];
+  const lines: PriceQuoteLine[] = [];
+  const used = new Set<string>();
+  const t = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0 };
+
+  for (const { paxType, count, net: netOf } of groups) {
+    const pick = (k: PricingRuleKind) => selectRule(rules, k, ctx, paxType);
     const line = (component: PriceComponent, perPax: number, rule: RuleSnapshot | null, label?: string) => {
       if (perPax === 0 && component !== 'SUPPLIER_COST') return;
       if (rule) used.add(rule.id);
@@ -138,15 +191,7 @@ export function priceFlightOffer(
     };
 
     const commissionRule = pick('SUPPLIER_COMMISSION');
-    const grossPaisa = toPaisa(fare.fareCharge) + toPaisa(fare.surcharge);
-    const net = calculateNetFare({
-      fareCharge: fare.fareCharge,
-      surcharge: fare.surcharge,
-      psc: fare.psc,
-      commission: toNpr(ruleAmount(commissionRule, grossPaisa)),
-      taxRegime: taxRegimeFor(offer.origin, offer.destination, fare.taxRegime, opts.gstSectors),
-      isAvtFare: isAvt,
-    });
+    const net = netOf(commissionRule);
     const netP = toPaisa(net.netFare);
     const markupRule = pick('MARKUP');
     const feeRule = pick('SERVICE_FEE');

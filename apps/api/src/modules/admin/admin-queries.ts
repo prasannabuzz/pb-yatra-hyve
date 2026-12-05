@@ -4,6 +4,7 @@
  */
 import { asc, desc, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { db, schema } from '../../db/client';
+import { outboundDepartureSql, outboundRoute } from '../bookings/route-label';
 
 const DAY = 86_400_000;
 const NPT_OFFSET = 5.75 * 3600_000;
@@ -72,7 +73,7 @@ function ticketStatusOf(status: string, ts: TicketLite[]): string {
   return ts.length ? 'VOID' : 'NONE';
 }
 
-type SegLite = { direction: string; origin: string; destination: string; departureDate: string; departureTime: string | null; airlineName: string | null; flightNumber: string };
+type SegLite = { direction: string; origin: string; destination: string; departureDate: string; departureTime: string | null; airlineName: string | null; flightNumber: string; segmentIndex?: number | null };
 type TripLite = typeof schema.bookingBusTrips.$inferSelect;
 
 /** One product-neutral line for lists and queues: where, when and with whom (airline or bus operator). */
@@ -80,16 +81,17 @@ export function travelOf(segs: SegLite[], bus?: TripLite) {
   if (bus) {
     return { origin: bus.origin, originName: bus.originName, destination: bus.destination, destinationName: bus.destinationName, departureDate: bus.departureDate, departureTime: bus.departureTime, carrier: bus.operatorName, detail: bus.busType, roundTrip: false };
   }
-  const out = segs.find((x) => x.direction === 'OUTBOUND') ?? segs[0];
+  const route = outboundRoute(segs);
+  const out = route?.first ?? segs[0];
   if (!out) return null;
-  return { origin: out.origin, originName: null, destination: out.destination, destinationName: null, departureDate: out.departureDate, departureTime: out.departureTime, carrier: out.airlineName, detail: out.flightNumber, roundTrip: segs.some((x) => x.direction === 'INBOUND') };
+  return { origin: out.origin, originName: null, destination: route?.destination ?? out.destination, destinationName: null, departureDate: out.departureDate, departureTime: out.departureTime, carrier: out.airlineName, detail: out.flightNumber, roundTrip: segs.some((x) => x.direction === 'INBOUND') };
 }
 
 /** Booking list rows (the /bookings shape) for the given condition, already paged by the caller. */
 export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'departure'; limit: number; offset: number }) {
   // Flights travel on their outbound segment, buses on their trip.
   const outboundDeparture = sql`coalesce(
-    (select s.departure_date::text || ' ' || coalesce(s.departure_time, '') from ${schema.bookingSegments} s where s.booking_id = ${B.id} and s.direction = 'OUTBOUND' limit 1),
+    ${outboundDepartureSql('bookings.id')},
     (select bt.departure_date::text || ' ' || bt.departure_time from ${schema.bookingBusTrips} bt where bt.booking_id = ${B.id})
   )`;
   const rows = await db()
@@ -130,7 +132,7 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
       .where(inArray(schema.tickets.bookingId, ids)),
   ]);
   return rows.map((b) => {
-    const s = segs.filter((x) => x.bookingId === b.id).sort((x, y) => (x.direction === y.direction ? 0 : x.direction === 'OUTBOUND' ? -1 : 1));
+    const s = segs.filter((x) => x.bookingId === b.id).sort((x, y) => (x.direction === y.direction ? (x.segmentIndex ?? 0) - (y.segmentIndex ?? 0) : x.direction === 'OUTBOUND' ? -1 : 1));
     const p = pays.filter((x) => x.bookingId === b.id);
     const t = tks.filter((x) => x.bookingId === b.id);
     const bus = trips.find((x) => x.bookingId === b.id);

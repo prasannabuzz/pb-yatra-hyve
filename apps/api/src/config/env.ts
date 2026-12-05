@@ -93,6 +93,14 @@ const EnvSchema = z.object({
   AIRALO_TIMEOUT_MS: z.coerce.number().int().default(20000),
   AIRALO_ORDER_TIMEOUT_MS: z.coerce.number().int().default(60000),
 
+  // ---------- International flights (6.3) ----------
+  /** The test international flight supplier (test inventory). Ignored in production, where it can never run. */
+  INTL_FLIGHTS_MOCK_ENABLED: bool(true),
+  /** How long an unpaid international booking waits for payment (never past the airline's own deadline). */
+  INTL_FLIGHT_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
+  /** Passports must be valid this many months after the trip (0 = until the end of the trip). */
+  INTL_PASSPORT_VALIDITY_MONTHS: z.coerce.number().int().min(0).max(12).default(6),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

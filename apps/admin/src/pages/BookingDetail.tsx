@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Bus, Download, ScrollText, Smartphone } from 'lucide-react';
-import { NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type EsimUsageView, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
+import { CABIN_LABELS, formatDuration, NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type EsimUsageView, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
 import { Btn, ErrorNote, Json, Loading, PageHeader, Panel, StatCard, Status, Table } from '../ui';
@@ -121,7 +121,7 @@ export function BookingDetailPage() {
           tone="success"
         />
         <StatCard label="Payment" value={<Status s={paymentOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={paid ? `${paid.gateway} · ${dt(paid.verifiedAt)}` : 'No verified payment'} />
-        <StatCard label={b.productType === 'ESIM' ? 'eSIM delivery' : 'Ticket'} value={<Status s={ticketOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={`${d.internal.ticketingAttempts} ${b.productType === 'ESIM' ? 'delivery' : 'issue'} attempt(s)`} />
+        <StatCard label={b.productType === 'ESIM' ? 'eSIM delivery' : 'Ticket'} value={<Status s={ticketOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '', ticketStatus: ticketRowStatus(b) })} />} hint={`${d.internal.ticketingAttempts} ${b.productType === 'ESIM' ? 'delivery' : 'issue'} attempt(s)`} />
       </div>
       <ErrorNote msg={err} />
 
@@ -168,6 +168,7 @@ export function BookingDetailPage() {
       <BookingSupportPanel reference={b.reference} />
       {isBus && <BusItinerary bus={b.bus!} pnr={b.pnr} passengers={b.passengers} />}
       {b.esim && <EsimOpsPanel b={b} e={b.esim} />}
+      {b.intlFlight && <IntlOpsPanel f={b.intlFlight} status={b.status} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
@@ -238,8 +239,11 @@ export function BookingDetailPage() {
                 </td>
                 <td className="px-3 py-2">{p.paxType}</td>
                 <td className="px-3 py-2">{p.gender}</td>
-                <td className="px-3 py-2">{p.nationality}</td>
-                <td className="px-3 py-2 font-mono text-xs">{p.tickets.map((t) => `${t.ticketNumber ?? '(no number)'} ${t.status}`).join(', ') || '—'}</td>
+                <td className="px-3 py-2">
+                  {p.nationality}
+                  {p.document && <span className="block text-xs text-ink-faint">PP {p.document.country} ••••{p.document.last4} · exp {p.document.expiry}</span>}
+                </td>
+                <td className="px-3 py-2 font-mono text-xs">{[...new Set(p.tickets.map((t) => `${t.ticketNumber ?? '(no number)'} ${t.status}`))].join(', ') || '—'}</td>
               </tr>
             ))}
           </Table>
@@ -439,6 +443,58 @@ function LedgerPanel({ reference }: { reference: string }) {
  * eSIM (6.2): what was ordered, delivery attempts and the supplier's order, and each eSIM's ICCID with a data-usage
  * check. Operations never sees the activation code or QR code: only the customer and the agency do.
  */
+/** International flight (6.3): the supplier's order, fare and rules. Passports show only the last four characters. */
+/** The tickets' own status when they all agree (VOID, REFUNDED, ISSUED…), so a cancelled ticket doesn't read "None". */
+function ticketRowStatus(b: BookingSummary): string | undefined {
+  const all = [...new Set(b.passengers.flatMap((p) => p.tickets.map((t) => t.status)))];
+  return all.length === 1 ? all[0] : undefined;
+}
+
+function IntlOpsPanel({ f, status }: { f: NonNullable<BookingSummary['intlFlight']>; status: string }) {
+  return (
+    <Panel title="International flight" subtitle="Ticketing and cancellation go through the supplier's order. A retry looks the order up first, so nothing is ticketed twice.">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
+        <dt className="text-ink-soft">Supplier</dt>
+        <dd>
+          {f.supplier}
+          {f.testInventory ? ' · test' : ''}
+        </dd>
+        <dt className="text-ink-soft">Supplier order</dt>
+        <dd className="font-mono text-xs">{f.supplierOrderId ?? '—'}</dd>
+        <dt className="text-ink-soft">Fare</dt>
+        <dd>
+          {f.validatingCarrierName} · {f.fareBrand} · {CABIN_LABELS[f.cabin]}
+        </dd>
+        <dt className="text-ink-soft">Refundable</dt>
+        <dd>{f.conditions.refundable ? `Yes${f.conditions.refundPenalty ? `, charge ${npr(f.conditions.refundPenalty)}` : ''}` : 'No (taxes only)'}</dd>
+        <dt className="text-ink-soft">Payment deadline</dt>
+        <dd>{f.paymentDeadline ? dt(f.paymentDeadline) : '—'}</dd>
+        <dt className="text-ink-soft">Ticketed</dt>
+        <dd>{f.ticketedAt ? dt(f.ticketedAt) : '—'}</dd>
+        <dt className="text-ink-soft">Void until</dt>
+        <dd className={f.voidUntil && status === 'TICKETED' && Date.parse(f.voidUntil) > Date.now() ? 'font-semibold text-emerald-700' : ''}>{f.voidUntil ? dt(f.voidUntil) : '—'}</dd>
+        <dt className="text-ink-soft">Baggage</dt>
+        <dd>
+          Cabin {f.baggage.cabin ?? 'none'} · checked {f.baggage.checked ?? 'none'}
+        </dd>
+      </dl>
+      <div className="mt-4 space-y-2 text-sm">
+        {f.slices.map((s, i) => (
+          <div key={i} className="rounded-lg bg-mist px-3 py-2">
+            <b>{i === 0 ? 'OUTBOUND' : 'INBOUND'}</b> {s.origin}→{s.destination} · {formatDuration(s.durationMinutes)} · {s.stops ? `${s.stops} stop(s)` : 'direct'}
+            {s.segments.map((g, j) => (
+              <div key={j} className="text-xs text-ink-soft">
+                {g.marketingCarrierName} {g.flightNumber} {g.origin} {g.departureDate} {g.departureTime} → {g.destination} {g.arrivalDate} {g.arrivalTime}
+                {s.layovers[j] ? ` · ${formatDuration(s.layovers[j].minutes)} in ${s.layovers[j].airport}` : ''}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
 function EsimOpsPanel({ b, e }: { b: BookingSummary; e: NonNullable<BookingSummary['esim']> }) {
   const [usage, setUsage] = useState<Record<string, EsimUsageView | string>>({});
   const check = async (iccid: string) => {

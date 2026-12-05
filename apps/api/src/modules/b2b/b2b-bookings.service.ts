@@ -11,6 +11,7 @@ import {
 } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
+import { outboundRoute } from '../bookings/route-label';
 import { AppError } from '../../core/errors';
 import { getBookingByRef, toSummary, type BookingRow } from '../bookings/booking-view';
 import { invoicesForBooking } from '../finance/invoices.service';
@@ -140,7 +141,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
   const [segments, trips, passengers, names, esims] = ids.length
     ? await Promise.all([
         db()
-          .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, date: schema.bookingSegments.departureDate, direction: schema.bookingSegments.direction })
+          .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, date: schema.bookingSegments.departureDate, direction: schema.bookingSegments.direction, segmentIndex: schema.bookingSegments.segmentIndex })
           .from(schema.bookingSegments)
           .where(inArray(schema.bookingSegments.bookingId, ids)),
         db()
@@ -159,7 +160,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
   const items: B2bBookingListItem[] = rows.map((b) => {
     const product = b.productType as ProductType;
     const status = b.status as BookingStatus;
-    const out = segments.find((s) => s.bookingId === b.id && s.direction === 'OUTBOUND');
+    const out = outboundRoute(segments.filter((s) => s.bookingId === b.id));
     const trip = trips.find((t) => t.bookingId === b.id);
     const pax = passengers.filter((p) => p.bookingId === b.id);
     const esim = esims.find((e) => e.bookingId === b.id);
@@ -172,7 +173,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
       stage: bookingStage(status),
       pnr: b.pnr,
       route,
-      travelDate: trip?.date ?? out?.date ?? null,
+      travelDate: trip?.date ?? out?.first.date ?? null,
       leadPassenger: pax[0] ? `${pax[0].firstName} ${pax[0].lastName}` : null,
       passengers: pax.length,
       customer: { name: b.contactName, email: b.contactEmail, phone: b.contactPhone },

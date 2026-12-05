@@ -23,6 +23,7 @@ import { createBookingSchema, flightSearchSchema } from './public.routes';
 import { busBookingSchema, busSearchSchema } from './bus.routes';
 import { esimBookingSchema, esimSearchSchema } from './esim.routes';
 import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelection, searchEsimPackages } from '../modules/esim/esim.service';
+import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlSearchSchema, reserveIntlBooking, searchIntlFlights } from '../modules/intl-flights/intl-flights.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
 
 /**
@@ -59,6 +60,9 @@ const flightBooking = createBookingSchema.omit({ saveTravellers: true, couponCod
 const busBooking = busBookingSchema.omit({ saveTravellers: true, couponCode: true }).extend(agencyCustomerFields).strict();
 /** eSIM (6.2): no travellers, so a saved customer is only the contact. */
 const esimBooking = esimBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
+
+/** International flights (6.3): travellers with passports; no consumer coupons. */
+const intlBooking = intlBookingSchema.omit({ couponCode: true }).extend(agencyCustomerFields).strict();
 
 /** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
 async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
@@ -263,6 +267,62 @@ export function b2bBookingRoutes(): Router {
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'ESIM', quantity: body.quantity, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
+    }),
+  );
+
+  // ---------------- international flights (6.3)
+  r.get(
+    '/intl-flights/places',
+    book,
+    requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
+    asyncHandler(async (req, res) => {
+      res.json({ airports: await intlPlaces(req.ctx) });
+    }),
+  );
+  r.post(
+    '/intl-flights/search',
+    book,
+    requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await searchIntlFlights(req.ctx, parse(intlSearchSchema, req.body), sale(req)));
+    }),
+  );
+  /** The price check before booking; the offer comes back with the agency's commission and markup. */
+  r.post(
+    '/intl-flights/offers/:id/price',
+    book,
+    requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await checkIntlOffer(req.ctx, String(req.params.id), sale(req)));
+    }),
+  );
+  r.post(
+    '/intl-flights/bookings',
+    book,
+    requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const { customerId, saveCustomer, saveTravellers, ...body } = parse(intlBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createIntlBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, body.passengers, !!saveTravellers);
+      let reservationError: AppError | null = null;
+      if (booking.status === 'PASSENGER_DETAILS_SUBMITTED') {
+        try {
+          await reserveIntlBooking(req.ctx, booking.id, actor(req));
+        } catch (e) {
+          if (e instanceof AppError) reservationError = e;
+          else throw e;
+        }
+      }
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'FLIGHT', international: true, passengers: body.passengers.length, customerId: customer?.id ?? null });
+      res.status(201).json({
+        ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))),
+        reservationError: reservationError ? { code: reservationError.code, message: reservationError.message, details: reservationError.details } : null,
+      });
     }),
   );
 

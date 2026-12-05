@@ -14,6 +14,7 @@ import { markupSetFor } from '../b2b/agency-markup.service';
 import { couponColumns, holdCoupon, recordRedemption, repriceCoupon, type CouponTarget, type HeldCoupon } from '../pricing/coupons.service';
 import { getBookingById, getBookingByRef, type BookingRow } from './booking-view';
 import { validatePassengers, type PassengerIn } from './passenger-validation';
+import { cancelIntlBooking, isIntlBooking, reserveIntlBooking } from '../intl-flights/intl-flights.service';
 
 export { newReference, expireHolds } from './orchestrator';
 
@@ -228,6 +229,8 @@ const sameFlight = (a: FlightOffer, b: FlightOffer) =>
  * FARE_CHANGED is thrown; calling again after the customer accepts proceeds.
  */
 export async function reserveBooking(ctx: AppContext, bookingId: string, actor: Actor): Promise<BookingRow> {
+  // International bookings (6.3): price check and an order with the supplier instead.
+  if (isIntlBooking(ctx, await getBookingById(bookingId))) return reserveIntlBooking(ctx, bookingId, actor);
   await transition(db(), bookingId, 'PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', actor, 'Revalidating fare');
   const booking = await getBookingById(bookingId);
   const provider = ctx.airlines.get(booking.provider);
@@ -331,6 +334,7 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
 /** Customer cancellation. Unpaid → cancelled at once. Ticketed → request (no airline cancel API). */
 export async function cancelBooking(ctx: AppContext, reference: string, reason: string | null, actor: Actor): Promise<BookingRow> {
   const b = await getBookingByRef(reference);
+  if (isIntlBooking(ctx, b)) return cancelIntlBooking(ctx, reference, reason, actor);
   const status = b.status as BookingStatus;
   if (['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED'].includes(status)) {
     await db().transaction(async (tx) => {

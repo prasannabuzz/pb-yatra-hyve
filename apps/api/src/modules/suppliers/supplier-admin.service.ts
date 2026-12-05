@@ -25,6 +25,7 @@ import {
 } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
+import { outboundRouteSql } from '../bookings/route-label';
 import { AppError } from '../../core/errors';
 
 const DAY = 86_400_000;
@@ -152,7 +153,7 @@ async function availabilityOf(ctx: AppContext, s: typeof schema.suppliers.$infer
   const routeExpr =
     s.productType === 'BUS'
       ? sql`(select t.origin || '-' || t.destination from booking_bus_trips t where t.booking_id = bookings.id)`
-      : sql`(select g.origin || '-' || g.destination from booking_segments g where g.booking_id = bookings.id and g.direction = 'OUTBOUND' limit 1)`;
+      : outboundRouteSql('bookings.id', '-');
   const booked = await db()
     .select({ route: sql<string | null>`${routeExpr}`, n30: sql<number>`(count(*) filter (where ${B.createdAt} >= ${since30}))::int` })
     .from(B)

@@ -170,6 +170,8 @@ export interface BookingSummary {
   bus?: import('./bus').BusBookingDetails | null;
   /** eSIM bookings only (6.2): the package and, once delivered, the eSIMs with their installation details. */
   esim?: import('./esim').EsimBookingDetails | null;
+  /** International flight bookings only (6.3): itinerary, fare rules, baggage, the supplier's order. */
+  intlFlight?: import('./intl-flights').IntlFlightDetails | null;
   /** True only when the e-ticket email was actually delivered to the mail server. */
   ticketEmailSent: boolean;
 }

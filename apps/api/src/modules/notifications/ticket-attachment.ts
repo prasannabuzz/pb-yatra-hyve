@@ -2,6 +2,7 @@ import { getBookingById, toCustomerSummary } from '../bookings/booking-view';
 import { renderETicket } from '../tickets/eticket-pdf';
 import { renderBusETicket } from '../tickets/bus-eticket-pdf';
 import { renderEsimPdf } from '../tickets/esim-pdf';
+import { renderIntlETicket } from '../tickets/intl-eticket-pdf';
 import { registerAttachments } from './notification.service';
 
 /** The e-ticket PDF goes with every TICKET_ISSUED email, rendered fresh at delivery time. */
@@ -11,7 +12,7 @@ registerAttachments('TICKET_ISSUED', async (ctx, o) => {
   // Flights and buses attach their e-ticket; other products attach their own document.
   if (row.productType !== 'FLIGHT' && row.productType !== 'BUS') return undefined;
   const b = await toCustomerSummary(ctx, row);
-  const content = await (row.productType === 'BUS' ? renderBusETicket(b) : renderETicket(b));
+  const content = await (row.productType === 'BUS' ? renderBusETicket(b) : b.intlFlight ? renderIntlETicket(b) : renderETicket(b));
   return [{ filename: `YatraHyve-${b.reference}.pdf`, content, contentType: 'application/pdf' }];
 });
 

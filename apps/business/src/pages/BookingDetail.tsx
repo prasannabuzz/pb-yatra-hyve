@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Clock, Download, FileText, Smartphone, Wallet, XCircle } from 'lucide-react';
-import type { B2bBookingDetail, CancellationQuote, EsimBookingDetails, PaymentMethodOption } from '@yatrahyve/shared';
+import { CABIN_LABELS, type B2bBookingDetail, type CancellationQuote, type EsimBookingDetails, type PaymentMethodOption } from '@yatrahyve/shared';
+import { SliceLine } from './book/IntlFlightBooking';
 import { StatusPill, npr } from '@yatrahyve/ui';
 import { day, dt, fileUrl, get, goToGateway, message, post, type PaymentInitiation } from '../api';
 import { useBusiness } from '../context';
@@ -350,6 +351,27 @@ export function BookingDetailPage() {
                   </p>
                   <p className="text-ink-soft">Seats {b.bus.seats.map((s) => s.seatNumber).join(', ')}</p>
                 </div>
+              ) : b.intlFlight ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-ink-soft">
+                    {b.intlFlight.validatingCarrierName} · {b.intlFlight.fareBrand} · {CABIN_LABELS[b.intlFlight.cabin]}
+                    {b.intlFlight.testInventory ? ' · test supplier, not valid for travel' : ''}
+                  </p>
+                  {b.intlFlight.slices.map((s, i) => (
+                    <SliceLine key={i} s={s} label={b.intlFlight!.slices.length > 1 ? (i ? 'Return' : 'Depart') : undefined} detail />
+                  ))}
+                  <div className="rounded-lg bg-mist p-3 text-xs text-ink-soft">
+                    <p>
+                      Baggage per traveller: cabin {b.intlFlight.baggage.cabin ?? 'none'}, checked {b.intlFlight.baggage.checked ?? 'none'}
+                    </p>
+                    <ul className="mt-1 list-disc pl-4">
+                      {b.intlFlight.conditions.summary.map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                    {b.intlFlight.voidUntil && b.status === 'TICKETED' && Date.parse(b.intlFlight.voidUntil) > Date.now() && <p className="mt-1 font-semibold text-emerald-700">Free void until {dt(b.intlFlight.voidUntil)} (service fee kept).</p>}
+                  </div>
+                </div>
               ) : (
                 <ul className="space-y-3 text-sm">
                   {b.segments.map((s) => (
@@ -378,8 +400,9 @@ export function BookingDetailPage() {
                   <li key={p.id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
                     <span>
                       {p.title} {p.firstName} {p.lastName} <span className="text-ink-faint">· {p.paxType === 'CHILD' ? 'Child' : 'Adult'}</span>
+                      {p.document && <span className="ml-2 text-xs text-ink-faint">Passport {p.document.country} ••••{p.document.last4}</span>}
                     </span>
-                    {tickets.length > 0 && <span className="font-mono text-xs text-ink-soft">Ticket {tickets.map((t) => t.ticketNumber).join(', ')}</span>}
+                    {tickets.length > 0 && <span className="font-mono text-xs text-ink-soft">Ticket {[...new Set(tickets.map((t) => t.ticketNumber))].join(', ')}</span>}
                   </li>
                 );
               })}

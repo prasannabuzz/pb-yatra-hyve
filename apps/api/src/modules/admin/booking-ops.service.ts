@@ -19,6 +19,7 @@ import {
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { travelOf } from './admin-queries';
+import { outboundDepartureSql } from '../bookings/route-label';
 
 type Row<T extends { $inferSelect: unknown }> = T['$inferSelect'];
 const iso = (d: Date | string) => new Date(d).toISOString();
@@ -157,7 +158,7 @@ export async function cancellationQueue(opts: { status: CancellationStatus; prod
   // Open requests: upcoming departures first, soonest first (the most urgent); already departed after.
   // Resolved: most recent first. Departure is a Nepal-local "YYYY-MM-DD HH:MM" string.
   const departure = sql`coalesce(
-    (select s.departure_date::text || ' ' || coalesce(s.departure_time, '') from ${schema.bookingSegments} s where s.booking_id = ${B.id} and s.direction = 'OUTBOUND' limit 1),
+    ${outboundDepartureSql('bookings.id')},
     (select bt.departure_date::text || ' ' || bt.departure_time from ${schema.bookingBusTrips} bt where bt.booking_id = ${B.id})
   )`;
   const [{ total }] = await db().select({ total: sql<number>`count(*)::int` }).from(C).innerJoin(B, eq(B.id, C.bookingId)).where(cond);

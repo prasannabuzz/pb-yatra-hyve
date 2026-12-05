@@ -38,6 +38,11 @@ export interface SupplierDefinition<A extends SupplierAdapter = SupplierAdapter>
   code: string;
   name: string;
   productType: ProductType;
+  /**
+   * Which product contract the adapter implements, when a product has more than one: flights are the domestic
+   * airline contract (`IAirlineProvider`) unless `intl-flight` (`IIntlFlightSupplier`, 6.3).
+   */
+  contract?: 'intl-flight';
   adapter: string;
   credentialFields: CredentialField[];
   /** Whether this deployment should offer the supplier at all (seed value for `enabled`). */

@@ -3,6 +3,7 @@ import { BuddhaAirProvider } from '../airlines/buddha-air/buddha-air.provider';
 import { MockBusSupplier } from '../buses/mock/mock-bus.supplier';
 import { AiraloEsimSupplier } from '../esim/airalo/airalo.provider';
 import { MockEsimSupplier } from '../esim/mock/mock-esim.supplier';
+import { MockIntlFlightSupplier } from '../flights-intl/mock/mock-intl-flights.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -73,6 +74,18 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
     credentialFields: [],
     defaultEnabled: (env: Env) => env.ESIM_MOCK_ENABLED && env.NODE_ENV !== 'production',
     build: () => new MockEsimSupplier(),
+  },
+  {
+    // TEST INVENTORY: made-up airlines and fares until a GDS or aggregator is chosen (docs/international-flights.md).
+    // Never on in production.
+    code: 'mock-intl-air',
+    name: 'Test international flights (mock)',
+    productType: 'FLIGHT',
+    contract: 'intl-flight',
+    adapter: 'mock-intl-air-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.INTL_FLIGHTS_MOCK_ENABLED && env.NODE_ENV !== 'production',
+    build: () => new MockIntlFlightSupplier(),
   },
 ];
 

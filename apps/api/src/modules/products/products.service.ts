@@ -26,8 +26,8 @@ import type { SupplierAdapter } from '../../integrations/suppliers/types';
 const S = schema.productSwitches;
 
 /**
- * Suppliers open for new bookings that serve an offering. Product milestones add theirs here (international
- * flights need an adapter that sells international routes; Buddha Air is domestic only).
+ * Suppliers open for new bookings that serve an offering. Product milestones add theirs here. Domestic flights are
+ * the domestic airlines; international flights the offer-and-order suppliers (6.3).
  */
 function suppliersFor(ctx: AppContext, code: OfferingCode): SupplierAdapter[] {
   switch (code) {
@@ -37,6 +37,8 @@ function suppliersFor(ctx: AppContext, code: OfferingCode): SupplierAdapter[] {
       return ctx.buses.configured();
     case 'ESIM':
       return ctx.esims.configured();
+    case 'FLIGHT_INTERNATIONAL':
+      return ctx.intlFlights.configured();
     default:
       return [];
   }

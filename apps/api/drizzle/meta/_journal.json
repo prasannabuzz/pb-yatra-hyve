@@ -225,6 +225,13 @@
       "when": 1796488190777,
       "tag": "0031_esim",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796501839633,
+      "tag": "0032_intl_flights",
+      "breakpoints": true
     }
   ]
 }

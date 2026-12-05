@@ -4,6 +4,7 @@ import type { BookingRow } from '../bookings/booking-view';
 import { renderBusETicket } from './bus-eticket-pdf';
 import { renderEsimPdf } from './esim-pdf';
 import { renderETicket } from './eticket-pdf';
+import { renderIntlETicket } from './intl-eticket-pdf';
 
 /** The booking's travel document (e-ticket, eSIM details), once it exists. Explicit per product (6.1). */
 export async function renderTravelDocument(b: BookingRow, summary: BookingSummary): Promise<{ pdf: Buffer; filename: string }> {
@@ -19,6 +20,7 @@ export async function renderTravelDocument(b: BookingRow, summary: BookingSummar
   }
   if (b.productType === 'ESIM') return { pdf: await renderEsimPdf(summary), filename: `YatraHyve-eSIM-${b.reference}.pdf` };
   if (b.productType === 'BUS') return { pdf: await renderBusETicket(summary), filename: `YatraHyve-${b.reference}.pdf` };
+  if (b.productType === 'FLIGHT' && summary.intlFlight) return { pdf: await renderIntlETicket(summary), filename: `YatraHyve-${b.reference}.pdf` };
   if (b.productType === 'FLIGHT') return { pdf: await renderETicket(summary), filename: `YatraHyve-${b.reference}.pdf` };
   throw productNotSupported(b.productType, 'A travel document');
 }

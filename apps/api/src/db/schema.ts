@@ -700,6 +700,13 @@ export const bookingSegments = pgTable(
     arrivalTime: varchar('arrival_time', { length: 5 }),
     fareClass: varchar('fare_class', { length: 20 }),
     offerSnapshot: jsonb('offer_snapshot').notNull(),
+    /**
+     * International flights (6.3): one row per flight; `slice_index` is the direction (0 outbound, 1 return) and
+     * `segment_index` the flight's place in it; the arrival date can differ from the departure date.
+     */
+    arrivalDate: date('arrival_date'),
+    sliceIndex: integer('slice_index'),
+    segmentIndex: integer('segment_index'),
     createdAt: createdAt(),
   },
   (t) => [index('booking_segments_booking_idx').on(t.bookingId), index('booking_segments_date_idx').on(t.departureDate)],
@@ -909,6 +916,49 @@ export const esimSyncRuns = pgTable(
     finishedAt: timestamp('finished_at', { withTimezone: true }),
   },
   (t) => [index('esim_sync_runs_supplier_idx').on(t.supplier, t.startedAt)],
+);
+
+/**
+ * An international flight booking's order with the supplier (6.3), one per booking: the offer as booked (flights,
+ * fare brand, baggage, fare rules in the supplier's currency), the supplier's order once created, the airline's
+ * payment deadline, when the tickets were issued and until when they can be voided.
+ */
+export const bookingFlightOrders = pgTable(
+  'booking_flight_orders',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    /** The supplier's offer id; replaced when the price check returns a new one. */
+    supplierOfferId: text('supplier_offer_id').notNull(),
+    supplierOrderId: varchar('supplier_order_id', { length: 80 }),
+    validatingCarrier: varchar('validating_carrier', { length: 3 }).notNull(),
+    validatingCarrierName: varchar('validating_carrier_name', { length: 100 }).notNull(),
+    fareBrand: varchar('fare_brand', { length: 60 }).notNull(),
+    cabin: varchar('cabin', { length: 16 }).notNull(),
+    slices: jsonb('slices').notNull(),
+    baggage: jsonb('baggage').notNull(),
+    /** Fare rules as the supplier gave them, amounts in `supplier_currency`. */
+    conditions: jsonb('conditions').notNull(),
+    supplierCurrency: varchar('supplier_currency', { length: 3 }).notNull(),
+    /** The whole order, every traveller, in the supplier's currency. */
+    supplierTotal: numeric('supplier_total', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    testInventory: boolean('test_inventory').notNull().default(false),
+    paymentDeadline: timestamp('payment_deadline', { withTimezone: true }),
+    ticketedAt: timestamp('ticketed_at', { withTimezone: true }),
+    voidUntil: timestamp('void_until', { withTimezone: true }),
+    /** Set when the order was cancelled with the supplier: its reference and what it refunded (supplier currency). */
+    cancellationReference: varchar('cancellation_reference', { length: 80 }),
+    supplierRefund: numeric('supplier_refund', { precision: 12, scale: 2, mode: 'number' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('booking_flight_orders_order_uq').on(t.supplier, t.supplierOrderId),
+    check('booking_flight_orders_cabin_chk', sql`${t.cabin} in ('ECONOMY','PREMIUM_ECONOMY','BUSINESS','FIRST')`),
+    check('booking_flight_orders_total_chk', sql`${t.supplierTotal} > 0`),
+  ],
 );
 
 /** The package an eSIM booking is for (one per booking), as booked, and its delivery. */

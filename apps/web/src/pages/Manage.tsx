@@ -41,12 +41,14 @@ export function BookingRow({ b }: { b: BookingSummary }) {
               <Smartphone className="mr-1.5 inline h-4 w-4 align-[-2px] text-brand-600" aria-label="eSIM" />
               eSIM · {b.esim.destinationName}
             </>
+          ) : b.intlFlight ? (
+            `${b.intlFlight.slices[0].origin} → ${b.intlFlight.slices[0].destination}`
           ) : s ? (
             `${s.origin} → ${s.destination}`
           ) : (
             b.reference
           )}
-          {b.segments.length > 1 && <span className="ml-1 text-xs font-semibold text-ink-faint">· return</span>}
+          {(b.intlFlight ? b.intlFlight.slices.length > 1 : b.segments.length > 1) && <span className="ml-1 text-xs font-semibold text-ink-faint">· return</span>}
         </p>
         <p className="truncate text-sm text-ink-soft">
           {bus ? `${bus.operatorName} · ${bus.departureTime} · ` : b.esim ? `${b.esim.quantity} × ${b.esim.dataLabel}, ${b.esim.validityDays} days · ` : s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}

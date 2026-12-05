@@ -30,6 +30,7 @@ import {
   CHANNEL_LABELS,
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
+import { outboundRouteSql } from '../bookings/route-label';
 
 const DAY = 86_400_000;
 const NPT_OFFSET = 5.75 * 3600_000;
@@ -76,7 +77,7 @@ export async function facts(from: string, to: string, filter: { product?: Produc
       paid: sql<boolean>`exists (select 1 from payments p where p.booking_id = bookings.id and p.status in ('SUCCESS', 'REFUNDED'))`,
       collected: sql<number>`coalesce((select sum(coalesce(p.verified_amount, p.amount)) from payments p where p.booking_id = bookings.id and p.status in ('SUCCESS', 'REFUNDED')), 0)::float`,
       route: sql<string | null>`coalesce(
-        (select s.origin || '–' || s.destination from booking_segments s where s.booking_id = bookings.id and s.direction = 'OUTBOUND' limit 1),
+        ${outboundRouteSql('bookings.id')},
         (select t.origin || '–' || t.destination from booking_bus_trips t where t.booking_id = bookings.id))`,
       routeName: sql<string | null>`(select t.origin_name || ' → ' || t.destination_name from booking_bus_trips t where t.booking_id = bookings.id)`,
       cancellation: sql<string | null>`(select c.status from cancellations c where c.booking_id = bookings.id order by c.created_at desc limit 1)`,

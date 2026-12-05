@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { AppProvider } from './lib/app-context';
 import { BookingPage } from './pages/Booking';
 import { EsimCheckoutPage, EsimPage } from './pages/Esim';
+import { IntlCheckoutPage, IntlResultsPage } from './pages/International';
 import { CheckoutPage } from './pages/Checkout';
 import { HomePage } from './pages/Home';
 import { ManagePage } from './pages/Manage';
@@ -44,6 +45,8 @@ export function CustomerApp() {
           <Route path="/bus/checkout" element={<BusCheckoutPage />} />
           <Route path="/esim" element={<EsimPage />} />
           <Route path="/esim/checkout" element={<EsimCheckoutPage />} />
+          <Route path="/international" element={<IntlResultsPage />} />
+          <Route path="/international/checkout" element={<IntlCheckoutPage />} />
           <Route path="/booking/:ref" element={<BookingPage />} />
           <Route path="/ticket/:ref" element={<TicketPrintPage />} />
           <Route path="/manage" element={<ManagePage />} />

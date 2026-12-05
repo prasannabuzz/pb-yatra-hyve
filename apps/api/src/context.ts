@@ -2,6 +2,7 @@ import type { Env } from './config/env';
 import { buildAirlineRegistry, type AirlineRegistry } from './integrations/airlines/registry';
 import { BusRegistry } from './integrations/buses/registry';
 import { EsimRegistry } from './integrations/esim/registry';
+import { IntlFlightRegistry } from './integrations/flights-intl/registry';
 import { SmtpMailer, type IMailer } from './integrations/notifications/mailer';
 import type { IMessageSender } from './integrations/notifications/channels';
 import { buildPaymentRegistry, type PaymentRegistry } from './integrations/payments/registry';
@@ -14,6 +15,8 @@ export interface AppContext {
   buses: BusRegistry;
   /** eSIM suppliers (6.2), filled by `suppliers.load()`. */
   esims: EsimRegistry;
+  /** International flight suppliers (6.3), filled by `suppliers.load()`. Domestic airlines are `airlines`. */
+  intlFlights: IntlFlightRegistry;
   payments: PaymentRegistry;
   mailer: IMailer;
   /** SMS / push / WhatsApp providers. None is connected yet (1.6 ships the interface only). */
@@ -28,16 +31,18 @@ export function buildContext(env: Env, overrides: Partial<AppContext> = {}): App
   const airlines = overrides.airlines ?? buildAirlineRegistry(env);
   const buses = overrides.buses ?? new BusRegistry();
   const esims = overrides.esims ?? new EsimRegistry();
+  const intlFlights = overrides.intlFlights ?? new IntlFlightRegistry();
   return {
     env,
     airlines,
     buses,
     esims,
+    intlFlights,
     payments: overrides.payments ?? buildPaymentRegistry(env),
     mailer: overrides.mailer ?? new SmtpMailer(env),
     sms: overrides.sms,
     push: overrides.push,
     whatsapp: overrides.whatsapp,
-    suppliers: overrides.suppliers ?? new SupplierManager(env, airlines, buses, esims),
+    suppliers: overrides.suppliers ?? new SupplierManager(env, airlines, buses, esims, intlFlights),
   };
 }

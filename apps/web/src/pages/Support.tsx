@@ -175,7 +175,7 @@ export function NewSupportPage() {
 
   const booking = useMemo(() => bookings.find((b) => b.reference === bookingRef) ?? null, [bookings, bookingRef]);
   const needsContact = !user && !bookingRef;
-  const routeOf = (b: BookingSummary) => (b.bus ? `${b.bus.originName} → ${b.bus.destinationName}` : b.segments[0] ? `${destinationOf(b.segments[0].origin)?.city ?? b.segments[0].origin} → ${destinationOf(b.segments[0].destination)?.city ?? b.segments[0].destination}` : '');
+  const routeOf = (b: BookingSummary) => (b.bus ? `${b.bus.originName} → ${b.bus.destinationName}` : b.intlFlight ? `${b.intlFlight.slices[0].origin} → ${b.intlFlight.slices[0].destination}` : b.segments[0] ? `${destinationOf(b.segments[0].origin)?.city ?? b.segments[0].origin} → ${destinationOf(b.segments[0].destination)?.city ?? b.segments[0].destination}` : '');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

@@ -30,3 +30,4 @@ export * from './agency-reports';
 export * from './products';
 export * from './exchange-rates';
 export * from './esim';
+export * from './intl-flights';

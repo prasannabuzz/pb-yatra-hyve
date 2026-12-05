@@ -7,6 +7,8 @@ import { FareTable } from '../components/FlightCard';
 import { Alert, BUS_BOOKING_STEPS, ESIM_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, onRadioGroupKeys, Spinner, Stepper } from '../components/ui';
 import { busQueryString } from '../lib/bus-store';
 import { EsimBookingPanel } from './Esim';
+import { IntlBookingPanel, intlSearchAgain } from './International';
+import { useSeo } from '../lib/cms';
 import { BookingHelp, RefundTracker } from '../components/RefundTracker';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
@@ -45,7 +47,8 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const s = b.status;
   const paid = b.payments.find((p) => p.status === 'SUCCESS');
   const bankPending = b.payments.some((p) => p.status === 'PENDING' && p.bankTransfer);
-  const tickets = b.passengers.flatMap((p) => p.tickets).filter((t) => t.ticketNumber);
+  // One ticket number can cover several flights (an international itinerary): count numbers, not flights.
+  const tickets = [...new Set(b.passengers.flatMap((p) => p.tickets).map((t) => t.ticketNumber).filter(Boolean))];
   const bus = b.productType === 'BUS';
   const esim = b.productType === 'ESIM' ? b.esim : null;
   const supplier = bus ? 'operator' : 'airline';
@@ -62,7 +65,7 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
         { title: 'eSIM delivery', state: esim.delivery === 'DELIVERED' ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending', Icon: Ticket, detail: esim.delivery === 'DELIVERED' ? `${esim.sims.length} QR code${esim.sims.length > 1 ? 's' : ''} ready` : s === 'TICKETING_FAILED' ? 'Needs attention — payment safe' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'Getting your eSIM…' : ['REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Not delivered — refunded' : 'After payment' },
       ]
     : [
-    { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>{bus ? 'Seats confirmed' : 'Seat held'} · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? (bus ? 'Seats could not be held' : 'Seat could not be held') : reservation === 'done' ? `Seats ${b.bus?.seats.map((x) => x.seatNumber).join(', ')} held` : `Waiting for the ${supplier}` },
+    { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>{bus ? 'Seats confirmed' : b.passengers.length > 1 ? 'Seats held' : 'Seat held'} · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? (bus ? 'Seats could not be held' : 'Seat could not be held') : reservation === 'done' ? `Seats ${b.bus?.seats.map((x) => x.seatNumber).join(', ')} held` : `Waiting for the ${supplier}` },
     { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : viaAgency ? `Paid through ${b.bookedThrough!.name}` : b.bookedThrough && payment !== 'pending' ? `Through ${b.bookedThrough.name}` : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After reservation' },
     { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? (bus ? 'Operator is confirming…' : 'Airline is issuing…') : tickets.length && ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Ticket cancelled' : 'After payment' },
       ];
@@ -187,6 +190,7 @@ export function BookingPage() {
   const { meta } = useApp();
   const [b, setB] = useState<BookingSummary | null>(null);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
+  useSeo({ title: `Booking ${ref}`, index: false });
   const [actionError, setActionError] = useState<string | null>(null);
   const [fareChange, setFareChange] = useState<{ previousTotal: number; newTotal: number } | null>(
     (location.state as { reservationError?: { code: string; details?: any } } | null)?.reservationError?.code === 'FARE_CHANGED' ? (location.state as any).reservationError.details : null,
@@ -310,10 +314,11 @@ export function BookingPage() {
   const paxCount = b.passengers.length;
   const bus = b.productType === 'BUS' ? b.bus : undefined;
   const supplier = bus ? 'operator' : 'airline';
-  const supplierName = bus ? bus.operatorName : b.segments[0]?.airlineName;
-  const searchAgain = bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : b.productType === 'ESIM' ? '/esim' : '/';
+  const intl = b.intlFlight ?? null;
+  const supplierName = bus ? bus.operatorName : intl ? intl.validatingCarrierName : b.segments[0]?.airlineName;
+  const searchAgain = intl ? intlSearchAgain(intl, b) : bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : b.productType === 'ESIM' ? '/esim' : '/';
   const esim = b.productType === 'ESIM' ? b.esim : null;
-  const seatWord = esim ? 'price' : bus && bus.seats.length > 1 ? 'seats' : 'seat';
+  const seatWord = esim ? 'price' : bus ? (bus.seats.length > 1 ? 'seats' : 'seat') : paxCount > 1 ? 'seats' : 'seat';
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -397,7 +402,7 @@ export function BookingPage() {
                 </div>
                 {countdown && (
                   <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold tabular', countdown.urgent ? 'bg-rhodo-50 text-rhodo-700' : 'bg-marigold-50 text-marigold-700')} aria-live="polite">
-                    <Clock className="h-4 w-4" aria-hidden /> {esim ? 'Price' : bus ? 'Seats' : 'Seat'} held for {countdown.label}
+                    <Clock className="h-4 w-4" aria-hidden /> {esim ? 'Price' : bus || paxCount > 1 ? 'Seats' : 'Seat'} held for {countdown.label}
                   </span>
                 )}
               </div>
@@ -544,7 +549,7 @@ export function BookingPage() {
                       <span className="font-semibold uppercase">
                         {p.title} {p.firstName} {p.lastName}
                       </span>
-                      <span className="font-mono text-xs text-brand-200">{p.tickets.map((t) => t.ticketNumber ?? 'Issued').join(' · ') || '—'}</span>
+                      <span className="font-mono text-xs text-brand-200">{[...new Set(p.tickets.map((t) => t.ticketNumber ?? 'Issued'))].join(' · ') || '—'}</span>
                     </li>
                   ))}
                 </ul>
@@ -567,7 +572,8 @@ export function BookingPage() {
 
           {/* -------- itinerary & passengers (eSIM: the plan and its QR codes) -------- */}
           {esim && <EsimBookingPanel b={b} e={esim} />}
-          {!esim && (
+          {intl && <IntlBookingPanel b={b} f={intl} />}
+          {!esim && !intl && (
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
               {bus ? <Bus className="h-5 w-5 text-brand-600" /> : <Plane className="h-5 w-5 text-brand-600" />} Itinerary
@@ -598,7 +604,7 @@ export function BookingPage() {
                     <UserRound className="h-4 w-4 text-ink-faint" /> {p.title} {p.firstName} {p.lastName}{' '}
                     <span className="font-normal text-ink-faint">· {bus ? busPaxNote(bus, p.id, p.gender) : p.paxType === 'ADULT' ? 'Adult' : 'Child'}</span>
                   </span>
-                  <span className={cx('font-mono text-xs', p.tickets.length ? 'text-emerald-700' : 'text-ink-faint')}>{p.tickets.length ? p.tickets.map((t) => t.ticketNumber ?? 'Issued').join(', ') : 'Not ticketed yet'}</span>
+                  <span className={cx('font-mono text-xs', p.tickets.length ? 'text-emerald-700' : 'text-ink-faint')}>{p.tickets.length ? [...new Set(p.tickets.map((t) => t.ticketNumber ?? 'Issued'))].join(', ') : 'Not ticketed yet'}</span>
                 </li>
               ))}
             </ul>
@@ -643,7 +649,7 @@ export function BookingPage() {
             <h2 className="mb-3 font-bold text-ink">
               Fare breakdown <span className="text-sm font-normal text-ink-faint">· {esim ? esim.quantity : paxCount} {esim ? 'eSIM' : bus ? 'seat' : 'traveller'}{(esim ? esim.quantity : paxCount) > 1 ? 's' : ''}</span>
             </h2>
-            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} agencyBooking={!!agency} />
+            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} agencyBooking={!!agency} international={!!b.intlFlight} />
           </Card>
           {!agency && (
           <Card className="p-5">

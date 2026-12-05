@@ -2,6 +2,7 @@ import type { BookingStatus, CancellationQuote } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { cancelBusBooking, quoteBusCancellation } from '../buses/bus.service';
 import { cancelEsimBooking } from '../esim/esim.service';
+import { isIntlBooking, quoteIntlCancellation } from '../intl-flights/intl-flights.service';
 import { cancelBooking } from './booking.service';
 import type { BookingRow } from './booking-view';
 import type { Actor } from '../../core/state-machine';
@@ -22,7 +23,9 @@ export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise
     if (q.reason === 'This operator cancels through our support team.') return { mode: 'REQUEST', reason: q.reason, ...empty };
     return { mode: 'NONE', reason: q.reason, ...empty };
   }
-  // Flights: no airline cancellation API; Operations handles the request under the fare rules.
+  // International flights (6.3): the supplier quotes the void or refund.
+  if (isIntlBooking(ctx, b)) return quoteIntlCancellation(ctx, b);
+  // Domestic flights: no airline cancellation API; Operations handles the request under the fare rules.
   return { mode: 'REQUEST', reason: null, ...empty };
 }
 

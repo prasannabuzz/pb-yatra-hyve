@@ -339,7 +339,7 @@ export function publicRoutes(): Router {
       if (!b.pnr || (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED')) {
         throw new AppError('CONFLICT', 'The airline invoice is available after ticket issuance.');
       }
-      if (b.productType !== 'FLIGHT') throw new AppError('CAPABILITY_NOT_SUPPORTED', 'This operator does not provide invoices');
+      if (b.productType !== 'FLIGHT' || req.ctx.intlFlights.all().some((s) => s.code === b.provider)) throw new AppError('CAPABILITY_NOT_SUPPORTED', 'This operator does not provide invoices');
       const provider = req.ctx.airlines.get(b.provider);
       if (!provider.capabilities.invoiceDownload) throw new AppError('CAPABILITY_NOT_SUPPORTED', 'This airline does not provide invoices');
       const doc = await provider.downloadInvoice(b.pnr, b.id);

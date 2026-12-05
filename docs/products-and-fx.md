@@ -34,8 +34,9 @@ An offering is **available** on a channel (consumer site B2C, Business portal B2
 | Switched off in Operations for that channel | `SWITCHED_OFF` |
 | No supplier open for it | `NO_SUPPLIER` |
 
-Today domestic flights use the configured airlines and buses the configured bus operators; each later
-milestone adds its own supplier lookup.
+Today domestic flights use the configured airlines, buses the configured bus operators, eSIMs the eSIM
+suppliers and international flights the international flight suppliers (6.3); each later milestone adds its own
+supplier lookup.
 
 **Switches** (Operations → **Products**, `product.manage`, Operations Manager by default):
 - one switch per offering and channel; no row means on for both;
@@ -96,8 +97,8 @@ Passengers can carry a travel document: type (passport), number, issuing country
   boot like the other encrypted fields.
 - **Validity:** `passportProblem` refuses a passport that expires before the trip ends or within six months
   after it (the number of months is a parameter for suppliers with other rules).
-- Booking views show the document with the masked number. No booking flow asks for it yet: international
-  flights (6.3) are the first.
+- Booking views show the document with the masked number. International flights (6.3) are the first flow that
+  asks for it (see [international-flights.md](international-flights.md)).
 
 ## Vouchers
 
@@ -128,6 +129,8 @@ tours and rentals will.
 ## Not built yet
 
 - Travel eSIM (6.2) is the first product priced in a foreign currency (US dollars): see [esim.md](esim.md).
+  International flights (6.3) follow, and refund a ticketed booking under the fare rules at the booking's own
+  rate: see [international-flights.md](international-flights.md).
 - Rates are entered by hand; there is no feed from a bank or Nepal Rastra Bank.
 - Customer refunds are in rupees as today. Recovering a refund from a supplier paid in foreign currency is
   not handled yet and comes with the first such product.

@@ -5,6 +5,7 @@ import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { loadBusDetails } from '../buses/bus.service';
 import { loadEsimDetails } from '../esim/esim.service';
+import { loadIntlDetails } from '../intl-flights/intl-flights.service';
 import { documentView } from './travel-documents';
 
 export type BookingRow = typeof schema.bookings.$inferSelect;
@@ -100,6 +101,8 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
   const busSupplier = product === 'BUS' ? ctx.buses.all().find((p) => p.code === b.provider) : undefined;
   const bus = product === 'BUS' ? await loadBusDetails(b.id) : null;
   const esim = product === 'ESIM' ? await loadEsimDetails(b.id, { reveal: !!opts.revealEsim }) : null;
+  const intlFlight = await loadIntlDetails(ctx, b);
+  const intlSupplier = intlFlight ? ctx.intlFlights.all().find((p) => p.code === b.provider) : undefined;
   const [agency] = b.agencyId
     ? await db().select({ code: schema.agencies.code, name: schema.agencies.legalName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId))
     : [];
@@ -178,7 +181,19 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
     ticketEmailSent: Boolean(sent),
     bus,
     esim,
+    intlFlight,
     capabilities: provider?.capabilities ??
+      (intlSupplier && {
+        roundTrip: true,
+        infants: intlSupplier.capabilities.infants,
+        holds: intlSupplier.capabilities.holds,
+        fareRevalidation: 'native' as const,
+        cancellation: intlSupplier.capabilities.cancellation,
+        refund: intlSupplier.capabilities.cancellation,
+        invoiceDownload: false,
+        flightStatus: false,
+        transactionLookup: intlSupplier.capabilities.orderLookup,
+      }) ??
       (busSupplier && {
         roundTrip: false,
         infants: false,

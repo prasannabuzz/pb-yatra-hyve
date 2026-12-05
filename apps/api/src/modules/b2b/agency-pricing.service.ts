@@ -26,6 +26,7 @@ import {
   type ProductType,
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
+import { outboundRoute } from '../bookings/route-label';
 import type { PricedResult } from '../pricing/engine';
 import { effectiveLimits, listAgencyMarkups } from './agency-markup.service';
 
@@ -154,7 +155,7 @@ async function routes(ids: string[]) {
   if (!ids.length) return new Map<string, string>();
   const [segs, trips, esims] = await Promise.all([
     db()
-      .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, direction: schema.bookingSegments.direction })
+      .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, direction: schema.bookingSegments.direction, segmentIndex: schema.bookingSegments.segmentIndex })
       .from(schema.bookingSegments)
       .where(inArray(schema.bookingSegments.bookingId, ids)),
     db()
@@ -166,7 +167,10 @@ async function routes(ids: string[]) {
   const out = new Map<string, string>();
   for (const e of esims) out.set(e.bookingId, `eSIM · ${e.destination}`);
   for (const t of trips) out.set(t.bookingId, `${t.origin} → ${t.destination}`);
-  for (const s of segs) if (s.direction === 'OUTBOUND') out.set(s.bookingId, `${s.origin} → ${s.destination}`);
+  for (const id of new Set(segs.map((s) => s.bookingId))) {
+    const r = outboundRoute(segs.filter((s) => s.bookingId === id));
+    if (r) out.set(id, `${r.origin} → ${r.destination}`);
+  }
   return out;
 }
 

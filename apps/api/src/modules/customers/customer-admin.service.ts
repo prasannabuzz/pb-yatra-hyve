@@ -18,6 +18,7 @@ import type {
   CustomerSegment,
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
+import { outboundRouteSql } from '../bookings/route-label';
 import { AppError } from '../../core/errors';
 import { bookingRows, customerIdFor } from '../admin/admin-queries';
 
@@ -55,9 +56,8 @@ const customersCte = sql`
            (array_agg(bk.contact_phone order by bk.created_at desc))[1] as phone,
            -- Reached TICKETED at some point: an issued e-ticket or confirmed bus seats (as the 3.2 reports count "sold").
            sum(case when exists (select 1 from booking_status_history h where h.booking_id = bk.id and h.to_status = 'TICKETED') then 1 else 0 end)::int as ticketed,
-           mode() within group (order by coalesce(s.origin || '–' || s.destination, bt.origin || '–' || bt.destination)) as favourite_route
+           mode() within group (order by coalesce(${outboundRouteSql('bk.id')}, bt.origin || '–' || bt.destination)) as favourite_route
       from bookings bk
-      left join booking_segments s on s.booking_id = bk.id and s.direction = 'OUTBOUND'
       left join booking_bus_trips bt on bt.booking_id = bk.id
      -- Consumers only: an agency's bookings are for the agency's customers, who aren't YatraHyve's (5.3).
      where bk.channel = 'B2C'

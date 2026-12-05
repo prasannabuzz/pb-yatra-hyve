@@ -18,6 +18,8 @@ import { BusRegistry } from '../../integrations/buses/registry';
 import type { IBusSupplier } from '../../integrations/buses/types';
 import { EsimRegistry } from '../../integrations/esim/registry';
 import type { IEsimSupplier } from '../../integrations/esim/types';
+import { IntlFlightRegistry } from '../../integrations/flights-intl/registry';
+import type { IIntlFlightSupplier } from '../../integrations/flights-intl/types';
 import { SUPPLIER_DEFINITIONS, supplierDefinition } from '../../integrations/suppliers/definitions';
 import type { Credentials, SupplierAdapter, SupplierDefinition } from '../../integrations/suppliers/types';
 
@@ -65,6 +67,7 @@ export class SupplierManager {
     private readonly airlines: AirlineRegistry,
     private readonly buses: BusRegistry = new BusRegistry(),
     private readonly esims: EsimRegistry = new EsimRegistry(),
+    private readonly intlFlights: IntlFlightRegistry = new IntlFlightRegistry(),
   ) {
     this.box = new SecretBox(env.SUPPLIER_CREDENTIALS_KEY, env.SUPPLIER_CREDENTIALS_KEY_PREVIOUS);
   }
@@ -120,8 +123,9 @@ export class SupplierManager {
       });
     }
     this.loaded = next;
-    const of = (p: string) => [...next.values()].filter((l) => l.def.productType === p);
+    const of = (p: string) => [...next.values()].filter((l) => l.def.productType === p && !l.def.contract);
     this.airlines.replace(of('FLIGHT').map((l) => ({ provider: l.adapter as IAirlineProvider, enabled: l.enabled })));
+    this.intlFlights.replace([...next.values()].filter((l) => l.def.contract === 'intl-flight').map((l) => ({ provider: l.adapter as IIntlFlightSupplier, enabled: l.enabled })));
     this.buses.replace(of('BUS').map((l) => ({ provider: l.adapter as IBusSupplier, enabled: l.enabled })));
     this.esims.replace(of('ESIM').map((l) => ({ provider: l.adapter as IEsimSupplier, enabled: l.enabled })));
     const pauses = await db()
@@ -130,6 +134,7 @@ export class SupplierManager {
       .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierRoutePauses.supplierId));
     this.airlines.setRoutePauses(pauses);
     this.buses.setRoutePauses(pauses);
+    this.intlFlights.setRoutePauses(pauses);
     this.version = await this.currentVersion();
   }
 

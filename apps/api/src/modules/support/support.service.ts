@@ -15,6 +15,7 @@ import {
   type SupportTicketView,
 } from '@yatrahyve/shared';
 import { db, schema, type Tx } from '../../db/client';
+import { outboundRoute } from '../bookings/route-label';
 import { AppError } from '../../core/errors';
 import { env } from '../../config/env';
 import { notify } from '../notifications/notification.service';
@@ -487,7 +488,8 @@ export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDeta
     const [b] = await db().select().from(schema.bookings).where(eq(schema.bookings.id, t.bookingId));
     if (b) {
       const travelDate = await travelDateOf(b.id);
-      const [seg] = await db().select({ o: schema.bookingSegments.origin, d: schema.bookingSegments.destination }).from(schema.bookingSegments).where(eq(schema.bookingSegments.bookingId, b.id)).limit(1);
+      const segRoute = outboundRoute(await db().select({ direction: schema.bookingSegments.direction, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, segmentIndex: schema.bookingSegments.segmentIndex }).from(schema.bookingSegments).where(eq(schema.bookingSegments.bookingId, b.id)));
+      const seg = segRoute ? { o: segRoute.origin, d: segRoute.destination } : undefined;
       const [bus] = seg ? [] : await db().select({ o: schema.bookingBusTrips.originName, d: schema.bookingBusTrips.destinationName }).from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, b.id));
       const leg = seg ?? bus;
       const [esim] = leg ? [] : await db().select({ d: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, b.id));

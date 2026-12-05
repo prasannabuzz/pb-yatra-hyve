@@ -175,7 +175,8 @@ export async function searchFlights(
 
 export async function getStoredOffer(offerId: string): Promise<StoredOffer & { searchId: string; provider: string }> {
   const [row] = await db().select().from(schema.searchOffers).where(eq(schema.searchOffers.id, offerId));
-  if (!row) throw new AppError('OFFER_EXPIRED', 'This flight option is no longer available. Please search again.');
+  // An international offer (6.3) is booked through its own routes.
+  if (!row || (row.offer as { kind?: string }).kind === 'INTL') throw new AppError('OFFER_EXPIRED', 'This flight option is no longer available. Please search again.');
   if (row.expiresAt.getTime() < Date.now()) {
     throw new AppError('OFFER_EXPIRED', 'Prices may have changed since you searched. Please search again.');
   }

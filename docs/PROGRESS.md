@@ -45,8 +45,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | **Step 6 — Additional travel products** | In progress |
 | 6.1 — Product foundations: new product types, supplier prices in foreign currency | ✅ Done |
 | 6.2 — Travel eSIM (Airalo) | ✅ Done |
-| 6.3 — International flights | ⏭ Next |
-| 6.4 — Hotels | Pending |
+| 6.3 — International flights | ✅ Done |
+| 6.4 — Hotels | ⏭ Next |
 | 6.5 — Tours and activities | Pending |
 | 6.6 — Travel insurance | Pending |
 | 6.7 — Vehicle rentals | Pending |
@@ -3664,3 +3664,94 @@ midnight. `period()` now takes today's date in Nepal time. Found because the sui
 **External dependencies:** Airalo partner sandbox credentials (not yet provided).
 
 **Next:** 6.3 — International flights.
+
+## 6.3 — International flights
+
+**Completed** (see [international-flights.md](international-flights.md))
+- **Offer-and-order contract** `IIntlFlightSupplier` for a GDS or aggregator (NDC style): airports, offer search
+  (one-way, return, connections), price check, order with passports (hold or instant), ticketing, order lookup by
+  id and by our reference, hold release, cancellation quote then confirm (void or refund under the fare rules).
+  New `IntlFlightRegistry`, wired through `SupplierManager` (definitions with `contract: 'intl-flight'`).
+- **Test supplier** `mock-intl-air`: 27 real airports, four made-up carriers, deterministic schedules, direct and
+  one-stop itineraries, Saver/Flex brands, child fares, 2 h holds, 24 h void window, fault injection for tests.
+  Never in production. **No live adapter**: it waits for a provider (checklist in the doc).
+- **Booking flow:** search refuses Nepal-to-Nepal routes (domestic airlines keep those); offers stored with the
+  pricing rules and exchange-rate snapshot; price check reprices at that rate; booking validates names, ages
+  (no infants), passports (valid 6 months after the trip, `INTL_PASSPORT_VALIDITY_MONTHS`) and duplicates with
+  field-level issues; reserve = price check + held order, hold ≤ `INTL_FLIGHT_PAYMENT_MINUTES`; fare change →
+  `FARE_CHANGED` at the new price; an unanswered order is found by our reference. Payment → ticketing; unclear
+  answers go to reconciliation (order lookup); refusals → `TICKETING_FAILED`.
+- **Cancellation:** unpaid → cancelled and hold released; ticketed → supplier quote, void (all back but our
+  service fee) or refund under the fare rules (airline charge at the booking's rate), tickets VOID/REFUNDED,
+  refund queued, ledger synced; otherwise a request for Operations.
+- **Pricing:** `priceAirFares` (shared `pricePaxGroups` with domestic flights): commission on the base fare only,
+  taxes as given, no VAT on top; agency markup per route.
+- **E-ticket:** international itinerary receipt PDF (local times, connections, masked passports, ticket numbers,
+  baggage, rules); test banner and watermark. No GST invoice for international suppliers.
+- **Consumer site:** "International" tab on the home page (domestic tab renamed "Flights in Nepal" while it
+  shows), `/international` (sort, direct-only and refundable filters, flight details, baggage and rules),
+  `/international/checkout` (price check, travellers with passports, server field errors, promo code), booking
+  page itinerary with masked passports and the void deadline. My bookings and support show the whole route.
+- **Business portal:** Book → International flights (search, offers with commission, travellers with passports,
+  review, wallet payment); booking detail with the itinerary and masked passports.
+- **Operations:** "International flight" panel on the booking page; passports by last four characters.
+- **Lists and reports** now label a connecting trip by its first origin and last destination (bookings list and
+  departure ordering, B2B bookings, agency commissions, reports, customers' favourite route, supplier routes,
+  support tickets). The customers query also stopped double-counting bookings with several outbound flights.
+- **Masking:** supplier logs mask `dateOfBirth`, document numbers and whole passport objects.
+
+**Database changes** (migration `0032_intl_flights`)
+- `booking_segments`: `arrival_date`, `slice_index`, `segment_index`.
+- New `booking_flight_orders` (one per booking): supplier, offer and order ids, validating carrier, fare brand,
+  cabin, slices/baggage/conditions, supplier currency and total, test flag, payment deadline, ticketed at, void
+  until, cancellation reference, supplier refund; unique (supplier, order id).
+
+**API changes**
+- **New (consumer):** `GET /api/intl-flights/places`, `POST /api/intl-flights/search`,
+  `POST /api/intl-flights/offers/:id/price`, `POST /api/intl-flights/bookings` (idempotent; audited
+  `intl-flight.booking.create`).
+- **New (portal):** the same four under `/api/b2b/intl-flights/…` (booking audited `b2b.booking.create`).
+- **Changed:** booking views add `intlFlight` (and passenger `document`); `reserve`, `cancel`, the cancellation
+  quote, ticketing, reconciliation and `eticket.pdf` dispatch international bookings; the coupon check accepts
+  `intl: { offerId }`; the invoice endpoint refuses international suppliers; the domestic booking flow refuses
+  international offers; `FLIGHT_INTERNATIONAL` is built.
+- **Config:** `INTL_FLIGHTS_MOCK_ENABLED`, `INTL_FLIGHT_PAYMENT_MINUTES`, `INTL_PASSPORT_VALIDITY_MONTHS`.
+
+**Tests:** 545 in 54 files (6.2 had 520). New: `intl-flights.test.ts` (15), `test/unit/intl-flights.test.ts` (10).
+- **Integration (15):** airports and one-way search at Finance's rate; connections, return with a child, domestic
+  and bad searches refused, supplier outage; price check unchanged / increased / sold out; passport, age, name
+  and duplicate-passport validation; connecting family trip held, paid, ticketed, e-ticket PDF and email, no
+  invoice; fare change then accepted; sold out at booking and order timeout found by reference; ticketing
+  timeout resolved by reconciliation and refusal → failed; unpaid cancel releases the hold; void keeps only the
+  service fee; Saver and Flex refunds after the void window; coupon; portal wallet booking with the list's route
+  label; passports masked in the supplier log; product switch.
+- **Unit (10):** `priceAirFares`, the test network, passport masking, the outbound route label.
+- **Updated:** built offerings; the B2B catalogue test (international flights are now sold).
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build; `npm test` 545/545.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a test exchange rate and generated test staff and agency on that database only:
+  - consumer: International tab, KTM ⇄ LHR return for two adults and a child, checkout with passports (a
+    passport valid less than six months after the trip refused on the field), hold with PNR, test payment, 3
+    tickets, PDF, void quote and cancellation with the refund tracker;
+  - portal: KTM → SIN booking for a customer, wallet payment, ticket and e-ticket link, list label;
+  - Operations: bookings list "KTM ⇄ LHR", booking page with the international panel.
+  - **Fixed from the check:** page titles (results, checkout, booking page); server field errors now focus the
+    field; "Seats held" for several travellers; "Taxes and airport charges" instead of "Passenger service
+    charge" on international fares; ticket numbers shown once per traveller (one number covers every flight) and
+    "3 e-tickets" instead of one per flight, also in the portal and Operations; Operations' ticket card shows the
+    tickets' own status (VOID, REFUNDED) instead of "None" after a cancellation.
+
+**Outstanding / notes**
+- **No live supplier.** The adapter waits for a GDS/aggregator contract; see the checklist.
+- **Pricing rules:** FLIGHT rules without a supplier code apply to international bookings too; scope them.
+- Not supported yet: infants, ancillaries (seats, bags), changes after ticketing, multi-city, schedule-change
+  notices, mixed-carrier returns.
+- Holds are released when a customer cancels; when our own (shorter) hold expires the supplier's hold just lapses.
+- The dev database gets migration 0032 on the next API start (applied this session).
+- No consumer demo-mode data for international flights.
+
+**External dependencies:** a GDS or aggregator account (sandbox and production) and its billing arrangement.
+
+**Next:** 6.4 — Hotels.

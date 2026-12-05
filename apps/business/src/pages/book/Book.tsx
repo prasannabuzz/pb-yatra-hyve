@@ -8,6 +8,7 @@ import { ErrorNote, Loading, Note, cx } from '../../ui';
 import { BusBooking } from './BusBooking';
 import { EsimBooking } from './EsimBooking';
 import { FlightBooking } from './FlightBooking';
+import { IntlFlightBooking } from './IntlFlightBooking';
 
 const SLUG: Record<B2bProductCode, string> = {
   FLIGHT_DOMESTIC: 'flights',
@@ -94,6 +95,8 @@ export function BookPage() {
             <BusBooking key="bus" />
           ) : current.code === 'ESIM' ? (
             <EsimBooking key="esim" />
+          ) : current.code === 'FLIGHT_INTERNATIONAL' ? (
+            <IntlFlightBooking key="international" />
           ) : (
             <FlightBooking key="flights" />
           )}
