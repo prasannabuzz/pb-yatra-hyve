@@ -23,6 +23,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
     .orderBy(asc(schema.bookingSegments.departureDate), asc(schema.bookingSegments.departureTime));
   const [bus] = await tx.select().from(schema.bookingBusTrips).where(eq(schema.bookingBusTrips.bookingId, bookingId));
   const [esim] = b.productType === 'ESIM' ? await tx.select().from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, bookingId)) : [];
+  const [tour] = b.productType === 'TOUR' ? await tx.select().from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, bookingId)) : [];
   const [hotel] = b.productType === 'HOTEL' ? await tx.select().from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, bookingId)) : [];
   const busSeats = bus ? await tx.select({ n: schema.bookingBusSeats.seatNumber }).from(schema.bookingBusSeats).where(eq(schema.bookingBusSeats.bookingId, bookingId)) : [];
   const itinerary = [
@@ -33,6 +34,9 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
         ]
       : []),
     ...(esim ? [`${esim.packageTitle} (${esim.operatorName}), ${esim.quantity} eSIM${esim.quantity === 1 ? '' : 's'}`] : []),
+    ...(tour
+      ? [`${tour.title} (${tour.destination}): ${tour.departureDate} at ${tour.startTime}, ${tour.adults} adult${tour.adults === 1 ? '' : 's'}${tour.children ? `, ${tour.children} child${tour.children === 1 ? '' : 'ren'}` : ''}${tour.guide ? ', private guide' : ''}. Meet at: ${tour.meetingPoint}`]
+      : []),
     ...(hotel
       ? [
           `${hotel.hotelName}, ${hotel.city}: ${hotel.checkIn} to ${hotel.checkOut} (${hotel.nights} night${hotel.nights === 1 ? '' : 's'}), ${hotel.roomName}, ${BOARD_LABELS[hotel.board as BoardType] ?? hotel.board}, ${(hotel.rooms as unknown[]).length} room${(hotel.rooms as unknown[]).length === 1 ? '' : 's'}`,
@@ -70,10 +74,20 @@ const esimEvent = (from: BookingStatus, to: BookingStatus) =>
 const hotelEvent = (from: BookingStatus, to: BookingStatus) =>
   to === 'TICKETED' && from !== 'CANCELLATION_REQUESTED' ? ('HOTEL_CONFIRMED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' && from !== 'PAYMENT_FAILED' ? ('BOOKING_CANCELLED' as const) : null;
 
+/** Tours (6.5): held places get the usual "booking confirmed, pay now" message; then confirmed (with the voucher) or cancelled. */
+const tourEvent = (from: BookingStatus, to: BookingStatus) =>
+  to === 'RESERVED'
+    ? ('BOOKING_CONFIRMED' as const)
+    : to === 'TICKETED' && from !== 'CANCELLATION_REQUESTED'
+      ? ('TOUR_CONFIRMED' as const)
+      : to === 'CANCELLED' && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED'].includes(from)
+        ? ('BOOKING_CANCELLED' as const)
+        : null;
+
 /** Booking status changes that customers hear about. */
 export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus, productType?: string) {
   const product = productType ?? (await tx.select({ p: schema.bookings.productType }).from(schema.bookings).where(eq(schema.bookings.id, bookingId)))[0]?.p;
-  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : to === 'RESERVED'
+  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : product === 'TOUR' ? tourEvent(from, to) : to === 'RESERVED'
       ? ('BOOKING_CONFIRMED' as const)
       : to === 'PAYMENT_SUCCESS'
         ? ('PAYMENT_CONFIRMED' as const)

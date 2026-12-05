@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, BedDouble, Bus, Globe2, Smartphone, Plane, Sparkles, ChevronLeft, ChevronRight, Clock, Headset, Mail, MessageCircle, MousePointerClick, Phone, PlaneTakeoff, Receipt, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { FeaturedTours } from './Tours';
 import { articleFormat, articlePath, type HomeSection, type HomeSectionKey, type PublicEntry, type PublicHomepage } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { HeroBackdrop, DestinationArt } from '../components/Artwork';
@@ -638,6 +639,7 @@ export function HomePage() {
       campaigns: () => <Campaigns items={hp.promotions} s={s} />,
       seasonal: () => <Seasonal items={hp.promotions} s={s} />,
       recommended: () => <Recommended items={hp.routes} s={s} quick={quick} />,
+      tours: () => <FeaturedTours eyebrow={s.eyebrow} title={s.title} subtitle={s.subtitle} />,
       routes: () => <Routes items={hp.routes} s={s} quick={quick} />,
       busRoutes: () => <BusRoutes items={hp.routes} s={s} />,
       destinations: () => <Destinations items={hp.destinations} s={s} quick={quick} />,

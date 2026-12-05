@@ -22,6 +22,8 @@ import { IntlFlightRegistry } from '../../integrations/flights-intl/registry';
 import type { IIntlFlightSupplier } from '../../integrations/flights-intl/types';
 import { HotelRegistry } from '../../integrations/hotels/registry';
 import type { IHotelSupplier } from '../../integrations/hotels/types';
+import { TourRegistry } from '../../integrations/tours/registry';
+import type { ITourSupplier } from '../../integrations/tours/types';
 import { SUPPLIER_DEFINITIONS, supplierDefinition } from '../../integrations/suppliers/definitions';
 import type { Credentials, SupplierAdapter, SupplierDefinition } from '../../integrations/suppliers/types';
 
@@ -71,6 +73,7 @@ export class SupplierManager {
     private readonly esims: EsimRegistry = new EsimRegistry(),
     private readonly intlFlights: IntlFlightRegistry = new IntlFlightRegistry(),
     private readonly hotels: HotelRegistry = new HotelRegistry(),
+    private readonly tours: TourRegistry = new TourRegistry(),
   ) {
     this.box = new SecretBox(env.SUPPLIER_CREDENTIALS_KEY, env.SUPPLIER_CREDENTIALS_KEY_PREVIOUS);
   }
@@ -132,6 +135,7 @@ export class SupplierManager {
     this.buses.replace(of('BUS').map((l) => ({ provider: l.adapter as IBusSupplier, enabled: l.enabled })));
     this.esims.replace(of('ESIM').map((l) => ({ provider: l.adapter as IEsimSupplier, enabled: l.enabled })));
     this.hotels.replace(of('HOTEL').map((l) => ({ provider: l.adapter as IHotelSupplier, enabled: l.enabled })));
+    this.tours.replace(of('TOUR').map((l) => ({ provider: l.adapter as ITourSupplier, enabled: l.enabled })));
     const pauses = await db()
       .select({ supplier: schema.suppliers.code, origin: schema.supplierRoutePauses.origin, destination: schema.supplierRoutePauses.destination })
       .from(schema.supplierRoutePauses)
@@ -308,7 +312,7 @@ export class SupplierManager {
         health: healthOf(l.enabled, configured, circuit.state, last, s),
         lastCheck: last ? { ok: last.ok, latencyMs: last.latencyMs, message: last.message, at: last.createdAt.toISOString() } : null,
         calls24h: s,
-        capabilities: 'capabilities' in l.adapter ? ((l.adapter as IAirlineProvider | IBusSupplier | IEsimSupplier | IHotelSupplier).capabilities as unknown as Record<string, boolean | string>) : {},
+        capabilities: 'capabilities' in l.adapter ? ((l.adapter as IAirlineProvider | IBusSupplier | IEsimSupplier | IHotelSupplier | ITourSupplier).capabilities as unknown as Record<string, boolean | string>) : {},
       });
     }
     return out;

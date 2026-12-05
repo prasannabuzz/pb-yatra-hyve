@@ -19,6 +19,7 @@ const DESCRIPTIONS: Partial<Record<CmsType, string>> = {
   feature: 'The “Why choose YatraHyve” reasons on the homepage.',
   page: 'Static pages such as About, Contact, FAQs and policies.',
   faq: 'Questions and answers by category, on the FAQs page and (when marked) the Help centre.',
+  tour: 'Photos and marketing copy for tour packages. Link each entry to a package by its code; dates, prices and the itinerary are managed in Operations.',
   hero: 'The big headline area at the top of the homepage. The first active, live hero is shown.',
 };
 

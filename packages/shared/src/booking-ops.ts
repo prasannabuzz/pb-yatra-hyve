@@ -54,6 +54,8 @@ export interface TravelLine {
   roundTrip: boolean;
   /** Hotels (6.4): the stay instead of a route (`departureDate` is the check-in). */
   stay?: { hotel: string; city: string; nights: number } | null;
+  /** Tours (6.5): the package instead of a route (`departureDate` is the departure). */
+  tour?: { title: string; destination: string; travellers: number } | null;
 }
 
 export const CANCELLATION_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED'] as const;

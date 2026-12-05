@@ -1,8 +1,8 @@
 /** One agency booking: pay it, download its documents, follow it, and cancel it under the supplier's rules. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BedDouble, Clock, Download, FileText, Smartphone, Wallet, XCircle } from 'lucide-react';
-import { CABIN_LABELS, type B2bBookingDetail, type CancellationQuote, type EsimBookingDetails, type HotelBookingDetails, type PaymentMethodOption } from '@yatrahyve/shared';
+import { ArrowLeft, BedDouble, Mountain, Clock, Download, FileText, Smartphone, Wallet, XCircle } from 'lucide-react';
+import { CABIN_LABELS, type B2bBookingDetail, type CancellationQuote, type EsimBookingDetails, type HotelBookingDetails, type PaymentMethodOption, type TourBookingDetails } from '@yatrahyve/shared';
 import { SliceLine } from './book/IntlFlightBooking';
 import { StatusPill, npr } from '@yatrahyve/ui';
 import { day, dt, fileUrl, get, goToGateway, message, post, type PaymentInitiation } from '../api';
@@ -14,7 +14,7 @@ const PAYABLE = ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'];
 /** eSIMs (6.2) and hotels (6.4) are paid straight after booking; other products after the hold. */
 const prepaid = (productType: string) => productType === 'ESIM' || productType === 'HOTEL';
 const payable = (b: { productType: string; status: string }) => PAYABLE.includes(b.status) || (prepaid(b.productType) && b.status === 'PASSENGER_DETAILS_SUBMITTED');
-const PRODUCT_LABEL: Record<string, string> = { BUS: 'Bus', FLIGHT: 'Flight', ESIM: 'eSIM', HOTEL: 'Hotel' };
+const PRODUCT_LABEL: Record<string, string> = { BUS: 'Bus', FLIGHT: 'Flight', ESIM: 'eSIM', HOTEL: 'Hotel', TOUR: 'Tour' };
 
 /** The stay: hotel, dates, rooms and lead guests, references, cancellation terms. */
 function HotelPanel({ h, cancelled }: { h: HotelBookingDetails; cancelled: boolean }) {
@@ -72,6 +72,53 @@ function HotelPanel({ h, cancelled }: { h: HotelBookingDetails; cancelled: boole
           <div className="rounded-lg bg-mist p-3 text-xs text-ink-soft">
             <ul className="list-disc pl-4">
               {h.cancellation.summary.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** The tour: package, departure, meeting point, travellers, confirmation and terms. */
+function TourPanel({ t, confirmation, cancelled }: { t: TourBookingDetails; confirmation: string | null; cancelled: boolean }) {
+  return (
+    <Panel title="Tour" flush>
+      <div className="space-y-3 p-4 text-sm">
+        <div>
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <Mountain className="h-4 w-4 text-brand-600" aria-hidden /> {t.title}
+          </p>
+          <p className="text-ink-soft">
+            {t.categoryLabel} · {t.destination} · {t.durationLabel} · run by {t.operatorName}
+            {t.operatorPhone ? ` · ${t.operatorPhone}` : ''}
+            {t.sample ? ' · sample tour, not a real trip' : ''}
+          </p>
+        </div>
+        <p className="text-ink">
+          {day(t.departureDate)} at {t.startTime}
+          {t.endDate !== t.departureDate ? ` → ${day(t.endDate)}` : ''} · meet at {t.meetingPoint}
+        </p>
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {t.travellers.map((x, i) => (
+            <li key={i} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+              <span className="font-semibold text-ink">{x.name}</span>
+              <span className="text-ink-soft">{x.type === 'CHILD' ? `Child${x.age !== null ? `, ${x.age}` : ''}` : 'Adult'}</span>
+            </li>
+          ))}
+        </ul>
+        {t.guide && <p className="text-ink-soft">Private guide included.</p>}
+        {confirmation && t.confirmedAt && !cancelled && (
+          <p className="text-ink-soft">
+            Confirmation <span className="font-mono font-semibold text-ink">{confirmation}</span>
+          </p>
+        )}
+        {!cancelled && (
+          <div className="rounded-lg bg-mist p-3 text-xs text-ink-soft">
+            <ul className="list-disc pl-4">
+              {t.cancellation.summary.map((l) => (
                 <li key={l}>{l}</li>
               ))}
             </ul>
@@ -177,7 +224,7 @@ function PayPanel({ detail, onPaid }: { detail: B2bBookingDetail; onPaid: (d: B2
         {left != null && (
           <Note tone={left < 10 ? 'warning' : 'info'} icon={<Clock className="h-4 w-4" />}>
             {left > 0
-              ? `${prepaid(b.productType) ? 'The price is' : 'Seats are'} held for ${left} more minute${left === 1 ? '' : 's'}. Pay before then or the hold is released.`
+              ? `${prepaid(b.productType) ? 'The price is' : b.productType === 'TOUR' ? 'Places are' : 'Seats are'} held for ${left} more minute${left === 1 ? '' : 's'}. Pay before then or the hold is released.`
               : 'The hold has expired. Search again to book.'}
           </Note>
         )}
@@ -195,7 +242,7 @@ function PayPanel({ detail, onPaid }: { detail: B2bBookingDetail; onPaid: (d: B2
                 <input type="radio" name="method" className="mt-1" value={m.code} checked={choice === m.code} disabled={!m.available} onChange={() => setChoice(m.code)} />
                 <span className="min-w-0">
                   <span className="block font-semibold text-ink">{m.code === 'wallet' ? 'Agency wallet (balance and credit)' : m.name}</span>
-                  {m.reason ? <span className="block text-xs text-rhodo-700">{m.reason}</span> : m.code === 'wallet' && <span className="block text-xs text-ink-faint">Paid at once; the {b.productType === 'ESIM' ? 'eSIM is delivered' : b.productType === 'HOTEL' ? 'room is confirmed' : 'ticket is issued'} straight after.</span>}
+                  {m.reason ? <span className="block text-xs text-rhodo-700">{m.reason}</span> : m.code === 'wallet' && <span className="block text-xs text-ink-faint">Paid at once; the {b.productType === 'ESIM' ? 'eSIM is delivered' : b.productType === 'HOTEL' ? 'room is confirmed' : b.productType === 'TOUR' ? 'places are confirmed' : 'ticket is issued'} straight after.</span>}
                 </span>
               </label>
             ))}
@@ -372,7 +419,7 @@ export function BookingDetailPage() {
 
       <ErrorNote msg={err} />
       {state.reservationError && b.status !== 'RESERVED' && <Note tone="warning" title="The seats couldn’t be held">{state.reservationError}</Note>}
-      {state.justBooked && b.status === 'RESERVED' && <Note tone="success">Seats are on hold for your customer. Pay below to issue the ticket.</Note>}
+      {state.justBooked && b.status === 'RESERVED' && b.productType !== 'TOUR' && <Note tone="success">Seats are on hold for your customer. Pay below to issue the ticket.</Note>}
       {paymentResult && (
         <Note tone={b.status === 'PAYMENT_FAILED' ? 'danger' : 'info'}>
           {checking
@@ -396,15 +443,17 @@ export function BookingDetailPage() {
               Check payment status
             </Btn>
           )}
-          {(b.status === 'PAYMENT_SUCCESS' || b.status === 'TICKET_ISSUANCE_PENDING') && <Note tone="info">Paid. {b.productType === 'ESIM' ? 'The eSIM is being delivered' : b.productType === 'HOTEL' ? 'The hotel is confirming the room' : b.productType === 'BUS' ? 'The operator is confirming the seats' : 'The airline is issuing the ticket'}; this page updates by itself.</Note>}
-          {b.status === 'TICKETING_FAILED' && <Note tone="warning">{b.productType === 'ESIM' ? 'The eSIM couldn’t be delivered yet. YatraHyve’s team is on it; if it can’t be delivered, the full amount goes back to your wallet.' : b.productType === 'HOTEL' ? 'The hotel hasn’t confirmed the room yet. YatraHyve’s team is on it; if it can’t be confirmed, the full amount goes back to your wallet.' : 'The ticket couldn’t be issued automatically. YatraHyve’s team is on it and will contact you.'}</Note>}
+          {(b.status === 'PAYMENT_SUCCESS' || b.status === 'TICKET_ISSUANCE_PENDING') && <Note tone="info">Paid. {b.productType === 'ESIM' ? 'The eSIM is being delivered' : b.productType === 'HOTEL' ? 'The hotel is confirming the room' : b.productType === 'TOUR' ? 'We’re confirming the places' : b.productType === 'BUS' ? 'The operator is confirming the seats' : 'The airline is issuing the ticket'}; this page updates by itself.</Note>}
+          {b.status === 'TICKETING_FAILED' && <Note tone="warning">{b.productType === 'ESIM' ? 'The eSIM couldn’t be delivered yet. YatraHyve’s team is on it; if it can’t be delivered, the full amount goes back to your wallet.' : b.productType === 'HOTEL' ? 'The hotel hasn’t confirmed the room yet. YatraHyve’s team is on it; if it can’t be confirmed, the full amount goes back to your wallet.' : b.productType === 'TOUR' ? 'The places couldn’t be confirmed yet. YatraHyve’s team is on it; if they can’t be confirmed, the full amount goes back to your wallet.' : 'The ticket couldn’t be issued automatically. YatraHyve’s team is on it and will contact you.'}</Note>}
           {state.justBooked && b.productType === 'ESIM' && payable(b) && <Note tone="success">Booked. Pay below and the eSIM is delivered straight away.</Note>}
           {state.justBooked && b.productType === 'HOTEL' && payable(b) && <Note tone="success">Booked. Pay below and the room is confirmed with the hotel straight away.</Note>}
 
           {b.esim && <EsimPanel e={b.esim} />}
+          {state.justBooked && b.productType === 'TOUR' && payable(b) && <Note tone="success">Places held. Pay below and they are confirmed straight away.</Note>}
+          {b.tour && <TourPanel t={b.tour} confirmation={b.pnr} cancelled={!!b.tour.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status)} />}
           {b.hotel && <HotelPanel h={b.hotel} cancelled={!!b.hotel.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status)} />}
 
-          {!b.esim && !b.hotel && (
+          {!b.esim && !b.hotel && !b.tour && (
           <Panel title={b.productType === 'BUS' ? 'Trip' : 'Flights'} flush>
             <div className="p-4">
               {b.bus ? (
@@ -460,7 +509,7 @@ export function BookingDetailPage() {
           </Panel>
           )}
 
-          {b.passengers.length > 0 && !b.hotel && (
+          {b.passengers.length > 0 && !b.hotel && !b.tour && (
           <Panel title="Passengers" flush>
             <ul className="divide-y divide-line text-sm">
               {b.passengers.map((p) => {
@@ -556,7 +605,7 @@ export function BookingDetailPage() {
               {DOCS.includes(b.status) ? (
                 <li>
                   <a href={fileUrl(`/bookings/${b.reference}/eticket.pdf`)} className="inline-flex items-center gap-2 font-semibold text-brand-700 hover:underline">
-                    {b.esim ? <Smartphone className="h-4 w-4" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} {b.esim ? 'eSIM details with QR codes (PDF)' : b.hotel ? 'Hotel voucher (PDF)' : 'E-ticket (PDF)'}
+                    {b.esim ? <Smartphone className="h-4 w-4" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} {b.esim ? 'eSIM details with QR codes (PDF)' : b.hotel ? 'Hotel voucher (PDF)' : b.tour ? 'Tour voucher (PDF)' : 'E-ticket (PDF)'}
                   </a>
                 </li>
               ) : BEFORE_TICKET.includes(b.status) ? (

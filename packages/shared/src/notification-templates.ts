@@ -75,6 +75,13 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     subject: 'Your hotel is confirmed ({{reference}})',
     body: 'Namaste {{name}},\n\nThe hotel has confirmed your stay.\n\n{{itinerary}}\n\nConfirmation: {{pnr}}\nBooking: {{reference}}\n\nYour hotel voucher is attached: show it, with a photo ID, at check-in. The cancellation terms are on the voucher and in Manage booking:\n{{manageUrl}}' + SIGN,
   },
+  {
+    event: 'TOUR_CONFIRMED',
+    channel: 'EMAIL',
+    subject: 'Your tour is confirmed ({{reference}})',
+    body: 'Namaste {{name}},\n\nYour places are confirmed.\n\n{{itinerary}}\n\nConfirmation: {{pnr}}\nBooking: {{reference}}\n\nYour tour voucher is attached: show it at the meeting point. The meeting point, what is included and the cancellation terms are on the voucher and in Manage booking:\n{{manageUrl}}' + SIGN,
+  },
+  { event: 'TOUR_CONFIRMED', channel: 'SMS', body: 'YatraHyve: your tour for {{reference}} is confirmed, ref {{pnr}}. {{manageUrl}}', enabled: false },
   { event: 'HOTEL_CONFIRMED', channel: 'SMS', body: 'YatraHyve: your hotel for {{reference}} is confirmed, ref {{pnr}}. {{manageUrl}}', enabled: false },
   {
     event: 'BOOKING_CANCELLED',

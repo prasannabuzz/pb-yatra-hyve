@@ -47,6 +47,7 @@ export const NEW_DATA: Partial<Record<CmsType, Data>> = {
   promotion: { placement: 'HOME_SECTION', priority: 0, description: '', imageId: null, ctaLabel: '', ctaHref: '', couponCode: null, pricingClaimConfirmed: false },
   coupon: NEW_COUPON,
   campaign: NEW_CAMPAIGN,
+  tour: { packageCode: '', description: '', body: '', highlights: [], imageId: null, gallery: [], featured: false, popularity: 0, seo: { robotsIndex: true, robotsFollow: true } },
 };
 
 /** The part of a public URL before the slug: /inspiration/ or /blog/ for articles (by format), /destinations/, or /. */
@@ -65,6 +66,8 @@ export function previewPath(type: CmsType, slug: string | null, data?: Data): st
   if (type === 'article' || type === 'destination') return slug ? `${slugPrefix(type, data)}${slug}` : slugPrefix(type, data).replace(/\/$/, '');
   if (type === 'page') return slug ? `/${slug}` : '/';
   if (type === 'faq') return data?.showInHelp ? '/help' : '/faqs';
+  // A tour's page address is set in Operations with the package; the list shows every package on sale.
+  if (type === 'tour') return '/tours';
   return '/';
 }
 
@@ -101,6 +104,8 @@ export function TypeForm(p: Props) {
       return <PromotionForm {...p} />;
     case 'coupon':
       return <CouponForm data={p.data} set={p.set} disabled={p.disabled} locked={p.published} />;
+    case 'tour':
+      return <TourForm {...p} />;
     case 'campaign':
       return <CampaignForm data={p.data} set={p.set} disabled={p.disabled || p.published} sent={p.published} />;
     default:
@@ -174,12 +179,12 @@ function BannerForm({ data, set, disabled }: Props) {
   );
 }
 
-function GalleryEditor({ items, onChange, disabled }: { items: { imageId: string | null; caption?: string }[]; onChange: (v: { imageId: string | null; caption?: string }[]) => void; disabled?: boolean }) {
+function GalleryEditor({ items, onChange, disabled, folder = 'destinations' }: { items: { imageId: string | null; caption?: string }[]; onChange: (v: { imageId: string | null; caption?: string }[]) => void; disabled?: boolean; folder?: string }) {
   return (
     <div className="space-y-3">
       {items.map((g, i) => (
         <div key={i} className="grid gap-3 rounded-xl border border-line bg-white p-3 sm:grid-cols-[1fr_1.4fr_auto]">
-          <ImageField label={`Photo ${i + 1}`} value={g.imageId} onChange={(v) => onChange(items.map((x, j) => (j === i ? { ...x, imageId: v } : x)))} folder="destinations" aspect="aspect-[4/3]" disabled={disabled} />
+          <ImageField label={`Photo ${i + 1}`} value={g.imageId} onChange={(v) => onChange(items.map((x, j) => (j === i ? { ...x, imageId: v } : x)))} folder={folder} aspect="aspect-[4/3]" disabled={disabled} />
           <TextField label="Caption" value={g.caption ?? ''} onChange={(v) => onChange(items.map((x, j) => (j === i ? { ...x, caption: v } : x)))} max={140} multiline disabled={disabled} />
           {!disabled && (
             <Btn size="sm" variant="ghost" type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`Remove photo ${i + 1}`} className="self-start">
@@ -250,6 +255,49 @@ function DestinationForm({ data, set, title, slug, disabled }: Props) {
               ))}
             </Select>
           </Field>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/** Marketing content for a tour package (6.5): linked by the package code from Operations, which owns dates and prices. */
+function TourForm({ data, set, title, disabled }: Props) {
+  const gallery = data.gallery ?? [];
+  const highlights: string[] = data.highlights ?? [];
+  return (
+    <div className="space-y-5">
+      <Notice tone="info">The itinerary, departures, prices and cancellation terms are managed in Operations → Tours and activities. This entry adds the photos and the words customers read.</Notice>
+      <Grid>
+        <Field label="Package code" hint="Exactly as in Operations, e.g. SAMPLE-POONHILL. One published entry per package.">
+          <Input value={data.packageCode ?? ''} onChange={(e) => set({ packageCode: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40) })} className="font-mono uppercase" disabled={disabled} />
+        </Field>
+        <Field label="Popularity (0–100)" hint="Higher shows first in lists, after featured tours.">
+          <Input type="number" min={0} max={100} value={data.popularity ?? 0} onChange={(e) => set({ popularity: e.target.value === '' ? 0 : Number(e.target.value) })} disabled={disabled} />
+        </Field>
+      </Grid>
+      <TextField label="Short description" value={data.description ?? ''} onChange={(v) => set({ description: v })} max={300} multiline hint="Under the title on the tour page and as the default meta description." disabled={disabled} />
+      <Field label="Highlights" hint="One per line, up to 8. Shown as a checklist on the tour page.">
+        <Textarea rows={4} value={highlights.join('\n')} onChange={(e) => set({ highlights: e.target.value.split('\n').map((x) => x.slice(0, 120)).slice(0, 8) })} onBlur={() => set({ highlights: highlights.map((x) => x.trim()).filter(Boolean) })} disabled={disabled} />
+      </Field>
+      <ImageField label="Main photo" value={data.imageId} onChange={(v) => set({ imageId: v })} folder="tours" aspect="aspect-[4/3]" hint="Landscape, 1600 × 900 px or larger. Without a photo an illustration is shown." disabled={disabled} />
+      <Toggle checked={!!data.featured} onChange={(v) => set({ featured: v })} label="Featured on the homepage" hint="Shown in “Featured tours and activities” while the package is on sale and has open dates." disabled={disabled} />
+      <div>
+        <p className="mb-1.5 text-sm font-semibold text-ink">About the tour</p>
+        <p className="mb-2 text-xs text-ink-faint">The longer story on the tour page, under the highlights.</p>
+        <RichText value={data.body ?? ''} onChange={(v) => set({ body: v })} disabled={disabled} />
+      </div>
+      <details className="rounded-xl border border-line bg-cloud p-4" open={gallery.length > 0}>
+        <summary className="cursor-pointer text-sm font-bold text-ink">Gallery ({gallery.length})</summary>
+        <p className="mt-1 text-xs text-ink-faint">Up to 12 photos, shown on the tour page.</p>
+        <div className="mt-4">
+          <GalleryEditor items={gallery} onChange={(v) => set({ gallery: v })} disabled={disabled} folder="tours" />
+        </div>
+      </details>
+      <details className="rounded-xl border border-line bg-cloud p-4">
+        <summary className="cursor-pointer text-sm font-bold text-ink">SEO & sharing</summary>
+        <div className="mt-4">
+          <SeoFields value={data.seo} onChange={(v) => set({ seo: v })} fallbackTitle={title} fallbackDescription={data.description} path="/tours" disabled={disabled} />
         </div>
       </details>
     </div>

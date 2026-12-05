@@ -240,7 +240,8 @@ describe('product switches', () => {
     expect(p.map((x) => x.code)).toEqual(['FLIGHT_DOMESTIC', 'BUS', 'FLIGHT_INTERNATIONAL', 'ESIM', 'HOTEL', 'TOUR', 'INSURANCE', 'RENTAL']);
     expect(p.find((x) => x.code === 'BUS')).toMatchObject({ available: true, reasonCode: null });
     expect(p.find((x) => x.code === 'HOTEL')).toMatchObject({ available: true, reasonCode: null });
-    expect(p.find((x) => x.code === 'TOUR')).toMatchObject({ available: false, reasonCode: 'NOT_BUILT', reason: 'Coming soon.' });
+    expect(p.find((x) => x.code === 'TOUR')).toMatchObject({ available: true, reasonCode: null });
+    expect(p.find((x) => x.code === 'INSURANCE')).toMatchObject({ available: false, reasonCode: 'NOT_BUILT', reason: 'Coming soon.' });
     const portalCat = (await portal.get('/api/b2b/catalog')).body.products as OfferingView[];
     expect(portalCat).toHaveLength(8);
     const views = (await ops.get('/api/admin/products')).body.products as ProductSwitchView[];

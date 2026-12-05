@@ -35,9 +35,9 @@ An offering is **available** on a channel (consumer site B2C, Business portal B2
 | No supplier open for it | `NO_SUPPLIER` |
 
 Today domestic flights use the configured airlines, buses the configured bus operators, eSIMs the eSIM
-suppliers, international flights the international flight suppliers (6.3) and hotels the hotel suppliers (6.4,
-[hotels.md](hotels.md)); each later milestone adds its own
-supplier lookup.
+suppliers, international flights the international flight suppliers (6.3), hotels the hotel suppliers (6.4,
+[hotels.md](hotels.md)) and tours YatraHyve's own-inventory supplier (6.5, [tours.md](tours.md)), which is
+real inventory rather than a test supplier. Each later milestone adds its own supplier lookup.
 
 **Switches** (Operations → **Products**, `product.manage`, Operations Manager by default):
 - one switch per offering and channel; no row means on for both;
@@ -105,8 +105,8 @@ Passengers can carry a travel document: type (passport), number, issuing country
 
 `renderVoucherPdf` produces a voucher for products without an e-ticket: reference, product, supplier
 reference, travellers, dates, inclusions, the supplier's instructions and contact. Bookings on test
-suppliers carry a banner and a watermark saying they are not valid for travel. No product uses it yet; hotels,
-tours and rentals will.
+suppliers (or sample tour packages) carry a banner and a watermark saying they are not valid for travel.
+Hotels (6.4) and tours (6.5) use it; rentals will.
 
 ## API
 

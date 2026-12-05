@@ -13,7 +13,7 @@ export const OFFERINGS = [
   { code: 'FLIGHT_INTERNATIONAL', productType: 'FLIGHT', label: 'International flights', built: true, milestone: null },
   { code: 'ESIM', productType: 'ESIM', label: 'Travel eSIM', built: true, milestone: null },
   { code: 'HOTEL', productType: 'HOTEL', label: 'Hotels', built: true, milestone: null },
-  { code: 'TOUR', productType: 'TOUR', label: 'Tours and activities', built: false, milestone: '6.5' },
+  { code: 'TOUR', productType: 'TOUR', label: 'Tours and activities', built: true, milestone: null },
   { code: 'INSURANCE', productType: 'INSURANCE', label: 'Travel insurance', built: false, milestone: '6.6' },
   { code: 'RENTAL', productType: 'RENTAL', label: 'Vehicle rentals', built: false, milestone: '6.7' },
 ] as const satisfies readonly { code: string; productType: ProductType; label: string; built: boolean; milestone: string | null }[];

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { PRODUCT_LIFECYCLES, PRODUCT_TYPES, type BookingStatus, type ProductType } from '@yatrahyve/shared';
 import { db, schema, type Tx } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
@@ -114,6 +114,13 @@ export async function expireHolds(now = new Date()): Promise<number> {
           .update(schema.bookingBusSeats)
           .set({ status: 'RELEASED' })
           .where(and(eq(schema.bookingBusSeats.bookingId, c.id), inArray(schema.bookingBusSeats.status, ['PENDING', 'HELD'])));
+        // Tour places on hold (6.5) go back on sale.
+        if (life.product === 'TOUR') {
+          await tx
+            .update(schema.tourAllocations)
+            .set({ status: 'RELEASED', releasedAt: new Date(), updatedAt: new Date() })
+            .where(and(eq(schema.tourAllocations.status, 'HELD'), sql`${schema.tourAllocations.reference} = (select provider_transaction_id from bookings where id = ${c.id})`));
+        }
         // An unconfirmed bank transfer can't be used any more. Finance can still confirm it if the money
         // arrives (it is then refunded).
         await tx

@@ -328,6 +328,22 @@ export const TYPE_SCHEMAS: Record<CmsType, z.ZodTypeAny> = {
       .default(''),
     audience: z.enum(CAMPAIGN_AUDIENCES).optional().default('ALL'),
   }),
+  /** 6.5: a tour or activity page, linked to the bookable package in Operations by its code. */
+  tour: z.object({
+    packageCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{2,39}$/, 'Use the package code from Operations, e.g. POON-HILL-4D'),
+    description: optPlain(300),
+    body: richText.optional().default(''),
+    highlights: z.array(plain(140).pipe(z.string().min(1))).max(10, 'Up to 10 highlights').optional().default([]),
+    imageId,
+    gallery: z
+      .array(z.object({ imageId: z.string().uuid('Pick a gallery photo'), caption: optPlain(140) }))
+      .max(12, 'A gallery holds up to 12 photos')
+      .optional()
+      .default([]),
+    featured: z.boolean().optional().default(false),
+    popularity: z.coerce.number().int().min(0).max(100).optional().default(0),
+    seo,
+  }),
   navigation: z.object({ items: z.array(navItem).max(12) }),
   footer: z.object({
     description: optPlain(400),

@@ -37,7 +37,7 @@ interface U {
   assignedCount: number;
 }
 
-const AREA_LABEL: Record<CmsArea, string> = { homepage: 'Homepage, hero & features', banners: 'Banners', destinations: 'Destinations', routes: 'Routes', articles: 'Travel inspiration', pages: 'Pages', promotions: 'Promotions & email campaigns', coupons: 'Coupons', navigation: 'Navigation', footer: 'Footer', seo: 'SEO' };
+const AREA_LABEL: Record<CmsArea, string> = { homepage: 'Homepage, hero & features', banners: 'Banners', destinations: 'Destinations', tours: 'Tours and activities', routes: 'Routes', articles: 'Travel inspiration', pages: 'Pages', promotions: 'Promotions & email campaigns', coupons: 'Coupons', navigation: 'Navigation', footer: 'Footer', seo: 'SEO' };
 const CAP_LABEL: Record<CmsCapability, string> = { publish: 'Publish & unpublish', approve: 'Approve content', media: 'Upload & manage media', users: 'Manage users & permissions', settings: 'Change CMS settings', activity: 'View activity logs' };
 
 export function UsersPage() {

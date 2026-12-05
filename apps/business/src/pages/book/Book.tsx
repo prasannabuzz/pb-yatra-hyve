@@ -10,6 +10,7 @@ import { EsimBooking } from './EsimBooking';
 import { FlightBooking } from './FlightBooking';
 import { IntlFlightBooking } from './IntlFlightBooking';
 import { HotelBooking } from './HotelBooking';
+import { TourBooking } from './TourBooking';
 
 const SLUG: Record<B2bProductCode, string> = {
   FLIGHT_DOMESTIC: 'flights',
@@ -98,6 +99,8 @@ export function BookPage() {
             <EsimBooking key="esim" />
           ) : current.code === 'HOTEL' ? (
             <HotelBooking key="hotels" />
+          ) : current.code === 'TOUR' ? (
+            <TourBooking key="tours" />
           ) : current.code === 'FLIGHT_INTERNATIONAL' ? (
             <IntlFlightBooking key="international" />
           ) : (

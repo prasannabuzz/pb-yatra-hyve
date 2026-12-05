@@ -22,7 +22,7 @@ describe('products (6.1)', () => {
   it('has a lifecycle for every product type and an offering type that exists', () => {
     for (const p of PRODUCT_TYPES) expect(PRODUCT_LIFECYCLES[p].product).toBe(p);
     for (const o of OFFERINGS) expect(PRODUCT_TYPES).toContain(o.productType);
-    expect(OFFERINGS.filter((o) => o.built).map((o) => o.code)).toEqual(['FLIGHT_DOMESTIC', 'BUS', 'FLIGHT_INTERNATIONAL', 'ESIM', 'HOTEL']);
+    expect(OFFERINGS.filter((o) => o.built).map((o) => o.code)).toEqual(['FLIGHT_DOMESTIC', 'BUS', 'FLIGHT_INTERNATIONAL', 'ESIM', 'HOTEL', 'TOUR']);
   });
 
   it('converts to the paisa', () => {

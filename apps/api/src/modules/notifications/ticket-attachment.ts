@@ -4,6 +4,7 @@ import { renderBusETicket } from '../tickets/bus-eticket-pdf';
 import { renderEsimPdf } from '../tickets/esim-pdf';
 import { renderIntlETicket } from '../tickets/intl-eticket-pdf';
 import { renderHotelVoucher } from '../tickets/hotel-voucher';
+import { renderTourVoucher } from '../tickets/tour-voucher';
 import { registerAttachments } from './notification.service';
 
 /** The e-ticket PDF goes with every TICKET_ISSUED email, rendered fresh at delivery time. */
@@ -33,4 +34,13 @@ registerAttachments('HOTEL_CONFIRMED', async (ctx, o) => {
   if (row.productType !== 'HOTEL') return undefined;
   const b = await toCustomerSummary(ctx, row);
   return [{ filename: `YatraHyve-Hotel-${b.reference}.pdf`, content: await renderHotelVoucher(b), contentType: 'application/pdf' }];
+});
+
+/** Tours (6.5): the tour voucher goes with the "tour confirmed" email. */
+registerAttachments('TOUR_CONFIRMED', async (ctx, o) => {
+  if (!o.bookingId) return undefined;
+  const row = await getBookingById(o.bookingId);
+  if (row.productType !== 'TOUR') return undefined;
+  const b = await toCustomerSummary(ctx, row);
+  return [{ filename: `YatraHyve-Tour-${b.reference}.pdf`, content: await renderTourVoucher(b), contentType: 'application/pdf' }];
 });

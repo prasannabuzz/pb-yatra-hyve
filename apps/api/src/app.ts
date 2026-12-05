@@ -15,6 +15,7 @@ import { busRoutes } from './routes/bus.routes';
 import { esimRoutes } from './routes/esim.routes';
 import { intlFlightRoutes } from './routes/intl-flights.routes';
 import { hotelRoutes } from './routes/hotels.routes';
+import { tourRoutes } from './routes/tours.routes';
 import { couponRoutes } from './routes/coupons.routes';
 import { adminRoutes } from './routes/admin.routes';
 import { b2bAuthRoutes } from './routes/agencies.routes';
@@ -78,6 +79,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', esimRoutes());
   app.use('/api', intlFlightRoutes());
   app.use('/api', hotelRoutes());
+  app.use('/api', tourRoutes());
   app.use('/api', couponRoutes());
   app.use('/api', supportRoutes());
   app.use('/api', publicProductRoutes());

@@ -22,7 +22,7 @@ export const CMS_ROLE_LABELS: Record<CmsRole | 'SUPER_ADMIN', string> = {
 };
 
 /** Content areas a role may edit. */
-export const CMS_AREAS = ['homepage', 'banners', 'destinations', 'routes', 'articles', 'pages', 'promotions', 'coupons', 'navigation', 'footer', 'seo'] as const;
+export const CMS_AREAS = ['homepage', 'banners', 'destinations', 'tours', 'routes', 'articles', 'pages', 'promotions', 'coupons', 'navigation', 'footer', 'seo'] as const;
 export type CmsArea = (typeof CMS_AREAS)[number];
 
 /** Actions beyond editing. */
@@ -44,7 +44,7 @@ export type CmsPermissionMatrix = Record<CmsRole, CmsRolePolicy>;
 export const CMS_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED'] as const;
 export type CmsStatus = (typeof CMS_STATUSES)[number];
 
-export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'faq', 'promotion', 'coupon', 'campaign', 'navigation', 'footer'] as const;
+export const CMS_TYPES = ['homepage', 'hero', 'banner', 'destination', 'route', 'article', 'feature', 'page', 'faq', 'promotion', 'coupon', 'campaign', 'navigation', 'footer', 'tour'] as const;
 export type CmsType = (typeof CMS_TYPES)[number];
 
 export const CMS_SINGLETONS: CmsType[] = ['homepage', 'navigation', 'footer'];
@@ -65,6 +65,7 @@ export const CMS_TYPE_AREA: Record<CmsType, CmsArea> = {
   campaign: 'promotions',
   navigation: 'navigation',
   footer: 'footer',
+  tour: 'tours',
 };
 
 export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
@@ -82,6 +83,7 @@ export const CMS_TYPE_LABELS: Record<CmsType, { one: string; many: string }> = {
   campaign: { one: 'Email campaign', many: 'Email campaigns' },
   navigation: { one: 'Navigation', many: 'Navigation' },
   footer: { one: 'Footer', many: 'Footer' },
+  tour: { one: 'Tour page', many: 'Tours and activities' },
 };
 
 /** Types with a public URL slug. */
@@ -90,7 +92,7 @@ export const CMS_SLUG_TYPES: CmsType[] = ['article', 'page', 'destination'];
 /** Page slugs that would shadow customer-app routes. */
 export const RESERVED_PAGE_SLUGS = [
   'flights', 'checkout', 'booking', 'ticket', 'manage', 'status', 'help', 'login', 'register', 'forgot-password', 'account', 'pay',
-  'inspiration', 'offers', 'destinations', 'blog', 'faq', 'bus', 'support', 'unsubscribe', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
+  'inspiration', 'offers', 'destinations', 'tours', 'hotels', 'blog', 'faq', 'bus', 'support', 'unsubscribe', 'cms-preview', 'preview', 'design-preview', 'api', 'admin', 'cms', 'sitemap.xml', 'robots.txt', 'assets', 'media',
 ];
 
 export const ARTICLE_CATEGORIES = ['Travel Guides', 'Destination Guides', 'Travel Tips', 'Nepal Tourism', 'Travel News'] as const;
@@ -170,7 +172,7 @@ export interface HomeSection {
   title?: string;
   subtitle?: string;
 }
-export const HOME_SECTION_KEYS = ['trust', 'banners', 'campaigns', 'seasonal', 'recommended', 'routes', 'busRoutes', 'destinations', 'howItWorks', 'inspiration', 'whyChoose', 'support'] as const;
+export const HOME_SECTION_KEYS = ['trust', 'banners', 'campaigns', 'seasonal', 'recommended', 'tours', 'routes', 'busRoutes', 'destinations', 'howItWorks', 'inspiration', 'whyChoose', 'support'] as const;
 export type HomeSectionKey = (typeof HOME_SECTION_KEYS)[number];
 export const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
   trust: 'Trust strip',
@@ -178,6 +180,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
   campaigns: 'Campaigns (promotions)',
   seasonal: 'Seasonal campaign',
   recommended: 'Recommended trips',
+  tours: 'Featured tours and activities',
   routes: 'Popular flight routes',
   busRoutes: 'Popular bus routes',
   destinations: 'Popular destinations',
@@ -342,6 +345,22 @@ export interface FooterData {
   paymentMethods: { name: string; imageId?: string | null }[];
 }
 
+/**
+ * A tour or activity's page content (6.5). The bookable package (itinerary, departures, prices) lives in Operations;
+ * this entry adds the marketing text and photos, linked by the package code. `featured` puts it on the homepage.
+ */
+export interface TourPageData {
+  packageCode: string;
+  description?: string;
+  body?: string;
+  highlights?: string[];
+  imageId?: string | null;
+  gallery?: GalleryImage[];
+  featured?: boolean;
+  popularity?: number;
+  seo?: SeoFields;
+}
+
 export interface CmsTypeData {
   homepage: HomepageData;
   hero: HeroData;
@@ -357,6 +376,7 @@ export interface CmsTypeData {
   campaign: CampaignData;
   navigation: NavigationData;
   footer: FooterData;
+  tour: TourPageData;
 }
 
 /** Resolved image as served to the customer app. */

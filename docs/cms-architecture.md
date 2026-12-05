@@ -88,6 +88,7 @@ Uploads go to the `media` volume (`MEDIA_STORAGE_DIR`). To use object storage, i
 | Announcement bar or campaign | Promotions (choose where it appears; link the coupon it advertises) |
 | Promo codes | Coupons → New coupon, submit for review; someone else approves and publishes. Tick *List on the Offers page* to show it at `/offers` |
 | Destinations | Destinations: country, region, city, short description, page text, gallery (up to 12 photos), popularity 0–100, featured, SEO. Each published destination has a page at `/destinations/<url>`; guides and articles with the same airport are listed on it automatically |
+| Tours and activities | Tours and activities (6.5): a `tour` entry per package, linked by the package code from Operations, with short description, highlights, page text, main photo, gallery (up to 12), popularity, **Featured on the homepage** and SEO. Dates, prices and the itinerary stay in Operations. Featured packages that are on sale with open dates show in the homepage section *Featured tours and activities*; see [tours.md](tours.md) |
 | Route cards, recommended trips | Popular routes (airports come from the airline network). Tick **Recommended trip** (optional badge) to show it under Homepage → Recommended trips |
 | Seasonal campaign | Promotions → placement **Homepage — seasonal campaign**, with show from/until. The top one shows as a wide band with its end date |
 | Bus search on the homepage, bus route cards | Hero → Search (offer bus search, tab open first) · Routes → Travel by **Bus** (cities come from the open bus suppliers) · Homepage → Sections → Popular bus routes. See [buses.md](buses.md#homepage-25) |
@@ -106,7 +107,7 @@ Display settings (Active, order, show-from/until) apply immediately because they
 ## 7. Known limits and follow-ups
 
 - **4.3 upgrade:** on the first start after 4.3, existing destinations get a URL from their title, and the questions inside the `faqs` page become FAQ entries (category *General*, live if the page was) with the page switched to *Show the FAQ library*. Each change is in the entry's History. Re-categorise the FAQs afterwards.
-- **New homepage sections** (*Seasonal campaign*, *Recommended trips*) are not added to an existing homepage layout automatically: add them in Homepage → Sections. Empty sections never show.
+- **New homepage sections** (*Seasonal campaign*, *Recommended trips*) are not added to an existing homepage layout automatically: add them in Homepage → Sections. Empty sections never show. From 6.5, sections added later (*Featured tours and activities*) are appended to a stored layout automatically (enabled), so they can be reordered or hidden there.
 
 - **Legal copy:** the Terms, Privacy, Cancellation and Refund pages were seeded from the one-line statements the site already made. Have them reviewed before launch.
 - **Contact details** are still the placeholders the site used before (`01-5970000`, `support@yatrahyve.com.np`); update them in CMS → Footer.

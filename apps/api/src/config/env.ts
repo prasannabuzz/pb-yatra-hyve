@@ -107,6 +107,14 @@ const EnvSchema = z.object({
   /** How long an unpaid hotel booking waits for payment (the rate is checked again before booking). */
   HOTEL_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
 
+  // ---------- Tours and activities (6.5) ----------
+  /** YatraHyve's own tour inventory (real: packages and departures managed in Operations). */
+  TOURS_ENABLED: bool(true),
+  /** How long places on a departure are held while the customer pays. */
+  TOUR_HOLD_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
+  /** Create sample packages (marked as samples) on an empty database. Ignored in production, where it never runs. */
+  TOURS_SAMPLE_DATA: bool(true),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

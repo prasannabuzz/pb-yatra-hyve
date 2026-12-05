@@ -16,6 +16,7 @@ import { AppError } from '../../core/errors';
 import { getBookingByRef, toSummary, type BookingRow } from '../bookings/booking-view';
 import { invoicesForBooking } from '../finance/invoices.service';
 import { hotelLabels } from '../hotels/hotels.service';
+import { tourLabels } from '../tours/tours.service';
 
 /**
  * YatraHyve Business booking engine (5.2). Searching, booking, paying and cancelling reuse the consumer
@@ -139,7 +140,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
   for (const r of byStatus) stages[bookingStage(r.status as BookingStatus)] += r.n;
 
   const ids = rows.map((r) => r.id);
-  const [segments, trips, passengers, names, esims, stays] = ids.length
+  const [segments, trips, passengers, names, esims, stays, tours] = ids.length
     ? await Promise.all([
         db()
           .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, date: schema.bookingSegments.departureDate, direction: schema.bookingSegments.direction, segmentIndex: schema.bookingSegments.segmentIndex })
@@ -157,8 +158,9 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
         userNames(rows.map((r) => r.agencyUserId)),
         db().select({ bookingId: schema.bookingEsims.bookingId, destination: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(inArray(schema.bookingEsims.bookingId, ids)),
         hotelLabels(ids),
+        tourLabels(ids),
       ])
-    : [[], [], [], new Map<string, string>(), [], new Map<string, { label: string; checkIn: string }>()];
+    : [[], [], [], new Map<string, string>(), [], new Map<string, { label: string; checkIn: string }>(), new Map<string, { label: string; date: string }>()];
   const items: B2bBookingListItem[] = rows.map((b) => {
     const product = b.productType as ProductType;
     const status = b.status as BookingStatus;
@@ -167,7 +169,8 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
     const pax = passengers.filter((p) => p.bookingId === b.id);
     const esim = esims.find((e) => e.bookingId === b.id);
     const stay = stays.get(b.id);
-    const route = stay ? stay.label : esim ? `eSIM · ${esim.destination}` : trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
+    const tour = tours.get(b.id);
+    const route = tour ? tour.label : stay ? stay.label : esim ? `eSIM · ${esim.destination}` : trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
     return {
       reference: b.reference,
       productType: product,
@@ -176,7 +179,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
       stage: bookingStage(status),
       pnr: b.pnr,
       route,
-      travelDate: stay?.checkIn ?? trip?.date ?? out?.first.date ?? null,
+      travelDate: tour?.date ?? stay?.checkIn ?? trip?.date ?? out?.first.date ?? null,
       leadPassenger: pax[0] ? `${pax[0].firstName} ${pax[0].lastName}` : null,
       passengers: pax.length,
       customer: { name: b.contactName, email: b.contactEmail, phone: b.contactPhone },

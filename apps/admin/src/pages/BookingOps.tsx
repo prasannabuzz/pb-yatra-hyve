@@ -25,7 +25,7 @@ import { useAdmin } from '../context';
 import { MessageCustomerDrawer, TicketChips } from './Support';
 import { Btn, DataTable, EmptyNote, ErrorNote, Loading, PageHeader, Pagination, Panel, SelectSm, Status, Table, Tabs, type Column } from '../ui';
 
-export const supplierWord = (p: ProductType | undefined) => (p === 'BUS' ? 'operator' : p === 'ESIM' ? 'eSIM supplier' : p === 'HOTEL' ? 'hotel supplier' : 'airline');
+export const supplierWord = (p: ProductType | undefined) => (p === 'BUS' ? 'operator' : p === 'ESIM' ? 'eSIM supplier' : p === 'HOTEL' ? 'hotel supplier' : p === 'TOUR' ? 'tour operator' : 'airline');
 
 // ---------------------------------------------------------------- bus itinerary
 
@@ -278,7 +278,7 @@ const cancellationColumns = (status: CancellationStatus, onMessage?: (r: Cancell
       r.travel ? (
         <span>
           <span className="font-semibold">
-            {r.travel.stay ? `${r.travel.stay.hotel}, ${r.travel.stay.city}` : `${r.travel.originName ?? r.travel.origin} ${r.travel.roundTrip ? '⇄' : '→'} ${r.travel.destinationName ?? r.travel.destination}`}
+            {r.travel.stay ? `${r.travel.stay.hotel}, ${r.travel.stay.city}` : r.travel.tour ? `${r.travel.tour.title}, ${r.travel.tour.destination}` : `${r.travel.originName ?? r.travel.origin} ${r.travel.roundTrip ? '⇄' : '→'} ${r.travel.destinationName ?? r.travel.destination}`}
           </span>
           <span className="block text-xs text-ink-faint">{r.travel.carrier}</span>
         </span>

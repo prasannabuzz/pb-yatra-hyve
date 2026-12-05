@@ -25,6 +25,7 @@ import { esimBookingSchema, esimSearchSchema } from './esim.routes';
 import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelection, searchEsimPackages } from '../modules/esim/esim.service';
 import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlSearchSchema, reserveIntlBooking, searchIntlFlights } from '../modules/intl-flights/intl-flights.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
+import { createTourBooking, listTours, quoteTour, tourBookingSchema, tourBySlug, tourListSchema, tourQuoteSchema } from '../modules/tours/tours.service';
 import { checkHotelRate, createHotelBooking, hotelBookingSchema, hotelDestinations, hotelRates, hotelSearchSchema, searchHotels } from '../modules/hotels/hotels.service';
 
 /**
@@ -67,6 +68,9 @@ const intlBooking = intlBookingSchema.omit({ couponCode: true }).extend(agencyCu
 
 /** Hotels (6.4): lead guests per room; a saved customer is the contact. No consumer coupons. */
 const hotelBooking = hotelBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
+
+/** Tours (6.5): travellers by name (children with their age); a saved customer is the contact. No consumer coupons. */
+const tourBooking = tourBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
 
 /** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
 async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
@@ -379,6 +383,51 @@ export function b2bBookingRoutes(): Router {
       const booking = await createHotelBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'HOTEL', rooms: body.rooms.length, customerId: customer?.id ?? null });
+      res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
+    }),
+  );
+
+  // ---------------- tours and activities (6.5)
+  r.get(
+    '/tours',
+    book,
+    requireOffering('TOUR', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await listTours(req.ctx, parse(tourListSchema, req.query), sale(req)));
+    }),
+  );
+  r.get(
+    '/tours/:slug',
+    book,
+    requireOffering('TOUR', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json({ tour: await tourBySlug(req.ctx, String(req.params.slug), sale(req)) });
+    }),
+  );
+  /** A party's price with the agency's commission and markup. */
+  r.post(
+    '/tours/quote',
+    book,
+    requireOffering('TOUR', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json({ quote: await quoteTour(req.ctx, parse(tourQuoteSchema, req.body), sale(req)) });
+    }),
+  );
+  r.post(
+    '/tours/bookings',
+    book,
+    requireOffering('TOUR', 'B2B'),
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const { customerId, saveCustomer, ...body } = parse(tourBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createTourBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'TOUR', travellers: body.travellers.length, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
     }),
   );

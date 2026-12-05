@@ -7,6 +7,7 @@ import { loadBusDetails } from '../buses/bus.service';
 import { loadEsimDetails } from '../esim/esim.service';
 import { loadIntlDetails } from '../intl-flights/intl-flights.service';
 import { loadHotelDetails } from '../hotels/hotels.service';
+import { loadTourDetails } from '../tours/tours.service';
 import { documentView } from './travel-documents';
 
 export type BookingRow = typeof schema.bookings.$inferSelect;
@@ -95,7 +96,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
   const [sent] = await db()
     .select({ id: schema.notifications.id })
     .from(schema.notifications)
-    .where(and(eq(schema.notifications.bookingId, b.id), inArray(schema.notifications.template, ['TICKET_ISSUED', 'ESIM_DELIVERED', 'HOTEL_CONFIRMED']), eq(schema.notifications.status, 'SENT')))
+    .where(and(eq(schema.notifications.bookingId, b.id), inArray(schema.notifications.template, ['TICKET_ISSUED', 'ESIM_DELIVERED', 'HOTEL_CONFIRMED', 'TOUR_CONFIRMED']), eq(schema.notifications.status, 'SENT')))
     .limit(1);
   const provider = ctx.airlines.all().find((p) => p.code === b.provider);
   const product = b.productType as ProductType;
@@ -104,6 +105,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
   const esim = product === 'ESIM' ? await loadEsimDetails(b.id, { reveal: !!opts.revealEsim }) : null;
   const intlFlight = await loadIntlDetails(ctx, b);
   const hotel = await loadHotelDetails(b);
+  const tour = await loadTourDetails(b);
   const intlSupplier = intlFlight ? ctx.intlFlights.all().find((p) => p.code === b.provider) : undefined;
   const [agency] = b.agencyId
     ? await db().select({ code: schema.agencies.code, name: schema.agencies.legalName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId))
@@ -184,6 +186,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
     bus,
     esim,
     hotel,
+    tour,
     intlFlight,
     capabilities: provider?.capabilities ??
       (intlSupplier && {

@@ -19,6 +19,7 @@ export const NOTIFICATION_EVENTS = [
   'ESIM_DELIVERED',
   'ESIM_DELIVERY_DELAYED',
   'HOTEL_CONFIRMED',
+  'TOUR_CONFIRMED',
   'BOOKING_CANCELLED',
   'REFUND_UPDATE',
   'TRAVEL_REMINDER',
@@ -84,6 +85,12 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'The hotel supplier confirms a paid hotel booking. The hotel voucher PDF is attached to emails.',
     audience: 'customer',
     variables: { ...BOOKING_VARS, pnr: 'HTL-4471902', itinerary: 'Hotel Yak & Yeti, Kathmandu: 2026-12-18 to 2026-12-21 (3 nights), Deluxe Room, Breakfast included, 1 room' },
+  },
+  TOUR_CONFIRMED: {
+    label: 'Tour confirmed',
+    trigger: 'A paid tour or activity booking is confirmed on its departure. The tour voucher PDF is attached to emails.',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: 'TR-7Q4K2M', itinerary: 'Sarangkot Sunrise and Old Pokhara (Pokhara): 2026-12-18 at 05:00, 2 adults, 1 child' },
   },
   BOOKING_CANCELLED: { label: 'Booking cancelled', trigger: 'A booking is cancelled', audience: 'customer', variables: BOOKING_VARS },
   REFUND_UPDATE: {

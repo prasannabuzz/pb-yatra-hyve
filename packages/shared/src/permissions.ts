@@ -38,11 +38,12 @@ export interface PermissionDef {
   sensitive?: boolean;
 }
 
-const CMS_AREA_CODES = ['homepage', 'banners', 'destinations', 'routes', 'articles', 'pages', 'promotions', 'coupons', 'navigation', 'footer', 'seo'] as const;
+const CMS_AREA_CODES = ['homepage', 'banners', 'destinations', 'tours', 'routes', 'articles', 'pages', 'promotions', 'coupons', 'navigation', 'footer', 'seo'] as const;
 const CMS_AREA_LABELS: Record<(typeof CMS_AREA_CODES)[number], string> = {
   homepage: 'Edit homepage layout & hero',
   banners: 'Edit banners',
   destinations: 'Edit destinations',
+  tours: 'Edit tour and activity pages',
   routes: 'Edit popular routes',
   articles: 'Edit articles & guides',
   pages: 'Edit static pages & FAQs',
@@ -79,6 +80,7 @@ export const PERMISSIONS = [
 
   { code: 'supplier.view', audience: 'STAFF', group: 'Suppliers', label: 'View suppliers and integration health' },
   { code: 'supplier.manage', audience: 'STAFF', group: 'Suppliers', label: 'Configure suppliers and credentials' },
+  { code: 'tour.manage', audience: 'STAFF', group: 'Suppliers', label: 'Create and edit tour packages, departures and prices' },
   { code: 'product.manage', audience: 'STAFF', group: 'Suppliers', label: 'Switch products on or off for the consumer site and the Business portal' },
 
   { code: 'finance.ledger.view', audience: 'STAFF', group: 'Finance', label: 'View ledgers, wallets and statements' },
@@ -169,7 +171,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage', 'tour.manage'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,
@@ -199,7 +201,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'SUPPLIER_MANAGER', name: 'Supplier Manager', audience: 'STAFF', system: true,
     description: 'Manages suppliers, integrations and their health.',
-    permissions: [...OPS_READ, 'supplier.view', 'supplier.manage', 'integration.logs.view', 'system.view'],
+    permissions: [...OPS_READ, 'supplier.view', 'supplier.manage', 'tour.manage', 'integration.logs.view', 'system.view'],
   },
   {
     code: 'REPORTING_ANALYST', name: 'Reporting Analyst', audience: 'STAFF', system: true,
@@ -209,7 +211,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'MARKETING_MANAGER', name: 'Marketing Manager', audience: 'STAFF', system: true,
     description: 'Runs campaigns, banners and promotions in the CMS.',
-    permissions: ['cms.access', 'cms.area.banners', 'cms.area.promotions', 'cms.area.coupons', 'cms.area.articles', 'cms.area.seo', 'cms.content.edit_any', 'cms.media', 'cms.activity'],
+    permissions: ['cms.access', 'cms.area.banners', 'cms.area.tours', 'cms.area.promotions', 'cms.area.coupons', 'cms.area.articles', 'cms.area.seo', 'cms.content.edit_any', 'cms.media', 'cms.activity'],
   },
   {
     code: 'CMS_ADMIN', name: 'CMS Administrator', audience: 'STAFF', system: true,
@@ -219,12 +221,12 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'CONTENT_MANAGER', name: 'Content Manager', audience: 'STAFF', system: true,
     description: 'Manages site content sections.',
-    permissions: ['cms.access', 'cms.area.homepage', 'cms.area.destinations', 'cms.area.routes', 'cms.area.pages', 'cms.area.articles', 'cms.area.navigation', 'cms.area.footer', 'cms.content.edit_any', 'cms.media', 'cms.activity'],
+    permissions: ['cms.access', 'cms.area.homepage', 'cms.area.destinations', 'cms.area.tours', 'cms.area.routes', 'cms.area.pages', 'cms.area.articles', 'cms.area.navigation', 'cms.area.footer', 'cms.content.edit_any', 'cms.media', 'cms.activity'],
   },
   {
     code: 'CONTENT_EDITOR', name: 'Content Editor', audience: 'STAFF', system: true,
     description: 'Writes content; edits only their own or assigned items.',
-    permissions: ['cms.access', 'cms.area.destinations', 'cms.area.routes', 'cms.area.pages', 'cms.area.articles', 'cms.media'],
+    permissions: ['cms.access', 'cms.area.destinations', 'cms.area.tours', 'cms.area.routes', 'cms.area.pages', 'cms.area.articles', 'cms.media'],
   },
   {
     code: 'SEO_MANAGER', name: 'SEO Manager', audience: 'STAFF', system: true,

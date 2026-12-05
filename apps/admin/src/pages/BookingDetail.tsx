@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { BedDouble, Bus, Download, ScrollText, Smartphone } from 'lucide-react';
+import { BedDouble, Bus, Mountain, Download, ScrollText, Smartphone } from 'lucide-react';
 import { CABIN_LABELS, formatDuration, NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type EsimUsageView, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
@@ -67,7 +67,7 @@ export function BookingDetailPage() {
   const paid = d.payments.find((p) => p.status === 'SUCCESS');
   const isBus = b.productType === 'BUS' && !!b.bus;
   const supplier = supplierWord(b.productType);
-  const route = b.hotel ? `${b.hotel.hotelName}, ${b.hotel.city} · ${b.hotel.checkIn} → ${b.hotel.checkOut} · ${b.hotel.rooms.length} room${b.hotel.rooms.length === 1 ? '' : 's'}` : b.esim ? `eSIM · ${b.esim.quantity} × ${b.esim.packageTitle} · ${b.esim.destinationName}` : isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
+  const route = b.tour ? `${b.tour.title} · ${b.tour.departureDate} ${b.tour.startTime} · ${b.tour.travellers.length} traveller${b.tour.travellers.length === 1 ? '' : 's'}` : b.hotel ? `${b.hotel.hotelName}, ${b.hotel.city} · ${b.hotel.checkIn} → ${b.hotel.checkOut} · ${b.hotel.rooms.length} room${b.hotel.rooms.length === 1 ? '' : 's'}` : b.esim ? `eSIM · ${b.esim.quantity} × ${b.esim.packageTitle} · ${b.esim.destinationName}` : isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
 
   return (
     <div className="space-y-4">
@@ -93,12 +93,17 @@ export function BookingDetailPage() {
                 <Smartphone className="h-4 w-4" /> eSIM{b.esim.testInventory ? ' · test' : ''}
               </span>
             )}
+            {b.tour && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700 ring-1 ring-sky-200">
+                <Mountain className="h-4 w-4" /> Tour{b.tour.sample ? ' · sample' : ''}
+              </span>
+            )}
             {b.hotel && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700 ring-1 ring-sky-200">
                 <BedDouble className="h-4 w-4" /> Hotel{b.hotel.testInventory ? ' · test' : ''}
               </span>
             )}
-            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : b.hotel ? 'Hotel confirmation' : b.esim ? 'Supplier order' : 'PNR'} {b.pnr}</span>}
+            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : b.hotel ? 'Hotel confirmation' : b.tour ? 'Tour confirmation' : b.esim ? 'Supplier order' : 'PNR'} {b.pnr}</span>}
             {can('audit.view') && (
               <Link to={`/audit?entityType=booking&entityId=${d.internal.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-sm font-semibold text-ink hover:bg-mist">
                 <ScrollText className="h-4 w-4" /> Audit trail
@@ -139,7 +144,7 @@ export function BookingDetailPage() {
           )}
           {can('booking.ticketing.retry') && b.status === 'TICKETING_FAILED' && (
             <Btn loading={busy === 'Retry ticketing'} onClick={() => act('Retry ticketing', `/bookings/${b.reference}/retry-ticketing`)}>
-              {b.esim ? 'Retry eSIM delivery (lookup first)' : b.hotel ? 'Retry hotel confirmation (lookup first)' : 'Retry ticketing (lookup first)'}
+              {b.esim ? 'Retry eSIM delivery (lookup first)' : b.hotel ? 'Retry hotel confirmation (lookup first)' : b.tour ? 'Retry place confirmation (lookup first)' : 'Retry ticketing (lookup first)'}
             </Btn>
           )}
           {can('refund.initiate') && paid && ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'].includes(b.status) && (
@@ -175,6 +180,7 @@ export function BookingDetailPage() {
       {b.esim && <EsimOpsPanel b={b} e={b.esim} />}
       {b.intlFlight && <IntlOpsPanel f={b.intlFlight} status={b.status} />}
       {b.hotel && <HotelOpsPanel h={b.hotel} />}
+      {b.tour && <TourOpsPanel t={b.tour} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
@@ -236,7 +242,7 @@ export function BookingDetailPage() {
           </div>
         </Panel>
         {b.passengers.length > 0 && (
-        <Panel title={b.hotel ? 'Lead guests' : 'Passengers & tickets'}>
+        <Panel title={b.hotel ? 'Lead guests' : b.tour ? 'Travellers' : 'Passengers & tickets'}>
           <Table head={['Name', 'Type', 'Gender', 'Nat.', 'Ticket(s)']}>
             {b.passengers.map((p) => (
               <tr key={p.id}>
@@ -508,6 +514,60 @@ function HotelOpsPanel({ h }: { h: NonNullable<BookingSummary['hotel']> }) {
       {h.specialRequests && <p className="mt-2 text-sm text-ink-soft">Requests: {h.specialRequests}</p>}
       <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-ink-soft">
         {h.cancellation.summary.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** Tour (6.5): our own place allocation, the departure, travellers and cancellation terms. */
+function TourOpsPanel({ t }: { t: NonNullable<BookingSummary['tour']> }) {
+  return (
+    <Panel title="Tour" subtitle="Places are held at booking and confirmed straight after payment. A retry looks the allocation up by our reference first, so places are never taken twice.">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
+        <dt className="text-ink-soft">Package</dt>
+        <dd>
+          <Link to="/tours" className="text-brand-700 hover:underline">
+            {t.title}
+          </Link>{' '}
+          <span className="font-mono text-xs text-ink-faint">{t.packageCode}</span>
+          {t.sample ? ' · sample' : ''}
+        </dd>
+        <dt className="text-ink-soft">Operator</dt>
+        <dd>
+          {t.operatorName}
+          {t.operatorPhone ? ` · ${t.operatorPhone}` : ''}
+        </dd>
+        <dt className="text-ink-soft">Departure</dt>
+        <dd>
+          {t.departureDate} {t.startTime}
+          {t.endDate !== t.departureDate ? ` → ${t.endDate}` : ''} · {t.durationLabel}
+        </dd>
+        <dt className="text-ink-soft">Meeting point</dt>
+        <dd>{t.meetingPoint}</dd>
+        <dt className="text-ink-soft">Party</dt>
+        <dd>
+          {t.adults} adult{t.adults === 1 ? '' : 's'}
+          {t.children ? `, ${t.children} child${t.children === 1 ? '' : 'ren'}` : ''}
+          {t.guide ? ' · private guide' : ''}
+        </dd>
+        <dt className="text-ink-soft">Allocation</dt>
+        <dd className="font-mono text-xs">{t.allocationReference ?? '—'}</dd>
+        <dt className="text-ink-soft">Confirmed</dt>
+        <dd>{t.confirmedAt ? dt(t.confirmedAt) : '—'}</dd>
+        <dt className="text-ink-soft">Cancelled</dt>
+        <dd>{t.cancelledAt ? dt(t.cancelledAt) : '—'}</dd>
+      </dl>
+      <ul className="mt-4 space-y-1 text-sm">
+        {t.travellers.map((x, i) => (
+          <li key={i} className="rounded-lg bg-mist px-3 py-1.5">
+            {x.name} · {x.type === 'CHILD' ? `child${x.age !== null ? `, ${x.age}` : ''}` : 'adult'}
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-ink-soft">
+        {t.cancellation.summary.map((l) => (
           <li key={l}>{l}</li>
         ))}
       </ul>

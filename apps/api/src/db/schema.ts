@@ -1106,6 +1106,181 @@ export const bookingHotels = pgTable(
   ],
 );
 
+/**
+ * Tours and activities (6.5): a package YatraHyve sells, run by YatraHyve or a partner operator, managed in
+ * Operations. Marketing text and photos come from the CMS (`tour` entries with the package code).
+ */
+export const tourPackages = pgTable(
+  'tour_packages',
+  {
+    id: id(),
+    code: varchar('code', { length: 40 }).notNull(),
+    slug: varchar('slug', { length: 120 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    category: varchar('category', { length: 12 }).notNull(),
+    destination: varchar('destination', { length: 80 }).notNull(),
+    region: varchar('region', { length: 80 }),
+    country: varchar('country', { length: 2 }).notNull().default('NP'),
+    durationDays: integer('duration_days').notNull(),
+    /** Activities of a few hours (then `duration_days` is 1). */
+    durationHours: integer('duration_hours'),
+    difficulty: varchar('difficulty', { length: 12 }),
+    summary: varchar('summary', { length: 400 }).notNull(),
+    operatorKind: varchar('operator_kind', { length: 8 }).notNull(),
+    operatorName: varchar('operator_name', { length: 120 }).notNull(),
+    operatorPhone: varchar('operator_phone', { length: 40 }),
+    operatorEmail: varchar('operator_email', { length: 120 }),
+    meetingPoint: varchar('meeting_point', { length: 300 }).notNull(),
+    startTime: varchar('start_time', { length: 5 }).notNull(),
+    minAge: integer('min_age').notNull().default(0),
+    maxTravellers: integer('max_travellers').notNull().default(12),
+    /** [{ day, title, description, overnight, meals }]. */
+    itinerary: jsonb('itinerary').notNull(),
+    inclusions: jsonb('inclusions').notNull(),
+    exclusions: jsonb('exclusions').notNull(),
+    guideAvailable: boolean('guide_available').notNull().default(false),
+    /** A private guide for the booking, NPR, when offered. */
+    guidePrice: numeric('guide_price', { precision: 12, scale: 2, mode: 'number' }),
+    guideNote: varchar('guide_note', { length: 300 }),
+    cancelFreeDays: integer('cancel_free_days').notNull(),
+    cancelChargePercent: integer('cancel_charge_percent').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+    /** Sample packages are test inventory, never created in production. */
+    sample: boolean('sample').notNull().default(false),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_packages_code_uq').on(t.code),
+    uniqueIndex('tour_packages_slug_uq').on(t.slug),
+    index('tour_packages_status_idx').on(t.status),
+    check('tour_packages_category_chk', sql`${t.category} in ('TOUR','TREK','ADVENTURE','EXPERIENCE')`),
+    check('tour_packages_status_chk', sql`${t.status} in ('DRAFT','PUBLISHED','ARCHIVED')`),
+    check('tour_packages_operator_chk', sql`${t.operatorKind} in ('OWN','PARTNER')`),
+    check('tour_packages_duration_chk', sql`${t.durationDays} between 1 and 60 and (${t.durationHours} is null or ${t.durationHours} between 1 and 24)`),
+    check('tour_packages_cancel_chk', sql`${t.cancelFreeDays} between 0 and 90 and ${t.cancelChargePercent} between 0 and 100`),
+    check('tour_packages_travellers_chk', sql`${t.maxTravellers} between 1 and 12 and ${t.minAge} between 0 and 80`),
+  ],
+);
+
+/** A dated departure of a package: capacity and prices (NPR, what YatraHyve charges before the pricing rules). */
+export const tourDepartures = pgTable(
+  'tour_departures',
+  {
+    id: id(),
+    packageId: uuid('package_id')
+      .notNull()
+      .references(() => tourPackages.id, { onDelete: 'cascade' }),
+    departureDate: date('departure_date').notNull(),
+    startTime: varchar('start_time', { length: 5 }).notNull(),
+    capacity: integer('capacity').notNull(),
+    adultPrice: numeric('adult_price', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    /** Null: children aren't taken on this departure. */
+    childPrice: numeric('child_price', { precision: 12, scale: 2, mode: 'number' }),
+    /** From this many travellers, every adult pays `group_adult_price`. */
+    groupMinSize: integer('group_min_size'),
+    groupAdultPrice: numeric('group_adult_price', { precision: 12, scale: 2, mode: 'number' }),
+    status: varchar('status', { length: 10 }).notNull().default('OPEN'),
+    note: varchar('note', { length: 300 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_departures_slot_uq').on(t.packageId, t.departureDate, t.startTime),
+    index('tour_departures_date_idx').on(t.departureDate),
+    check('tour_departures_status_chk', sql`${t.status} in ('OPEN','CLOSED','CANCELLED')`),
+    check('tour_departures_capacity_chk', sql`${t.capacity} between 1 and 500`),
+    check('tour_departures_price_chk', sql`${t.adultPrice} > 0 and (${t.childPrice} is null or ${t.childPrice} >= 0)`),
+    check('tour_departures_group_chk', sql`(${t.groupMinSize} is null) = (${t.groupAdultPrice} is null) and (${t.groupMinSize} is null or ${t.groupMinSize} >= 2)`),
+  ],
+);
+
+/**
+ * Places on a departure, by the booking's reference with the supplier (the own-inventory supplier's ledger). Held
+ * places count until `held_until`; confirmed places always count; released and cancelled ones don't.
+ */
+export const tourAllocations = pgTable(
+  'tour_allocations',
+  {
+    id: id(),
+    departureId: uuid('departure_id')
+      .notNull()
+      .references(() => tourDepartures.id, { onDelete: 'restrict' }),
+    reference: varchar('reference', { length: 40 }).notNull(),
+    places: integer('places').notNull(),
+    status: varchar('status', { length: 10 }).notNull(),
+    heldUntil: timestamp('held_until', { withTimezone: true }),
+    confirmation: varchar('confirmation', { length: 20 }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_allocations_reference_uq').on(t.reference),
+    index('tour_allocations_departure_idx').on(t.departureId, t.status),
+    check('tour_allocations_status_chk', sql`${t.status} in ('HELD','CONFIRMED','RELEASED','CANCELLED')`),
+    check('tour_allocations_places_chk', sql`${t.places} between 1 and 50`),
+  ],
+);
+
+/** The tour a booking is for (one per booking), as booked: package and departure snapshot, travellers, terms. */
+export const bookingTours = pgTable(
+  'booking_tours',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    packageId: uuid('package_id').notNull(),
+    departureId: uuid('departure_id').notNull(),
+    packageCode: varchar('package_code', { length: 40 }).notNull(),
+    slug: varchar('slug', { length: 120 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    category: varchar('category', { length: 12 }).notNull(),
+    destination: varchar('destination', { length: 80 }).notNull(),
+    operatorName: varchar('operator_name', { length: 120 }).notNull(),
+    operatorPhone: varchar('operator_phone', { length: 40 }),
+    meetingPoint: varchar('meeting_point', { length: 300 }).notNull(),
+    departureDate: date('departure_date').notNull(),
+    startTime: varchar('start_time', { length: 5 }).notNull(),
+    endDate: date('end_date').notNull(),
+    durationDays: integer('duration_days').notNull(),
+    durationHours: integer('duration_hours'),
+    adults: integer('adults').notNull(),
+    children: integer('children').notNull(),
+    guide: boolean('guide').notNull().default(false),
+    /** Per unit, NPR, before the pricing rules. */
+    adultPrice: numeric('adult_price', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    childPrice: numeric('child_price', { precision: 12, scale: 2, mode: 'number' }),
+    guidePrice: numeric('guide_price', { precision: 12, scale: 2, mode: 'number' }),
+    groupPriceApplied: boolean('group_price_applied').notNull().default(false),
+    /** The tour price before the pricing rules: the cancellation charge is a share of it. */
+    supplierTotal: numeric('supplier_total', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    /** [{ type, age }] by passenger position (children's ages on the departure date). */
+    travellers: jsonb('travellers').notNull(),
+    inclusions: jsonb('inclusions').notNull(),
+    itinerary: jsonb('itinerary').notNull(),
+    cancelFreeDays: integer('cancel_free_days').notNull(),
+    cancelChargePercent: integer('cancel_charge_percent').notNull(),
+    sample: boolean('sample').notNull().default(false),
+    allocationReference: varchar('allocation_reference', { length: 40 }),
+    confirmation: varchar('confirmation', { length: 20 }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    supplierCharge: numeric('supplier_charge', { precision: 12, scale: 2, mode: 'number' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('booking_tours_departure_idx').on(t.departureId),
+    index('booking_tours_date_idx').on(t.departureDate),
+    check('booking_tours_travellers_chk', sql`${t.adults} >= 1 and ${t.children} >= 0 and ${t.adults} + ${t.children} <= 12`),
+  ],
+);
+
 export const reservations = pgTable(
   'reservations',
   {

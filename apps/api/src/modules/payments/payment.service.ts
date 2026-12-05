@@ -26,7 +26,7 @@ function payable(b: { productType: string; status: string }): boolean {
   return status === 'PASSENGER_DETAILS_SUBMITTED' && !!PRODUCT_LIFECYCLES[b.productType as ProductType]?.transitions[status]?.includes('PAYMENT_PENDING');
 }
 const windowEnded = (b: { productType: string }) =>
-  b.productType === 'FLIGHT' || b.productType === 'BUS' || b.productType === 'TOUR' ? 'Your seat hold has expired. Please search again.' : 'The time to pay for this booking has run out. Please book again.';
+  b.productType === 'TOUR' ? 'Your place hold has expired. Please choose the departure again.' : b.productType === 'FLIGHT' || b.productType === 'BUS' ? 'Your seat hold has expired. Please search again.' : 'The time to pay for this booking has run out. Please book again.';
 
 function callbackUrls(ctx: AppContext, gateway: string, merchantReference: string) {
   // Reference in the path: eSewa appends "?data=…" to success_url.

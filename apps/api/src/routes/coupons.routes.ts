@@ -8,6 +8,7 @@ import { priceBusSelection } from '../modules/buses/bus.service';
 import { priceEsimSelection } from '../modules/esim/esim.service';
 import { priceIntlSelection } from '../modules/intl-flights/intl-flights.service';
 import { priceHotelSelection } from '../modules/hotels/hotels.service';
+import { priceTourSelection } from '../modules/tours/tours.service';
 import { previewCoupon } from '../modules/pricing/coupons.service';
 
 const CODE = z.string().trim().min(1, 'Enter a code').max(40);
@@ -23,8 +24,10 @@ const checkSchema = z
     /** International flight offer (6.3). */
     intl: z.object({ offerId: z.string().uuid() }).optional(),
     hotel: z.object({ offerId: z.string().uuid() }).optional(),
+    /** Tours (6.5): the departure and the party. */
+    tour: z.object({ departureId: z.string().uuid(), adults: z.coerce.number().int().min(1).max(12), children: z.coerce.number().int().min(0).max(12).default(0), guide: z.boolean().default(false) }).optional(),
   })
-  .refine((b) => [b.flight, b.bus, b.esim, b.intl, b.hotel].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats, an eSIM or a hotel room first', path: ['flight'] });
+  .refine((b) => [b.flight, b.bus, b.esim, b.intl, b.hotel, b.tour].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats, an eSIM, a hotel room or a tour first', path: ['flight'] });
 
 /**
  * Checkout coupon check (4.1): what a code would take off the trip the customer is about to book. Holds
@@ -50,6 +53,8 @@ export function couponRoutes(): Router {
             ? await priceIntlSelection(req.ctx, body.intl.offerId, owner)
             : body.hotel
               ? await priceHotelSelection(req.ctx, body.hotel.offerId, owner)
+              : body.tour
+                ? await priceTourSelection(req.ctx, body.tour, owner)
             : await priceEsimSelection(req.ctx, body.esim!, owner);
       const check = await previewCoupon(body.code, sel.target, sel.priced, { userId: owner.userId, email: body.email ?? null }, sel.currency);
       res.json({ coupon: check });

@@ -47,8 +47,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.2 — Travel eSIM (Airalo) | ✅ Done |
 | 6.3 — International flights | ✅ Done |
 | 6.4 — Hotels | ✅ Done |
-| 6.5 — Tours and activities | ⏭ Next |
-| 6.6 — Travel insurance | Pending |
+| 6.5 — Tours and activities | ✅ Done |
+| 6.6 — Travel insurance | ⏭ Next |
 | 6.7 — Vehicle rentals | Pending |
 | 6.8 — Step 6 acceptance | Pending |
 | Step 7 — Platform expansion | Later (plan first) |
@@ -3851,3 +3851,123 @@ midnight. `period()` now takes today's date in Nepal time. Found because the sui
 credit).
 
 **Next:** 6.5 — Tours and activities.
+
+---
+
+## 6.5 — Tours and activities
+
+**Completed** (see [tours.md](tours.md))
+- **Own inventory through the supplier layer:** the `ITourSupplier` contract, `TourRegistry` wired through
+  `SupplierManager` (`of('TOUR')`), and the own-inventory supplier `yatrahyve-tours` (production mode, instant
+  confirmation, cancellation). Places are counted in `tour_allocations` (held while paying, then confirmed),
+  with a row lock on the departure so the last places can't be sold twice. TOUR is built.
+- **Packages and departures in Operations** (`/tours`):
+  - packages run by YatraHyve or a partner operator: tour, trek, adventure or local experience; itinerary by
+    day; inclusions and exclusions; meeting point; minimum age; a private guide; cancellation terms;
+  - draft → on sale → archived;
+  - departures with a capacity, adult and child prices and an optional group price;
+  - guards: the code is locked once a package has bookings; a departure's date is locked with bookings;
+    capacity can't drop below sold + held; a departure with live bookings can't be cancelled;
+  - a manifest per departure. New permission `tour.manage`.
+- **Booking flow (hold → pay → confirm):** browse, package page, quote for the party, then the booking:
+  - **pricing:** the group price applies to every adult once the party reaches the group size; children are
+    under 12; nobody under the minimum age;
+  - **checks:** places first, then duplicates, then the hold; **RESERVED** ("Places on hold — awaiting
+    payment") for `TOUR_HOLD_MINUTES`;
+  - **payment → confirmation:** **TICKETED** ("Tour confirmed") with a `TR-` code; reconciliation looks the
+    allocation up by reference;
+  - **expiry:** a lapsed hold releases the places, and a late payment on a full departure fails safely.
+- **Cancellation:** free until the package's free days before departure (Nepal dates). After that the
+  operator keeps its percentage of the tour price. Nothing can be cancelled on or after the departure date. Our
+  service fee is kept.
+- **Pricing:** each traveller and the guide priced through the pricing rules (TOUR); agency markup for tours
+  product-wide per traveller (default limit NPR 0–3,000); coupons for tours.
+- **Voucher and notifications:** tour voucher PDF on the shared voucher layout (`YatraHyve-Tour-<ref>.pdf`).
+  **TOUR_CONFIRMED** email with the voucher attached (SMS template off). The booking events cover the tour
+  (hold → confirmed → cancelled).
+- **CMS:** new `tour` type (area `tours`, granted to Marketing, the content manager and the content editor),
+  linked by package code: description, highlights, body, photo, gallery, featured, popularity, SEO. New homepage
+  section `tours` ("Featured tours and activities"), added to stored layouts automatically. `/tours` and
+  `/hotels` reserved as page slugs.
+- **Sample packages:** three samples (Sarangkot sunrise, Poon Hill trek, Chitwan safari) on an empty database
+  outside production only. They are marked as samples everywhere (`TOURS_SAMPLE_DATA`).
+- **Consumer site:**
+  - `/tours` with kind, place and search filters;
+  - `/tours/:slug` with itinerary, inclusions, meeting point, terms, departures and a live party price;
+  - `/tours/checkout` with travellers, contact, terms and a promo code;
+  - booking page: Places / Payment / Tour confirmation, places countdown, tour panel, "Tour confirmed" with the
+    voucher, "Cancel this tour" with "Operator charge";
+  - My bookings shows the tour; homepage featured section.
+- **Business portal:** Book → Tours and activities (package with commission, date and party with commission and
+  markup, travellers and customer, review, wallet payment); booking detail tour panel and voucher; tours markup
+  on Pricing (no places).
+- **Operations:** Tours pages and nav; Tour panel on the booking page; lists, dashboard and cancellation queue
+  show "Title, Destination"; markup limits for tours.
+- **Lists and reports:** B2B bookings, agency commissions and support tickets label a tour by its title and
+  departure date.
+
+**Database changes** (migration `0034_tours`)
+- New `tour_packages`, `tour_departures` (unique package + date + time), `tour_allocations` (unique reference)
+  and `booking_tours` (one per booking: package and departure snapshot, party, prices, travellers, terms,
+  allocation, confirmation, operator charge). Checks on statuses, capacity, prices, group pricing and party size.
+
+**API changes**
+- **New (consumer):** `GET /api/tours`, `GET /api/tours/featured`, `GET /api/tours/:slug`,
+  `POST /api/tours/quote`, `POST /api/tours/bookings` (idempotent; audited).
+- **New (portal):** `GET /api/b2b/tours`, `GET /api/b2b/tours/:slug`, `POST /api/b2b/tours/quote`,
+  `POST /api/b2b/tours/bookings` (with `customerId` / `saveCustomer`).
+- **New (Operations):** `/api/admin/tours/packages` (list, create, get, update, status),
+  `/api/admin/tours/packages/:id/departures`, `/api/admin/tours/departures/:id` (update, status),
+  `/api/admin/tours/departures/:id/manifest`; audited `tour.package.*` and `tour.departure.*`.
+- **Changed:**
+  - booking views add `tour`;
+  - ticketing, reconciliation, the cancellation quote and cancel, hold expiry and `eticket.pdf` dispatch tour
+    bookings;
+  - the coupon check accepts `tour: { departureId, adults, children, guide }`;
+  - TOUR is in the agency markup products;
+  - `TravelLine.tour` appears in Operations lists;
+  - TOUR is built.
+- **Config:** `TOURS_ENABLED` (true), `TOUR_HOLD_MINUTES` (30), `TOURS_SAMPLE_DATA` (true).
+
+**Tests:** 580 in 58 files (6.4 had 565). New: `tours.test.ts` (12) and `test/unit/tours.test.ts` (3).
+- **Integration (12):**
+  - packages: create, validation, publish and list, permissions;
+  - browsing: from-prices and the package with departures, terms and guide;
+  - party pricing: group price, children, guide, pricing rules;
+  - booking: hold → pay → confirmation with voucher and email, shown in Operations;
+  - places: no overselling when bookings race; release on cancel and hold expiry, and a late payment failing on
+    a full departure;
+  - cancellation: free period; operator charge; nothing on the departure date;
+  - other channels: portal wallet booking with commission; CMS content and featured tours; coupon;
+  - product switch and samples only outside production.
+- **Unit (3):** date arithmetic, duration labels, cancellation terms in words.
+- **Updated:** built products, the product list and the B2B catalogue; markup limits.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business, shared); all builds pass; `npm test` 580/580.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with the sample packages and generated test staff on that database only:
+  - consumer: `/tours` with the three samples; Poon Hill trek page; two adults and a child; checkout refused a
+    child under the minimum age, then held the places; test payment; "Tour confirmed" with a `TR-` code; voucher
+    PDF; cancellation quote with the 30% operator charge; homepage featured section after adding CMS entries;
+  - Operations: packages list, package page (3 sold, 9 left), manifest, departure editor refusing a capacity
+    below the places sold, booking page with the Tour panel.
+  - **Fixed from the check:** the guide option repeated its note.
+- Not checked in the browser: the portal tour flow and the CMS tour form. Both typecheck and build. The portal
+  API is covered by the integration test.
+
+**Outstanding / notes**
+- **On-request confirmation** by partner operators (a request state and queue) and **operator payables** in the
+  ledger are not built; settlement with partners is manual.
+- Moving a booking to another departure, or changing travellers, goes through support.
+- Travel reminders don't cover tours yet; the portal's "Check a price" tool covers flights and buses only.
+- Tour CMS content is cached for 60 seconds; `/api/tours/featured` is cached for 60 seconds in browsers.
+- The fare breakdown and Operations price quote show units as "Place" / "adult" rather than adult, child and
+  guide.
+- The site header menu comes from the CMS: add a link to `/tours` in Navigation.
+- On the next start, the dev database gets migration 0034 and, as it has no packages, the three samples.
+
+**External dependencies:** partner operator agreements (contacts, terms, payment) for packages they run. No
+external API is needed.
+
+**Next:** 6.6 — Travel insurance.

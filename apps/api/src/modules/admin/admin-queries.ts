@@ -76,10 +76,15 @@ function ticketStatusOf(status: string, ts: TicketLite[]): string {
 
 type SegLite = { direction: string; origin: string; destination: string; departureDate: string; departureTime: string | null; airlineName: string | null; flightNumber: string; segmentIndex?: number | null };
 type TripLite = typeof schema.bookingBusTrips.$inferSelect;
+type TourLite = Pick<typeof schema.bookingTours.$inferSelect, 'title' | 'destination' | 'departureDate' | 'startTime' | 'adults' | 'children' | 'operatorName'>;
 type StayLite = Pick<typeof schema.bookingHotels.$inferSelect, 'hotelName' | 'city' | 'destination' | 'checkIn' | 'checkInFrom' | 'nights'>;
 
 /** One product-neutral line for lists and queues: where, when and with whom (airline, bus operator or hotel). */
-export function travelOf(segs: SegLite[], bus?: TripLite, stay?: StayLite): TravelLine | null {
+export function travelOf(segs: SegLite[], bus?: TripLite, stay?: StayLite, tour?: TourLite): TravelLine | null {
+  if (tour) {
+    const n = tour.adults + tour.children;
+    return { origin: tour.destination, originName: tour.title, destination: tour.destination, destinationName: tour.destination, departureDate: tour.departureDate, departureTime: tour.startTime, carrier: tour.operatorName, detail: `${n} traveller${n === 1 ? '' : 's'}`, roundTrip: false, tour: { title: tour.title, destination: tour.destination, travellers: n } };
+  }
   if (stay) {
     return { origin: stay.destination, originName: stay.hotelName, destination: stay.destination, destinationName: stay.city, departureDate: stay.checkIn, departureTime: stay.checkInFrom, carrier: stay.hotelName, detail: `${stay.nights} night${stay.nights === 1 ? '' : 's'}`, roundTrip: false, stay: { hotel: stay.hotelName, city: stay.city, nights: stay.nights } };
   }
@@ -98,7 +103,8 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
   const outboundDeparture = sql`coalesce(
     ${outboundDepartureSql('bookings.id')},
     (select bt.departure_date::text || ' ' || bt.departure_time from ${schema.bookingBusTrips} bt where bt.booking_id = ${B.id}),
-    (select bh.check_in::text || ' ' || bh.check_in_from from ${schema.bookingHotels} bh where bh.booking_id = ${B.id})
+    (select bh.check_in::text || ' ' || bh.check_in_from from ${schema.bookingHotels} bh where bh.booking_id = ${B.id}),
+    (select bto.departure_date::text || ' ' || bto.start_time from ${schema.bookingTours} bto where bto.booking_id = ${B.id})
   )`;
   const rows = await db()
     .select({
@@ -125,10 +131,11 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
     .offset(opts.offset);
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  const [segs, trips, stays, pays, tks] = await Promise.all([
+  const [segs, trips, stays, tours, pays, tks] = await Promise.all([
     db().select().from(schema.bookingSegments).where(inArray(schema.bookingSegments.bookingId, ids)),
     db().select().from(schema.bookingBusTrips).where(inArray(schema.bookingBusTrips.bookingId, ids)),
     db().select().from(schema.bookingHotels).where(inArray(schema.bookingHotels.bookingId, ids)),
+    db().select().from(schema.bookingTours).where(inArray(schema.bookingTours.bookingId, ids)),
     db()
       .select({ bookingId: schema.payments.bookingId, status: schema.payments.status, gateway: schema.payments.gateway, createdAt: schema.payments.createdAt })
       .from(schema.payments)
@@ -148,7 +155,7 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
       ...b,
       segments: s.map((x) => ({ flightNumber: x.flightNumber, origin: x.origin, destination: x.destination, departureDate: x.departureDate, departureTime: x.departureTime })),
       airline: s[0]?.airlineName ?? null,
-      travel: travelOf(s, bus, stays.find((x) => x.bookingId === b.id)),
+      travel: travelOf(s, bus, stays.find((x) => x.bookingId === b.id), tours.find((x) => x.bookingId === b.id)),
       customerId: customerIdFor(b.contactEmail),
       paymentStatus: paymentStatusOf(p),
       ticketStatus: ticketStatusOf(b.status, t),

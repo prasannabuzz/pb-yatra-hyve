@@ -32,3 +32,4 @@ export * from './exchange-rates';
 export * from './esim';
 export * from './intl-flights';
 export * from './hotels';
+export * from './tours';

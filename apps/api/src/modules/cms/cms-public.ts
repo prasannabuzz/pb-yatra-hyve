@@ -1,5 +1,5 @@
 import { and, asc, eq, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
-import type { ArticleFormat, CmsImage, CmsType, FaqCategory, FooterData, HomepageData, NavItem, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicSite } from '@yatrahyve/shared';
+import type { ArticleFormat, CmsImage, CmsType, FaqCategory, FooterData, HomeSectionKey, HomepageData, NavItem, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicSite } from '@yatrahyve/shared';
 import { FAQ_CATEGORIES, HOME_SECTION_KEYS, articleFormat, articlePath } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -225,6 +225,22 @@ export const publicPage = (slug: string, preview: boolean) => bySlug('page', slu
 
 const DEFAULT_LAYOUT: HomepageData = { sections: HOME_SECTION_KEYS.map((key) => ({ key, enabled: true })) };
 
+/**
+ * Sections added in a later release (6.5: featured tours) appear on a layout saved before them, after the section that
+ * precedes them in the default order, until an editor saves the layout again. Each shows only when it has content.
+ */
+const ADDED_LATER: readonly HomeSectionKey[] = ['tours'];
+function withNewSections(layout: HomepageData): HomepageData {
+  const sections = [...layout.sections];
+  for (const [i, key] of HOME_SECTION_KEYS.entries()) {
+    if (!ADDED_LATER.includes(key) || sections.some((s) => s.key === key)) continue;
+    const before = HOME_SECTION_KEYS[i - 1];
+    const at = sections.findIndex((s) => s.key === before);
+    sections.splice(at < 0 ? sections.length : at + 1, 0, { key, enabled: true });
+  }
+  return { ...layout, sections };
+}
+
 export async function publicHomepage(preview: boolean): Promise<PublicHomepage> {
   const [layout, heroes, banners, destinations, routes, articles, features, promotions] = await Promise.all([
     publicSingleton('homepage', preview),
@@ -237,7 +253,7 @@ export async function publicHomepage(preview: boolean): Promise<PublicHomepage> 
     publicPromotions(preview),
   ]);
   return {
-    layout: (layout?.data as HomepageData) ?? DEFAULT_LAYOUT,
+    layout: withNewSections((layout?.data as HomepageData) ?? DEFAULT_LAYOUT),
     hero: heroes[0] ?? null,
     banners,
     destinations: destinations.sort(byPopularity).map(destinationCard),

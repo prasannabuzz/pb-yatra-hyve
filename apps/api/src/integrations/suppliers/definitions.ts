@@ -5,6 +5,7 @@ import { AiraloEsimSupplier } from '../esim/airalo/airalo.provider';
 import { MockEsimSupplier } from '../esim/mock/mock-esim.supplier';
 import { MockIntlFlightSupplier } from '../flights-intl/mock/mock-intl-flights.supplier';
 import { MockHotelSupplier } from '../hotels/mock/mock-hotels.supplier';
+import { OwnTourSupplier } from '../tours/own/yatrahyve-tours.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -97,6 +98,16 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
     credentialFields: [],
     defaultEnabled: (env: Env) => env.HOTELS_MOCK_ENABLED && env.NODE_ENV !== 'production',
     build: () => new MockHotelSupplier(),
+  },
+  {
+    // YatraHyve's own tours and activities (6.5): real inventory managed in Operations (docs/tours.md).
+    code: 'yatrahyve-tours',
+    name: 'YatraHyve tours (own inventory)',
+    productType: 'TOUR',
+    adapter: 'own-tours-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.TOURS_ENABLED,
+    build: () => new OwnTourSupplier(),
   },
 ];
 

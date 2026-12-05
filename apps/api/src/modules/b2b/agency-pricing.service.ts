@@ -30,6 +30,7 @@ import { outboundRoute } from '../bookings/route-label';
 import type { PricedResult } from '../pricing/engine';
 import { effectiveLimits, listAgencyMarkups } from './agency-markup.service';
 import { hotelLabels } from '../hotels/hotels.service';
+import { tourLabels } from '../tours/tours.service';
 
 const R = schema.pricingRules;
 const B = schema.bookings;
@@ -168,6 +169,7 @@ async function routes(ids: string[]) {
   const out = new Map<string, string>();
   for (const e of esims) out.set(e.bookingId, `eSIM · ${e.destination}`);
   for (const [id, h] of await hotelLabels(ids)) out.set(id, h.label);
+  for (const [id, t] of await tourLabels(ids)) out.set(id, t.label);
   for (const t of trips) out.set(t.bookingId, `${t.origin} → ${t.destination}`);
   for (const id of new Set(segs.map((s) => s.bookingId))) {
     const r = outboundRoute(segs.filter((s) => s.bookingId === id));

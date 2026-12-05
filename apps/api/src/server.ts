@@ -15,6 +15,7 @@ import { rotatePassengerDocuments } from './modules/bookings/travel-documents';
 import { syncSchedules } from './modules/jobs/scheduler';
 import { ensureBootstrapStaff } from './modules/identity/staff.service';
 import { syncEmptyCatalogues } from './modules/esim/esim.service';
+import { ensureTourSamples } from './modules/tours/tour-admin.service';
 
 async function main() {
   const env = loadEnv();
@@ -33,6 +34,7 @@ async function main() {
   await rotateAgencyTravellerDocuments();
   await rotatePassengerDocuments();
   await ensureCmsSeed(handle.db, env);
+  await ensureTourSamples(env, handle.db);
   // The embedded dev DB is single-process, so create bootstrap staff here rather than from a second process.
   if (handle.kind === 'pglite') {
     const created = await ensureBootstrapStaff(handle.db, env);

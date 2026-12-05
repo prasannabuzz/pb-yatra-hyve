@@ -174,6 +174,8 @@ export interface BookingSummary {
   intlFlight?: import('./intl-flights').IntlFlightDetails | null;
   /** Hotels (6.4). */
   hotel?: import('./hotels').HotelBookingDetails | null;
+  /** Tours and activities (6.5). */
+  tour?: import('./tours').TourBookingDetails | null;
   /** True only when the e-ticket email was actually delivered to the mail server. */
   ticketEmailSent: boolean;
 }
