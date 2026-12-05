@@ -53,6 +53,8 @@ export interface PricedResult {
   totals: PriceQuoteTotals;
   /** Rules that contributed a line. */
   ruleIds: string[];
+  /** B2B (5.4): the agency's own markup, all passengers. Not YatraHyve's money, so not in `totals`. */
+  agencyMarkup?: number;
 }
 
 const toPaisa = (npr: number) => Math.round(npr * 100);
@@ -271,12 +273,17 @@ export function combinePriced(parts: PricedResult[]): PricedResult {
   const lines = new Map<string, PriceQuoteLine>();
   const sum = { supplierCost: 0, markup: 0, serviceFee: 0, discount: 0, sellingPrice: 0, agencyCommission: 0 };
   const used = new Set<string>();
+  let agencyMarkup: number | null = null;
   for (const p of parts) {
     for (const b of p.breakdown) {
       const m = breakdown.get(b.paxType);
       if (!m) breakdown.set(b.paxType, { ...b });
-      else for (const k of FARE_MONEY_KEYS) m[k] = toNpr(toPaisa(m[k]) + toPaisa(b[k]));
+      else {
+        for (const k of FARE_MONEY_KEYS) m[k] = toNpr(toPaisa(m[k]) + toPaisa(b[k]));
+        if (m.agencyMarkup != null || b.agencyMarkup != null) m.agencyMarkup = toNpr(toPaisa(m.agencyMarkup ?? 0) + toPaisa(b.agencyMarkup ?? 0));
+      }
     }
+    if (p.agencyMarkup != null) agencyMarkup = (agencyMarkup ?? 0) + toPaisa(p.agencyMarkup);
     for (const l of p.lines) {
       const key = `${l.paxType}|${l.component}|${l.ruleId ?? ''}`;
       const m = lines.get(key);
@@ -289,5 +296,5 @@ export function combinePriced(parts: PricedResult[]): PricedResult {
     for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += toPaisa(p.totals[k]);
     p.ruleIds.forEach((id) => used.add(id));
   }
-  return { breakdown: [...breakdown.values()], lines: [...lines.values()], totals: finishTotals(sum), ruleIds: [...used] };
+  return { breakdown: [...breakdown.values()], lines: [...lines.values()], totals: finishTotals(sum), ruleIds: [...used], ...(agencyMarkup != null ? { agencyMarkup: toNpr(agencyMarkup) } : {}) };
 }

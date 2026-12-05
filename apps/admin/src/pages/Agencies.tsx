@@ -23,9 +23,14 @@ import {
   type AgencyDocumentView,
   type AgencyHistoryView,
   type AgencyStatus,
+  type AgencyMarkupLimit,
+  type AgencyMarkupRule,
+  type PricingRuleView,
+  PRICING_RULE_KIND_LABELS,
 } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
-import { ApiError, dt, get, patch, post } from '../api';
+import { ApiError, dt, get, npr, patch, post } from '../api';
+import { KIND_TONE, LimitEditor, RuleDrawer, STATUS_LABEL, amountText, type LimitsView } from './Pricing';
 import { useAdmin } from '../context';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, Tabs, Tag, type Column } from '../ui';
 
@@ -305,6 +310,7 @@ export function AgencyDetailPage() {
           </Panel>
           <DocumentsPanel d={d} manage={manage} onChange={load} />
           <ContractsPanel d={d} manage={manage} onChange={load} />
+          {(can('pricing.view') || can('pricing.manage')) && <AgencyPricingPanel agency={a} canManage={can('pricing.manage')} />}
           <Panel
             title="People"
             subtitle="Agency staff who can sign in to YatraHyve Business."
@@ -863,5 +869,158 @@ function EndContractDrawer({ agencyId, c, onClose, onDone }: { agencyId: string;
         <ErrorNote msg={err} />
       </div>
     </Drawer>
+  );
+}
+
+// ---------------------------------------------------------------- pricing (5.4)
+
+interface AgencyMarkupsView {
+  markups: AgencyMarkupRule[];
+  limits: AgencyMarkupLimit[];
+  outsideLimits: string[];
+}
+
+/**
+ * The agency's own pricing rules (its commission and any agency-specific rule), published through the usual
+ * pricing approval; the markup limits that apply to it; and its own markups, read-only.
+ */
+function AgencyPricingPanel({ agency, canManage }: { agency: AgencyRow; canManage: boolean }) {
+  const [rules, setRules] = useState<PricingRuleView[] | null>(null);
+  const [m, setM] = useState<AgencyMarkupsView | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(() => {
+    get<{ rules: PricingRuleView[] }>(`/pricing/rules?agencyId=${agency.id}`)
+      .then((r) => setRules(r.rules))
+      .catch((e) => setErr(e.message));
+    get<AgencyMarkupsView>(`/pricing/agencies/${agency.id}/markups`)
+      .then(setM)
+      .catch((e) => setErr(e.message));
+  }, [agency.id]);
+  useEffect(load, [load]);
+
+  const publish = async (r: PricingRuleView) => {
+    setBusy(r.id);
+    setErr(null);
+    try {
+      const out = await post<{ status: string }>(`/pricing/rules/${r.id}/publish`);
+      setNote(out.status === 'PENDING_APPROVAL' ? `"${r.name}" was sent for approval. Another finance manager approves it from Approvals.` : `"${r.name}" is live.`);
+      load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const route = (o: string | null, d: string | null) => (!o && !d ? 'Any route' : `${o ?? 'Any'} → ${d ?? 'any'}`);
+
+  return (
+    <Panel
+      title="Pricing"
+      subtitle="This agency’s commission and its own rules, published through pricing approval; the markup it may add, and the markups it has set."
+      actions={
+        canManage && (
+          <Btn size="sm" variant="secondary" onClick={() => setAdding(true)}>
+            <Plus className="h-3.5 w-3.5" /> New commission rule
+          </Btn>
+        )
+      }
+    >
+      <div className="space-y-5">
+        <ErrorNote msg={err} />
+        {note && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{note}</div>}
+        <section>
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">Rules for this agency</h3>
+          {!rules ? (
+            <Loading rows={2} />
+          ) : rules.length === 0 ? (
+            <p className="text-sm text-ink-soft">None: the agency gets the B2B rules for all agencies and no commission of its own.</p>
+          ) : (
+            <ul className="divide-y divide-line rounded-lg border border-line">
+              {rules.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">
+                      {r.name} <Tag tone={KIND_TONE[r.kind]}>{PRICING_RULE_KIND_LABELS[r.kind]}</Tag>
+                    </p>
+                    <p className="text-ink-soft">
+                      {r.productType === 'BUS' ? 'Buses' : 'Flights'} · {route(r.origin, r.destination)} · {amountText(r)}
+                    </p>
+                    {r.pendingApproval && <Tag tone="warning">Waiting for approval to {r.pendingApproval.op}</Tag>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Status s={r.status} label={STATUS_LABEL[r.status]} />
+                    {canManage && r.status === 'DRAFT' && !r.pendingApproval && (
+                      <Btn size="sm" loading={busy === r.id} onClick={() => void publish(r)}>
+                        <Send className="h-3.5 w-3.5" /> Publish
+                      </Btn>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1.5 text-xs text-ink-faint">
+            Edit, retire or check drafts on <Link to="/pricing" className="text-brand-700 hover:underline">Pricing</Link>.
+          </p>
+        </section>
+
+        <section>
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">Markup limits</h3>
+          {!m ? (
+            <Loading rows={1} />
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {m.limits.map((l) => (
+                <LimitEditor
+                  key={l.productType}
+                  agencyId={agency.id}
+                  limit={l}
+                  canManage={canManage}
+                  onSaved={(_v: LimitsView) => load()}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">The agency’s markups</h3>
+          {!m ? null : m.markups.length === 0 ? (
+            <p className="text-sm text-ink-soft">The agency hasn’t set a markup.</p>
+          ) : (
+            <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+              {m.markups.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <span>
+                    <span className="font-medium text-ink">{x.productType === 'BUS' ? 'Buses' : 'Flights'}</span> · {route(x.origin, x.destination)} ·{' '}
+                    {x.calc === 'PERCENT' ? `${x.value}%` : `${npr(x.value)} per ${x.productType === 'BUS' ? 'seat' : 'passenger'}`}
+                  </span>
+                  <span className="flex gap-1.5">
+                    {!x.active && <Tag>Off</Tag>}
+                    {m.outsideLimits.includes(x.id) && <Tag tone="warning">Outside the limits: held at the limit</Tag>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1.5 text-xs text-ink-faint">Set by the agency on YatraHyve Business. It’s the agency’s money, never YatraHyve revenue.</p>
+        </section>
+      </div>
+      {adding && (
+        <RuleDrawer
+          rule={null}
+          defaults={{ kind: 'AGENCY_COMMISSION', channel: 'B2B', agencyCode: agency.code, name: `${agency.code} commission` }}
+          onClose={() => setAdding(false)}
+          onSaved={(r) => {
+            setAdding(false);
+            setNote(`Draft "${r.name}" saved. Publish it to ask for approval.`);
+            load();
+          }}
+        />
+      )}
+    </Panel>
   );
 }

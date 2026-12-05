@@ -334,6 +334,7 @@ export function adminRoutes(): Router {
           serviceFeeTotal: b.serviceFeeTotal,
           discountTotal: b.discountTotal,
           agencyCommissionTotal: b.agencyCommissionTotal,
+          agencyMarkupTotal: b.agencyMarkupTotal,
           ticketingAttempts: b.ticketingAttempts,
           reconcileAttempts: b.reconcileAttempts,
           lastError: b.lastError,

@@ -4,7 +4,7 @@ import type { B2bMoney } from '@yatrahyve/shared';
 import { npr } from '@yatrahyve/ui';
 import { Field, Input, cx } from '../../ui';
 
-/** Fare, the agency's commission, and its net cost. */
+/** The agency's price, its commission and net cost, and (5.4) its own markup and what its customer pays. */
 export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; compact?: boolean }) {
   if (compact) {
     return (
@@ -17,13 +17,18 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
         ) : (
           <p className="text-xs text-ink-faint">No commission on this fare</p>
         )}
+        {money.agencyMarkup > 0 && (
+          <p className="text-xs text-ink-soft">
+            Customer pays <span className="font-semibold tabular-nums text-ink">{npr(money.customerPrice)}</span>
+          </p>
+        )}
       </div>
     );
   }
   return (
     <dl className="space-y-2 text-sm">
       <div className="flex justify-between gap-4">
-        <dt className="text-ink-soft">Customer fare</dt>
+        <dt className="text-ink-soft">Your price</dt>
         <dd className="font-semibold tabular-nums text-ink">{npr(money.total)}</dd>
       </div>
       <div className="flex justify-between gap-4">
@@ -34,10 +39,19 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
         <dt className="font-bold text-ink">Your net cost</dt>
         <dd className="text-base font-extrabold tabular-nums text-ink">{npr(money.net)}</dd>
       </div>
+      <div className="flex justify-between gap-4 border-t border-dashed border-line pt-2">
+        <dt className="text-ink-soft">Your markup</dt>
+        <dd className="font-semibold tabular-nums text-ink">{money.agencyMarkup > 0 ? `+ ${npr(money.agencyMarkup)}` : npr(0)}</dd>
+      </div>
+      <div className="flex justify-between gap-4">
+        <dt className="font-bold text-ink">Your customer pays</dt>
+        <dd className="text-base font-extrabold tabular-nums text-ink">{npr(money.customerPrice)}</dd>
+      </div>
       <p className="text-xs text-ink-faint">
         {money.commissionReversed
           ? 'The ticket was refunded, so the commission has been taken back from your wallet.'
-          : 'You pay the customer fare. The commission is credited to your wallet when the ticket is issued, and taken back if the ticket is refunded.'}
+          : 'Your price is paid from your wallet. The commission is credited when the ticket is issued, and taken back if the ticket is refunded.'}
+        {money.agencyMarkup > 0 && ' Your markup is yours: you collect it from your customer. Their e-ticket shows it as part of the service charges.'}
       </p>
     </dl>
   );

@@ -8,7 +8,7 @@ import { requireAgency } from '../modules/identity/agency-auth';
 import type { BookingOwner } from '../modules/bookings/orchestrator';
 import { createBooking, priceFlightSelection, reserveBooking } from '../modules/bookings/booking.service';
 import { cancelAnyBooking, quoteCancellation } from '../modules/bookings/cancellation';
-import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
+import { getBookingByRef, toCustomerSummary, toSummary } from '../modules/bookings/booking-view';
 import { listAirports } from '../modules/airports/airports.service';
 import { searchFlights } from '../modules/search/search.service';
 import { createBusBooking, getSeatLayout, listBusCities, priceBusSelection, searchBuses } from '../modules/buses/bus.service';
@@ -118,7 +118,7 @@ export function b2bBookingRoutes(): Router {
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ outboundOfferId: z.string().uuid(), inboundOfferId: z.string().uuid().nullish() }), req.body);
       const { priced, currency } = await priceFlightSelection(req.ctx, body, owner(req));
-      res.json({ quote: quoteView(priced.totals, currency), breakdown: priced.breakdown });
+      res.json({ quote: quoteView(priced, currency), breakdown: priced.breakdown });
     }),
   );
   r.post(
@@ -180,7 +180,7 @@ export function b2bBookingRoutes(): Router {
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ tripId: z.string().uuid(), seatNumbers: z.array(z.string().trim().min(1).max(8)).min(1).max(10) }), req.body);
       const { priced, currency } = await priceBusSelection(req.ctx, body, owner(req));
-      res.json({ quote: quoteView(priced.totals, currency) });
+      res.json({ quote: quoteView(priced, currency) });
     }),
   );
   r.post(
@@ -317,7 +317,8 @@ export function b2bBookingRoutes(): Router {
       if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') {
         throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed the seats.' : 'The e-ticket is available once the airline has issued the ticket.');
       }
-      const summary = await toSummary(req.ctx, b);
+      // The e-ticket the agency gives its customer: the customer price, the agency's markup in the service fee (5.4).
+      const summary = await toCustomerSummary(req.ctx, b);
       const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
@@ -345,6 +346,6 @@ export function b2bBookingRoutes(): Router {
 }
 
 /** Total, commission and net for a quote (the same shape bookings use). */
-function quoteView(t: { sellingPrice: number; agencyCommission: number }, currency: string) {
-  return b2bMoney({ totalAmount: t.sellingPrice, agencyCommissionTotal: t.agencyCommission, currency });
+function quoteView(p: { totals: { sellingPrice: number; agencyCommission: number }; agencyMarkup?: number }, currency: string) {
+  return b2bMoney({ totalAmount: p.totals.sellingPrice, agencyCommissionTotal: p.totals.agencyCommission, agencyMarkupTotal: p.agencyMarkup ?? 0, currency });
 }

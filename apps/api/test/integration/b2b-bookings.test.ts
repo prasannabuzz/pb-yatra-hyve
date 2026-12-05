@@ -116,7 +116,7 @@ describe('B2B catalogue and search (5.2)', () => {
     expect(pub.body.outbound[0]).not.toHaveProperty('agencyCommission');
 
     const q = await booker.post('/api/b2b/flights/quote').set(H).send({ outboundOfferId: offer.offerId });
-    expect(q.body.quote).toEqual({ total: NET + MARKUP, commission: COMMISSION, net: NET + MARKUP - COMMISSION, currency: 'NPR' });
+    expect(q.body.quote).toEqual({ total: NET + MARKUP, commission: COMMISSION, net: NET + MARKUP - COMMISSION, currency: 'NPR', agencyMarkup: 0, customerPrice: NET + MARKUP });
   });
 
   it('only approved agency users with the booking permission can search; others are refused', async () => {
@@ -132,7 +132,7 @@ describe('B2B flight booking (5.2)', () => {
     const before = (await admin.get('/api/b2b/wallet')).body.wallet.balance as number;
     const made = await bookFlight(booker, 'f1');
     expect(made.booking).toMatchObject({ status: 'RESERVED', channel: 'B2B', totalAmount: NET + MARKUP });
-    expect(made.money).toEqual({ total: NET + MARKUP, commission: COMMISSION, net: NET + MARKUP - COMMISSION, currency: 'NPR' });
+    expect(made.money).toEqual({ total: NET + MARKUP, commission: COMMISSION, net: NET + MARKUP - COMMISSION, currency: 'NPR', agencyMarkup: 0, customerPrice: NET + MARKUP });
     const ref = made.booking.reference;
     const [row] = await db().select().from(schema.bookings).where(eq(schema.bookings.reference, ref));
     expect(row).toMatchObject({ agencyId, agencyUserId: bookerId, contactEmail: 'customer-f1@example.com', userId: null });
@@ -321,7 +321,7 @@ describe('the agency’s booking list (5.2)', () => {
 
     const flight = all.body.items.find((i: { productType: string }) => i.productType === 'FLIGHT');
     expect(flight).toMatchObject({ route: 'KTM → PKR', travelDate: DEP, leadPassenger: 'BIKASH GURUNG', passengers: 1, bookedBy: { id: bookerId, name: 'Asha Booker' } });
-    expect(flight.money).toEqual({ total: NET + MARKUP, commission: COMMISSION, net: NET + MARKUP - COMMISSION, currency: 'NPR' });
+    expect(flight.money).toEqual({ total: NET + MARKUP, commission: COMMISSION, net: NET + MARKUP - COMMISSION, currency: 'NPR', agencyMarkup: 0, customerPrice: NET + MARKUP });
 
     const bus = await admin.get('/api/b2b/bookings?product=BUS');
     expect(bus.body.items.length).toBeGreaterThanOrEqual(1);

@@ -25,7 +25,14 @@ interface Query {
   nationality: string;
 }
 
-const moneyOf = (o: PricedOffer): B2bMoney => ({ total: o.totalAmount, commission: o.agencyCommission ?? 0, net: Math.round((o.totalAmount - (o.agencyCommission ?? 0)) * 100) / 100, currency: o.currency });
+const moneyOf = (o: PricedOffer): B2bMoney => ({
+  total: o.totalAmount,
+  commission: o.agencyCommission ?? 0,
+  net: Math.round((o.totalAmount - (o.agencyCommission ?? 0)) * 100) / 100,
+  currency: o.currency,
+  agencyMarkup: o.agencyMarkup ?? 0,
+  customerPrice: o.customerPrice ?? o.totalAmount,
+});
 const mins = (m: number | null) => (m == null ? '' : `${Math.floor(m / 60) ? `${Math.floor(m / 60)}h ` : ''}${m % 60}m`);
 
 function OfferCard({ o, selected, onSelect }: { o: PricedOffer; selected: boolean; onSelect: () => void }) {

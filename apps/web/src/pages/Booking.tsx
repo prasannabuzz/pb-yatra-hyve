@@ -49,11 +49,13 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const supplier = bus ? 'operator' : 'airline';
   // A bus hold has no PNR: the operator gives one only when the ticket is confirmed.
   const reservation: StepState = (b.pnr || bus) && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', 'FAILED'].includes(s) ? 'done' : s === 'FAILED' ? 'failed' : 'active';
-  const payment: StepState = paid ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) ? 'active' : 'pending';
+  // An agency booking (5.4): the agency pays YatraHyve; the traveller settles with the agency.
+  const viaAgency = !!b.bookedThrough && ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'TICKETED', 'CANCELLATION_REQUESTED', 'TICKETING_FAILED'].includes(s);
+  const payment: StepState = paid || viaAgency ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) ? 'active' : 'pending';
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
   const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = [
     { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>{bus ? 'Seats confirmed' : 'Seat held'} · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? (bus ? 'Seats could not be held' : 'Seat could not be held') : reservation === 'done' ? `Seats ${b.bus?.seats.map((x) => x.seatNumber).join(', ')} held` : `Waiting for the ${supplier}` },
-    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After reservation' },
+    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : viaAgency ? `Paid through ${b.bookedThrough!.name}` : b.bookedThrough && payment !== 'pending' ? `Through ${b.bookedThrough.name}` : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After reservation' },
     { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? (bus ? 'Operator is confirming…' : 'Airline is issuing…') : tickets.length && ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Ticket cancelled' : 'After payment' },
   ];
   return (
@@ -211,7 +213,7 @@ export function BookingPage() {
     const bank = b.status === 'PAYMENT_PENDING' && b.payments.some((p) => p.status === 'PENDING' && p.bankTransfer);
     const t = setTimeout(async () => {
       try {
-        if (!bank && b.status === 'PAYMENT_PENDING' && verifyTicks.current++ % 2 === 0) setB((await api.verifyPayment(ref)).booking);
+        if (!bank && !b.bookedThrough && b.status === 'PAYMENT_PENDING' && verifyTicks.current++ % 2 === 0) setB((await api.verifyPayment(ref)).booking);
         else await load();
       } catch {
         /* keep polling */
@@ -222,7 +224,7 @@ export function BookingPage() {
 
   // Per-booking options (limits, time left on the hold); the site-wide list until they arrive.
   const [options, setOptions] = useState<PaymentMethodOption[] | null>(null);
-  const canPay = !!b && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status);
+  const canPay = !!b && !b.bookedThrough && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status);
   useEffect(() => {
     if (!canPay) return;
     let live = true;
@@ -292,7 +294,9 @@ export function BookingPage() {
   // Once the payer says they've transferred, offering other methods invites paying twice.
   const bankReported = !!bankPayment?.bankTransfer.reportedReference;
   const chosen = methods.find((m) => m.code === method);
-  const payable = ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status) && !countdown?.expired;
+  // An agency booking (5.4) is paid, changed and cancelled through the agency, not here.
+  const agency = b.bookedThrough ?? null;
+  const payable = !agency && ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status) && !countdown?.expired;
   const issuing = ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(b.status);
   const stepIndex = ticketed || issuing ? 4 : 3;
   const paxCount = b.passengers.length;
@@ -321,6 +325,19 @@ export function BookingPage() {
             <ConfirmationTrack b={b} />
           </Card>
 
+          {agency && (
+            <Alert tone="info" title={`Booked through ${agency.name}`}>
+              To pay for, change or cancel this booking, please contact them
+              {agency.phone ? (
+                <>
+                  {' '}
+                  on <a className="font-semibold underline" href={`tel:${agency.phone}`}>{agency.phone}</a>
+                </>
+              ) : null}{' '}
+              or at <a className="font-semibold underline" href={`mailto:${agency.email}`}>{agency.email}</a>.
+            </Alert>
+          )}
+
           {actionError && <Alert tone="error">{actionError}</Alert>}
           {reserveError && b.status === 'FAILED' && (
             <Alert tone="error" title={`We couldn’t hold your ${seatWord}`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
@@ -334,7 +351,7 @@ export function BookingPage() {
           )}
 
           {/* -------- fare change / not yet reserved -------- */}
-          {b.status === 'PASSENGER_DETAILS_SUBMITTED' && (
+          {!agency && b.status === 'PASSENGER_DETAILS_SUBMITTED' && (
             <Alert
               tone="warning"
               title={fareChange ? 'The airline changed the fare' : 'Your seat is not on hold yet'}
@@ -509,7 +526,7 @@ export function BookingPage() {
                   <ButtonLink href={eticketUrl(b.reference)} variant="accent">
                     <Download className="h-4 w-4" /> Download e-ticket
                   </ButtonLink>
-                  {b.capabilities.invoiceDownload && (
+                  {!agency && b.capabilities.invoiceDownload && (
                     <ButtonLink href={invoiceUrl(b.reference)} className="bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20">
                       <FileText className="h-4 w-4" /> Airline invoice
                     </ButtonLink>
@@ -563,7 +580,7 @@ export function BookingPage() {
           <RefundTracker b={b} />
 
           {/* -------- cancel -------- */}
-          {['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED', 'TICKETED'].includes(b.status) && (
+          {!agency && ['PASSENGER_DETAILS_SUBMITTED', 'RESERVED', 'PAYMENT_FAILED', 'TICKETED'].includes(b.status) && (
             <div className="no-print">
               {!cancelOpen ? (
                 <button onClick={() => setCancelOpen(true)} className="inline-flex min-h-10 items-center text-sm font-semibold text-ink-soft underline hover:text-rhodo-600">
@@ -596,8 +613,9 @@ export function BookingPage() {
             <h2 className="mb-3 font-bold text-ink">
               Fare breakdown <span className="text-sm font-normal text-ink-faint">· {paxCount} {bus ? 'seat' : 'traveller'}{paxCount > 1 ? 's' : ''}</span>
             </h2>
-            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} />
+            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} agencyBooking={!!agency} />
           </Card>
+          {!agency && (
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">Payment details</h2>
             {b.payments.length === 0 ? (
@@ -619,6 +637,7 @@ export function BookingPage() {
               </ul>
             )}
           </Card>
+          )}
           <Card className="space-y-1.5 p-5 text-sm text-ink-soft">
             <p className="mb-2 font-bold text-ink">Contact</p>
             <p className="flex items-center gap-2">

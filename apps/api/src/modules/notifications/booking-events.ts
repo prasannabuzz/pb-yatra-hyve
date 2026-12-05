@@ -47,7 +47,8 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
       reference: b.reference,
       pnr: b.pnr ?? '',
       itinerary,
-      total: nprText(b.totalAmount),
+      // An agency booking's traveller sees the agency's customer price, its markup included (5.4).
+      total: nprText(Math.round((b.totalAmount + b.agencyMarkupTotal) * 100) / 100),
       manageUrl: `${base}/manage?ref=${encodeURIComponent(b.reference)}`,
     },
   };
@@ -87,6 +88,8 @@ export async function notifyRefund(tx: Tx | Db, refundId: string, stage: 'approv
   if (!r) return;
   const v = await bookingVars(tx, r.bookingId);
   if (!v) return;
+  // An agency booking is refunded to the agency's wallet, not to the traveller: the agency settles with them (5.4).
+  if (v.booking.channel === 'B2B') return;
   await notify(tx, {
     event: 'REFUND_UPDATE',
     to: { email: v.booking.contactEmail, phone: v.booking.contactPhone },

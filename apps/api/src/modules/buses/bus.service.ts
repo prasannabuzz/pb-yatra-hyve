@@ -25,6 +25,7 @@ import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwn
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
 import { priceBusSeats, type PricedResult } from '../pricing/engine';
 import { loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
+import { applyAgencyMarkup, markupPerUnit, markupSetFor, pickMarkupRule } from '../b2b/agency-markup.service';
 import { couponColumns, holdCoupon, recordRedemption, type CouponTarget, type HeldCoupon } from '../pricing/coupons.service';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import { claimIssuance } from '../tickets/issuance-claim';
@@ -47,14 +48,22 @@ async function rulesBasis(owner: { channel: 'B2C' | 'B2B'; agencyId: string | nu
     agencyId: owner.agencyId,
     pricedAt: new Date().toISOString(),
     rules: await loadRulesFor({ productType: 'BUS', channel: owner.channel, agencyId: owner.agencyId, supplierCode }),
+    agencyMarkup: await markupSetFor(owner, 'BUS'),
   };
 }
 
+/** Price seats; for an agency, with its own markup on each seat too (5.4). */
 function priceSeats(fares: number[], basis: PricingBasis, supplier: string, trip: Pick<SupplierBusTrip, 'origin' | 'destination'>) {
-  return priceBusSeats(fares, {
+  const priced = priceBusSeats(fares, {
     rules: basis.rules,
     context: { productType: 'BUS', channel: basis.channel, agencyId: basis.agencyId, supplierCode: supplier, origin: trip.origin, destination: trip.destination, at: new Date(basis.pricedAt) },
   });
+  const set = basis.agencyMarkup;
+  const rule = set ? pickMarkupRule(set, trip.origin, trip.destination) : null;
+  return {
+    ...applyAgencyMarkup(priced, set, trip.origin, trip.destination),
+    markupPerSeat: set ? priced.perSeat.map((p) => markupPerUnit(set, rule, p)) : null,
+  };
 }
 
 // ---------------------------------------------------------------- search
@@ -73,8 +82,11 @@ export async function listBusCities(ctx: AppContext): Promise<BusCity[]> {
 }
 
 /** The cheapest seat's price and, for an agency, its commission on it. */
-function fromPrice(p: ReturnType<typeof priceSeats>, basis: PricingBasis): Pick<BusTrip, 'fareFrom' | 'agencyCommissionFrom'> {
-  return { fareFrom: p.perSeat[0], ...(basis.channel === 'B2B' ? { agencyCommissionFrom: p.totals.agencyCommission } : {}) };
+function fromPrice(p: ReturnType<typeof priceSeats>, basis: PricingBasis): Pick<BusTrip, 'fareFrom' | 'agencyCommissionFrom' | 'agencyMarkupFrom'> {
+  return {
+    fareFrom: p.perSeat[0],
+    ...(basis.channel === 'B2B' ? { agencyCommissionFrom: p.totals.agencyCommission, agencyMarkupFrom: p.markupPerSeat?.[0] ?? 0 } : {}),
+  };
 }
 
 function toBusTrip(row: TripRow, testInventory: boolean, basis: PricingBasis): BusTrip {
@@ -191,7 +203,8 @@ export async function getSeatLayout(ctx: AppContext, tripId: string, owner: Book
   const trip = row.trip as SupplierBusTrip;
   const [layout, ours] = await Promise.all([supplier.getSeatLayout(row.supplierTripId), seatsWeHold(row.supplier, row.supplierTripId)]);
   const basis = await basisFor(row, owner);
-  const priced = priceSeats(layout.seats.map((s) => s.fare), basis, row.supplier, trip).perSeat;
+  const seatPrices = priceSeats(layout.seats.map((s) => s.fare), basis, row.supplier, trip);
+  const priced = seatPrices.perSeat;
   return {
     tripId: row.id,
     trip: { ...toBusTrip(row, isTest(supplier), basis), seatsAvailable: layout.seats.filter((x) => x.available && !ours.has(x.number)).length },
@@ -207,6 +220,7 @@ export async function getSeatLayout(ctx: AppContext, tripId: string, owner: Book
       status: s.available && !ours.has(s.number) ? 'AVAILABLE' : 'BOOKED',
       womenOnly: s.womenOnly,
       fare: priced[i],
+      ...(seatPrices.markupPerSeat ? { agencyMarkup: seatPrices.markupPerSeat[i] } : {}),
     })),
     maxSeatsPerBooking: MAX_BUS_SEATS,
   };
@@ -248,6 +262,13 @@ function basisFor(row: TripRow, owner: BookingOwner): Promise<PricingBasis> | Pr
   const agencyId = owner.channel === 'B2B' ? owner.agencyId : null;
   const stored = row.pricing as PricingBasis;
   return stored.channel === owner.channel && stored.agencyId === agencyId ? stored : rulesBasis({ channel: owner.channel, agencyId }, row.supplier);
+}
+
+/** The cheapest seat on a searched trip, priced for an owner: for the agency's price check (5.4). */
+export async function priceBusTripFrom(tripId: string, owner: BookingOwner) {
+  const row = await tripRow(tripId);
+  const trip = row.trip as SupplierBusTrip;
+  return priceSeats([trip.fareFrom], await basisFor(row, owner), row.supplier, trip);
 }
 
 /**
@@ -360,6 +381,7 @@ export async function createBusBooking(ctx: AppContext, input: CreateBusBookingI
           serviceFeeTotal: pricing.totals.serviceFee,
           discountTotal: pricing.totals.discount,
           agencyCommissionTotal: pricing.totals.agencyCommission,
+          agencyMarkupTotal: pricing.agencyMarkup ?? 0,
           totalAmount: pricing.totals.sellingPrice,
           fareBreakdown: pricing.breakdown,
           ...couponColumns(held),

@@ -11,6 +11,8 @@ import { BookingsPage } from './pages/Bookings';
 import { BookingDetailPage } from './pages/BookingDetail';
 import { CustomersPage } from './pages/Customers';
 import { CustomerDetailPage } from './pages/CustomerDetail';
+import { PricingPage } from './pages/Pricing';
+import { CommissionsPage } from './pages/Commissions';
 import { ErrorNote } from './ui';
 
 function SignedIn() {
@@ -26,6 +28,8 @@ function SignedIn() {
         {approved && can('b2b.booking.view') && <Route path="/bookings/:reference" element={<BookingDetailPage />} />}
         {approved && can('b2b.customer.manage') && <Route path="/customers" element={<CustomersPage />} />}
         {approved && can('b2b.customer.manage') && <Route path="/customers/:id" element={<CustomerDetailPage />} />}
+        {approved && (can('b2b.booking.create') || can('b2b.markup.manage') || can('b2b.report.view')) && <Route path="/pricing" element={<PricingPage />} />}
+        {approved && can('b2b.report.view') && <Route path="/commissions" element={<CommissionsPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>

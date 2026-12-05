@@ -259,6 +259,7 @@ export function BusBooking() {
                       <p className="text-xs text-ink-faint">Seats from</p>
                       <p className="text-lg font-extrabold tabular-nums text-ink">{npr(t.fareFrom)}</p>
                       {(t.agencyCommissionFrom ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{npr(t.agencyCommissionFrom)} commission a seat</p>}
+                      {(t.agencyMarkupFrom ?? 0) > 0 && <p className="text-xs text-ink-soft">Customer pays {npr(t.fareFrom + (t.agencyMarkupFrom ?? 0))}</p>}
                     </div>
                   </button>
                 </li>

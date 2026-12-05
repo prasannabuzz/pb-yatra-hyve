@@ -16,6 +16,7 @@ import { audit } from '../../core/http';
 import { logger } from '../../core/logger';
 import { registerApprovalHandler, requestOrExecute } from '../identity/approvals.service';
 import type { PricedResult, PricingContext, RuleSnapshot } from './engine';
+import type { AgencyMarkupSet } from '../b2b/agency-markup.service';
 
 type RuleRow = typeof schema.pricingRules.$inferSelect;
 
@@ -66,6 +67,8 @@ export interface PricingBasis {
   /** When the rules were evaluated (sale windows are checked against this). */
   pricedAt: string;
   rules: RuleSnapshot[];
+  /** B2B (5.4): the agency's own markup rules and limits when priced. */
+  agencyMarkup?: AgencyMarkupSet;
 }
 
 // ---------------------------------------------------------------- env → seed rules
@@ -219,8 +222,9 @@ async function pendingFor(ruleIds: string[]) {
   return new Map(rows.map((r) => [r.entityId!, { id: r.id, op: (r.payload as RuleDecisionPayload).op, requestedByName: r.requestedByName }]));
 }
 
-export async function listRules(filter: { status?: PricingRuleStatus; productType?: ProductType } = {}): Promise<PricingRuleView[]> {
+export async function listRules(filter: { status?: PricingRuleStatus; productType?: ProductType; agencyId?: string } = {}): Promise<PricingRuleView[]> {
   const where = [];
+  if (filter.agencyId) where.push(eq(schema.pricingRules.agencyId, filter.agencyId));
   if (filter.status) where.push(eq(schema.pricingRules.status, filter.status));
   if (filter.productType) where.push(eq(schema.pricingRules.productType, filter.productType));
   const staffName = (col: typeof schema.pricingRules.createdBy | typeof schema.pricingRules.publishedBy) => sql<string | null>`(select full_name from staff_users where id = ${col})`;

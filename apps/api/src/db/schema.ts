@@ -310,6 +310,52 @@ export const agencyDocuments = pgTable(
 );
 
 /**
+ * The agency's own markup (5.4), on top of its YatraHyve (B2B) price: per product, optionally per route. The most
+ * specific active rule wins. The agency collects it from its customer; it is never YatraHyve revenue.
+ */
+export const agencyMarkups = pgTable(
+  'agency_markups',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    productType: varchar('product_type', { length: 8 }).notNull(),
+    origin: varchar('origin', { length: 8 }),
+    destination: varchar('destination', { length: 8 }),
+    calc: varchar('calc', { length: 8 }).notNull(),
+    value: numeric('value', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    active: boolean('active').notNull().default(true),
+    updatedBy: uuid('updated_by').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('agency_markups_scope_uq').on(t.agencyId, t.productType, sql`coalesce(${t.origin}, '')`, sql`coalesce(${t.destination}, '')`),
+    check('agency_markups_calc_chk', sql`${t.calc} in ('FIXED','PERCENT')`),
+    check('agency_markups_value_chk', sql`${t.value} >= 0`),
+  ],
+);
+
+/** The least and most an agency may add per passenger or seat (5.4). `agency_id` null = the default for all. */
+export const agencyMarkupLimits = pgTable(
+  'agency_markup_limits',
+  {
+    id: id(),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    productType: varchar('product_type', { length: 8 }).notNull(),
+    minAmount: numeric('min_amount', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
+    maxAmount: numeric('max_amount', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('agency_markup_limits_scope_uq').on(sql`coalesce(${t.agencyId}, '00000000-0000-0000-0000-000000000000'::uuid)`, t.productType),
+    check('agency_markup_limits_range_chk', sql`${t.minAmount} >= 0 and ${t.maxAmount} >= ${t.minAmount}`),
+  ],
+);
+
+/**
  * The agency's own customers (5.3): its data, not YatraHyve accounts. They can't sign in, are never matched to
  * consumer accounts and are never used for YatraHyve marketing.
  */
@@ -559,6 +605,8 @@ export const bookings = pgTable(
     discountTotal: money('discount_total').notNull().default(0),
     /** Earned by the agency on B2B bookings; not part of what the customer pays. */
     agencyCommissionTotal: money('agency_commission_total').notNull().default(0),
+    /** The agency's own markup (5.4): collected by the agency from its customer, on top of `total_amount`. */
+    agencyMarkupTotal: money('agency_markup_total').notNull().default(0),
     /** The agency customer the booking is for (5.3); cleared if the agency deletes the customer. */
     agencyCustomerId: uuid('agency_customer_id').references(() => agencyCustomers.id, { onDelete: 'set null' }),
     /** Coupon (4.1): the code used and its part of `discountTotal`. */

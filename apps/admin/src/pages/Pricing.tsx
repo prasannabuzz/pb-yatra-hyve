@@ -10,12 +10,15 @@ import {
   type PricingRuleKind,
   type PricingRuleStatus,
   type PricingRuleView,
+  type AgencyMarkupLimit,
+  type AgencyMarkupProduct,
 } from '@yatrahyve/shared';
+import { Link } from 'react-router-dom';
 import { api, dt, get, npr, post } from '../api';
 import { useAdmin } from '../context';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, Loading, PageHeader, Panel, Status, Tabs, Tag, cx } from '../ui';
 
-const KIND_TONE: Record<PricingRuleKind, 'brand' | 'info' | 'success' | 'warning' | 'neutral'> = {
+export const KIND_TONE: Record<PricingRuleKind, 'brand' | 'info' | 'success' | 'warning' | 'neutral'> = {
   SUPPLIER_COMMISSION: 'info',
   MARKUP: 'brand',
   SERVICE_FEE: 'brand',
@@ -23,7 +26,7 @@ const KIND_TONE: Record<PricingRuleKind, 'brand' | 'info' | 'success' | 'warning
   AGENCY_COMMISSION: 'warning',
 };
 
-const STATUS_LABEL: Record<PricingRuleStatus, string> = { ACTIVE: 'Live', DRAFT: 'Draft', RETIRED: 'Retired' };
+export const STATUS_LABEL: Record<PricingRuleStatus, string> = { ACTIVE: 'Live', DRAFT: 'Draft', RETIRED: 'Retired' };
 
 const KIND_HELP: Record<PricingRuleKind, string> = {
   SUPPLIER_COMMISSION: 'Commission the airline gives us, passed on to the passenger. It lowers the taxable fare, so VAT/GST drop too. Keep it within the airline’s cap.',
@@ -33,14 +36,15 @@ const KIND_HELP: Record<PricingRuleKind, string> = {
   AGENCY_COMMISSION: 'B2B only. Paid to the agency out of our margin; the customer price does not change.',
 };
 
-export const amountText = (r: Pick<PricingRuleView, 'calc' | 'value' | 'minAmount' | 'maxAmount' | 'kind'>) => {
-  const base = r.calc === 'PERCENT' ? `${r.value}% of ${PRICING_PERCENT_BASIS[r.kind]}` : `${npr(r.value)} per passenger`;
+export const amountText = (r: Pick<PricingRuleView, 'calc' | 'value' | 'minAmount' | 'maxAmount' | 'kind'> & { productType?: string }) => {
+  const base = r.calc === 'PERCENT' ? `${r.value}% of ${PRICING_PERCENT_BASIS[r.kind]}` : `${npr(r.value)} per ${r.productType === 'BUS' ? 'seat' : 'passenger'}`;
   const caps = [r.minAmount != null && `min ${npr(r.minAmount)}`, r.maxAmount != null && `max ${npr(r.maxAmount)}`].filter(Boolean).join(', ');
   return caps ? `${base} (${caps})` : base;
 };
 
 function scopeChips(r: PricingRuleView): string[] {
   const out: string[] = [];
+  out.push(r.productType === 'BUS' ? 'Buses' : 'Flights');
   out.push(r.channel ? CHANNEL_LABELS[r.channel] : 'All channels');
   if (r.agency) out.push(`${r.agency.code} · ${r.agency.name}`);
   if (r.supplierCode) out.push(r.supplierCode);
@@ -229,6 +233,8 @@ export function PricingPage() {
         <PriceCheck draft={previewDraft} onClearDraft={() => setPreviewDraft(null)} key={previewDraft?.id ?? 'live'} />
       </div>
 
+      <MarkupLimitsPanel canManage={canManage} />
+
       {editing && (
         <RuleDrawer
           rule={editing === 'new' ? null : editing}
@@ -255,7 +261,8 @@ function IconBtn({ label, onClick, icon, busy }: { label: string; onClick: () =>
 
 // ---------------------------------------------------------------- rule form
 
-interface Form {
+export interface RuleForm {
+  productType: 'FLIGHT' | 'BUS';
   name: string;
   description: string;
   kind: PricingRuleKind;
@@ -276,8 +283,9 @@ interface Form {
 
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
 
-function formFrom(r: PricingRuleView | null): Form {
+function formFrom(r: PricingRuleView | null, defaults: Partial<RuleForm> = {}): RuleForm {
   return {
+    productType: r?.productType === 'BUS' ? 'BUS' : 'FLIGHT',
     name: r?.name ?? '',
     description: r?.description ?? '',
     kind: r?.kind ?? 'MARKUP',
@@ -294,17 +302,19 @@ function formFrom(r: PricingRuleView | null): Form {
     validFrom: toLocal(r?.validFrom ?? null),
     validTo: toLocal(r?.validTo ?? null),
     priority: String(r?.priority ?? 0),
+    ...(r ? {} : defaults),
   };
 }
 
 const num = (s: string) => (s.trim() === '' ? null : Number(s));
 const str = (s: string) => (s.trim() === '' ? null : s.trim());
 
-function RuleDrawer({ rule, onClose, onSaved }: { rule: PricingRuleView | null; onClose: () => void; onSaved: (r: PricingRuleView) => void }) {
-  const [f, setF] = useState<Form>(() => formFrom(rule));
+/** New rule or edit a draft. `defaults` prefill a new rule (e.g. an agency's commission from Agency detail, 5.4). */
+export function RuleDrawer({ rule, defaults, onClose, onSaved }: { rule: PricingRuleView | null; defaults?: Partial<RuleForm>; onClose: () => void; onSaved: (r: PricingRuleView) => void }) {
+  const [f, setF] = useState<RuleForm>(() => formFrom(rule, defaults));
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof RuleForm>(k: K, v: RuleForm[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const save = async () => {
     setBusy(true);
@@ -317,7 +327,7 @@ function RuleDrawer({ rule, onClose, onSaved }: { rule: PricingRuleView | null; 
       value: Number(f.value),
       minAmount: num(f.minAmount),
       maxAmount: num(f.maxAmount),
-      productType: 'FLIGHT',
+      productType: f.productType,
       supplierCode: str(f.supplierCode),
       channel: f.kind === 'AGENCY_COMMISSION' ? 'B2B' : f.channel || null,
       agencyCode: str(f.agencyCode),
@@ -365,6 +375,12 @@ function RuleDrawer({ rule, onClose, onSaved }: { rule: PricingRuleView | null; 
         <Field label="Name">
           <input className={input} value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Domestic consumer service fee" maxLength={120} />
         </Field>
+        <Field label="Product">
+          <select className={input} value={f.productType} onChange={(e) => setF((x) => ({ ...x, productType: e.target.value as RuleForm['productType'], supplierCode: '' }))}>
+            <option value="FLIGHT">Domestic flights (per passenger)</option>
+            <option value="BUS">Buses (per seat)</option>
+          </select>
+        </Field>
         <Field label="Kind" hint={KIND_HELP[f.kind]}>
           <select className={input} value={f.kind} onChange={(e) => set('kind', e.target.value as PricingRuleKind)}>
             {PRICING_RULE_KINDS.map((k) => (
@@ -376,7 +392,7 @@ function RuleDrawer({ rule, onClose, onSaved }: { rule: PricingRuleView | null; 
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Calculated as">
-            <select className={input} value={f.calc} onChange={(e) => set('calc', e.target.value as Form['calc'])}>
+            <select className={input} value={f.calc} onChange={(e) => set('calc', e.target.value as RuleForm['calc'])}>
               <option value="FIXED">Fixed NPR per passenger</option>
               <option value="PERCENT">Percentage</option>
             </select>
@@ -396,7 +412,7 @@ function RuleDrawer({ rule, onClose, onSaved }: { rule: PricingRuleView | null; 
           <legend className="px-1 text-sm font-semibold text-ink">Applies to (leave blank for any)</legend>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Channel">
-              <select className={input} value={f.kind === 'AGENCY_COMMISSION' ? 'B2B' : f.channel} disabled={f.kind === 'AGENCY_COMMISSION'} onChange={(e) => set('channel', e.target.value as Form['channel'])}>
+              <select className={input} value={f.kind === 'AGENCY_COMMISSION' ? 'B2B' : f.channel} disabled={f.kind === 'AGENCY_COMMISSION'} onChange={(e) => set('channel', e.target.value as RuleForm['channel'])}>
                 <option value="">Any</option>
                 <option value="B2C">Consumer (B2C)</option>
                 <option value="B2B">Business (B2B)</option>
@@ -408,20 +424,20 @@ function RuleDrawer({ rule, onClose, onSaved }: { rule: PricingRuleView | null; 
             <Field label="Supplier">
               <select className={input} value={f.supplierCode} onChange={(e) => set('supplierCode', e.target.value)}>
                 <option value="">Any</option>
-                <option value="buddha-air">Buddha Air</option>
+                {f.productType === 'FLIGHT' && <option value="buddha-air">Buddha Air</option>}
               </select>
             </Field>
             <Field label="Passenger type">
-              <select className={input} value={f.paxType} onChange={(e) => set('paxType', e.target.value as Form['paxType'])}>
+              <select className={input} value={f.paxType} onChange={(e) => set('paxType', e.target.value as RuleForm['paxType'])}>
                 <option value="">Any</option>
                 <option value="ADULT">Adults</option>
                 <option value="CHILD">Children</option>
               </select>
             </Field>
-            <Field label="From (airport)">
+            <Field label={f.productType === 'BUS' ? 'From (city code)' : 'From (airport)'}>
               <input className={input} value={f.origin} maxLength={3} placeholder="KTM" onChange={(e) => set('origin', e.target.value.toUpperCase())} />
             </Field>
-            <Field label="To (airport)">
+            <Field label={f.productType === 'BUS' ? 'To (city code)' : 'To (airport)'}>
               <input className={input} value={f.destination} maxLength={3} placeholder="PKR" onChange={(e) => set('destination', e.target.value.toUpperCase())} />
             </Field>
             <Field label="Sell from" hint="When the price is quoted">
@@ -607,5 +623,139 @@ export function QuoteBreakdown({ lines, totals }: { lines: PriceQuoteLine[]; tot
         <dd className="tabular text-right font-semibold text-emerald-700">{npr(totals.platformRevenue)}</dd>
       </dl>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- agency markup limits (5.4)
+
+export interface LimitsView {
+  defaults: AgencyMarkupLimit[];
+  overrides: { agencyId: string; agencyName: string; productType: AgencyMarkupProduct; minAmount: number; maxAmount: number; updatedAt: string }[];
+}
+const PRODUCT_LABEL: Record<AgencyMarkupProduct, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses' };
+const per = (p: AgencyMarkupProduct) => (p === 'BUS' ? 'seat' : 'passenger');
+
+/** Edit one product's limits for an agency (`agencyId`) or the default for all (`null`). */
+export function LimitEditor({
+  agencyId,
+  limit,
+  canManage,
+  onSaved,
+}: {
+  agencyId: string | null;
+  limit: AgencyMarkupLimit;
+  canManage: boolean;
+  onSaved: (v: LimitsView) => void;
+}) {
+  const [edit, setEdit] = useState<{ min: string; max: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const own = agencyId ? limit.source === 'AGENCY' : limit.source === 'DEFAULT';
+  const save = async (value: { minAmount: number; maxAmount: number } | null) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      onSaved(await api<LimitsView>('PUT', '/pricing/markup-limits', { agencyId, productType: limit.productType, limit: value }));
+      setEdit(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const source = limit.source === 'AGENCY' ? 'This agency’s own limit' : limit.source === 'DEFAULT' ? (agencyId ? 'The default for all agencies' : 'Set by Operations') : 'Built in (not set yet)';
+  return (
+    <div className="rounded-lg border border-line p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-ink">{PRODUCT_LABEL[limit.productType]}</p>
+          <p className="text-sm tabular-nums text-ink">
+            {npr(limit.minAmount)} to {npr(limit.maxAmount)} <span className="text-ink-soft">per {per(limit.productType)}</span>
+          </p>
+          <p className="text-xs text-ink-faint">{source}</p>
+        </div>
+        {canManage && !edit && (
+          <div className="flex gap-1.5">
+            <Btn size="sm" variant="secondary" onClick={() => setEdit({ min: String(limit.minAmount), max: String(limit.maxAmount) })}>
+              <Pencil className="h-3.5 w-3.5" /> {own ? 'Change' : 'Set'}
+            </Btn>
+            {own && (
+              <Btn size="sm" variant="ghost" loading={busy} onClick={() => void save(null)}>
+                {agencyId ? 'Use the default' : 'Use built-in'}
+              </Btn>
+            )}
+          </div>
+        )}
+      </div>
+      {edit && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save({ minAmount: Number(edit.min), maxAmount: Number(edit.max) });
+          }}
+        >
+          <label className="text-xs font-semibold text-ink-soft">
+            Minimum (NPR)
+            <input className="mt-1 block h-9 w-28 rounded-lg border border-line-strong px-2 text-sm" type="number" min={0} step="0.01" value={edit.min} onChange={(e) => setEdit({ ...edit, min: e.target.value })} />
+          </label>
+          <label className="text-xs font-semibold text-ink-soft">
+            Maximum (NPR)
+            <input className="mt-1 block h-9 w-28 rounded-lg border border-line-strong px-2 text-sm" type="number" min={0} step="0.01" value={edit.max} onChange={(e) => setEdit({ ...edit, max: e.target.value })} />
+          </label>
+          <Btn size="sm" type="submit" loading={busy} disabled={edit.min === '' || edit.max === ''}>
+            Save
+          </Btn>
+          <Btn size="sm" type="button" variant="ghost" onClick={() => setEdit(null)}>
+            Cancel
+          </Btn>
+        </form>
+      )}
+      <ErrorNote msg={err} />
+    </div>
+  );
+}
+
+function MarkupLimitsPanel({ canManage }: { canManage: boolean }) {
+  const [v, setV] = useState<LimitsView | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    get<LimitsView>('/pricing/markup-limits')
+      .then(setV)
+      .catch((e) => setErr(e.message));
+  }, []);
+  return (
+    <Panel title="Agency markup limits" subtitle="The least and most an agency can add as its own markup, for all agencies. Set one agency’s own limits on its page.">
+      <ErrorNote msg={err} />
+      {!v ? (
+        <Loading rows={2} />
+      ) : (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            {v.defaults.map((l) => (
+              <LimitEditor key={l.productType} agencyId={null} limit={l} canManage={canManage} onSaved={setV} />
+            ))}
+          </div>
+          {v.overrides.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-ink-faint">Agencies with their own limits</p>
+              <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+                {v.overrides.map((o) => (
+                  <li key={`${o.agencyId}:${o.productType}`} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+                    <Link to={`/agencies/${o.agencyId}`} className="font-medium text-brand-700 hover:underline">
+                      {o.agencyName}
+                    </Link>
+                    <span className="tabular-nums text-ink-soft">
+                      {PRODUCT_LABEL[o.productType]}: {npr(o.minAmount)} to {npr(o.maxAmount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-xs text-ink-faint">The agency’s markup is its own money: it collects it from its customer, and it is never YatraHyve revenue.</p>
+        </div>
+      )}
+    </Panel>
   );
 }

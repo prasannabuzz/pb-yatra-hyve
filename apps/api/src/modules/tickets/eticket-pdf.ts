@@ -91,10 +91,20 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
     doc.font('Helvetica').fontSize(10).fill(MUTED).text(`${b.contact.name} · ${b.contact.phone} · ${b.contact.email}`, 48, y + 14);
     y += 44;
 
+    // An agency booking: who sold it and how to reach them (5.4).
+    if (b.bookedThrough) {
+      const a = b.bookedThrough;
+      doc.font('Helvetica-Bold').fontSize(10).fill(INK).text('Booked through', 48, y);
+      doc.font('Helvetica').fontSize(10).fill(MUTED).text([a.name, a.phone, a.email].filter(Boolean).join(' · '), 48, y + 14);
+      y += 36;
+    }
+
     doc.fill(MUTED).fontSize(8).text(
       'Please report at the airport check-in counter at least 1 hour before domestic departure with a valid photo ID. ' +
         'Flight schedules are subject to change by the airline; check flight status before travel. ' +
-        'Cancellations and refunds are subject to airline fare rules and are processed by YatraHyve support.',
+        (b.bookedThrough
+          ? `Cancellations and refunds are subject to airline fare rules; please contact ${b.bookedThrough.name}.`
+          : 'Cancellations and refunds are subject to airline fare rules and are processed by YatraHyve support.'),
       48,
       y,
       { width: 499 },

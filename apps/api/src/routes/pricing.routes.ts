@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { CHANNELS, COUPON_REDEMPTION_STATUSES, COUPON_STATUSES, PRICING_CALCS, PRICING_PAX_TYPES, PRICING_RULE_KINDS, PRICING_RULE_STATUSES, PRODUCT_TYPES } from '@yatrahyve/shared';
+import { AGENCY_MARKUP_PRODUCTS, CHANNELS, COUPON_REDEMPTION_STATUSES, COUPON_STATUSES, PRICING_CALCS, PRICING_PAX_TYPES, PRICING_RULE_KINDS, PRICING_RULE_STATUSES, PRODUCT_TYPES } from '@yatrahyve/shared';
 import { asyncHandler, audit, parse } from '../core/http';
 import { couponRedemptions, getCoupon, getCouponLimits, listCoupons, redemptionsCsv, setCouponLimits } from '../modules/pricing/coupons.service';
 import { AppError } from '../core/errors';
 import { db, schema } from '../db/client';
+import { effectiveLimits, listAgencyMarkups, markupLimitsView, outsideLimits, setMarkupLimit } from '../modules/b2b/agency-markup.service';
 import { requirePermission } from '../modules/identity/staff-auth';
 import { priceFlightOffer } from '../modules/pricing/engine';
 import type { ProviderFare } from '../integrations/airlines/types';
@@ -74,7 +75,7 @@ export function pricingRoutes(): Router {
     '/rules',
     view,
     asyncHandler(async (req, res) => {
-      const q = parse(z.object({ status: z.enum(PRICING_RULE_STATUSES).optional(), productType: z.enum(PRODUCT_TYPES).optional() }), req.query);
+      const q = parse(z.object({ status: z.enum(PRICING_RULE_STATUSES).optional(), productType: z.enum(PRODUCT_TYPES).optional(), agencyId: z.string().uuid().optional() }), req.query);
       res.json({ rules: await listRules(q) });
     }),
   );
@@ -181,6 +182,49 @@ export function pricingRoutes(): Router {
         },
       );
       res.json({ preview: priced });
+    }),
+  );
+
+  // ---------------- agency markup limits (5.4)
+
+  /** The least and most agencies may add as their own markup: the default for all, and per-agency limits. */
+  r.get(
+    '/markup-limits',
+    view,
+    asyncHandler(async (_req, res) => res.json(await markupLimitsView())),
+  );
+  /** Set the limits for one agency (`agencyId`) or the default for all (`agencyId: null`); `limit: null` removes them. */
+  r.put(
+    '/markup-limits',
+    manage,
+    asyncHandler(async (req, res) => {
+      const b = parse(
+        z
+          .object({
+            agencyId: z.string().uuid().nullable(),
+            productType: z.enum(AGENCY_MARKUP_PRODUCTS),
+            limit: z
+              .object({ minAmount: z.number().min(0).max(100_000), maxAmount: z.number().min(0).max(100_000) })
+              .strict()
+              .refine((l) => l.maxAmount >= l.minAmount, { path: ['maxAmount'], message: 'The maximum can’t be less than the minimum' })
+              .nullable(),
+          })
+          .strict(),
+        req.body,
+      );
+      const { before, after } = await setMarkupLimit(b, req.staff!.id);
+      await audit(req, 'pricing.markup_limits.update', { type: 'agency_markup_limit', id: `${b.agencyId ?? 'default'}:${b.productType}` }, { agencyId: b.agencyId, productType: b.productType, before, after });
+      res.json({ limit: after, ...(await markupLimitsView()) });
+    }),
+  );
+  /** An agency's own markups (read-only here) and the limits that apply to it. */
+  r.get(
+    '/agencies/:id/markups',
+    view,
+    asyncHandler(async (req, res) => {
+      const agencyId = parse(id, req.params.id);
+      const [markups, limits] = await Promise.all([listAgencyMarkups(agencyId), effectiveLimits(agencyId)]);
+      res.json({ markups, limits, outsideLimits: outsideLimits(markups, limits) });
     }),
   );
 

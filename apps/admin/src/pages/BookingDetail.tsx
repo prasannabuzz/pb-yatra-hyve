@@ -15,7 +15,7 @@ import { BusItinerary, NotesPanel, TimelinePanel, supplierWord } from './Booking
 
 interface Detail {
   booking: BookingSummary;
-  internal: { id: string; provider: string; providerTransactionId: string; netFareTotal: number; markupTotal: number; serviceFeeTotal: number; discountTotal: number; agencyCommissionTotal: number; ticketingAttempts: number; reconcileAttempts: number; lastError: string | null; updatedAt: string };
+  internal: { id: string; provider: string; providerTransactionId: string; netFareTotal: number; markupTotal: number; serviceFeeTotal: number; discountTotal: number; agencyCommissionTotal: number; agencyMarkupTotal?: number; ticketingAttempts: number; reconcileAttempts: number; lastError: string | null; updatedAt: string };
   history: { id: string; fromStatus: string | null; toStatus: string; actorType: string; actorId: string | null; reason: string | null; createdAt: string }[];
   payments: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null; events: { id: string; type: string; payload: unknown; createdAt: string }[] }[];
   reservations: { id: string; status: string; pnr: string | null; providerReference: string | null; holdExpiresAt: string | null; expirySource: string | null; createdAt: string }[];
@@ -103,7 +103,11 @@ export function BookingDetailPage() {
         }
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatCard label="Customer total" value={npr(b.totalAmount)} />
+        <StatCard
+          label={b.agency ? 'Agency price' : 'Customer total'}
+          value={npr(b.totalAmount)}
+          hint={d.internal.agencyMarkupTotal ? `Their customer pays ${npr(b.totalAmount + d.internal.agencyMarkupTotal)} (agency markup ${npr(d.internal.agencyMarkupTotal)}, not ours)` : undefined}
+        />
         <StatCard label={`Net fare (${supplier})`} value={npr(d.internal.netFareTotal)} tone="info" />
         <StatCard
           label="YatraHyve revenue"

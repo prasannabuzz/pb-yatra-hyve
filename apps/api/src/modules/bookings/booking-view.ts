@@ -33,6 +33,43 @@ export async function loadBookingParts(bookingId: string) {
   return { segments, passengers, tickets, payments, cancellations, refunds };
 }
 
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * What the agency's customer sees of an agency booking (5.4): the agency's customer price (its markup shown as part
+ * of the service fee), and no YatraHyve payments, refunds or coupon (those are between the agency and YatraHyve).
+ * Consumer bookings are returned as they are.
+ */
+export async function toCustomerSummary(ctx: AppContext, b: BookingRow): Promise<BookingSummary> {
+  const s = await toSummary(ctx, b);
+  if (b.channel !== 'B2B' || !b.agencyId) return s;
+  const [a] = await db()
+    .select({ legalName: schema.agencies.legalName, tradeName: schema.agencies.tradeName, phone: schema.agencies.phone, email: schema.agencies.email })
+    .from(schema.agencies)
+    .where(eq(schema.agencies.id, b.agencyId));
+  return {
+    ...s,
+    totalAmount: r2(b.totalAmount + b.agencyMarkupTotal),
+    fareBreakdown: s.fareBreakdown.map(({ agencyMarkup, ...f }) => ({
+      ...f,
+      serviceFee: r2(f.serviceFee + (agencyMarkup ?? 0)),
+      totalPerPax: r2(f.totalPerPax + (agencyMarkup ?? 0)),
+    })),
+    coupon: null,
+    payments: [],
+    refund: null,
+    bookedThrough: a ? { name: a.tradeName || a.legalName, phone: a.phone, email: a.email } : null,
+  };
+}
+
+/** Paying, changing or cancelling an agency booking is done through the agency, not on the public site. */
+export async function refuseAgencyBooking(b: BookingRow): Promise<void> {
+  if (b.channel !== 'B2B') return;
+  const [a] = b.agencyId ? await db().select({ legalName: schema.agencies.legalName, tradeName: schema.agencies.tradeName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId)) : [];
+  const name = a ? a.tradeName || a.legalName : 'a travel agency';
+  throw new AppError('FORBIDDEN', `This booking was made through ${name}. Please contact them to pay for, change or cancel it.`);
+}
+
 export async function toSummary(ctx: AppContext, b: BookingRow): Promise<BookingSummary> {
   const parts = await loadBookingParts(b.id);
   // Pending bank transfer: show the payer the instructions they were given (1.7).

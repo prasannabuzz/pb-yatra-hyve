@@ -121,7 +121,7 @@ bookings.
 
 | Method & path | Permission | Notes |
 | --- | --- | --- |
-| `GET /rules?status=&productType=` | view | Includes `pendingApproval` |
+| `GET /rules?status=&productType=&agencyId=` | view | Includes `pendingApproval`. `agencyId` lists one agency's rules (Operations → Agency detail) |
 | `GET /rules/:id` | view | |
 | `POST /rules` | manage | Creates a DRAFT. The agency is given as `agencyCode` |
 | `PUT /rules/:id` | manage | DRAFT only, refused while approval is pending |
@@ -129,6 +129,9 @@ bookings.
 | `POST /rules/:id/duplicate` | manage | New DRAFT |
 | `POST /rules/:id/publish`, `/retire` | manage | `202 PENDING_APPROVAL` while the policy is on |
 | `POST /preview` | view | Sample fare + context, optional `includeDraftId`. Stores nothing |
+| `GET /markup-limits` | view | Agency markup limits: default and per agency (5.4) |
+| `PUT /markup-limits` | manage | `{agencyId \| null, productType, limit \| null}`; audited |
+| `GET /agencies/:id/markups` | view | The agency's own markup rules, read-only |
 
 `GET /api/admin/bookings/:ref` adds `priceQuotes` and the new `internal.*Total` fields.
 `GET /api/admin/dashboard` adds `revenue.platformRevenue30d`.
@@ -146,9 +149,8 @@ ignored, with a warning in the log. Remove them from your env when convenient.
 
 - **Per-booking amounts.** Rules are per passenger only.
 - **Coupons / promo codes** are their own thing since 4.1, applied after the rules: see [coupons.md](coupons.md).
-- **The agency's own markup** (`b2b.markup.manage`) on top of our B2B price comes in Step 5.
-- **The B2B search price.** Agencies don't have a search endpoint yet; B2B bookings are priced with the
-  live B2B rules at booking time.
+- **The agency's own markup** (5.4) is not a pricing rule: it is the agency's money, added after our B2B price,
+  within limits Operations sets. See [agency-pricing.md](agency-pricing.md).
 - **Tax on our own fees.** Since 3.5, invoices treat YatraHyve's charges (total − net fare) as VAT-inclusive at
   `INVOICE_VAT_PERCENT` once `COMPANY_PAN` is set ([finance.md](finance.md#invoices-and-credit-notes)). Pricing
   itself still doesn't add VAT on top. Confirm the treatment

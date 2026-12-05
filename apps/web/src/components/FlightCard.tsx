@@ -16,7 +16,7 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
 }
 
 /** `total` is what is paid; a coupon (4.2) is shown as its own line, taken off the booking as a whole. */
-export function FareTable({ breakdown, total, product = 'FLIGHT', coupon }: { breakdown: FareBreakdown[]; total: number; product?: string; coupon?: { code: string; discount: number } | null }) {
+export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agencyBooking = false }: { breakdown: FareBreakdown[]; total: number; product?: string; coupon?: { code: string; discount: number } | null; agencyBooking?: boolean }) {
   const bus = product === 'BUS';
   // Markup is shown with our service fee: to the traveller both are simply YatraHyve's fee.
   // Bookings made before pricing rules (1.4) have no markup/discount fields, hence `?? 0`.
@@ -27,7 +27,8 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon }: { br
     ['VAT (13%)', (b) => b.vat, 'plus'],
     ['GST', (b) => b.gst, 'plus'],
     ['Passenger service charge', (b) => b.psc, 'plus'],
-    ['YatraHyve service fee', (b) => Math.round(((b.markup ?? 0) + b.serviceFee) * 100) / 100, 'plus'],
+    // An agency booking (5.4): the agency's charges are in the fee too, so it isn't only YatraHyve's.
+    [agencyBooking ? 'Service charges' : 'YatraHyve service fee', (b) => Math.round(((b.markup ?? 0) + b.serviceFee) * 100) / 100, 'plus'],
     ['YatraHyve discount', (b) => b.discount ?? 0, 'minus'],
   ];
   return (

@@ -19,7 +19,7 @@ import { requestPasswordReset, resetPassword, RESET_CODE_TTL_MIN, verifyResetCod
 import { listAirports } from '../modules/airports/airports.service';
 import { createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { cancelAnyBooking, quoteCancellation } from '../modules/bookings/cancellation';
-import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
+import { getBookingByRef, refuseAgencyBooking, toCustomerSummary, type BookingRow } from '../modules/bookings/booking-view';
 import { authorizedBooking, BOOKING_REF } from '../modules/bookings/booking-access';
 import { logger } from '../core/logger';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
@@ -183,7 +183,7 @@ export function publicRoutes(): Router {
           else throw e;
         }
       }
-      const summary = await toSummary(req.ctx, await getBookingByRef(booking.reference));
+      const summary = await toCustomerSummary(req.ctx, await getBookingByRef(booking.reference));
       res.status(201).json({
         booking: summary,
         reservationError: reserveError ? { code: reserveError.code, message: reserveError.message, details: reserveError.details } : null,
@@ -212,7 +212,7 @@ export function publicRoutes(): Router {
         .limit(1);
       if (!b) throw new AppError('NOT_FOUND', 'No booking matches that reference or PNR and email');
       grantBookingAccess(req, res, b.reference);
-      res.json({ booking: await toSummary(req.ctx, b) });
+      res.json({ booking: await toCustomerSummary(req.ctx, b) });
     }),
   );
 
@@ -220,7 +220,7 @@ export function publicRoutes(): Router {
     '/bookings/:ref',
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
-      res.json({ booking: await toSummary(req.ctx, b) });
+      res.json({ booking: await toCustomerSummary(req.ctx, b) });
     }),
   );
 
@@ -230,8 +230,9 @@ export function publicRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       await reserveBooking(req.ctx, b.id, { type: 'customer', id: req.customer?.sub ?? null });
-      res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+      res.json({ booking: await toCustomerSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
   );
 
@@ -240,6 +241,7 @@ export function publicRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       const { gateway } = parse(z.object({ gateway: z.string().min(2).max(20) }), req.body);
       const result = await initiatePayment(req.ctx, b.reference, gateway, { type: 'customer', id: req.customer?.sub ?? null });
       res.json(result);
@@ -251,6 +253,7 @@ export function publicRoutes(): Router {
     '/bookings/:ref/payment-methods',
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       res.json({ methods: await methodsForBooking(req.ctx, b) });
     }),
   );
@@ -261,6 +264,7 @@ export function publicRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       const body = parse(
         z.object({
           bankReference: z.string().trim().min(4).max(80).regex(/^[A-Za-z0-9 ./#-]+$/, 'Use the reference printed on your receipt'),
@@ -270,7 +274,7 @@ export function publicRoutes(): Router {
         req.body,
       );
       await reportBankDeposit(b.reference, parse(z.string().uuid(), req.params.paymentId), { bankReference: body.bankReference, depositDate: body.depositDate ?? null, note: body.note ?? null });
-      res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+      res.json({ booking: await toCustomerSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
   );
 
@@ -280,8 +284,9 @@ export function publicRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       await verifyLatestForBooking(req.ctx, b.reference);
-      res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+      res.json({ booking: await toCustomerSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
   );
 
@@ -290,10 +295,11 @@ export function publicRoutes(): Router {
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       const { reason } = parse(z.object({ reason: z.string().trim().max(500).nullish() }), req.body ?? {});
       await cancelAnyBooking(req.ctx, b, reason ?? null, { type: 'customer', id: req.customer?.sub ?? null });
       await audit(req, 'booking.cancel', { type: 'booking', id: b.id });
-      res.json({ booking: await toSummary(req.ctx, await getBookingByRef(b.reference)) });
+      res.json({ booking: await toCustomerSummary(req.ctx, await getBookingByRef(b.reference)) });
     }),
   );
 
@@ -302,6 +308,7 @@ export function publicRoutes(): Router {
     '/bookings/:ref/cancellation',
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       res.json({ quote: await quoteCancellation(req.ctx, b) });
     }),
   );
@@ -313,7 +320,7 @@ export function publicRoutes(): Router {
       if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') {
         throw new AppError('CONFLICT', b.productType === 'BUS' ? 'The e-ticket is available once the operator has confirmed your seats.' : 'The e-ticket is available once the airline has issued your ticket.');
       }
-      const summary = await toSummary(req.ctx, b);
+      const summary = await toCustomerSummary(req.ctx, b);
       const pdf = await (b.productType === 'BUS' ? renderBusETicket(summary) : renderETicket(summary));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="YatraHyve-${b.reference}.pdf"`);
@@ -326,6 +333,7 @@ export function publicRoutes(): Router {
     '/bookings/:ref/invoice',
     asyncHandler(async (req, res) => {
       const b = await authorizedBooking(req, String(req.params.ref));
+      await refuseAgencyBooking(b);
       if (!b.pnr || (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED')) {
         throw new AppError('CONFLICT', 'The airline invoice is available after ticket issuance.');
       }
@@ -543,7 +551,7 @@ export function publicRoutes(): Router {
         .where(eq(schema.bookings.userId, req.customer!.sub))
         .orderBy(desc(schema.bookings.createdAt))
         .limit(50);
-      res.json({ bookings: await Promise.all(rows.map((b) => toSummary(req.ctx, b))) });
+      res.json({ bookings: await Promise.all(rows.map((b) => toCustomerSummary(req.ctx, b))) });
     }),
   );
 
@@ -555,7 +563,7 @@ export function publicRoutes(): Router {
       const out = [];
       for (const ref of refs.slice(-10).reverse()) {
         try {
-          out.push(await toSummary(req.ctx, await getBookingByRef(ref)));
+          out.push(await toCustomerSummary(req.ctx, await getBookingByRef(ref)));
         } catch {
           /* deleted */
         }

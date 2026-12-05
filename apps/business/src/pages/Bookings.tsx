@@ -174,6 +174,7 @@ export function BookingsPage() {
                     <div className="text-right">
                       <p className="font-bold tabular-nums">{npr(b.money.total)}</p>
                       {b.money.commission > 0 && <p className="text-xs text-emerald-700">+{npr(b.money.commission)}</p>}
+                      {b.money.agencyMarkup > 0 && <p className="text-xs text-ink-faint">Customer {npr(b.money.customerPrice)}</p>}
                     </div>
                   </div>
                   <div className="mt-2">
@@ -220,7 +221,10 @@ export function BookingsPage() {
                     <td className="px-4 py-3">
                       <StatusPill status={b.status} label={b.statusLabel} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{npr(b.money.total)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
+                      {npr(b.money.total)}
+                      {b.money.agencyMarkup > 0 && <span className="block text-xs font-normal text-ink-faint">Customer {npr(b.money.customerPrice)}</span>}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-emerald-700">{b.money.commission > 0 ? npr(b.money.commission) : '—'}</td>
                     <td className="px-4 py-3">
                       <p className="whitespace-nowrap text-xs text-ink-soft">{dt(b.createdAt)}</p>

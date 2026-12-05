@@ -24,8 +24,8 @@ portal screens in `apps/business/src/pages/book/`, `Bookings.tsx`, `BookingDetai
   price is never shown in the portal, and the B2B price never reaches the consumer site.
 - **Commission** (`AGENCY_COMMISSION` rules, B2B only) is returned with every offer: `agencyCommission` on a
   flight offer (all passengers) and `agencyCommissionFrom` on a bus trip (the cheapest seat). The portal shows
-  three figures:
-  - **Customer fare:** what the agency pays;
+  three figures (since 5.4, also the agency's markup and what its customer pays):
+  - **Your price:** what the agency pays;
   - **Your commission;**
   - **Your net cost:** fare minus commission.
 - **When the commission is paid:** it is credited to the agency's wallet when the ticket is issued (ledger,
@@ -43,7 +43,12 @@ portal screens in `apps/business/src/pages/book/`, `Bookings.tsx`, `BookingDetai
   pricing basis is reused only when it matches the caller's channel and agency; otherwise the current rules for
   that caller are loaded. Before 5.2 the seat map used the basis of the trip's latest search, whatever channel
   it came from.
-- **Agencies don't use consumer coupons.** Their own markup is 5.4.
+- **Agencies don't use consumer coupons.**
+- **The agency's own markup (5.4)** is added on top of its price, within limits Operations sets, and every
+  offer, seat and quote also carries `agencyMarkup` and `customerPrice` (what the agency's customer pays). The
+  markup is collected by the agency, never through YatraHyve. The traveller's e-ticket, emails and public booking
+  page show the customer price and *Booked through* the agency, and the public page refuses payments and
+  cancellations for agency bookings. See [agency-pricing.md](agency-pricing.md).
 
 ## Booking
 
@@ -149,7 +154,5 @@ Every booking, payment and cancellation is audited (`b2b.booking.create`, `b2b.b
 
 ## Not built yet
 
-- **The agency's own markup** on top of the B2B price (the fare its customer pays) is 5.4. Today the customer
-  fare is YatraHyve's B2B price.
 - **Sub-agents** booking on a parent's wallet: 5.6.
 - **Infants** can't be added online (as on the consumer site).

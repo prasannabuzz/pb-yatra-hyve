@@ -43,6 +43,10 @@ export interface B2bMoney {
   /** Total minus commission: the agency's net cost. */
   net: number;
   currency: string;
+  /** The agency's own markup (5.4), collected by the agency from its customer. */
+  agencyMarkup: number;
+  /** What the agency's customer pays: total + agency markup. */
+  customerPrice: number;
   /** The commission was taken back from the wallet because the issued ticket was refunded (detail only). */
   commissionReversed?: boolean;
 }

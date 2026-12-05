@@ -1,0 +1,437 @@
+/**
+ * Your pricing (5.4): the commission YatraHyve pays the agency, the agency's own markup (within the limits
+ * Operations sets), and a live price explained line by line.
+ */
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Calculator, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  AGENCY_MARKUP_PRODUCTS,
+  type AgencyMarkupLimit,
+  type AgencyMarkupProduct,
+  type AgencyMarkupRule,
+  type AgencyPricingOverview,
+  type PriceExplanation,
+  type PricingCalc,
+} from '@yatrahyve/shared';
+import { npr } from '@yatrahyve/ui';
+import { del, dt, get, message, nepalToday, patch, post } from '../api';
+import { useBusiness } from '../context';
+import { Btn, ErrorNote, Field, Input, Loading, Note, Panel, Select, Tag, cx } from '../ui';
+
+type Overview = AgencyPricingOverview & { outsideLimits: string[] };
+interface Place {
+  code: string;
+  label: string;
+}
+
+const PRODUCT_LABEL: Record<string, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses' };
+const unit = (p: string) => (p === 'BUS' ? 'seat' : 'passenger');
+const route = (o: string | null, d: string | null) => (!o && !d ? 'Any route' : `${o ?? 'Anywhere'} → ${d ?? 'anywhere'}`);
+const amount = (calc: PricingCalc, value: number, p: string) => (calc === 'PERCENT' ? `${value}% of your price` : `${npr(value)} per ${unit(p)}`);
+
+export function PricingPage() {
+  const { can } = useBusiness();
+  const [data, setData] = useState<Overview | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () =>
+    get<Overview>('/pricing')
+      .then(setData)
+      .catch((e) => setErr(message(e)));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-extrabold text-ink">Your pricing</h1>
+        <p className="mt-1 max-w-3xl text-sm text-ink-soft">
+          What you pay YatraHyve, the commission you earn, and the markup you add for your customers. Your markup is your money: you collect it from your customer, and YatraHyve never takes it from your wallet.
+        </p>
+      </div>
+      <ErrorNote msg={err} />
+      {!data ? (
+        <Loading rows={6} />
+      ) : (
+        <>
+          <Commissions data={data} />
+          <Markups data={data} canEdit={can('b2b.markup.manage')} onChange={load} />
+          {(can('b2b.booking.create') || can('b2b.markup.manage')) && <PriceCheck />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Commissions({ data }: { data: Overview }) {
+  return (
+    <Panel title="Your commission from YatraHyve" subtitle="Credited to your wallet when a ticket is issued, and taken back if it is refunded." flush>
+      {data.commissions.length === 0 ? (
+        <p className="p-4 text-sm text-ink-soft">No commission applies to your agency at the moment. Your YatraHyve account manager can tell you more.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
+              <tr>
+                <th scope="col" className="px-4 py-2.5">Product</th>
+                <th scope="col" className="px-4 py-2.5">Route</th>
+                <th scope="col" className="px-4 py-2.5">Commission</th>
+                <th scope="col" className="px-4 py-2.5">For</th>
+                <th scope="col" className="px-4 py-2.5">Until</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {data.commissions.map((c, i) => (
+                <tr key={i}>
+                  <td className="px-4 py-3 font-semibold text-ink">{PRODUCT_LABEL[c.productType] ?? c.productType}</td>
+                  <td className="px-4 py-3">
+                    {route(c.origin, c.destination)}
+                    {c.paxType && <span className="text-ink-faint"> · {c.paxType === 'CHILD' ? 'children' : 'adults'}</span>}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums">
+                    {c.calc === 'PERCENT' ? `${c.value}% of the net fare` : `${npr(c.value)} per ${unit(c.productType)}`}
+                    {(c.minAmount != null || c.maxAmount != null) && (
+                      <span className="block text-xs text-ink-faint">
+                        {c.minAmount != null ? `at least ${npr(c.minAmount)}` : ''}
+                        {c.minAmount != null && c.maxAmount != null ? ', ' : ''}
+                        {c.maxAmount != null ? `at most ${npr(c.maxAmount)}` : ''}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">{c.scope === 'AGENCY' ? <Tag tone="success">Your agency</Tag> : <Tag>All agencies</Tag>}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-ink-soft">{c.validTo ? dt(c.validTo) : 'No end date'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------- markups
+
+interface Form {
+  id: string | null;
+  productType: AgencyMarkupProduct;
+  origin: string;
+  destination: string;
+  calc: PricingCalc;
+  value: string;
+  active: boolean;
+}
+const blank: Form = { id: null, productType: 'FLIGHT', origin: '', destination: '', calc: 'FIXED', value: '', active: true };
+
+/** Airports for flights, cities for buses: what a route can be set on. */
+function usePlaces() {
+  const [places, setPlaces] = useState<Record<AgencyMarkupProduct, Place[]>>({ FLIGHT: [], BUS: [] });
+  useEffect(() => {
+    get<{ airports: { code: string; name: string; city?: string | null }[] }>('/airports')
+      .then((r) => setPlaces((p) => ({ ...p, FLIGHT: r.airports.map((a) => ({ code: a.code, label: `${a.city ?? a.name} (${a.code})` })).sort((a, b) => a.label.localeCompare(b.label)) })))
+      .catch(() => undefined);
+    get<{ cities: { code: string; name: string }[] }>('/bus/cities')
+      .then((r) => setPlaces((p) => ({ ...p, BUS: r.cities.map((c) => ({ code: c.code, label: `${c.name} (${c.code})` })) })))
+      .catch(() => undefined);
+  }, []);
+  return places;
+}
+
+function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean; onChange: () => void }) {
+  const [form, setForm] = useState<Form | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const places = usePlaces();
+  const limitOf = (p: string) => data.limits.find((l) => l.productType === p)!;
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    setErr(null);
+    const body = { productType: form.productType, origin: form.origin || null, destination: form.destination || null, calc: form.calc, value: Number(form.value), active: form.active };
+    try {
+      if (form.id) await patch(`/pricing/markups/${form.id}`, body);
+      else await post('/pricing/markups', body);
+      setForm(null);
+      onChange();
+    } catch (x) {
+      setErr(message(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (m: AgencyMarkupRule) => {
+    if (!window.confirm(`Remove your markup on ${PRODUCT_LABEL[m.productType]}, ${route(m.origin, m.destination)}?`)) return;
+    try {
+      await del(`/pricing/markups/${m.id}`);
+      onChange();
+    } catch (x) {
+      setErr(message(x));
+    }
+  };
+
+  return (
+    <Panel
+      title="Your markup"
+      subtitle="Added on top of your price, per passenger or seat. The most specific route wins; set none and nothing is added."
+      actions={
+        canEdit && !form ? (
+          <Btn size="sm" onClick={() => setForm({ ...blank })}>
+            <Plus className="h-4 w-4" aria-hidden /> Add markup
+          </Btn>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {data.limits.map((l) => (
+            <LimitLine key={l.productType} l={l} />
+          ))}
+        </ul>
+        {!canEdit && <Note>Only your Agency Admin can change your markup.</Note>}
+        <ErrorNote msg={err} />
+        {form && <MarkupForm form={form} setForm={setForm} places={places[form.productType]} limit={limitOf(form.productType)} busy={busy} onSubmit={save} />}
+        {data.markups.length === 0 ? (
+          <p className="text-sm text-ink-soft">No markup yet: your customers pay your YatraHyve price{limitOf('FLIGHT').minAmount > 0 || limitOf('BUS').minAmount > 0 ? ', plus the minimum above' : ''}.</p>
+        ) : (
+          <ul className="divide-y divide-line rounded-lg border border-line">
+            {data.markups.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">
+                    {PRODUCT_LABEL[m.productType]} · {route(m.origin, m.destination)}
+                  </p>
+                  <p className="text-sm text-ink-soft">
+                    {amount(m.calc, m.value, m.productType)}
+                    {m.updatedByName ? <span className="text-ink-faint"> · changed by {m.updatedByName}, {dt(m.updatedAt)}</span> : null}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!m.active && <Tag>Off</Tag>}
+                  {data.outsideLimits.includes(m.id) && <Tag tone="warning">Outside your limits: held at the limit</Tag>}
+                  {canEdit && (
+                    <>
+                      <Btn
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Edit markup ${route(m.origin, m.destination)}`}
+                        onClick={() => setForm({ id: m.id, productType: m.productType, origin: m.origin ?? '', destination: m.destination ?? '', calc: m.calc, value: String(m.value), active: m.active })}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden /> Edit
+                      </Btn>
+                      <Btn variant="ghost" size="sm" aria-label={`Remove markup ${route(m.origin, m.destination)}`} onClick={() => void remove(m)}>
+                        <Trash2 className="h-4 w-4" aria-hidden /> Remove
+                      </Btn>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function LimitLine({ l }: { l: AgencyMarkupLimit }) {
+  return (
+    <li className="rounded-lg bg-mist/60 px-3 py-2 text-sm">
+      <span className="font-semibold text-ink">{PRODUCT_LABEL[l.productType]}:</span>{' '}
+      <span className="tabular-nums">
+        {npr(l.minAmount)} to {npr(l.maxAmount)}
+      </span>{' '}
+      per {unit(l.productType)}
+      <span className="block text-xs text-ink-faint">{l.source === 'AGENCY' ? 'Set for your agency by YatraHyve' : 'YatraHyve’s limit for all agencies'}</span>
+    </li>
+  );
+}
+
+function MarkupForm({ form, setForm, places, limit, busy, onSubmit }: { form: Form; setForm: (f: Form | null) => void; places: Place[]; limit: AgencyMarkupLimit; busy: boolean; onSubmit: (e: FormEvent) => void }) {
+  const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
+  const placeSelect = (value: string, onChange: (v: string) => void, p: { id: string }) => (
+    <Select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Anywhere</option>
+      {places.map((x) => (
+        <option key={x.code} value={x.code}>
+          {x.label}
+        </option>
+      ))}
+      {value && !places.some((x) => x.code === value) && <option value={value}>{value}</option>}
+    </Select>
+  );
+  return (
+    <form onSubmit={onSubmit} className="space-y-3 rounded-lg border border-brand-200 bg-brand-50/40 p-4">
+      <p className="font-semibold text-ink">{form.id ? 'Edit markup' : 'New markup'}</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="Product" required>
+          {(p) => (
+            <Select {...p} value={form.productType} onChange={(e) => set({ productType: e.target.value as AgencyMarkupProduct, origin: '', destination: '' })}>
+              {AGENCY_MARKUP_PRODUCTS.map((x) => (
+                <option key={x} value={x}>
+                  {PRODUCT_LABEL[x]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="From" filter>
+          {(p) => placeSelect(form.origin, (v) => set({ origin: v }), p)}
+        </Field>
+        <Field label="To" filter>
+          {(p) => placeSelect(form.destination, (v) => set({ destination: v }), p)}
+        </Field>
+        <Field label="Markup type" required>
+          {(p) => (
+            <Select {...p} value={form.calc} onChange={(e) => set({ calc: e.target.value as PricingCalc })}>
+              <option value="FIXED">Fixed amount per {unit(form.productType)}</option>
+              <option value="PERCENT">Percentage of your price</option>
+            </Select>
+          )}
+        </Field>
+        <Field label={form.calc === 'PERCENT' ? 'Percentage' : 'Amount (NPR)'} required hint={form.calc === 'FIXED' ? `Between ${npr(limit.minAmount)} and ${npr(limit.maxAmount)}` : `Held between ${npr(limit.minAmount)} and ${npr(limit.maxAmount)} per ${unit(form.productType)}`}>
+          {(p) => <Input {...p} type="number" inputMode="decimal" min={0} step="0.01" max={form.calc === 'PERCENT' ? 100 : limit.maxAmount} value={form.value} onChange={(e) => set({ value: e.target.value })} />}
+        </Field>
+        <label className="flex items-center gap-2 self-end pb-2.5 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.active} onChange={(e) => set({ active: e.target.checked })} /> On
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <Btn type="submit" loading={busy} disabled={form.value === ''}>
+          Save
+        </Btn>
+        <Btn type="button" variant="ghost" onClick={() => setForm(null)}>
+          Cancel
+        </Btn>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- price check
+
+function PriceCheck() {
+  const places = usePlaces();
+  const [q, setQ] = useState({ productType: 'FLIGHT' as AgencyMarkupProduct, origin: '', destination: '', date: nepalToday(), adults: '1' });
+  const [res, setRes] = useState<{ results: PriceExplanation[]; warnings: string[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const list = places[q.productType];
+  useEffect(() => {
+    if (!q.origin && list.length > 1) setQ((x) => ({ ...x, origin: list[0].code, destination: list[1].code }));
+  }, [list, q.origin]);
+
+  const run = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    setRes(null);
+    try {
+      setRes(await post('/pricing/check', { ...q, adults: Number(q.adults) }));
+    } catch (x) {
+      setErr(message(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="Check a price" subtitle="A live search, the cheapest options explained line by line with your current commission and markup.">
+      <form onSubmit={run} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_10rem_7rem_auto]">
+        <Field label="Product" filter>
+          {(p) => (
+            <Select {...p} value={q.productType} onChange={(e) => setQ({ ...q, productType: e.target.value as AgencyMarkupProduct, origin: '', destination: '' })}>
+              {AGENCY_MARKUP_PRODUCTS.map((x) => (
+                <option key={x} value={x}>
+                  {PRODUCT_LABEL[x]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {(['origin', 'destination'] as const).map((k) => (
+          <Field key={k} label={k === 'origin' ? 'From' : 'To'} filter>
+            {(p) => (
+              <Select {...p} value={q[k]} onChange={(e) => setQ({ ...q, [k]: e.target.value })}>
+                {list.map((x) => (
+                  <option key={x.code} value={x.code}>
+                    {x.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ))}
+        <Field label="Date" filter>
+          {(p) => <Input {...p} type="date" min={nepalToday()} value={q.date} onChange={(e) => setQ({ ...q, date: e.target.value })} />}
+        </Field>
+        {q.productType === 'FLIGHT' ? (
+          <Field label="Adults" filter>
+            {(p) => (
+              <Select {...p} value={q.adults} onChange={(e) => setQ({ ...q, adults: e.target.value })}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ) : (
+          <div className="hidden lg:block" />
+        )}
+        <div className="flex items-end">
+          <Btn type="submit" className="h-11 w-full sm:w-auto" loading={busy} disabled={!q.origin || !q.destination || q.origin === q.destination}>
+            <Calculator className="h-4 w-4" aria-hidden /> Check
+          </Btn>
+        </div>
+      </form>
+      <div className="mt-4 space-y-3">
+        <ErrorNote msg={err} />
+        {res?.warnings.map((w) => (
+          <Note key={w} tone="warning">
+            {w}
+          </Note>
+        ))}
+        {res && res.results.length === 0 && <p className="text-sm text-ink-soft">Nothing found on that day. Try another date.</p>}
+        {res && res.results.length > 0 && (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {res.results.map((r, i) => (
+              <Explanation key={i} e={r} />
+            ))}
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+const LINE_STYLE: Record<string, string> = {
+  SUPPLIER: 'text-ink-soft',
+  YATRAHYVE: 'text-ink-soft',
+  SUBTOTAL: 'border-t border-line pt-2 font-semibold text-ink',
+  COMMISSION: 'text-emerald-700',
+  NET: 'font-semibold text-ink',
+  MARKUP: 'border-t border-dashed border-line pt-2 text-ink',
+  CUSTOMER: 'border-t border-line pt-2 text-base font-extrabold text-ink',
+};
+
+export function Explanation({ e }: { e: PriceExplanation }) {
+  const lines = useMemo(() => e.lines, [e]);
+  return (
+    <article className="rounded-lg border border-line p-4">
+      <h3 className="font-bold text-ink">{e.title}</h3>
+      <p className="text-xs text-ink-faint">{e.detail}</p>
+      <dl className="mt-3 space-y-1.5 text-sm">
+        {lines.map((l, i) => (
+          <div key={i} className={cx(LINE_STYLE[l.kind])}>
+            <div className="flex justify-between gap-4">
+              <dt>{l.label}</dt>
+              <dd className="tabular-nums">{l.amount < 0 ? `− ${npr(-l.amount)}` : npr(l.amount)}</dd>
+            </div>
+            {l.note && <p className="text-xs font-normal text-ink-faint">{l.note}</p>}
+          </div>
+        ))}
+      </dl>
+    </article>
+  );
+}

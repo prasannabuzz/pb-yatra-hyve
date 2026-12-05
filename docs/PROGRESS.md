@@ -38,8 +38,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.1 — Business app, agency registration and verification | ✅ Done |
 | 5.2 — B2B booking engine: flights and buses | ✅ Done |
 | 5.3 — Agency customers | ✅ Done |
-| 5.4 — Agency pricing, own markup and commissions | ⏭ Next |
-| 5.5 — Wallet, credit, invoices and statements in the portal | Pending |
+| 5.4 — Agency pricing, own markup and commissions | ✅ Done |
+| 5.5 — Wallet, credit, invoices and statements in the portal | ⏭ Next |
 | 5.6 — Sub-agents | Pending |
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | Pending |
 | Steps 6–7 | Pending |
@@ -3062,3 +3062,86 @@ before Finance switches any gateway on for B2B.
 credentials key.
 
 **Next:** 5.4 — Agency pricing, own markup and commissions.
+
+---
+
+## 5.4 — Agency pricing, own markup and commissions
+
+**Completed** (see [agency-pricing.md](agency-pricing.md))
+- **The agency's own markup:** per product (flight, bus) and optionally per route, a fixed amount or a percentage
+  of the agency's price, per passenger or seat. The most specific route rule wins; the result is held within the
+  minimum and maximum Operations sets (per agency, a default for all, or built in). Fixed rules outside the limits
+  are refused; ones left outside by a later change are flagged and held within the limits.
+- **The markup is the agency's money** (the plan's decision): the wallet is debited YatraHyve's price only; the
+  markup is never in YatraHyve's ledger, invoice or revenue.
+- **Quoted means charged:** the markup rules travel with the priced search result and quote, so the booking
+  charges what the customer was quoted. Bookings store `agency_markup_total`.
+- **On the customer price everywhere the agency's customer looks:** portal search, seat maps, quotes, booking
+  page and list (*Your price, commission, net, your markup, your customer pays*); the traveller's flight and bus
+  e-tickets, ticket attachment and booking emails (markup folded into *Service charges*, plus a *Booked through*
+  block with the agency's contact); the public manage-booking page (customer view, *Paid through {agency}*).
+- **The public site refuses changes to agency bookings:** reserve, payments, payment methods, bank deposit,
+  verify, cancel, cancellation quote and invoice return 403 naming the agency. The traveller's refund email is
+  not sent for agency bookings.
+- **Your pricing** (portal): the commission the agency earns per product and route from the live rules (rule
+  names hidden), its limits, the markup editor, and a **price check** that runs a live search and explains the
+  cheapest results line by line (supplier fare, YatraHyve charges by kind, your price, commission, net, your
+  markup and which rule applied, customer pays).
+- **Operations → Agency detail → Pricing:** the agency's commission and agency-specific rules, with *New
+  commission rule* (flight or bus) published through the existing pricing approval; the agency's markup limits;
+  its markups, read-only. **Operations → Pricing** has the default markup limits; the booking detail shows the
+  agency price and what the customer pays.
+- **Commissions** (portal): pending, paid (ticket issued), taken back (issued ticket refunded) and not earned,
+  per booking and per month (when the money moved, Nepal time), from the ledger journals; summary tiles, filters
+  and CSV.
+
+**Database changes:** migration `0027_agency_pricing`.
+- **New tables:** `agency_markups` (unique per agency, product and route), `agency_markup_limits` (agency null =
+  default; unique per agency and product).
+- **`bookings.agency_markup_total`** (default 0).
+
+**API changes**
+- **New, `/api/b2b`:** `GET /pricing`; `POST /pricing/markups`, `PATCH`/`DELETE /pricing/markups/:id`
+  (`b2b.markup.manage`, audited); `POST /pricing/check` (rate-limited); `GET /commissions`,
+  `/commissions/export.csv` (`b2b.report.view`, export audited).
+- **New, `/api/admin/pricing`:** `GET`/`PUT /markup-limits` (audited `pricing.markup_limits.update`),
+  `GET /agencies/:id/markups`; `GET /rules` accepts `agencyId`.
+- **Changed:** B2B offers, quotes, seat maps and booking money add `agencyMarkup` and `customerPrice`
+  (`agencyMarkupFrom` on bus trips); public booking summaries of agency bookings are the customer view with
+  `bookedThrough`; Operations booking detail adds `internal.agencyMarkupTotal`.
+
+**Tests:** 449 in 44 files (5.3 had 443). New: `agency-pricing.test.ts` (6). `b2b-bookings.test.ts` updated for the new money fields.
+- **`agency-pricing.test.ts` (6):**
+  - commission and limits shown to the agency; markup CRUD, validation, limits (agency, default, built in),
+    duplicates, permissions, audit; Operations limits and the agency's rules;
+  - flight: markup on search, quote, booking and list; the route rule beats the any-route one; another agency and
+    the consumer site see none; the wallet pays only the agency price and no ledger line carries the markup;
+    held within a lower maximum; the minimum applies with no rule;
+  - bus: per seat on search, seat map, quote and booking;
+  - customer view: manage page, e-ticket and email show the customer price and the agency; payments,
+    cancellation and invoice refused for the agency booking;
+  - price check explained line by line, adding up;
+  - commissions: pending, paid, taken back, not earned; by month; CSV; accountant allowed, booking agent refused.
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business); all five build.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with a generated test agency and a generated local staff user on that throwaway database only:
+  - *Your pricing*: commissions, validation, adding a route markup, price check explanations;
+  - the booking page with markup and customer price; the traveller's public manage page (customer view, no pay
+    or cancel); *Commissions*;
+  - Operations → Agency detail: setting the agency's limits, a commission rule drafted and sent for approval;
+    Operations → Pricing markup limits.
+  - **Fixed from the check:** missing thousands separators in the explanation notes, "per passenger" on bus
+    rules, and the public tracker showing payment as pending for agency bookings.
+
+**Outstanding / notes**
+- **Built-in markup limits** (0–2,000 per flight passenger, 0–500 per bus seat) are a placeholder business
+  default for Operations to confirm or override.
+- **The traveller's refund email is suppressed for agency bookings;** the agency tells its customer.
+- **Not built:** collecting the markup through YatraHyve (a payable to the agency), per-booking markup,
+  sub-agent commission sharing (5.6), commission on the dashboard (5.7).
+
+**External dependencies:** none.
+
+**Next:** 5.5 — Wallet, credit and statements in the portal.

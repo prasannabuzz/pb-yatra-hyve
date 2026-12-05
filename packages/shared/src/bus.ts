@@ -69,6 +69,8 @@ export interface BusTrip {
   fareFrom: number;
   /** B2B searches only: the agency's commission on that seat. */
   agencyCommissionFrom?: number;
+  /** B2B (5.4): the agency's own markup on that seat. */
+  agencyMarkupFrom?: number;
   currency: string;
   amenities: string[];
   boardingPoints: BusPoint[];
@@ -96,8 +98,10 @@ export interface BusSeat {
   status: BusSeatStatus;
   /** Only a female passenger may take it. */
   womenOnly: boolean;
-  /** Customer price for this seat. */
+  /** Customer price for this seat (for an agency: its YatraHyve price). */
   fare: number;
+  /** Agency seat maps (5.4): the agency's own markup on this seat. */
+  agencyMarkup?: number;
 }
 
 export interface BusSeatLayout {

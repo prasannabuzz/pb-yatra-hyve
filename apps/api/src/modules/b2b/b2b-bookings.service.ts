@@ -37,8 +37,15 @@ export function b2bCatalog(ctx: AppContext): B2bProductView[] {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-export function b2bMoney(b: Pick<BookingRow, 'totalAmount' | 'agencyCommissionTotal' | 'currency'>): B2bMoney {
-  return { total: b.totalAmount, commission: b.agencyCommissionTotal, net: round(b.totalAmount - b.agencyCommissionTotal), currency: b.currency };
+export function b2bMoney(b: Pick<BookingRow, 'totalAmount' | 'agencyCommissionTotal' | 'agencyMarkupTotal' | 'currency'>): B2bMoney {
+  return {
+    total: b.totalAmount,
+    commission: b.agencyCommissionTotal,
+    net: round(b.totalAmount - b.agencyCommissionTotal),
+    currency: b.currency,
+    agencyMarkup: b.agencyMarkupTotal,
+    customerPrice: round(b.totalAmount + b.agencyMarkupTotal),
+  };
 }
 
 /** The agency's own booking, or 404 (never reveals another agency's booking). */

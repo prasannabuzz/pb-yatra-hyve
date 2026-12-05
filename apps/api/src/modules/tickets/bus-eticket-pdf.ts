@@ -111,6 +111,14 @@ export function renderBusETicket(b: BookingSummary): Promise<Buffer> {
     doc.font('Helvetica').fontSize(10).fill(MUTED).text(`${b.contact.name} · ${b.contact.phone} · ${b.contact.email}`, 48, y + 14);
     y += 40;
 
+    // An agency booking: who sold it and how to reach them (5.4).
+    if (b.bookedThrough) {
+      const a = b.bookedThrough;
+      doc.font('Helvetica-Bold').fontSize(10).fill(INK).text('Booked through', 48, y);
+      doc.font('Helvetica').fontSize(10).fill(MUTED).text([a.name, a.phone, a.email].filter(Boolean).join(' · '), 48, y + 14);
+      y += 36;
+    }
+
     doc.fill(MUTED).fontSize(8).text(
       'Be at your boarding point at least 15 minutes before the time shown, with a photo ID for each passenger. ' +
         'Show this ticket (printed or on your phone) to the conductor. Departure times can change because of road conditions; the operator will contact you on the number above.',

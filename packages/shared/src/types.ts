@@ -37,6 +37,8 @@ export interface FareBreakdown {
   serviceFee: number; // YatraHyve fee per pax
   discount: number; // YatraHyve discount per pax
   totalPerPax: number; // charged to customer per pax = netFare + markup + serviceFee − discount
+  /** Agency bookings (5.4): the agency's own markup per pax, on top of `totalPerPax`. Not YatraHyve's. */
+  agencyMarkup?: number;
 }
 
 export interface PricedOffer {
@@ -63,6 +65,9 @@ export interface PricedOffer {
   totalAmount: number; // all pax
   /** B2B searches only: what the agency earns on this offer (all pax), credited to its wallet when the ticket is issued. */
   agencyCommission?: number;
+  /** B2B searches only (5.4): the agency's own markup (all pax), and what its customer pays. */
+  agencyMarkup?: number;
+  customerPrice?: number;
   conditions: string[];
   expiresAt: string;
 }
@@ -99,6 +104,12 @@ export interface BookingSummary {
   channel: Channel;
   /** Set for agency (B2B) bookings. */
   agency: { code: string; name: string } | null;
+  /**
+   * The traveller's view of an agency booking (5.4): the agency that sold it and how to reach them. Set only where
+   * the agency's customer sees the booking (manage-booking page, e-ticket); prices there are the agency's
+   * customer price, and paying, changing or cancelling is done through the agency.
+   */
+  bookedThrough?: { name: string; phone: string | null; email: string } | null;
   status: BookingStatus;
   statusLabel: string;
   /** Flight bookings only (the summary shape is flight-specific until other products ship). */

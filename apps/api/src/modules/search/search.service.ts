@@ -7,6 +7,7 @@ import { logger } from '../../core/logger';
 import type { FlightOffer, IAirlineProvider, SearchQuery } from '../../integrations/airlines/types';
 import { priceFlightOffer, type PricedResult } from '../pricing/engine';
 import { loadRulesFor, type PricingBasis } from '../pricing/pricing.service';
+import { applyAgencyMarkup, markupSetFor } from '../b2b/agency-markup.service';
 
 export interface StoredOffer {
   priced: PricedOffer;
@@ -18,11 +19,13 @@ export interface StoredOffer {
 
 /** Price one flight offer (or several, summed by the caller) with a fixed set of rules. */
 export function priceWith(ctx: AppContext, offer: FlightOffer, q: SearchQuery, basis: PricingBasis): PricedResult {
-  return priceFlightOffer(offer, { adults: q.adults, children: q.children }, {
+  const priced = priceFlightOffer(offer, { adults: q.adults, children: q.children }, {
     gstSectors: ctx.env.BUDDHA_AIR_GST_SECTORS,
     rules: basis.rules,
     context: { productType: 'FLIGHT', channel: basis.channel, agencyId: basis.agencyId, supplierCode: offer.provider, origin: offer.origin, destination: offer.destination, at: new Date(basis.pricedAt) },
   });
+  // B2B: the agency's own markup on top (5.4), per passenger.
+  return applyAgencyMarkup(priced, basis.agencyMarkup, offer.origin, offer.destination);
 }
 
 export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, offerId: string, expiresAt: Date, basis: PricingBasis): PricedOffer {
@@ -52,13 +55,17 @@ export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, of
     direction: offer.direction,
     breakdown: price.breakdown,
     totalAmount: price.totals.sellingPrice,
-    ...(basis.channel === 'B2B' ? { agencyCommission: price.totals.agencyCommission } : {}),
+    ...(basis.channel === 'B2B'
+      ? { agencyCommission: price.totals.agencyCommission, agencyMarkup: price.agencyMarkup ?? 0, customerPrice: round2(price.totals.sellingPrice + (price.agencyMarkup ?? 0)) }
+      : {}),
     conditions,
     expiresAt: expiresAt.toISOString(),
   };
 }
 
 /** Who the prices are for: the consumer site (B2C) or an agency on YatraHyve Business (its own rules and commission). */
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export type SearchChannel = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
 
 export async function searchFlights(
@@ -108,7 +115,7 @@ export async function searchFlights(
   await Promise.all(
     eligible.map(async (p) => {
       try {
-        const basis: PricingBasis = { ...sale, pricedAt, rules: await loadRulesFor({ productType: 'FLIGHT', ...sale, supplierCode: p.code }) };
+        const basis: PricingBasis = { ...sale, pricedAt, rules: await loadRulesFor({ productType: 'FLIGHT', ...sale, supplierCode: p.code }), agencyMarkup: await markupSetFor(sale, 'FLIGHT') };
         const res = await p.search(q);
         warnings.push(...res.warnings);
         for (const offer of res.offers) {
