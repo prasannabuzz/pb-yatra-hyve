@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "typeRoots": ["../node_modules/@types"],
+    "noEmit": true,
+    "noUnusedLocals": true
+  },
+  "include": ["src"]
+}
