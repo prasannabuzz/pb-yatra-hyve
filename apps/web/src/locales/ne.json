@@ -1416,5 +1416,9 @@
   "{0} booking reference": "{0} बुकिङ सन्दर्भ",
   "Booked with {0} on YatraHyve, the booking platform.": "बुकिङ प्लेटफर्म YatraHyve मा {0} मार्फत बुक गरिएको।",
   "Search, compare and book your trip in minutes.": "केही मिनेटमै आफ्नो यात्रा खोज्नुहोस्, तुलना गर्नुहोस् र बुक गर्नुहोस्।",
-  "Help from {0}": "{0} बाट सहयोग"
+  "Help from {0}": "{0} बाट सहयोग",
+  "Privacy choices": "गोपनीयता छनोट",
+  "Anonymous usage measurement": "बेनामी प्रयोग मापन",
+  "Your browser asks sites not to track you, so nothing is measured.": "तपाईंको ब्राउजरले साइटहरूलाई ट्र्याक नगर्न भन्छ, त्यसैले केही पनि मापन गरिँदैन।",
+  "Counts searches and bookings to improve the site, with a random id that ends when you close the tab. Never your name, contact details or bookings.": "साइट सुधार गर्न खोज र बुकिङ गनिन्छ, ट्याब बन्द गर्दा सकिने एउटा अनियमित आईडीसहित। तपाईंको नाम, सम्पर्क विवरण वा बुकिङ कहिल्यै होइन।"
 }

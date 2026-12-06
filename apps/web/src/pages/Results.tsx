@@ -197,6 +197,7 @@ export function ResultsPage() {
 
   const proceed = () => {
     if (!out) return;
+    void api.analyticsOffer('FLIGHT', `${search.origin}-${search.destination}`);
     saveCheckout({ search, outbound: out, inbound: inb, idempotencyKey: newIdempotencyKey() });
     navigate('/checkout');
   };

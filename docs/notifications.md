@@ -54,6 +54,7 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 | `TRIP_APPROVAL_REQUESTED` | A company trip outside its travel policy reaches an approval level (7.7). See [corporate-travel.md](corporate-travel.md) | That level's approvers | Email |
 | `TRIP_APPROVED` / `TRIP_DECLINED` | Every level approved a trip, or one declined it with a note (the unpaid booking is cancelled) (7.7) | The booker | Email |
 | `CORPORATE_INVOICE_ISSUED` | A company's monthly invoice is issued (7.7) | Company email | Email |
+| `SCHEDULED_REPORT` | A saved report is due, or someone presses *Email now* (7.8). The CSV is attached when the email is delivered. Audience `staff` for Operations' reports. See [analytics.md](analytics.md#saved-and-scheduled-reports) | The report's recipients: staff with `report.view`, or the agency's users with `b2b.report.view` | Email |
 | `MARKETING_CAMPAIGN` | A CMS email campaign is sent (4.5). The template must keep `{{unsubscribeUrl}}`; a delivery hook skips customers who unsubscribed and adds `List-Unsubscribe` headers. See [marketing.md](marketing.md) | Consenting customers | Email |
 
 Booking messages hook into `transition()` in `core/state-machine.ts`, so every path that changes a booking's
@@ -148,6 +149,8 @@ instance: the one whose `UPDATE … SET next_run_at = … WHERE next_run_at <= n
 | `notifications.travel-reminders` | 1 h | Queues travel reminders |
 | `support.sla` | `SUPPORT_SLA_INTERVAL_SECONDS` (300) | Support SLA breaches, automatic escalation, auto-close of resolved requests ([support.md](support.md)) |
 | `corporate.invoices` | 1 h | Issues each company's monthly invoice for the month just ended, once; months with nothing to bill are skipped ([corporate-travel.md](corporate-travel.md#monthly-invoice)) |
+| `analytics.saved-reports` | 15 min | Emails each saved report that is due, as CSV, to its recipients ([analytics.md](analytics.md)) |
+| `analytics.retention` | 1 day | Deletes anonymous funnel events older than `ANALYTICS_RETENTION_DAYS` |
 | `maintenance.housekeeping` | 1 h | Wipes one-time codes, skips expired messages, prunes finished jobs |
 
 Each run stores its status, duration, result or error. Operations → Background jobs shows the tasks

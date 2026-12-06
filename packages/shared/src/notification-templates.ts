@@ -215,6 +215,12 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     body: 'Namaste,\n\nThe booking {{reference}} for {{travellers}} was declined, and the unpaid booking is cancelled.\n\nNote: {{note}}\n\n{{portalUrl}}' + SIGN,
   },
   {
+    event: 'SCHEDULED_REPORT',
+    channel: 'EMAIL',
+    subject: '{{reportName}}: {{period}}',
+    body: 'Namaste,\n\nYour saved report {{reportName}} for {{period}} is attached as a CSV ({{rows}} rows).\n\nChange it or stop the emails here:\n{{appUrl}}' + SIGN,
+  },
+  {
     event: 'CORPORATE_INVOICE_ISSUED',
     channel: 'EMAIL',
     subject: 'Invoice {{number}} for {{period}}',

@@ -59,8 +59,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 7.5 — Advanced agency hierarchies | ✅ Done |
 | 7.6 — White-label portals | ✅ Done |
 | 7.7 — Corporate travel management | ✅ Done |
-| 7.8 — Advanced analytics | ⏭ Next |
-| 7.9 — Step 7 acceptance | Planned |
+| 7.8 — Advanced analytics | ✅ Done |
+| 7.9 — Step 7 acceptance | ⏭ Next |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -5194,3 +5194,106 @@ eight products, tax invoices and statements.
 **External dependencies:** none.
 
 **Next:** 7.8 — Advanced analytics.
+
+## 7.8 — Advanced analytics
+
+Details: [analytics.md](analytics.md). Decision: funnel events are **recorded on the server from the API calls the
+sites already make**, keyed by a random per-tab visit id. There is no tracking script, third party, cookie or
+personal data. Money figures reuse the 3.2 per-booking facts, so margins agree with Reports.
+
+**Completed**
+- **First-party events:**
+  - Stages: search (with the number of results), offer opened, checkout (traveller details), payment started and
+    paid, for all eight products. *Saw results* and *abandoned* are derived.
+  - Recorded on YatraHyve's site (`WEB`), agency storefronts (`B2B2C`) and the Business portal (`B2B`, with the
+    agency).
+  - The consumer site reports choosing a domestic flight with `POST /api/analytics/offer`, because the server sees
+    nothing for that step.
+- **Consent and privacy:**
+  - The visit id lives in `sessionStorage` and is sent in `X-YatraHyve-Visit`.
+  - No id is sent when the visitor has opted out (the new *Privacy choices* in the site and storefront footers) or
+    the browser has Global Privacy Control or Do Not Track on.
+  - The server also refuses `Sec-GPC: 1` and `DNT: 1`, and signed-in customers without marketing consent.
+  - Stored: channel, stage, product, route codes, result count, amount, market and device class. Never a user,
+    booking, IP or user agent.
+  - Events are deleted after `ANALYTICS_RETENTION_DAYS` (default 395) by the daily `analytics.retention` task.
+- **Funnels:** distinct visits per step and conversion, by product, channel and the 50 busiest routes, plus a daily
+  series. Product and channel filters.
+- **Supplier performance:**
+  - API calls, failed share, response time p50 and p95, and failures by outcome, overall and per operation;
+  - refusals (bookings that reached `FAILED` or `TICKETING_FAILED`);
+  - confirmation time from payment to ticket (p50 and p90);
+  - refund delay (p50 and p90), refunds waiting and the oldest one.
+- **Margins** by product, supplier and agency. **Agency performance:** bookings, sold, GBV, net revenue, commission,
+  cancellation and refund rates, portal searches → paid, and the last booking.
+- **Saved and scheduled reports:**
+  - A table, a relative period, filters, and an email schedule: daily, Monday or the 1st, at 06:00 NPT.
+  - Recipients are limited to the owner's organisation (staff with `report.view`, or the agency's own users with
+    `b2b.report.view`) and checked again at send time.
+  - The 15-minute `analytics.saved-reports` task claims each due report once and queues the new `SCHEDULED_REPORT`
+    email. The CSV is attached at delivery.
+  - CSV download and *Email now*.
+- **Operations → Analytics:** Funnel, Suppliers, Margins, Agencies and Saved reports tabs, with CSV for every table.
+  The nav now has *Reports* and *Analytics*.
+- **Business portal → Analytics** (agencies): its own funnel by product and route, earnings by product (commission
+  + markup), and saved reports for its own users.
+- **Translations:** 45 Business portal and 4 site messages, with Nepali drafts.
+
+**Database changes** — migration `0044_analytics`:
+- `analytics_events`: visit, channel, stage, product, route, results, amount, agency, storefront, market and device,
+  with checks and indexes on time and on (agency, time);
+- `saved_reports`: owner, creator, kind, window, filters, schedule, recipients, next and last run, status, and soft
+  delete.
+
+**API changes**
+- `POST /api/analytics/offer` (always 204).
+- `/api/admin/analytics`, `report.view`:
+  - `funnel`, `suppliers`, `margins`, `agencies`;
+  - `export?kind=` (audited);
+  - `reports` CRUD, `/reports/:id/csv` and `/reports/:id/send` (audited `admin.saved_report.*`).
+- `/api/b2b/analytics`, `b2b.report.view`: the agency's view, `export`, and `reports` (audited `b2b.analytics.export`
+  and `b2b.saved_report.*`).
+- The `collectFunnelEvents` middleware on `/api`. New env `ANALYTICS_RETENTION_DAYS`. New notification event
+  `SCHEDULED_REPORT` with the new `staff` audience. New scheduler tasks `analytics.saved-reports` and
+  `analytics.retention`.
+
+**Tests** — full suite **754 tests in 74 files**, all passing (12 new).
+- `test/integration/analytics.test.ts` (12):
+  - a web visit from search to paid, with the route and nothing personal;
+  - no events without a visit id, with GPC or DNT, or for a customer without marketing consent;
+  - abandoned checkouts;
+  - the Business portal channel, and an agency seeing only its own funnel and earnings;
+  - retention;
+  - supplier figures (calls, failures, p50/p95, refusals, confirmation and refund times) and CSV;
+  - margins agreeing with `/api/admin/reports`;
+  - access only with `report.view`;
+  - next run times;
+  - staff saved reports (validation, recipients limited to staff who can view reports, CSV);
+  - the scheduled email with its CSV attachment, sent once;
+  - agency saved reports (own users only, isolation).
+- `languages.test.ts`: the site and Business portal are still fully translated.
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database with seeded events:
+  - Operations → Analytics: every tab, filters, and a saved report created with a schedule and *Email now* (queued;
+    no email provider in development);
+  - Business portal → Analytics: the agency sees only its own figures, matching its row in Operations. A real flight
+    search in the portal added one search;
+  - the consumer site: *Privacy choices* turns measurement off (no visit id is created after that), and choosing a
+    flight records the offer step. Database rows confirmed `WEB` and `B2B` events with no personal columns.
+- Found and fixed while testing: *Privacy choices* rendered a block inside the footer's paragraph (React warning).
+
+**Outstanding / notes**
+- The funnel counts visits (per tab), not people. A visit that pays after the period ends counts as abandoned in
+  it. Operations and `/api/v1` bookings aren't in the funnel; they are in margins and agency performance.
+- Funnel queries scan the period's events. A daily roll-up will be needed at high volume.
+- The privacy notice (CMS) should mention anonymous measurement and Privacy choices; that is content, not code.
+- The development API on port 4000 hasn't started since the 7.6 work: its local PGlite database already has
+  `agency_storefronts` but not the matching migration record. It needs a fresh local database or a fix to that
+  record. Tests and throwaway databases are unaffected.
+- The new Nepali texts are drafts for the same review as 7.1. The API catalogue stays partly translated (55%).
+
+**External dependencies:** none. Scheduled reports need the email channel configured, as any other email.
+
+**Next:** 7.9 — Step 7 acceptance.

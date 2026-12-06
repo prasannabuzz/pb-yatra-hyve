@@ -1,6 +1,7 @@
 import { MarketPicker } from './Market';
 import { useMarket } from '../lib/market';
 import { LiveChat } from './LiveChat';
+import { PrivacyChoices } from './PrivacyChoices';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, CircleUserRound, LogOut, Mail, Menu, Phone, Plane, X } from 'lucide-react';
@@ -352,6 +353,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   {l.label}
                 </CmsLink>
               ))}
+              <PrivacyChoices />
             </p>
             <p className="flex items-center gap-3">
               {(footer?.paymentMethods ?? []).map((m: { name: string; image?: CmsImage | null }) =>

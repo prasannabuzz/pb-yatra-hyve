@@ -284,7 +284,7 @@ function TemplateList({ o, onSaved }: { o: Overview; onSaved: () => void }) {
               </div>
             ),
           },
-          { key: 'audience', label: 'Goes to', render: (e) => (e.audience === 'agency' ? 'Agency' : 'Customer') },
+          { key: 'audience', label: 'Goes to', render: (e) => (e.audience === 'agency' ? 'Agency' : e.audience === 'staff' ? 'Staff' : 'Customer') },
           {
             key: 'channels',
             label: 'Channels',

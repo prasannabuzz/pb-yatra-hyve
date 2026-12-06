@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PrivacyChoices } from './PrivacyChoices';
 import { Link, useParams } from 'react-router-dom';
 import { Loader2, Mail, MapPin, Phone, Store } from 'lucide-react';
 import type { PublicStorefront, StorefrontPageSlug } from '@yatrahyve/shared';
@@ -78,6 +79,9 @@ export function StorefrontFooter({ sf }: { sf: PublicStorefront }) {
             {sf.operator.panVatNumber ? ` · ${tt('PAN/VAT {0}', sf.operator.panVatNumber)}` : ''}
           </p>
           <p>{tt('Booking platform: YatraHyve. Payments are collected by YatraHyve on behalf of {0}.', sf.brand.displayName)}</p>
+          <p>
+            <PrivacyChoices />
+          </p>
         </div>
       </div>
     </footer>

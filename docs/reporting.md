@@ -49,6 +49,17 @@ The Business portal's dashboard and reports use the same facts, filtered to one 
 sub-agents'), and show only the agency's side: sales, commission, its markup, refunds. See
 [agency-reports.md](agency-reports.md).
 
+## Advanced analytics (7.8)
+
+Operations → **Analytics** adds:
+- the booking funnel from anonymous first-party events, for every product and channel;
+- supplier response times, refusals, confirmation and refund delays;
+- margins by product, supplier and agency;
+- agency performance;
+- saved reports emailed as CSV.
+
+Margins use the same facts as this page. See [analytics.md](analytics.md).
+
 ## API
 
 All under `/api/admin`, `report.view`.
@@ -61,8 +72,9 @@ All under `/api/admin`, `report.view`.
 
 ## Limits
 
-- **Searches:** only flight searches are logged (`flight_searches`). Bus and eSIM funnels start at
-  "bookings started" and show "not logged" for searches.
+- **Searches:** only flight searches are logged here (`flight_searches`). Bus and eSIM funnels start at
+  "bookings started" and show "not logged" for searches. The 7.8 Analytics funnel covers every product
+  ([analytics.md](analytics.md)).
 - **Agencies:** there's no B2B booking API yet (Step 5), so the agency tables only fill once agencies book.
 - **Booked basis only:** there's no "by travel date" or "by payment date" view yet.
 - **Currency:** everything is NPR.

@@ -26,6 +26,8 @@ const EnvSchema = z.object({
 
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:5173'),
   PUBLIC_ADMIN_URL: z.string().url().default('http://localhost:5174'),
+  /** 7.8: how long anonymous funnel events are kept. */
+  ANALYTICS_RETENTION_DAYS: z.coerce.number().int().min(30).max(1100).default(395),
   /** Origin of the CMS app (served under /cms). */
   PUBLIC_CMS_URL: z.string().url().default('http://localhost:5175'),
   /** YatraHyve Business (B2B portal). */

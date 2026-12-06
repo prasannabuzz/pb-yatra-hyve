@@ -148,6 +148,10 @@ const NE: Partial<Record<`${NotificationEvent}:${NotificationChannel}`, Text>> =
     subject: 'अस्वीकृत: {{travellers}} का लागि {{reference}}',
     body: 'नमस्ते,\n\n{{travellers}} का लागि बुकिङ {{reference}} अस्वीकृत भयो, र भुक्तानी नभएको बुकिङ रद्द गरिएको छ।\n\nटिप्पणी: {{note}}\n\n{{portalUrl}}' + SIGN,
   },
+  'SCHEDULED_REPORT:EMAIL': {
+    subject: '{{reportName}}: {{period}}',
+    body: 'नमस्ते,\n\n{{period}} को तपाईंको सुरक्षित रिपोर्ट {{reportName}} CSV ({{rows}} पङ्क्ति) को रूपमा संलग्न छ।\n\nयसलाई परिवर्तन गर्न वा इमेल रोक्न यहाँ जानुहोस्:\n{{appUrl}}' + SIGN,
+  },
   'CORPORATE_INVOICE_ISSUED:EMAIL': {
     subject: '{{period}} को बिल {{number}}',
     body: 'नमस्ते,\n\n{{period}} को {{companyName}} बिल {{number}} तयार छ: {{total}}, {{dueDate}} भित्र तिर्नुपर्ने।\n\nलागत केन्द्र अनुसारको विवरणसहित हेर्न र PDF वा CSV डाउनलोड गर्न YatraHyve Business मा जानुहोस्:\n{{portalUrl}}' + SIGN,

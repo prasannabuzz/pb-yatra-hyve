@@ -124,6 +124,17 @@ These Docker files were written but **not built in this environment** (no Docker
 Nothing else changes for YatraHyve's own hosts. A storefront address that isn't live shows *This site is not
 available*.
 
+### Analytics (7.8)
+
+- `ANALYTICS_RETENTION_DAYS` (default 395, allowed 30–1100): how long anonymous funnel events are kept. The daily
+  `analytics.retention` task deletes older ones. Set it to match the privacy notice.
+- Keep `X-YatraHyve-Visit`, `Sec-GPC` and `DNT` request headers through every proxy. Without the visit header
+  nothing is recorded.
+- Scheduled reports need the email channel. The `analytics.saved-reports` task sends due reports every 15 minutes.
+  The jobs runner must be on (`JOBS_ENABLED`).
+- Update the privacy notice: anonymous usage measurement, *Privacy choices* in the footer, GPC and Do Not Track
+  honoured, nothing personal stored. See [analytics.md](analytics.md).
+
 ## 5. Database migrations
 
 * Schema source: `apps/api/src/db/schema.ts`. Generate after changes: `npm run db:generate -w @yatrahyve/api` (commit the SQL in `apps/api/drizzle/`).

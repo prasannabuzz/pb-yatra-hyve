@@ -22,6 +22,7 @@ import { CouponsPage } from './pages/Coupons';
 import { LedgerPage, TopupsPage, WalletDetailPage, WalletsPage } from './pages/Finance';
 import { BankTransfersPage, PaymentMethodsPage } from './pages/PaymentMethods';
 import { ReportsPage } from './pages/Reports';
+import { AnalyticsPage } from './pages/Analytics';
 import { JobsPage, NotificationsPage } from './pages/Notifications';
 import { SystemPage } from './pages/Other';
 import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './pages/FinanceOps';
@@ -160,6 +161,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/airlines" element={<Navigate to="/suppliers" replace />} />
           <Route path="/api-logs" element={<Navigate to="/suppliers?tab=logs" replace />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/system" element={<SystemPage />} />

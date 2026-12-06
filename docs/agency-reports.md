@@ -86,9 +86,17 @@ Tested in `agency-reports.test.ts`:
 - each role reaches only what it allows;
 - signed out, nothing.
 
+## Analytics (7.8)
+
+Agencies (not company accounts) get an **Analytics** page (`/analytics`, `b2b.report.view`). It shows:
+- their own portal funnel, by product and route;
+- earnings by product (commission + markup);
+- saved reports emailed as CSV to their own users who can view reports.
+
+See [analytics.md](analytics.md).
+
 ## Not built yet
 
-- Saving report views or scheduling them by email.
 - An agency-side activity log (audit entries are in Operations' audit trail).
 - Inviting staff by email with a set-your-password link (the temporary password is passed on by hand, as for
   sub-agents).

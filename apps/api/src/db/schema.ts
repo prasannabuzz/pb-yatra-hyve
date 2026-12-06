@@ -3681,3 +3681,65 @@ export const corporateInvoices = pgTable(
   },
   (t) => [uniqueIndex('corporate_invoices_period_uq').on(t.companyId, t.period)],
 );
+
+// ---------------------------------------------------------------------------------------------- 7.8 analytics
+
+/**
+ * First-party funnel events. Anonymous: a random per-tab visit id, never a user, IP address or booking. Recorded only
+ * when the visitor allows it (see docs/analytics.md) and pruned after ANALYTICS_RETENTION_DAYS.
+ */
+export const analyticsEvents = pgTable(
+  'analytics_events',
+  {
+    id: id(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+    visitId: varchar('visit_id', { length: 32 }).notNull(),
+    channel: varchar('channel', { length: 8 }).notNull(), // WEB | B2B2C | B2B
+    stage: varchar('stage', { length: 10 }).notNull(), // SEARCH | OFFER | CHECKOUT | PAYMENT | BOOKED
+    product: varchar('product', { length: 20 }).notNull(),
+    route: varchar('route', { length: 60 }),
+    results: integer('results'),
+    amount: money('amount'),
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    storefrontId: uuid('storefront_id').references(() => agencyStorefronts.id),
+    market: varchar('market', { length: 8 }),
+    device: varchar('device', { length: 8 }), // MOBILE | DESKTOP
+  },
+  (t) => [
+    index('analytics_events_time_idx').on(t.occurredAt),
+    index('analytics_events_agency_idx').on(t.agencyId, t.occurredAt),
+    check('analytics_events_channel_chk', sql`${t.channel} in ('WEB','B2B2C','B2B')`),
+    check('analytics_events_stage_chk', sql`${t.stage} in ('SEARCH','OFFER','CHECKOUT','PAYMENT','BOOKED')`),
+  ],
+);
+
+/** Reports saved by Operations staff or by an agency, optionally emailed as CSV on a schedule. */
+export const savedReports = pgTable(
+  'saved_reports',
+  {
+    id: id(),
+    ownerKind: varchar('owner_kind', { length: 6 }).notNull(), // STAFF | AGENCY
+    agencyId: uuid('agency_id').references(() => agencies.id),
+    createdByStaff: uuid('created_by_staff').references(() => staffUsers.id),
+    createdByAgencyUser: uuid('created_by_agency_user').references(() => agencyUsers.id),
+    name: varchar('name', { length: 120 }).notNull(),
+    kind: varchar('kind', { length: 30 }).notNull(),
+    window: varchar('window', { length: 12 }).notNull(),
+    filters: jsonb('filters').notNull().default({}),
+    schedule: varchar('schedule', { length: 8 }).notNull().default('NONE'),
+    recipients: text('recipients').array().notNull().default(sql`'{}'::text[]`),
+    nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+    lastRunAt: timestamp('last_run_at', { withTimezone: true }),
+    lastStatus: varchar('last_status', { length: 10 }),
+    lastError: text('last_error'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('saved_reports_owner_idx').on(t.ownerKind, t.agencyId),
+    index('saved_reports_due_idx').on(t.nextRunAt),
+    check('saved_reports_owner_chk', sql`(${t.ownerKind} = 'STAFF' and ${t.agencyId} is null) or (${t.ownerKind} = 'AGENCY' and ${t.agencyId} is not null)`),
+    check('saved_reports_schedule_chk', sql`${t.schedule} in ('NONE','DAILY','WEEKLY','MONTHLY')`),
+  ],
+);

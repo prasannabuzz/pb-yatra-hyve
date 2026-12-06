@@ -42,6 +42,7 @@ export const NOTIFICATION_EVENTS = [
   'TRIP_APPROVED',
   'TRIP_DECLINED',
   'CORPORATE_INVOICE_ISSUED',
+  'SCHEDULED_REPORT',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -49,7 +50,7 @@ export interface NotificationEventInfo {
   label: string;
   /** When it is sent. */
   trigger: string;
-  audience: 'customer' | 'agency';
+  audience: 'customer' | 'agency' | 'staff';
   /** Marketing (4.5): only to customers who consented; every message carries an unsubscribe link. */
   marketing?: boolean;
   /** Variables a template may use, with an example value for previews. */
@@ -152,6 +153,12 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'An approver declines an out-of-policy company booking (7.7)',
     audience: 'agency',
     variables: { companyName: 'Annapurna Pvt Ltd', reference: 'YH7Q2K9W', travellers: 'Sita Sharma', note: 'Please take the morning flight', portalUrl: 'https://business.yatrahyve.com/bookings/YH7Q2K9W' },
+  },
+  SCHEDULED_REPORT: {
+    label: 'Scheduled report',
+    trigger: 'A saved report is due to be emailed (7.8); the CSV is attached',
+    audience: 'staff',
+    variables: { reportName: 'Weekly funnel', period: '30 Nov 2026 – 6 Dec 2026', rows: '8', appUrl: 'https://ops.yatrahyve.com/analytics' },
   },
   CORPORATE_INVOICE_ISSUED: {
     label: 'Monthly company invoice',

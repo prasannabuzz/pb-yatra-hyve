@@ -15,6 +15,8 @@ import { attachJobRunner, pruneJobs, runDueJobs } from './jobs.service';
 import { registerSchedule, syncSchedules, tickScheduler } from './scheduler';
 import '../esim/esim.jobs';
 import { issueDueCorporateInvoices } from '../corporate/corporate-billing.service';
+import { runDueReports } from '../analytics/saved-reports.service';
+import { pruneAnalyticsEvents } from '../analytics/collect';
 
 let running = false;
 
@@ -105,6 +107,20 @@ registerSchedule({
   description: 'Issues last month’s invoice to every approved company account that doesn’t have one yet (7.7).',
   intervalSeconds: () => 3600,
   run: () => issueDueCorporateInvoices(),
+});
+registerSchedule({
+  name: 'analytics.saved-reports',
+  label: 'Scheduled reports',
+  description: 'Emails each saved report that is due, as a CSV, to its recipients (7.8).',
+  intervalSeconds: () => 900,
+  run: () => runDueReports(),
+});
+registerSchedule({
+  name: 'analytics.retention',
+  label: 'Analytics retention',
+  description: 'Deletes anonymous funnel events older than ANALYTICS_RETENTION_DAYS (7.8).',
+  intervalSeconds: () => 86_400,
+  run: () => pruneAnalyticsEvents(),
 });
 registerSchedule({
   name: 'maintenance.housekeeping',

@@ -11,6 +11,7 @@ import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import { maskValue } from '../core/mask';
 import { transition } from '../core/state-machine';
+import { adminAnalyticsRoutes } from './analytics.routes';
 import { clearStaffSession, requirePermission, requireStaff, staffLogin, toPrincipal, type StaffActor } from '../modules/identity/staff-auth';
 import { registerApprovalHandler, requestOrExecute } from '../modules/identity/approvals.service';
 import { staffAccessRoutes } from './staff-access.routes';
@@ -147,6 +148,7 @@ export function adminRoutes(): Router {
   r.use('/bank-transfers', bankTransferRoutes());
   r.use('/jobs', jobRoutes());
   r.use('/support', supportAdminRoutes());
+  r.use('/analytics', adminAnalyticsRoutes());
 
   // ---------------- dashboard
   r.get(

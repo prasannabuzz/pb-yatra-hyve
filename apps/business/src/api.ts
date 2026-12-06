@@ -1,4 +1,10 @@
-import type { AccountType, AgencyApplicationView, AgencyStatus, Permission } from '@yatrahyve/shared';
+import { VISIT_HEADER, browserVisitId, type AccountType, type AgencyApplicationView, type AgencyStatus, type Permission } from '@yatrahyve/shared';
+
+/** 7.8: the anonymous visit id for the booking funnel, unless the browser asks not to be tracked. */
+const visitHeader = (): Record<string, string> => {
+  const v = browserVisitId();
+  return v ? { [VISIT_HEADER]: v } : {};
+};
 
 import { currentLocale, dateLocale } from './i18n';
 export class ApiError extends Error {
@@ -15,6 +21,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown, 
     headers: {
       'X-Requested-With': 'yatrahyve',
       'X-YatraHyve-Lang': currentLocale(),
+      ...visitHeader(),
       ...(init.raw ? { 'Content-Type': init.raw.type || 'application/octet-stream' } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },

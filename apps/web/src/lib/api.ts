@@ -1,6 +1,13 @@
 import type {
   MarketingPreferences, StorefrontPageSlug, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput, TourCard, TourPackageView, TourQuote, TourCategory, TourTravellerInput, InsuranceQuoteRequest, InsuranceQuoteResponse, InsurancePlanView, InsurancePriceView, InsuranceTripPrefill, InsuranceZone, RentalSearchRequest, RentalSearchResponse, RentalOfferView, RentalTripView } from '@yatrahyve/shared';
+import { VISIT_HEADER, browserVisitId, type ProductType } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
+
+/** 7.8: the anonymous visit id for the booking funnel, unless the visitor opted out or the browser asks not to be tracked. */
+const visitHeader = (): Record<string, string> => {
+  const v = browserVisitId();
+  return v ? { [VISIT_HEADER]: v } : {};
+};
 
 import { currentLocale } from './i18n';
 import { currentMarketCode } from './market';
@@ -26,7 +33,7 @@ async function request<T>(method: string, url: string, body?: unknown, headers: 
     res = await fetch(`/api${url}`, {
       method,
       credentials: 'include',
-      headers: { 'X-Requested-With': 'yatrahyve', 'X-YatraHyve-Lang': currentLocale(), 'X-YatraHyve-Market': currentMarketCode(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { 'X-Requested-With': 'yatrahyve', 'X-YatraHyve-Lang': currentLocale(), 'X-YatraHyve-Market': currentMarketCode(), ...visitHeader(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -168,6 +175,8 @@ export const api = {
   /** 7.6: one of the storefront's own pages. */
   storefrontPage: (slug: StorefrontPageSlug) => request<{ page: { slug: StorefrontPageSlug; title: string; body: string; updatedAt: string } }>('GET', `/storefront/pages/${slug}`),
   airports: () => request<{ airports: Airport[] }>('GET', '/airports'),
+  /** 7.8: a flight was chosen (the funnel step the server can't see). Never fails the caller. */
+  analyticsOffer: (product: ProductType, route?: string) => (browserVisitId() ? request<void>('POST', '/analytics/offer', { product, route }).catch(() => undefined) : Promise.resolve(undefined)),
   search: (p: SearchParams) => request<SearchResponse>('POST', '/flights/search', p),
   flightStatus: (from: string, to: string) =>
     request<{ results: { airline: string; flights: { flightNumber: string | null; status: string | null; scheduledDeparture: string | null; estimatedDeparture: string | null; remarks: string | null }[] }[] }>(

@@ -37,6 +37,8 @@ import { publicMarketRoutes } from './routes/markets.routes';
 import { apiV1Routes, developerRoutes } from './routes/public-api.routes';
 import { b2bStorefrontRoutes, publicStorefrontRoutes } from './routes/storefronts.routes';
 import { storefrontHost } from './modules/storefronts/storefront-host';
+import { collectFunnelEvents } from './modules/analytics/collect';
+import { b2bAnalyticsRoutes, publicAnalyticsRoutes } from './routes/analytics.routes';
 
 import { LOCALE_HEADER, requestLocale } from './core/locale';
 export function createApp(ctx: AppContext) {
@@ -86,6 +88,8 @@ export function createApp(ctx: AppContext) {
   // 7.6: which agency storefront a consumer-site request is for (before the customer session, which is per site).
   app.use('/api', storefrontHost);
   app.use('/api', optionalCustomer);
+  // 7.8: anonymous funnel events, recorded after the response from the calls a visit makes.
+  app.use('/api', collectFunnelEvents);
   app.use('/api/admin', adminRoutes());
   app.use('/api/b2b', b2bAuthRoutes());
   app.use('/api/b2b', b2bBookingRoutes());
@@ -97,6 +101,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/b2b', developerRoutes());
   app.use('/api/b2b', b2bStorefrontRoutes());
   app.use('/api/b2b/corporate', corporateRoutes());
+  app.use('/api/b2b', b2bAnalyticsRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());
@@ -112,6 +117,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', publicProductRoutes());
   app.use('/api', publicMarketRoutes());
   app.use('/api', publicStorefrontRoutes());
+  app.use('/api', publicAnalyticsRoutes());
   app.use('/api', publicRoutes());
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'Not found')));
   app.use(errorHandler);

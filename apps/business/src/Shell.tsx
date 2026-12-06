@@ -2,7 +2,7 @@
 import { DisplayCurrencyChoice } from './display-currency';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Store, BadgePercent, BadgeCheck, Plane, IdCard, ScrollText, Settings2, Receipt, PieChart, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
+import { Activity, Store, BadgePercent, BadgeCheck, Plane, IdCard, ScrollText, Settings2, Receipt, PieChart, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
 import type { Locale, Permission } from '@yatrahyve/shared';
 import { AGENCY_STATUS_LABELS } from '@yatrahyve/shared';
 import { Logo } from '@yatrahyve/ui';
@@ -46,6 +46,7 @@ export const NAV: NavItem[] = [
   { to: '/customers', label: tt('Customers'), icon: UsersRound, approvedOnly: true, perms: ['b2b.customer.manage'] },
   { to: '/pricing', label: tt('Your pricing'), icon: BadgePercent, approvedOnly: true, agencyOnly: true, perms: ['b2b.booking.create', 'b2b.markup.manage', 'b2b.report.view'] },
   { to: '/reports', label: tt('Reports'), icon: BarChart3, approvedOnly: true, perms: ['b2b.report.view'] },
+  { to: '/analytics', label: tt('Analytics'), icon: Activity, approvedOnly: true, agencyOnly: true, perms: ['b2b.report.view'] },
   { to: '/commissions', label: tt('Commissions'), icon: HandCoins, approvedOnly: true, perms: ['b2b.report.view'] },
   { to: '/wallet', label: tt('Wallet'), icon: Wallet, approvedOnly: true, perms: ['b2b.wallet.view'] },
   { to: '/invoices', label: tt('Invoices'), icon: FileText, approvedOnly: true, perms: ['b2b.wallet.view', 'b2b.report.view'] },

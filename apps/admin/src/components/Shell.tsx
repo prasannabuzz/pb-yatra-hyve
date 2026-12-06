@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Store, Network, Share2, Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, ArrowLeftRight, Boxes, Smartphone, FileText, UserCog, Users, X, Mountain, Car, Globe2, Code2 } from 'lucide-react';
+import { Activity, Store, Network, Share2, Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, ArrowLeftRight, Boxes, Smartphone, FileText, UserCog, Users, X, Mountain, Car, Globe2, Code2 } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -131,7 +131,8 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
         { to: '/suppliers', label: 'Suppliers', Icon: PlugZap, badge: alerts?.apiFailures24h, perm: ['supplier.view', 'integration.logs.view'] },
         { to: '/notifications', label: 'Notifications', Icon: Mail, perm: ['notification.view', 'notification.manage'] },
         { to: '/jobs', label: 'Background jobs', Icon: Timer, perm: ['system.view', 'system.operate'] },
-        { to: '/reports', label: 'Reports & analytics', Icon: BarChart3, perm: ['report.view'] },
+        { to: '/reports', label: 'Reports', Icon: BarChart3, perm: ['report.view'] },
+        { to: '/analytics', label: 'Analytics', Icon: Activity, perm: ['report.view'] },
         { to: '/system', label: 'System', Icon: Settings, perm: ['system.view'] },
       ],
     },

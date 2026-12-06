@@ -19,6 +19,7 @@ import { SubAgentsPage } from './pages/SubAgents';
 import { SubAgentDetailPage } from './pages/SubAgentDetail';
 import { BranchPage } from './pages/Branch';
 import { ReportsPage } from './pages/Reports';
+import { AnalyticsPage } from './pages/Analytics';
 import { StaffPage } from './pages/Staff';
 import { DevelopersPage } from './pages/Developers';
 import { DistributionPage } from './pages/Distribution';
@@ -48,6 +49,7 @@ function SignedIn() {
         {approved && !company && (can('b2b.booking.create') || can('b2b.markup.manage') || can('b2b.report.view')) && <Route path="/pricing" element={<PricingPage />} />}
         {approved && can('b2b.report.view') && <Route path="/commissions" element={<CommissionsPage />} />}
         {approved && can('b2b.report.view') && <Route path="/reports" element={<ReportsPage />} />}
+        {approved && can('b2b.report.view') && <Route path="/analytics" element={<AnalyticsPage />} />}
         {approved && can('b2b.wallet.view') && <Route path="/wallet" element={<WalletPage />} />}
         {approved && can('b2b.users.manage') && <Route path="/staff" element={<StaffPage />} />}
         {approved && can('b2b.api.manage') && <Route path="/developers" element={<DevelopersPage />} />}
