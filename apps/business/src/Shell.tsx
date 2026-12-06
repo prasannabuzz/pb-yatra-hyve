@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon } from 'lucide-react';
-import type { Permission } from '@yatrahyve/shared';
+import type { Locale, Permission } from '@yatrahyve/shared';
 import { AGENCY_STATUS_LABELS } from '@yatrahyve/shared';
 import { Logo } from '@yatrahyve/ui';
 import { useBusiness } from './context';
 import { Tag, cx } from './ui';
 
+import { currentLocale, languages, rememberLocale, tt, tx } from './i18n';
+import { put } from './api';
 interface NavItem {
   to: string;
   label: string;
@@ -22,19 +24,19 @@ interface NavItem {
 
 // Each later milestone (bookings, customers, wallet, reports, team) adds its entry here with its permission.
 export const NAV: NavItem[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, approvedOnly: true },
-  { to: '/', label: 'Application', icon: FileCheck2, applyingOnly: true },
-  { to: '/book', label: 'New booking', icon: PlusCircle, approvedOnly: true, perms: ['b2b.booking.create'] },
-  { to: '/bookings', label: 'Bookings', icon: ListChecks, approvedOnly: true, perms: ['b2b.booking.view'] },
-  { to: '/customers', label: 'Customers', icon: UsersRound, approvedOnly: true, perms: ['b2b.customer.manage'] },
-  { to: '/pricing', label: 'Your pricing', icon: BadgePercent, approvedOnly: true, perms: ['b2b.booking.create', 'b2b.markup.manage', 'b2b.report.view'] },
-  { to: '/reports', label: 'Reports', icon: BarChart3, approvedOnly: true, perms: ['b2b.report.view'] },
-  { to: '/commissions', label: 'Commissions', icon: HandCoins, approvedOnly: true, perms: ['b2b.report.view'] },
-  { to: '/wallet', label: 'Wallet', icon: Wallet, approvedOnly: true, perms: ['b2b.wallet.view'] },
-  { to: '/invoices', label: 'Invoices', icon: FileText, approvedOnly: true, perms: ['b2b.wallet.view', 'b2b.report.view'] },
-  { to: '/subagents', label: 'Sub-agents', icon: Network, approvedOnly: true, perms: ['b2b.subagent.manage'] },
-  { to: '/staff', label: 'Staff', icon: UserCog, approvedOnly: true, perms: ['b2b.users.manage'] },
-  { to: '/agency', label: 'Agency profile', icon: Building2, approvedOnly: true },
+  { to: '/', label: tt('Overview'), icon: LayoutDashboard, approvedOnly: true },
+  { to: '/', label: tt('Application'), icon: FileCheck2, applyingOnly: true },
+  { to: '/book', label: tt('New booking'), icon: PlusCircle, approvedOnly: true, perms: ['b2b.booking.create'] },
+  { to: '/bookings', label: tt('Bookings'), icon: ListChecks, approvedOnly: true, perms: ['b2b.booking.view'] },
+  { to: '/customers', label: tt('Customers'), icon: UsersRound, approvedOnly: true, perms: ['b2b.customer.manage'] },
+  { to: '/pricing', label: tt('Your pricing'), icon: BadgePercent, approvedOnly: true, perms: ['b2b.booking.create', 'b2b.markup.manage', 'b2b.report.view'] },
+  { to: '/reports', label: tt('Reports'), icon: BarChart3, approvedOnly: true, perms: ['b2b.report.view'] },
+  { to: '/commissions', label: tt('Commissions'), icon: HandCoins, approvedOnly: true, perms: ['b2b.report.view'] },
+  { to: '/wallet', label: tt('Wallet'), icon: Wallet, approvedOnly: true, perms: ['b2b.wallet.view'] },
+  { to: '/invoices', label: tt('Invoices'), icon: FileText, approvedOnly: true, perms: ['b2b.wallet.view', 'b2b.report.view'] },
+  { to: '/subagents', label: tt('Sub-agents'), icon: Network, approvedOnly: true, perms: ['b2b.subagent.manage'] },
+  { to: '/staff', label: tt('Staff'), icon: UserCog, approvedOnly: true, perms: ['b2b.users.manage'] },
+  { to: '/agency', label: tt('Agency profile'), icon: Building2, approvedOnly: true },
 ];
 
 export function useNav() {
@@ -62,6 +64,48 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/** 7.1: the user's language, saved to their account (it also sets their emails' language), then the portal reloads in it. */
+function LanguageChoice() {
+  const [busy, setBusy] = useState<Locale | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  if (languages.length < 2) return null;
+  const choose = async (l: Locale) => {
+    if (l === currentLocale()) return;
+    setBusy(l);
+    setErr(null);
+    try {
+      await put('/auth/me/language', { language: l });
+      rememberLocale(l);
+      window.location.reload();
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="border-y border-line px-2 py-2" role="group" aria-label={tt('Language')}>
+      <p className="mb-1 text-xs text-ink-faint">{tt('Language')}</p>
+      <div className="flex flex-wrap gap-1">
+        {languages.map(({ code, name }) => (
+          <button
+            key={code}
+            type="button"
+            role="menuitemradio"
+            aria-checked={code === currentLocale()}
+            lang={code}
+            disabled={!!busy}
+            onClick={() => void choose(code)}
+            className={cx('rounded-lg px-2.5 py-1 text-sm font-semibold', code === currentLocale() ? 'bg-brand-700 text-white' : 'bg-mist text-ink hover:bg-brand-50')}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {err && <p className="mt-1 text-xs text-rose-700">{err}</p>}
+    </div>
+  );
+}
+
 function AccountMenu() {
   const { user, logout } = useBusiness();
   const [open, setOpen] = useState(false);
@@ -84,7 +128,7 @@ function AccountMenu() {
         <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-700 text-xs font-bold text-white" aria-hidden>
           {user.fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
         </span>
-        <span className="sr-only sm:hidden">Account menu for {user.fullName}</span>
+        <span className="sr-only sm:hidden">{tx('Account menu for {0}', user.fullName)}</span>
         <span className="hidden text-left sm:block">
           <span className="block font-semibold leading-tight text-ink">{user.fullName}</span>
           <span className="block text-xs leading-tight text-ink-faint">{user.roles.map((r) => r.name).join(', ')}</span>
@@ -94,10 +138,11 @@ function AccountMenu() {
       {open && (
         <div role="menu" className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-line bg-white p-2 shadow-xl">
           <p className="px-2 py-1.5 text-xs text-ink-faint">
-            Signed in as <span className="font-semibold text-ink">{user.email}</span>
+            {tx('Signed in as {0}', <span className="font-semibold text-ink">{user.email}</span>)}
           </p>
+          <LanguageChoice />
           <button type="button" role="menuitem" onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-ink-soft hover:bg-mist hover:text-ink">
-            <LogOut className="h-4 w-4" aria-hidden /> Sign out
+            <LogOut className="h-4 w-4" aria-hidden /> {tt('Sign out')}
           </button>
         </div>
       )}
@@ -119,7 +164,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const status = user.agency.status;
   const side = (
     <div className="flex h-full flex-col gap-6 p-4">
-      <Logo light suffix={<span className="ml-1 text-[10px] font-bold uppercase tracking-[0.2em] text-marigold-300">Business</span>} className="px-2 pr-12 lg:pr-2" />
+      <Logo light suffix={<span className="ml-1 text-[10px] font-bold uppercase tracking-[0.2em] text-marigold-300">{tt('Business')}</span>} className="px-2 pr-12 lg:pr-2" />
       <div className="rounded-xl bg-white/5 px-3 py-2.5">
         <p className="truncate text-sm font-bold text-white">{user.agency.name}</p>
         <p className="mt-0.5 flex items-center gap-2 text-xs text-brand-200">
@@ -127,7 +172,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {status !== 'APPROVED' && <span className="rounded bg-marigold-400/20 px-1.5 py-0.5 font-semibold text-marigold-200">{AGENCY_STATUS_LABELS[status]}</span>}
         </p>
       </div>
-      <nav aria-label="Main">
+      <nav aria-label={tt('Main')}>
         <NavLinks onNavigate={() => setDrawer(false)} />
       </nav>
     </div>
@@ -135,14 +180,14 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:font-semibold focus:shadow">
-        Skip to content
+        {tt('Skip to content')}
       </a>
       <aside className="sticky top-0 hidden h-screen bg-brand-950 lg:block">{side}</aside>
       {drawer && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={tt('Menu')}>
           <div className="absolute inset-0 bg-ink/50" onClick={() => setDrawer(false)} />
           <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-brand-950">
-            <button type="button" className="absolute right-3 top-3 rounded-lg p-2 text-brand-100 hover:bg-white/10" onClick={() => setDrawer(false)} aria-label="Close menu" autoFocus>
+            <button type="button" className="absolute right-3 top-3 rounded-lg p-2 text-brand-100 hover:bg-white/10" onClick={() => setDrawer(false)} aria-label={tt('Close menu')} autoFocus>
               <X className="h-5 w-5" />
             </button>
             {side}
@@ -151,10 +196,10 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-white/90 px-4 backdrop-blur sm:px-6">
-          <button type="button" className="rounded-lg p-2 text-ink-soft hover:bg-mist lg:hidden" onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer}>
+          <button type="button" className="rounded-lg p-2 text-ink-soft hover:bg-mist lg:hidden" onClick={() => setDrawer(true)} aria-label={tt('Open menu')} aria-expanded={drawer}>
             <Menu className="h-5 w-5" />
           </button>
-          <span className="hidden lg:block">{status === 'APPROVED' ? <Tag tone="success">Approved agency</Tag> : null}</span>
+          <span className="hidden lg:block">{status === 'APPROVED' ? <Tag tone="success">{tt('Approved agency')}</Tag> : null}</span>
           <AccountMenu />
         </header>
         <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8">

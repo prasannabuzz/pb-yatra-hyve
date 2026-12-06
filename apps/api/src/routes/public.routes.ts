@@ -30,10 +30,12 @@ import { liveMethods, methodsForBooking } from '../modules/payments/payment-meth
 import { searchFlights } from '../modules/search/search.service';
 import { renderTravelDocument } from '../modules/tickets/documents';
 import { DevGateway } from '../integrations/payments/dev.gateway';
-import { notify } from '../modules/notifications/notification.service';
+import { notify, siteLink } from '../modules/notifications/notification.service';
+import { isLocale, pathInLocale } from '@yatrahyve/shared';
 import { liveChatConfig } from '../modules/support/live-chat';
 import { catalog, requireOffering } from '../modules/products/products.service';
 
+import { chosenLocale } from '../core/locale';
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
 
@@ -83,7 +85,8 @@ async function bookingPageUrl(req: Request, reference: string, payment: string):
   const b = ref.success ? await getBookingByRef(ref.data).catch(() => null) : null;
   const code = encodeURIComponent(b?.reference ?? reference.replace(/[^A-Za-z0-9]/g, '').slice(0, 12));
   if (b?.channel === 'B2B') return `${req.ctx.env.PUBLIC_BUSINESS_URL.replace(/\/$/, '')}/bookings/${code}?payment=${payment}`;
-  return `${req.ctx.env.PUBLIC_WEB_URL}/booking/${code}?payment=${payment}`;
+  // 7.1: back to the booking page in the language it was made in.
+  return `${req.ctx.env.PUBLIC_WEB_URL.replace(/\/$/, '')}${pathInLocale(`/booking/${code}`, b && isLocale(b.locale) ? b.locale : 'en')}?payment=${payment}`;
 }
 
 export function publicRoutes(): Router {
@@ -473,11 +476,11 @@ export function publicRoutes(): Router {
       if (exists) throw new AppError('CONFLICT', 'An account with this email already exists');
       const passwordHash = await hashPassword(body.password);
       const u = await db().transaction(async (tx) => {
-        const [row] = await tx.insert(schema.users).values({ email: body.email, passwordHash, fullName: body.fullName, phone: body.phone ?? null }).returning();
+        const [row] = await tx.insert(schema.users).values({ email: body.email, passwordHash, fullName: body.fullName, phone: body.phone ?? null, language: req.locale }).returning();
         await notify(tx, {
           event: 'REGISTRATION',
           to: { email: row.email, phone: row.phone },
-          vars: { name: row.fullName, email: row.email, webUrl: req.ctx.env.PUBLIC_WEB_URL },
+          vars: { name: row.fullName, email: row.email, webUrl: siteLink('/') },
           dedupeKey: `user:${row.id}:welcome`,
           userId: row.id,
         });
@@ -501,7 +504,7 @@ export function publicRoutes(): Router {
       }
       // Said only after the right password, so it doesn't reveal which emails have accounts.
       if (!u.isActive) throw new AppError('FORBIDDEN', 'This account has been deactivated. Contact YatraHyve support if you think this is a mistake.');
-      await db().update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, u.id));
+      await db().update(schema.users).set({ lastLoginAt: new Date(), ...(chosenLocale() ? { language: chosenLocale()! } : {}) }).where(eq(schema.users.id, u.id));
       issueCustomerSession(res, req.ctx, u);
       res.json({ user: { id: u.id, email: u.email, fullName: u.fullName } });
     }),
@@ -555,7 +558,10 @@ export function publicRoutes(): Router {
     '/auth/me',
     asyncHandler(async (req, res) => {
       if (!req.customer) return res.json({ user: null });
-      const [u] = await db().select().from(schema.users).where(eq(schema.users.id, req.customer.sub));
+      let [u] = await db().select().from(schema.users).where(eq(schema.users.id, req.customer.sub));
+      // 7.1: the customer's emails follow the language of the site they use.
+      const chosen = chosenLocale();
+      if (u && chosen && u.language !== chosen) [u] = await db().update(schema.users).set({ language: chosen }).where(eq(schema.users.id, u.id)).returning();
       res.json({ user: u ? toProfile(u) : null });
     }),
   );

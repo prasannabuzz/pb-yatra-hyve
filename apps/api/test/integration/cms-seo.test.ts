@@ -206,7 +206,7 @@ describe('sitemap', () => {
     expect(map).toContain(`<loc>${BASE}/destinations/pokhara</loc>`);
     expect(map).toContain(`<loc>${BASE}/inspiration/sunrise-over-the-annapurnas</loc>`);
     expect(map).toContain(`<loc>${BASE}/help</loc>`);
-    expect(map).toMatch(new RegExp(`<loc>${BASE}/fares-and-deals</loc><lastmod>[\\d-]+</lastmod><priority>0.5</priority><image:image><image:loc>${BASE}/api/cms/media/file/`));
+    expect(map).toMatch(new RegExp(`<loc>${BASE}/fares-and-deals</loc><lastmod>[\\d-]+</lastmod><priority>0.5</priority>(<xhtml:link [^>]+/>)*<image:image><image:loc>${BASE}/api/cms/media/file/`));
     const page = (await admin.get('/seo')).body.items.find((i: any) => i.slug === 'privacy-policy');
     expect((await admin.patch(`/seo/${page.id}`, { seo: { ...page.seo, canonicalUrl: '/terms-and-conditions' }, version: page.version })).status).toBe(200);
     await goLive(page.id);

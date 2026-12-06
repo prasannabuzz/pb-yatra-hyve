@@ -2,15 +2,18 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { BOARD_LABELS, INSURANCE_ZONE_LABELS, RENTAL_CATEGORY_LABELS, rentalPlace, type BoardType, type BookingStatus, type InsuranceZone, type RentalCategory } from '@yatrahyve/shared';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { env } from '../../config/env';
-import { notify } from './notification.service';
+import { notify, siteLink, translatable } from './notification.service';
 
 /** Customer-facing messages for booking and refund events. Called inside the transaction that made the change. */
 
 const nprText = (n: number) => `NPR ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-/** "2026-12-18 07:30 (Nepal time)" from an instant. */
+/**
+ * "2026-12-18 07:30 (Nepal time)" from an instant. Texts written here are translatable: they are put into the
+ * language of the template actually sent (7.1), so an English fallback never carries Nepali words.
+ */
 export const nepalText = (d: Date) => {
   const t = new Date(d.getTime() + 345 * 60_000).toISOString();
-  return `${t.slice(0, 10)} ${t.slice(11, 16)} (Nepal time)`;
+  return translatable('{0} {1} (Nepal time)', t.slice(0, 10), t.slice(11, 16));
 };
 
 type RentalRow = typeof schema.bookingRentals.$inferSelect;
@@ -22,10 +25,11 @@ function rentalLine(r: RentalRow) {
   return `${what}: ${placeName(r.pickup)} → ${placeName(r.dropoff)}, ${when}, ${r.passengers} passenger${r.passengers === 1 ? '' : 's'}. Pickup: ${r.pickupAddress}${r.flightNumber ? ` (flight ${r.flightNumber})` : ''}`;
 }
 /** The driver, once the rental company has named one. */
-const driverText = (r: RentalRow) =>
-  r.driverName || r.driverPhone || r.vehicleNumber
-    ? [r.driverName, r.driverPhone, r.vehicleNumber ? `vehicle ${r.vehicleNumber}` : null].filter(Boolean).join(', ')
-    : 'Driver details will follow before pickup.';
+function driverText(r: RentalRow) {
+  const who = [r.driverName, r.driverPhone].filter(Boolean).join(', ');
+  if (r.vehicleNumber) return who ? translatable('{0}, vehicle {1}', who, r.vehicleNumber) : translatable('vehicle {0}', r.vehicleNumber);
+  return who || translatable('Driver details will follow before pickup.');
+}
 
 async function bookingVars(tx: Tx | Db, bookingId: string) {
   const [b] = await tx.select().from(schema.bookings).where(eq(schema.bookings.id, bookingId));
@@ -70,7 +74,6 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
     : bus
       ? { date: bus.departureDate, time: (bus.boardingPoint as { time: string }).time ?? bus.departureTime }
       : null;
-  const base = env().PUBLIC_WEB_URL.replace(/\/$/, '');
   return {
     booking: b,
     segments: segs,
@@ -82,7 +85,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
       itinerary,
       // An agency booking's traveller sees the agency's customer price, its markup included (5.4).
       total: nprText(Math.round((b.totalAmount + b.agencyMarkupTotal) * 100) / 100),
-      manageUrl: `${base}/manage?ref=${encodeURIComponent(b.reference)}`,
+      manageUrl: siteLink(`/manage?ref=${encodeURIComponent(b.reference)}`),
       ...(rental ? { driver: driverText(rental) } : {}),
     },
   };
@@ -125,6 +128,7 @@ export async function notifyRentalDriver(tx: Tx, bookingId: string, assignedAt: 
     dedupeKey: `booking:${bookingId}:RENTAL_DRIVER_ASSIGNED:${assignedAt.getTime()}`,
     bookingId,
     agencyId: v.booking.agencyId,
+    locale: v.booking.locale,
   });
 }
 
@@ -145,7 +149,7 @@ export async function notifyBookingStatus(tx: Tx, bookingId: string, from: Booki
   if (!v) return;
   const extra =
     event === 'BOOKING_CONFIRMED'
-      ? { payBy: v.booking.holdExpiresAt ? nepalText(v.booking.holdExpiresAt) : 'as soon as possible' }
+      ? { payBy: v.booking.holdExpiresAt ? nepalText(v.booking.holdExpiresAt) : translatable('as soon as possible') }
       : event === 'ESIM_DELIVERY_DELAYED'
         ? { refundHours: String(env().ESIM_AUTO_REFUND_HOURS) }
         : {};
@@ -158,6 +162,7 @@ export async function notifyBookingStatus(tx: Tx, bookingId: string, from: Booki
     dedupeKey: key,
     bookingId,
     agencyId: v.booking.agencyId,
+    locale: v.booking.locale,
   });
 }
 
@@ -175,15 +180,18 @@ export async function notifyRefund(tx: Tx | Db, refundId: string, stage: 'approv
     vars: {
       ...v.vars,
       refundAmount: nprText(r.amount),
-      refundStatus: stage === 'approved' ? 'approved' : 'paid',
+      refundStatus: stage === 'approved' ? translatable('approved') : translatable('paid'),
       refundDetail:
         stage === 'approved'
-          ? 'We’ll pay it back to your original payment method. Most refunds arrive within 7 working days.'
-          : `It has been sent to your original payment method${r.gatewayReference ? ` (reference ${r.gatewayReference})` : ''}. Your bank or wallet may take a few days to show it.`,
+          ? translatable('We’ll pay it back to your original payment method. Most refunds arrive within 7 working days.')
+          : r.gatewayReference
+            ? translatable('It has been sent to your original payment method (reference {0}). Your bank or wallet may take a few days to show it.', r.gatewayReference)
+            : translatable('It has been sent to your original payment method. Your bank or wallet may take a few days to show it.'),
     },
     dedupeKey: `refund:${refundId}:${stage}`,
     bookingId: r.bookingId,
     agencyId: v.booking.agencyId,
+    locale: v.booking.locale,
   });
 }
 
@@ -221,6 +229,7 @@ export async function queueTravelReminders(now = new Date()) {
         dedupeKey: `booking:${id}:TRAVEL_REMINDER`,
         bookingId: id,
         agencyId: v.booking.agencyId,
+        locale: v.booking.locale,
       }),
     );
     queued += ids.length ? 1 : 0;

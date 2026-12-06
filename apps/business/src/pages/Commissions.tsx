@@ -12,9 +12,10 @@ import { day, dt, fileUrl, get, message } from '../api';
 import { useBusiness } from '../context';
 import { Btn, ErrorNote, Field, Input, Loading, Panel, Select, Tag } from '../ui';
 
+import { dateLocale, tt, tx } from '../i18n';
 const STATE_TONE: Record<CommissionState, 'neutral' | 'success' | 'warning' | 'danger'> = { PENDING: 'warning', PAID: 'success', REVERSED: 'danger', LAPSED: 'neutral' };
 const SHORT: Record<CommissionState, string> = { PENDING: 'Pending', PAID: 'Paid', REVERSED: 'Taken back', LAPSED: 'Not earned' };
-const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function CommissionsPage() {
   const { can } = useBusiness();
@@ -45,25 +46,25 @@ export function CommissionsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Commissions</h1>
-          <p className="mt-1 max-w-3xl text-sm text-ink-soft">What YatraHyve pays you on your bookings. It reaches your wallet when the ticket is issued and is taken back if an issued ticket is refunded.</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tt('Commissions')}</h1>
+          <p className="mt-1 max-w-3xl text-sm text-ink-soft">{tt('What YatraHyve pays you on your bookings. It reaches your wallet when the ticket is issued and is taken back if an issued ticket is refunded.')}</p>
         </div>
         <a href={fileUrl(`/commissions/export.csv?${exportQuery}`)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-4 text-sm font-semibold text-ink hover:bg-mist">
-          <Download className="h-4 w-4" aria-hidden /> Export CSV
+          <Download className="h-4 w-4" aria-hidden /> {tt('Export CSV')}
         </a>
       </div>
 
       <form className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-3" onSubmit={(e) => e.preventDefault()}>
-        <Field filter label="Booked from">
+        <Field filter label={tt('Booked from')}>
           {(p) => <Input {...p} type="date" value={params.get('from') ?? ''} onChange={(e) => set({ from: e.target.value || null })} />}
         </Field>
-        <Field filter label="Booked to">
+        <Field filter label={tt('Booked to')}>
           {(p) => <Input {...p} type="date" value={params.get('to') ?? ''} onChange={(e) => set({ to: e.target.value || null })} />}
         </Field>
-        <Field filter label="Commission">
+        <Field filter label={tt('Commission')}>
           {(p) => (
             <Select {...p} value={params.get('state') ?? ''} onChange={(e) => set({ state: e.target.value || null })}>
-              <option value="">All</option>
+              <option value="">{tt('All')}</option>
               {COMMISSION_STATES.map((x) => (
                 <option key={x} value={x}>
                   {COMMISSION_STATE_LABELS[x]}
@@ -96,19 +97,19 @@ export function CommissionsPage() {
               </div>
             ))}
           </dl>
-          <p className="text-xs text-ink-faint">For bookings made {params.get('from') || params.get('to') ? `${params.get('from') ? `from ${day(params.get('from'))}` : ''} ${params.get('to') ? `to ${day(params.get('to'))}` : ''}`.trim() : 'at any time'}.</p>
+          <p className="text-xs text-ink-faint">{tx('For bookings made {0}.', params.get('from') || params.get('to') ? `${params.get('from') ? `from ${day(params.get('from'))}` : ''} ${params.get('to') ? `to ${day(params.get('to'))}` : ''}`.trim() : tt('at any time'))}</p>
 
           {data.months.length > 0 && (
-            <Panel title="By month" subtitle="When the commission was paid or taken back (Nepal time)." flush>
+            <Panel title={tt('By month')} subtitle={tt('When the commission was paid or taken back (Nepal time).')} flush>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                     <tr>
-                      <th scope="col" className="px-4 py-2.5">Month</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Tickets issued</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Paid</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Taken back</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Net</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Month')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Tickets issued')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Paid')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Taken back')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Net')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -117,7 +118,7 @@ export function CommissionsPage() {
                         <td className="px-4 py-3 font-semibold text-ink">{monthName(m.month)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{m.bookings}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-emerald-700">{npr(m.paid)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums text-rhodo-700">{m.reversed ? `− ${npr(m.reversed)}` : '—'}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-rhodo-700">{m.reversed ? tt('− {0}', npr(m.reversed)) : '—'}</td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums">{npr(m.net)}</td>
                       </tr>
                     ))}
@@ -127,9 +128,9 @@ export function CommissionsPage() {
             </Panel>
           )}
 
-          <Panel title="By booking" flush>
+          <Panel title={tt('By booking')} flush>
             {data.items.length === 0 ? (
-              <p className="p-4 text-sm text-ink-soft">No bookings with a commission match these filters.</p>
+              <p className="p-4 text-sm text-ink-soft">{tt('No bookings with a commission match these filters.')}</p>
             ) : (
               <>
                 <ul className="divide-y divide-line lg:hidden">
@@ -141,7 +142,7 @@ export function CommissionsPage() {
                           <p className="truncate text-sm text-ink-soft">
                             {r.route || r.productType} · {r.customerName}
                           </p>
-                          <p className="text-xs text-ink-faint">Booked {dt(r.bookedAt)}</p>
+                          <p className="text-xs text-ink-faint">{tx('Booked {0}', dt(r.bookedAt))}</p>
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="font-bold tabular-nums">{npr(r.commission)}</p>
@@ -155,12 +156,12 @@ export function CommissionsPage() {
                   <table className="w-full text-sm">
                     <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                       <tr>
-                        <th scope="col" className="px-4 py-2.5">Booking</th>
-                        <th scope="col" className="px-4 py-2.5">Customer</th>
-                        <th scope="col" className="px-4 py-2.5">Booked</th>
-                        <th scope="col" className="px-4 py-2.5 text-right">Commission</th>
-                        <th scope="col" className="px-4 py-2.5">State</th>
-                        <th scope="col" className="px-4 py-2.5 text-right">Your markup</th>
+                        <th scope="col" className="px-4 py-2.5">{tt('Booking')}</th>
+                        <th scope="col" className="px-4 py-2.5">{tt('Customer')}</th>
+                        <th scope="col" className="px-4 py-2.5">{tt('Booked')}</th>
+                        <th scope="col" className="px-4 py-2.5 text-right">{tt('Commission')}</th>
+                        <th scope="col" className="px-4 py-2.5">{tt('State')}</th>
+                        <th scope="col" className="px-4 py-2.5 text-right">{tt('Your markup')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
@@ -191,14 +192,14 @@ export function CommissionsPage() {
           {pages > 1 && (
             <div className="flex items-center justify-between text-sm">
               <p className="text-ink-soft">
-                Page {page} of {pages} · {data.total} bookings
+                {tx('Page {0} of {1} · {2} bookings', page, pages, data.total)}
               </p>
               <div className="flex gap-2">
                 <Btn variant="secondary" size="sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>
-                  Previous
+                  {tt('Previous')}
                 </Btn>
                 <Btn variant="secondary" size="sm" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>
-                  Next
+                  {tt('Next')}
                 </Btn>
               </div>
             </div>

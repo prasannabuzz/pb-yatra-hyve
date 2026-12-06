@@ -9,6 +9,7 @@ import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '..
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
 import { CustomerSection, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
 
+import { tt, tx } from '../../i18n';
 const STEPS = ['Search', 'Choose a hotel', 'Choose a room', 'Guests', 'Review and pay'];
 const TITLES = ['Mr', 'Mrs', 'Ms', 'Miss', 'Dr'];
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -25,7 +26,7 @@ export const rateMoney = (r: HotelRateView): B2bMoney => ({
 function StarRow({ n }: { n: number }) {
   if (!n) return null;
   return (
-    <span className="inline-flex text-amber-500" role="img" aria-label={`${n}-star`}>
+    <span className="inline-flex text-amber-500" role="img" aria-label={tt('{0}-star', n)}>
       {Array.from({ length: n }, (_, i) => (
         <Star key={i} className="h-3 w-3 fill-current" aria-hidden />
       ))}
@@ -138,15 +139,15 @@ export function HotelBooking() {
       <ErrorNote msg={err} />
 
       {step === 0 && (
-        <Section title="Where and when is your customer staying?">
+        <Section title={tt('Where and when is your customer staying?')}>
           {!destinations ? (
             <Loading rows={2} />
           ) : destinations.length === 0 ? (
-            <Note>No hotels are on sale right now.</Note>
+            <Note>{tt('No hotels are on sale right now.')}</Note>
           ) : (
             <form onSubmit={search} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Destination" required>
+                <Field label={tt('Destination')} required>
                   {(p) => (
                     <Select {...p} value={q.destination} onChange={(e) => setQ({ ...q, destination: e.target.value })}>
                       {destinations.map((d) => (
@@ -157,19 +158,19 @@ export function HotelBooking() {
                     </Select>
                   )}
                 </Field>
-                <Field label="Check-in" required>
+                <Field label={tt('Check-in')} required>
                   {(p) => <Input {...p} type="date" min={today} value={q.checkIn} onChange={(e) => setQ({ ...q, checkIn: e.target.value, checkOut: q.checkOut <= e.target.value ? addDays(e.target.value, 1) : q.checkOut })} />}
                 </Field>
-                <Field label="Check-out" required hint={nights > 0 ? `${nights} night${nights === 1 ? '' : 's'}` : undefined}>
+                <Field label={tt('Check-out')} required hint={nights > 0 ? tt('{0} night{1}', nights, nights === 1 ? '' : 's') : undefined}>
                   {(p) => <Input {...p} type="date" min={addDays(q.checkIn, 1)} value={q.checkOut} onChange={(e) => setQ({ ...q, checkOut: e.target.value })} />}
                 </Field>
               </div>
               <div className="space-y-3">
                 {q.rooms.map((r, i) => (
                   <fieldset key={i} className="flex flex-wrap items-end gap-3 rounded-lg bg-mist/60 p-3">
-                    <legend className="sr-only">Room {i + 1}</legend>
-                    <span className="w-16 pb-2.5 text-sm font-bold text-ink">Room {i + 1}</span>
-                    <Field label="Adults" filter>
+                    <legend className="sr-only">{tx('Room {0}', i + 1)}</legend>
+                    <span className="w-16 pb-2.5 text-sm font-bold text-ink">{tx('Room {0}', i + 1)}</span>
+                    <Field label={tt('Adults')} filter>
                       {(p) => (
                         <Select {...p} value={r.adults} onChange={(e) => setRoom(i, { adults: Number(e.target.value) })} className="w-20">
                           {Array.from({ length: MAX_ROOM_ADULTS }, (_, n) => (
@@ -178,7 +179,7 @@ export function HotelBooking() {
                         </Select>
                       )}
                     </Field>
-                    <Field label="Children" filter>
+                    <Field label={tt('Children')} filter>
                       {(p) => (
                         <Select {...p} value={r.childAges.length} onChange={(e) => { const n = Number(e.target.value); setRoom(i, { childAges: n > r.childAges.length ? [...r.childAges, ...Array(n - r.childAges.length).fill(8)] : r.childAges.slice(0, n) }); }} className="w-20">
                           {Array.from({ length: MAX_ROOM_CHILDREN + 1 }, (_, n) => (
@@ -188,12 +189,12 @@ export function HotelBooking() {
                       )}
                     </Field>
                     {r.childAges.map((age, k) => (
-                      <Field key={k} label={`Child ${k + 1} age`} filter>
+                      <Field key={k} label={tt('Child {0} age', k + 1)} filter>
                         {(p) => (
                           <Select {...p} value={age} onChange={(e) => setRoom(i, { childAges: r.childAges.map((a, m) => (m === k ? Number(e.target.value) : a)) })} className="w-24">
                             {Array.from({ length: MAX_CHILD_AGE + 1 }, (_, n) => (
                               <option key={n} value={n}>
-                                {n === 0 ? 'Under 1' : n}
+                                {n === 0 ? tt('Under 1') : n}
                               </option>
                             ))}
                           </Select>
@@ -201,7 +202,7 @@ export function HotelBooking() {
                       </Field>
                     ))}
                     {q.rooms.length > 1 && (
-                      <Btn type="button" variant="ghost" size="sm" aria-label={`Remove room ${i + 1}`} onClick={() => setQ({ ...q, rooms: q.rooms.filter((_, j) => j !== i) })}>
+                      <Btn type="button" variant="ghost" size="sm" aria-label={tt('Remove room {0}', i + 1)} onClick={() => setQ({ ...q, rooms: q.rooms.filter((_, j) => j !== i) })}>
                         <X className="h-4 w-4" />
                       </Btn>
                     )}
@@ -210,10 +211,10 @@ export function HotelBooking() {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Btn type="button" variant="secondary" size="sm" disabled={q.rooms.length >= MAX_HOTEL_ROOMS} onClick={() => setQ({ ...q, rooms: [...q.rooms, { adults: 2, childAges: [] }] })}>
-                  <Plus className="h-4 w-4" aria-hidden /> Add a room
+                  <Plus className="h-4 w-4" aria-hidden /> {tt('Add a room')}
                 </Btn>
                 <Btn type="submit" loading={busy}>
-                  <BedDouble className="h-4 w-4" aria-hidden /> Search hotels
+                  <BedDouble className="h-4 w-4" aria-hidden /> {tt('Search hotels')}
                 </Btn>
               </div>
             </form>
@@ -225,15 +226,15 @@ export function HotelBooking() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink-soft">
-              <span className="font-bold text-ink">{result.destination?.name ?? q.destination}</span> · {day(result.query.checkIn)} – {day(result.query.checkOut)} · {result.nights} night{result.nights === 1 ? '' : 's'} · {roomsLabel(result.query.rooms)} · whole stay, every room
+              {tx('{0} · {1} – {2} · {3} night{4} · {5} · whole stay, every room', <span className="font-bold text-ink">{result.destination?.name ?? q.destination}</span>, day(result.query.checkIn), day(result.query.checkOut), result.nights, result.nights === 1 ? '' : 's', roomsLabel(result.query.rooms))}
             </p>
             <Btn variant="secondary" size="sm" onClick={() => setStep(0)}>
-              Change search
+              {tt('Change search')}
             </Btn>
           </div>
-          {result.providerErrors.length > 0 && <Note tone="warning">One supplier didn’t answer; some hotels may be missing.</Note>}
+          {result.providerErrors.length > 0 && <Note tone="warning">{tt('One supplier didn’t answer; some hotels may be missing.')}</Note>}
           {sortedHotels.length === 0 ? (
-            <Note>No rooms for this stay. Try other dates or fewer guests per room.</Note>
+            <Note>{tt('No rooms for this stay. Try other dates or fewer guests per room.')}</Note>
           ) : (
             <ul className="space-y-2">
               {sortedHotels.map((h) => (
@@ -246,19 +247,19 @@ export function HotelBooking() {
                           {h.name} <StarRow n={h.stars} />
                         </p>
                         <p className="text-sm text-ink-soft">
-                          {h.area ? `${h.area}, ` : ''}
+                          {h.area ? tt('{0}, ', h.area) : ''}
                           {h.city}
-                          {h.guestRating !== null ? ` · ${h.guestRating.toFixed(1)}/10` : ''}
+                          {h.guestRating !== null ? tt(' · {0}/10', h.guestRating.toFixed(1)) : ''}
                         </p>
                         <p className="mt-1 flex flex-wrap gap-1.5">
-                          {h.freeCancellation && <Tag tone="success">Free cancellation</Tag>}
-                          {h.testInventory && <Tag tone="warning">Test supplier</Tag>}
+                          {h.freeCancellation && <Tag tone="success">{tt('Free cancellation')}</Tag>}
+                          {h.testInventory && <Tag tone="warning">{tt('Test supplier')}</Tag>}
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-ink-faint">from</p>
+                        <p className="text-xs text-ink-faint">{tt('from')}</p>
                         <p className="text-lg font-extrabold tabular-nums text-ink">{npr(h.priceFrom)}</p>
-                        {(h.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{npr(h.agencyCommission!)} commission</p>}
+                        {(h.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(h.agencyCommission!))}</p>}
                       </div>
                     </div>
                   </button>
@@ -277,16 +278,16 @@ export function HotelBooking() {
                 {hotel.hotel.name} <StarRow n={hotel.hotel.stars} />
               </p>
               <p className="text-sm text-ink-soft">
-                {hotel.hotel.address.toLowerCase().includes(hotel.hotel.city.toLowerCase()) ? hotel.hotel.address : `${hotel.hotel.address}, ${hotel.hotel.city}`} · check-in from {hotel.hotel.checkInFrom}, check-out until {hotel.hotel.checkOutUntil}
+                {tx('{0} · check-in from {1}, check-out until {2}', hotel.hotel.address.toLowerCase().includes(hotel.hotel.city.toLowerCase()) ? hotel.hotel.address : tt('{0}, {1}', hotel.hotel.address, hotel.hotel.city), hotel.hotel.checkInFrom, hotel.hotel.checkOutUntil)}
               </p>
             </div>
             <Btn variant="secondary" size="sm" onClick={() => setStep(1)}>
-              Other hotels
+              {tt('Other hotels')}
             </Btn>
           </div>
-          {hotel.hotel.testInventory && <Note tone="warning">Test supplier: nothing is reserved at a real hotel.</Note>}
+          {hotel.hotel.testInventory && <Note tone="warning">{tt('Test supplier: nothing is reserved at a real hotel.')}</Note>}
           {hotel.rates.length === 0 ? (
-            <Note>No rooms left for this stay.</Note>
+            <Note>{tt('No rooms left for this stay.')}</Note>
           ) : (
             <ul className="space-y-2">
               {[...hotel.rates]
@@ -295,31 +296,31 @@ export function HotelBooking() {
                   <li key={r.offerId} className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-start">
                     <div>
                       <p className="font-bold text-ink">
-                        {hotel.query.rooms.length > 1 ? `${hotel.query.rooms.length} × ` : ''}
+                        {hotel.query.rooms.length > 1 ? tt('{0} × ', hotel.query.rooms.length) : ''}
                         {r.roomName}
                       </p>
                       <p className="text-sm text-ink-soft">
-                        {r.beds ? `${r.beds} · ` : ''}
+                        {r.beds ? tt('{0} · ', r.beds) : ''}
                         {r.boardLabel}
                       </p>
                       {r.payAtHotel && (
                         <p className="text-xs text-ink-faint">
-                          + {r.payAtHotel.currency} {r.payAtHotel.amount} city tax at the hotel
+                          {tx('+ {0} {1} city tax at the hotel', r.payAtHotel.currency, r.payAtHotel.amount)}
                         </p>
                       )}
                     </div>
                     <div className="text-sm">
-                      <p className={cx('font-semibold', r.cancellation.freeUntil ? 'text-emerald-700' : 'text-ink')}>{r.refundable ? (r.cancellation.freeUntil ? 'Free cancellation' : 'Refundable with a charge') : 'Non-refundable'}</p>
+                      <p className={cx('font-semibold', r.cancellation.freeUntil ? 'text-emerald-700' : 'text-ink')}>{r.refundable ? (r.cancellation.freeUntil ? tt('Free cancellation') : tt('Refundable with a charge')) : tt('Non-refundable')}</p>
                       <p className="text-xs text-ink-soft">{r.cancellation.summary[0]}</p>
                     </div>
                     <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
                       <div className="text-right">
                         <p className="text-lg font-extrabold tabular-nums text-ink">{npr(r.price)}</p>
-                        {(r.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{npr(r.agencyCommission!)} commission</p>}
-                        {(r.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">Customer pays {npr(r.customerPrice ?? r.price)}</p>}
+                        {(r.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(r.agencyCommission!))}</p>}
+                        {(r.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(r.customerPrice ?? r.price))}</p>}
                       </div>
                       <Btn size="sm" loading={busy} onClick={() => void chooseRate(r)}>
-                        Choose
+                        {tt('Choose')}
                       </Btn>
                     </div>
                   </li>
@@ -338,19 +339,19 @@ export function HotelBooking() {
           }}
         >
           {check.priceChanged && (
-            <Note tone="warning" title="The hotel changed the price">
-              It was {npr(check.previousPrice)} when you searched; it’s now {npr(check.rate.price)}.
+            <Note tone="warning" title={tt('The hotel changed the price')}>
+              {tx('It was {0} when you searched; it’s now {1}.', npr(check.previousPrice), npr(check.rate.price))}
             </Note>
           )}
-          <Section title={`Lead guest${guests.length > 1 ? ' for each room' : ''}`} aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(2)}>Other rooms</Btn>}>
-            <p className="mb-3 text-sm text-ink-soft">The hotel looks for this name at check-in, with a photo ID.</p>
+          <Section title={tt('Lead guest{0}', guests.length > 1 ? ' for each room' : '')} aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(2)}>{tt('Other rooms')}</Btn>}>
+            <p className="mb-3 text-sm text-ink-soft">{tt('The hotel looks for this name at check-in, with a photo ID.')}</p>
             <div className="space-y-3">
               {guests.map((g, i) => {
                 const upd = (v: Partial<typeof g>) => setGuests((list) => list.map((x, j) => (j === i ? { ...x, ...v } : x)));
                 return (
                   <div key={i} className="grid gap-3 sm:grid-cols-[5rem_7rem_1fr_1fr] sm:items-end">
-                    <span className="pb-2.5 text-sm font-bold text-ink">Room {i + 1}</span>
-                    <Field label="Title" filter>
+                    <span className="pb-2.5 text-sm font-bold text-ink">{tx('Room {0}', i + 1)}</span>
+                    <Field label={tt('Title')} filter>
                       {(p) => (
                         <Select {...p} value={g.title} onChange={(e) => upd({ title: e.target.value })}>
                           {TITLES.map((t) => (
@@ -359,10 +360,10 @@ export function HotelBooking() {
                         </Select>
                       )}
                     </Field>
-                    <Field label="First name" required error={issues[`rooms.${i}.leadGuest.firstName`]}>
+                    <Field label={tt('First name')} required error={issues[`rooms.${i}.leadGuest.firstName`]}>
                       {(p) => <Input {...p} autoComplete="off" required value={g.firstName} onChange={(e) => upd({ firstName: e.target.value })} />}
                     </Field>
-                    <Field label="Last name" required error={issues[`rooms.${i}.leadGuest.lastName`]}>
+                    <Field label={tt('Last name')} required error={issues[`rooms.${i}.leadGuest.lastName`]}>
                       {(p) => <Input {...p} autoComplete="off" required value={g.lastName} onChange={(e) => upd({ lastName: e.target.value })} />}
                     </Field>
                   </div>
@@ -370,20 +371,20 @@ export function HotelBooking() {
               })}
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-[10rem_1fr]">
-              <Field label="Nationality" hint="2-letter code" error={issues.nationality}>
+              <Field label={tt('Nationality')} hint={tt('2-letter code')} error={issues.nationality}>
                 {(p) => <Input {...p} maxLength={2} className="uppercase" value={nationality} onChange={(e) => setNationality(e.target.value)} />}
               </Field>
-              <Field label="Special requests" hint="Passed to the hotel; not guaranteed" error={issues.specialRequests}>
+              <Field label={tt('Special requests')} hint={tt('Passed to the hotel; not guaranteed')} error={issues.specialRequests}>
                 {(p) => <Input {...p} maxLength={500} value={requests} onChange={(e) => setRequests(e.target.value)} />}
               </Field>
             </div>
           </Section>
-          <Section title="Your customer" aside={<span className="text-xs text-ink-faint">The voucher goes to the customer’s email</span>}>
+          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('The voucher goes to the customer’s email')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex justify-end">
             <Btn type="submit">
-              Review <ArrowRight className="h-4 w-4" aria-hidden />
+              {tt('Review')} <ArrowRight className="h-4 w-4" aria-hidden />
             </Btn>
           </div>
         </form>
@@ -392,17 +393,17 @@ export function HotelBooking() {
       {step === 4 && check && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-5">
-            <Section title="Stay" aside={<Btn variant="ghost" size="sm" onClick={() => setStep(3)}>Edit</Btn>}>
+            <Section title={tt('Stay')} aside={<Btn variant="ghost" size="sm" onClick={() => setStep(3)}>{tt('Edit')}</Btn>}>
               <p className="text-sm font-semibold text-ink">
                 {check.hotel.name} · {check.hotel.city}
               </p>
               <p className="text-sm text-ink-soft">
-                {day(check.query.checkIn)} – {day(check.query.checkOut)} · {check.nights} night{check.nights === 1 ? '' : 's'} · {check.query.rooms.length} × {check.rate.roomName} · {check.rate.boardLabel}
+                {tx('{0} – {1} · {2} night{3} · {4} × {5} · {6}', day(check.query.checkIn), day(check.query.checkOut), check.nights, check.nights === 1 ? '' : 's', check.query.rooms.length, check.rate.roomName, check.rate.boardLabel)}
               </p>
               <ul className="mt-2 text-sm text-ink-soft">
                 {guests.map((g, i) => (
                   <li key={i}>
-                    Room {i + 1}: {g.title} {g.firstName} {g.lastName}
+                    {tx('Room {0}: {1} {2} {3}', i + 1, g.title, g.firstName, g.lastName)}
                   </li>
                 ))}
               </ul>
@@ -410,21 +411,21 @@ export function HotelBooking() {
                 {contact.name} · {contact.email} · {contact.phone}
               </p>
             </Section>
-            <Section title="Cancellation">
+            <Section title={tt('Cancellation')}>
               <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
                 {check.rate.cancellation.summary.map((l) => (
                   <li key={l}>{l}</li>
                 ))}
               </ul>
             </Section>
-            <Note tone="info">You pay from your wallet; the room is confirmed with the hotel straight after. If it can’t be confirmed, the full amount goes back to your wallet.</Note>
+            <Note tone="info">{tt('You pay from your wallet; the room is confirmed with the hotel straight after. If it can’t be confirmed, the full amount goes back to your wallet.')}</Note>
           </div>
           <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-            <Section title="Price">
+            <Section title={tt('Price')}>
               <MoneyBreakdown money={rateMoney(check.rate)} />
             </Section>
             <Btn className="h-11 w-full" loading={busy} onClick={() => void book()}>
-              Book and continue to payment
+              {tt('Book and continue to payment')}
             </Btn>
           </aside>
         </div>

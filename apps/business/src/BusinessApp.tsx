@@ -20,6 +20,7 @@ import { SubAgentDetailPage } from './pages/SubAgentDetail';
 import { ReportsPage } from './pages/Reports';
 import { StaffPage } from './pages/Staff';
 import { ErrorNote } from './ui';
+import { adoptLocale } from './i18n';
 
 function SignedIn() {
   const { approved, can } = useBusiness();
@@ -49,7 +50,12 @@ function SignedIn() {
 }
 
 export function BusinessApp() {
-  const [user, setUser] = useState<AgencyUser | null | undefined>(undefined);
+  const [user, setUserState] = useState<AgencyUser | null | undefined>(undefined);
+  // 7.1: the portal follows the signed-in user's saved language (one reload if this browser had another).
+  const setUser = useCallback((u: AgencyUser | null) => {
+    if (u) adoptLocale(u.language);
+    setUserState(u);
+  }, []);
   const [blocked, setBlocked] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     try {
@@ -60,18 +66,18 @@ export function BusinessApp() {
       setBlocked((e as { status?: number }).status === 403 ? (e as Error).message : null);
       setUser(null);
     }
-  }, []);
+  }, [setUser]);
   useEffect(() => {
     void refresh();
     const on = () => setUser(null);
     window.addEventListener('b2b:unauthorized', on);
     return () => window.removeEventListener('b2b:unauthorized', on);
-  }, [refresh]);
+  }, [refresh, setUser]);
   const logout = useCallback(async () => {
     await post('/auth/logout').catch(() => undefined);
     setBlocked(null);
     setUser(null);
-  }, []);
+  }, [setUser]);
   if (user === undefined) return null;
   if (!user)
     return (

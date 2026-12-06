@@ -11,6 +11,7 @@ import { dt, fileUrl, get, message } from '../api';
 import { useBusiness } from '../context';
 import { Btn, ErrorNote, Field, Input, Loading, Panel, Select, Tag } from '../ui';
 
+import { tt, tx } from '../i18n';
 interface InvoiceList {
   invoices: InvoiceView[];
   total: number;
@@ -57,34 +58,34 @@ export function InvoicesPage() {
       <span className="font-mono">{ref}</span>
     );
   const pdf = (i: InvoiceView) => (
-    <a href={fileUrl(`/invoices/${i.id}/pdf`)} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline" aria-label={`Download ${i.number} as PDF`}>
-      <Download className="h-4 w-4" aria-hidden /> PDF
+    <a href={fileUrl(`/invoices/${i.id}/pdf`)} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline" aria-label={tt('Download {0} as PDF', i.number)}>
+      <Download className="h-4 w-4" aria-hidden /> {tt('PDF')}
     </a>
   );
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-extrabold text-ink">Invoices</h1>
-        <p className="mt-1 max-w-3xl text-sm text-ink-soft">YatraHyve’s invoices for your bookings, and the credit notes issued when a refund is paid.</p>
+        <h1 className="text-2xl font-extrabold text-ink">{tt('Invoices')}</h1>
+        <p className="mt-1 max-w-3xl text-sm text-ink-soft">{tt('YatraHyve’s invoices for your bookings, and the credit notes issued when a refund is paid.')}</p>
       </div>
       <form className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
-        <Field filter label="Invoice or booking">
-          {(p) => <Input {...p} type="search" value={q} placeholder="Number or reference" onChange={(e) => setQ(e.target.value)} />}
+        <Field filter label={tt('Invoice or booking')}>
+          {(p) => <Input {...p} type="search" value={q} placeholder={tt('Number or reference')} onChange={(e) => setQ(e.target.value)} />}
         </Field>
-        <Field filter label="Type">
+        <Field filter label={tt('Type')}>
           {(p) => (
             <Select {...p} value={params.get('kind') ?? ''} onChange={(e) => set({ kind: e.target.value || null })}>
-              <option value="">Invoices and credit notes</option>
-              <option value="INVOICE">Invoices</option>
-              <option value="CREDIT_NOTE">Credit notes</option>
+              <option value="">{tt('Invoices and credit notes')}</option>
+              <option value="INVOICE">{tt('Invoices')}</option>
+              <option value="CREDIT_NOTE">{tt('Credit notes')}</option>
             </Select>
           )}
         </Field>
-        <Field filter label="Issued from">
+        <Field filter label={tt('Issued from')}>
           {(p) => <Input {...p} type="date" value={params.get('from') ?? ''} onChange={(e) => set({ from: e.target.value || null })} />}
         </Field>
-        <Field filter label="Issued to">
+        <Field filter label={tt('Issued to')}>
           {(p) => <Input {...p} type="date" value={params.get('to') ?? ''} onChange={(e) => set({ to: e.target.value || null })} />}
         </Field>
       </form>
@@ -94,7 +95,7 @@ export function InvoicesPage() {
       ) : (
         <Panel flush>
           {data.invoices.length === 0 ? (
-            <p className="p-4 text-sm text-ink-soft">No invoices match these filters. An invoice is issued when a booking’s ticket is issued.</p>
+            <p className="p-4 text-sm text-ink-soft">{tt('No invoices match these filters. An invoice is issued when a booking’s ticket is issued.')}</p>
           ) : (
             <>
               <ul className="divide-y divide-line md:hidden">
@@ -103,7 +104,7 @@ export function InvoicesPage() {
                     <div className="min-w-0">
                       <p className="font-mono text-sm font-semibold text-ink">{i.number}</p>
                       <p className="text-sm text-ink-soft">
-                        {i.kind === 'CREDIT_NOTE' ? 'Credit note' : 'Invoice'} · {bookingLink(i.bookingReference)}
+                        {i.kind === 'CREDIT_NOTE' ? tt('Credit note') : tt('Invoice')} · {bookingLink(i.bookingReference)}
                       </p>
                       <p className="text-xs text-ink-faint">{dt(i.issuedAt)}</p>
                     </div>
@@ -118,13 +119,13 @@ export function InvoicesPage() {
                 <table className="w-full text-sm">
                   <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                     <tr>
-                      <th scope="col" className="px-4 py-2.5">Number</th>
-                      <th scope="col" className="px-4 py-2.5">Type</th>
-                      <th scope="col" className="px-4 py-2.5">Booking</th>
-                      <th scope="col" className="px-4 py-2.5">Issued</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">VAT</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Total</th>
-                      <th scope="col" className="px-4 py-2.5"><span className="sr-only">Download</span></th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Number')}</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Type')}</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Booking')}</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Issued')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('VAT')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Total')}</th>
+                      <th scope="col" className="px-4 py-2.5"><span className="sr-only">{tt('Download')}</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -132,8 +133,8 @@ export function InvoicesPage() {
                       <tr key={i.id}>
                         <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold">{i.number}</td>
                         <td className="px-4 py-3">
-                          <Tag tone={i.kind === 'CREDIT_NOTE' ? 'warning' : 'neutral'}>{i.kind === 'CREDIT_NOTE' ? 'Credit note' : 'Invoice'}</Tag>
-                          {i.originalNumber && <p className="mt-0.5 text-xs text-ink-faint">for {i.originalNumber}</p>}
+                          <Tag tone={i.kind === 'CREDIT_NOTE' ? 'warning' : 'neutral'}>{i.kind === 'CREDIT_NOTE' ? tt('Credit note') : tt('Invoice')}</Tag>
+                          {i.originalNumber && <p className="mt-0.5 text-xs text-ink-faint">{tx('for {0}', i.originalNumber)}</p>}
                         </td>
                         <td className="px-4 py-3">{bookingLink(i.bookingReference)}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-soft">{dt(i.issuedAt)}</td>
@@ -152,14 +153,14 @@ export function InvoicesPage() {
       {data && pages > 1 && (
         <div className="flex items-center justify-between text-sm">
           <p className="text-ink-soft">
-            Page {page} of {pages} · {data.total} documents
+            {tx('Page {0} of {1} · {2} documents', page, pages, data.total)}
           </p>
           <div className="flex gap-2">
             <Btn variant="secondary" size="sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>
-              Previous
+              {tt('Previous')}
             </Btn>
             <Btn variant="secondary" size="sm" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>
-              Next
+              {tt('Next')}
             </Btn>
           </div>
         </div>

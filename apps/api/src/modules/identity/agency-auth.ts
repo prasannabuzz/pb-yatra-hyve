@@ -25,6 +25,8 @@ export interface AgencyActor {
   id: string;
   email: string;
   fullName: string;
+  /** The language the user chose for the portal and their emails (7.1). */
+  language: string;
   agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };
   roles: { id: string; code: string; name: string }[];
   permissions: Set<Permission>;
@@ -61,6 +63,7 @@ async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: num
       id: row.u.id,
       email: row.u.email,
       fullName: row.u.fullName,
+      language: row.u.language,
       agency: { id: row.a.id, code: row.a.code, name: row.a.tradeName ?? row.a.legalName, status: row.a.status as AgencyStatus, parentAgencyId: row.a.parentAgencyId },
       roles: r.roles,
       permissions: limitPermissions(r.permissions, limits),
@@ -118,7 +121,7 @@ export const requireAgency = (...perms: Permission[]) => guard(true, perms);
 export const requireAgencySession = (...perms: Permission[]) => guard(false, perms);
 
 export function agencyPrincipal(a: AgencyActor): SessionPrincipal & { agency: AgencyActor['agency'] } {
-  return { id: a.id, email: a.email, fullName: a.fullName, roles: a.roles.map(({ code, name }) => ({ code, name })), permissions: [...a.permissions].sort(), agency: a.agency };
+  return { id: a.id, email: a.email, fullName: a.fullName, language: a.language, roles: a.roles.map(({ code, name }) => ({ code, name })), permissions: [...a.permissions].sort(), agency: a.agency };
 }
 
 export async function agencyLogin(req: Request, res: Response): Promise<AgencyActor> {

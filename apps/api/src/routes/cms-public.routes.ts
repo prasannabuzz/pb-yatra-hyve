@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { ARTICLE_CATEGORIES, ARTICLE_FORMATS, PROMOTION_PLACEMENTS } from '@yatrahyve/shared';
+import { ARTICLE_CATEGORIES, ARTICLE_FORMATS, DEFAULT_LOCALE, PROMOTION_PLACEMENTS } from '@yatrahyve/shared';
+import { siteLanguages } from '../core/locale';
+import { inContentLocale } from '../modules/cms/cms-translations';
 import { limiter } from '../core/rate-limit';
 import { AppError } from '../core/errors';
 import { asyncHandler, parse } from '../core/http';
@@ -21,12 +23,15 @@ const slug = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 async function send<T>(req: Request, res: Response, key: string, load: (preview: boolean) => Promise<T>) {
   await promoteScheduledIfDue();
   const preview = await isPreviewRequest(req);
+  // 7.1: `?lang=ne` reads content in that language, falling back to English field by field. A query parameter
+  // rather than a header, so shared caches keep the languages apart.
+  const lang = siteLanguages().find((l) => l === req.query.lang) ?? DEFAULT_LOCALE;
   res.vary('Cookie');
   if (preview) {
     res.set('Cache-Control', 'no-store');
-    return res.json(await load(true));
+    return res.json(await inContentLocale(lang, () => load(true)));
   }
-  const { body, etag } = await cached(key, () => load(false));
+  const { body, etag } = await cached(lang === DEFAULT_LOCALE ? key : `${key}@${lang}`, () => inContentLocale(lang, () => load(false)));
   const ttl = req.ctx.env.CMS_CACHE_SECONDS;
   res.set('Cache-Control', `public, max-age=${ttl}, stale-while-revalidate=${ttl * 4}`);
   res.set('ETag', etag);

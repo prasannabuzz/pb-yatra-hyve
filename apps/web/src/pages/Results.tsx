@@ -12,14 +12,15 @@ import { api, ApiError } from '../lib/api';
 import { addDays, fmtDate, nepalToday, newIdempotencyKey, npr } from '../lib/format';
 import { queryToSearch, saveCheckout, searchToQuery } from '../lib/store';
 
+import { tt, tx } from '../lib/i18n';
 type SortKey = 'price' | 'time' | 'duration';
 type Slot = 'early' | 'morning' | 'afternoon' | 'evening';
 
 const SLOTS: { key: Slot; label: string; range: string; Icon: typeof Sun; test: (min: number) => boolean }[] = [
-  { key: 'early', label: 'Early', range: 'Before 08:00', Icon: Sunrise, test: (m) => m < 480 },
-  { key: 'morning', label: 'Morning', range: '08:00–12:00', Icon: Sun, test: (m) => m >= 480 && m < 720 },
-  { key: 'afternoon', label: 'Afternoon', range: '12:00–17:00', Icon: Sunset, test: (m) => m >= 720 && m < 1020 },
-  { key: 'evening', label: 'Evening', range: 'After 17:00', Icon: Moon, test: (m) => m >= 1020 },
+  { key: 'early', label: tt('Early'), range: 'Before 08:00', Icon: Sunrise, test: (m) => m < 480 },
+  { key: 'morning', label: tt('Morning'), range: '08:00–12:00', Icon: Sun, test: (m) => m >= 480 && m < 720 },
+  { key: 'afternoon', label: tt('Afternoon'), range: '12:00–17:00', Icon: Sunset, test: (m) => m >= 720 && m < 1020 },
+  { key: 'evening', label: tt('Evening'), range: 'After 17:00', Icon: Moon, test: (m) => m >= 1020 },
 ];
 const toMin = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : 0);
 
@@ -48,7 +49,7 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   return (
     <div className="space-y-6">
-      <FilterGroup title="Departure time">
+      <FilterGroup title={tt('Departure time')}>
         <div className="grid grid-cols-2 gap-2">
           {SLOTS.map(({ key, label, range, Icon }) => {
             const on = f.slots.includes(key);
@@ -64,21 +65,21 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
         </div>
       </FilterGroup>
       {prices.length > 1 && max > min && (
-        <FilterGroup title="Maximum price">
-          <input type="range" min={min} max={max} step={50} value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label="Maximum total price" />
+        <FilterGroup title={tt('Maximum price')}>
+          <input type="range" min={min} max={max} step={50} value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label={tt('Maximum total price')} />
           <div className="mt-1 flex justify-between text-xs text-ink-faint">
             <span>{npr(min)}</span>
             <span className="font-bold text-ink">{npr(f.maxPrice ?? max)}</span>
           </div>
         </FilterGroup>
       )}
-      <FilterGroup title="Fare type">
+      <FilterGroup title={tt('Fare type')}>
         <label className="flex cursor-pointer items-center justify-between rounded-xl px-1 py-1.5 text-sm font-semibold text-ink">
-          Refundable fares only
+          {tt('Refundable fares only')}
           <input type="checkbox" checked={f.refundableOnly} onChange={(e) => setF({ ...f, refundableOnly: e.target.checked })} className="h-5 w-5 accent-brand-700" />
         </label>
       </FilterGroup>
-      <FilterGroup title="Airlines">
+      <FilterGroup title={tt('Airlines')}>
         {airlines.map((a) => (
           <label key={a} className="flex cursor-pointer items-center justify-between rounded-xl px-1 py-1.5 text-sm font-semibold text-ink">
             <span>
@@ -160,7 +161,7 @@ export function ResultsPage() {
   if (!search) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-10">
-        <h1 className="mb-5 text-2xl font-extrabold tracking-tight text-ink">Search flights</h1>
+        <h1 className="mb-5 text-2xl font-extrabold tracking-tight text-ink">{tt('Search flights')}</h1>
         <SearchForm />
       </div>
     );
@@ -213,20 +214,17 @@ export function ResultsPage() {
               <div className="min-w-0">
                 <h1 className="flex flex-wrap items-center gap-x-2 text-lg font-extrabold text-ink sm:text-xl">
                   {name(search.origin)} <ArrowRight className="h-4 w-4 text-ink-faint" aria-label="to" /> {name(search.destination)}
-                  {round && <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-bold text-ink-soft">Round trip</span>}
+                  {round && <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-bold text-ink-soft">{tt('Round trip')}</span>}
                 </h1>
                 <p className="text-sm text-ink-soft">
-                  {fmtDate(search.departureDate)}
-                  {round && search.returnDate ? ` – ${fmtDate(search.returnDate)}` : ''} · {search.adults} Adult{search.adults > 1 ? 's' : ''}
-                  {search.children ? `, ${search.children} Child${search.children > 1 ? 'ren' : ''}` : ''}
-                  {search.infants ? `, ${search.infants} Infant` : ''} · {search.nationality === 'NP' ? 'Nepali' : search.nationality === 'IN' ? 'Indian' : 'Foreign'} fare
+                  {tx('{0}{1} · {2} Adult{3}{4}{5} · {6} fare', fmtDate(search.departureDate), round && search.returnDate ? tt(' – {0}', fmtDate(search.returnDate)) : '', search.adults, search.adults > 1 ? 's' : '', search.children ? tt(', {0} Child{1}', search.children, search.children > 1 ? 'ren' : '') : '', search.infants ? tt(', {0} Infant', search.infants) : '', search.nationality === 'NP' ? tt('Nepali') : search.nationality === 'IN' ? tt('Indian') : tt('Foreign'))}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-4">
               <Stepper current={0} className="hidden md:block" />
               <Button variant="secondary" size="sm" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
-                {editing ? <X className="h-4 w-4" /> : <Pencil className="h-4 w-4" />} {editing ? 'Close' : 'Modify'}
+                {editing ? <X className="h-4 w-4" /> : <Pencil className="h-4 w-4" />} {editing ? tt('Close') : tt('Modify')}
               </Button>
             </div>
           </div>
@@ -247,11 +245,11 @@ export function ResultsPage() {
               const sel = l === 'out' ? out : inb;
               return (
                 <button key={l} onClick={() => setLeg(l)} disabled={l === 'in' && !data} className={cx('rounded-2xl p-3 text-left ring-1 transition-colors sm:p-4', leg === l ? 'bg-white shadow-[var(--shadow-lift)] ring-brand-500' : 'bg-white/60 ring-line hover:bg-white')}>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{l === 'out' ? '1 · Departure' : '2 · Return'}</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{l === 'out' ? tt('1 · Departure') : tt('2 · Return')}</span>
                   <span className="block truncate font-extrabold text-ink">
-                    {l === 'out' ? `${search.origin} → ${search.destination}` : `${search.destination} → ${search.origin}`} · {fmtDate(l === 'out' ? search.departureDate : search.returnDate!, { day: 'numeric', month: 'short' })}
+                    {l === 'out' ? tt('{0} → {1}', search.origin, search.destination) : tt('{0} → {1}', search.destination, search.origin)} · {fmtDate(l === 'out' ? search.departureDate : search.returnDate!, { day: 'numeric', month: 'short' })}
                   </span>
-                  <span className={cx('block truncate text-xs', sel ? 'font-semibold text-emerald-700' : 'text-ink-faint')}>{sel ? `✓ ${sel.flightNumber} · ${sel.departureTime} · ${npr(sel.totalAmount)}` : 'Not selected yet'}</span>
+                  <span className={cx('block truncate text-xs', sel ? 'font-semibold text-emerald-700' : 'text-ink-faint')}>{sel ? tt('✓ {0} · {1} · {2}', sel.flightNumber, sel.departureTime, npr(sel.totalAmount)) : tt('Not selected yet')}</span>
                 </button>
               );
             })}
@@ -261,8 +259,8 @@ export function ResultsPage() {
         <DateStrip date={leg === 'out' ? search.departureDate : search.returnDate!} onPick={changeDate} min={leg === 'out' ? nepalToday() : search.departureDate} />
 
         {search.infants > 0 && (
-          <Alert tone="warning" title="Infants can’t be booked online" className="mt-4">
-            The airline doesn’t accept infant passengers through its booking API. Fares below are for {search.adults} adult(s){search.children ? ` and ${search.children} child(ren)` : ''} only — contact the airline to add the infant.
+          <Alert tone="warning" title={tt('Infants can’t be booked online')} className="mt-4">
+            {tx('The airline doesn’t accept infant passengers through its booking API. Fares below are for {0} adult(s){1} only — contact the airline to add the infant.', search.adults, search.children ? tt(' and {0} child(ren)', search.children) : '')}
           </Alert>
         )}
         {data?.warnings.map((w) => (
@@ -276,10 +274,10 @@ export function ResultsPage() {
           <aside className="hidden lg:block">
             <Card className="sticky top-24 p-5">
               <div className="mb-5 flex items-center justify-between">
-                <p className="font-bold text-ink">Filters</p>
+                <p className="font-bold text-ink">{tt('Filters')}</p>
                 {activeFilters > 0 && (
                   <button onClick={() => setFilters(NO_FILTERS)} className="text-xs font-bold text-brand-700">
-                    Reset
+                    {tt('Reset')}
                   </button>
                 )}
               </div>
@@ -287,28 +285,28 @@ export function ResultsPage() {
             </Card>
           </aside>
 
-          <section aria-label="Available flights" className="min-w-0">
+          <section aria-label={tt('Available flights')} className="min-w-0">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-ink-soft" aria-live="polite">
-                {loading ? 'Checking live seats with the airline…' : data ? (
+                {loading ? tt('Checking live seats with the airline…') : data ? (
                   <>
-                    <b className="text-ink">{visible.length}</b> of {legOffers.length} flights{cheapest !== null && <> · from <b className="text-ink">{npr(cheapest)}</b></>}
+                    {tx('{0} of {1} flights{2}', <b className="text-ink">{visible.length}</b>, legOffers.length, cheapest !== null && <> {tx('· from {0}', <b className="text-ink">{npr(cheapest)}</b>)}</>)}
                   </>
                 ) : null}
               </p>
               <div className="flex items-center gap-2">
                 <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setFiltersOpen(true)}>
-                  <SlidersHorizontal className="h-4 w-4" /> Filters{activeFilters ? ` (${activeFilters})` : ''}
+                  <SlidersHorizontal className="h-4 w-4" /> {tx('Filters{0}', activeFilters ? tt(' ({0})', activeFilters) : '')}
                 </Button>
                 <Segmented
                   size="sm"
-                  label="Sort flights"
+                  label={tt('Sort flights')}
                   value={sort}
                   onChange={setSort}
                   options={[
-                    { value: 'price', label: 'Cheapest' },
-                    { value: 'time', label: 'Earliest' },
-                    { value: 'duration', label: 'Fastest' },
+                    { value: 'price', label: tt('Cheapest') },
+                    { value: 'time', label: tt('Earliest') },
+                    { value: 'duration', label: tt('Fastest') },
                   ]}
                 />
               </div>
@@ -332,11 +330,11 @@ export function ResultsPage() {
             {error && (
               <Alert
                 tone="error"
-                title={error.code === 'PROVIDER_NOT_CONFIGURED' ? 'Flight search is not available yet' : error.code === 'PROVIDER_TIMEOUT' ? 'The airline is taking too long to respond' : 'We could not load flights'}
+                title={error.code === 'PROVIDER_NOT_CONFIGURED' ? tt('Flight search is not available yet') : error.code === 'PROVIDER_TIMEOUT' ? tt('The airline is taking too long to respond') : tt('We could not load flights')}
                 action={
                   error.code !== 'PROVIDER_NOT_CONFIGURED' && (
                     <Button variant="secondary" size="sm" onClick={run}>
-                      <RefreshCw className="h-4 w-4" /> Try again
+                      <RefreshCw className="h-4 w-4" /> {tt('Try again')}
                     </Button>
                   )
                 }
@@ -346,12 +344,12 @@ export function ResultsPage() {
             )}
 
             {data && legOffers.length === 0 && (
-              <EmptyState icon={<SearchX className="h-6 w-6" />} title="No seats available on this date" action={<Button variant="secondary" onClick={() => changeDate(addDays(leg === 'out' ? search.departureDate : search.returnDate!, 1))}>Try the next day <ArrowRight className="h-4 w-4" /></Button>}>
-                The airline has no bookable flights for this date and party size.
+              <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No seats available on this date')} action={<Button variant="secondary" onClick={() => changeDate(addDays(leg === 'out' ? search.departureDate : search.returnDate!, 1))}>{tt('Try the next day')} <ArrowRight className="h-4 w-4" /></Button>}>
+                {tt('The airline has no bookable flights for this date and party size.')}
               </EmptyState>
             )}
             {data && legOffers.length > 0 && visible.length === 0 && (
-              <EmptyState icon={<SlidersHorizontal className="h-6 w-6" />} title="No flights match your filters" action={<Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>} />
+              <EmptyState icon={<SlidersHorizontal className="h-6 w-6" />} title={tt('No flights match your filters')} action={<Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>{tt('Clear filters')}</Button>} />
             )}
             {data && (
               <div className="space-y-3">
@@ -364,7 +362,7 @@ export function ResultsPage() {
         </div>
       </div>
 
-      <Modal open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex gap-2"><Button variant="secondary" className="flex-1" onClick={() => setFilters(NO_FILTERS)}>Reset</Button><Button className="flex-1" onClick={() => setFiltersOpen(false)}>Show {visible.length} flights</Button></div>}>
+      <Modal open={filtersOpen} onClose={() => setFiltersOpen(false)} title={tt('Filters')} footer={<div className="flex gap-2"><Button variant="secondary" className="flex-1" onClick={() => setFilters(NO_FILTERS)}>{tt('Reset')}</Button><Button className="flex-1" onClick={() => setFiltersOpen(false)}>{tx('Show {0} flights', visible.length)}</Button></div>}>
         <FilterPanel offers={legOffers} f={filters} setF={setFilters} />
       </Modal>
 
@@ -375,25 +373,25 @@ export function ResultsPage() {
             <div className="min-w-0 text-sm">
               <p className="truncate font-semibold text-ink">
                 {out.flightNumber} · {out.departureTime}
-                {inb ? ` ⇄ ${inb.flightNumber} · ${inb.departureTime}` : round ? <span className="font-normal text-ink-faint"> · now choose your return</span> : ''}
+                {inb ? tt(' ⇄ {0} · {1}', inb.flightNumber, inb.departureTime) : round ? <span className="font-normal text-ink-faint"> {tt('· now choose your return')}</span> : ''}
               </p>
               <p className="text-ink-soft">
-                Total <span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span> <span className="text-xs">for {pax} traveller{pax > 1 ? 's' : ''}, taxes incl.</span>
+                {tx('Total {0} {1}', <span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span>, <span className="text-xs">{tx('for {0} traveller{1}, taxes incl.', pax, pax > 1 ? 's' : '')}</span>)}
               </p>
             </div>
             <div className="flex gap-2">
               {round && leg === 'in' && !inb && (
                 <Button variant="secondary" onClick={() => setLeg('out')}>
-                  <ArrowLeft className="h-4 w-4" /> Departure
+                  <ArrowLeft className="h-4 w-4" /> {tt('Departure')}
                 </Button>
               )}
               {expired ? (
                 <Button variant="secondary" onClick={run}>
-                  Prices expired — search again
+                  {tt('Prices expired — search again')}
                 </Button>
               ) : (
                 <Button variant="accent" size="lg" disabled={!ready} onClick={proceed}>
-                  Continue <ArrowRight className="h-4 w-4" />
+                  {tt('Continue')} <ArrowRight className="h-4 w-4" />
                 </Button>
               )}
             </div>

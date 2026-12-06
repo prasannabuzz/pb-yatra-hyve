@@ -19,8 +19,9 @@ import { useBusiness } from '../context';
 import { Btn, cx, ErrorNote, Field, Input, KV, Loading, Note, Panel, Select, Tag } from '../ui';
 import { PerformanceFigures, SUB_STATUS_TONE, subStatusLabel, TemporaryPassword } from './SubAgents';
 
-const ROLE_LABELS: Record<SubAgentUserRole, string> = { AGENCY_ADMIN: 'Agency Admin', AGENCY_BOOKER: 'Booking Agent', AGENCY_ACCOUNTANT: 'Accountant' };
-const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+import { dateLocale, tt, tx } from '../i18n';
+const ROLE_LABELS: Record<SubAgentUserRole, string> = { AGENCY_ADMIN: tt('Agency Admin'), AGENCY_BOOKER: tt('Booking Agent'), AGENCY_ACCOUNTANT: tt('Accountant') };
+const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString(dateLocale(), { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export function SubAgentDetailPage() {
   const { id = '' } = useParams();
@@ -55,7 +56,7 @@ export function SubAgentDetailPage() {
   return (
     <div className="space-y-5">
       <Link to="/subagents" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
-        <ArrowLeft className="h-4 w-4" aria-hidden /> Sub-agents
+        <ArrowLeft className="h-4 w-4" aria-hidden /> {tt('Sub-agents')}
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -63,14 +64,14 @@ export function SubAgentDetailPage() {
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <span className="font-mono">{s.code}</span>
             <Tag tone={SUB_STATUS_TONE[s.status]}>{subStatusLabel(s.status, s.suspendedByParent)}</Tag>
-            <span>Since {day(s.createdAt.slice(0, 10))}</span>
+            <span>{tx('Since {0}', day(s.createdAt.slice(0, 10)))}</span>
           </p>
         </div>
         {manage && <StatusAction d={d} onDone={done} onError={setErr} />}
       </div>
       {notice && <Note tone="success">{notice}</Note>}
       <ErrorNote msg={err} />
-      {s.status === 'SUSPENDED' && !s.suspendedByParent && <Note tone="warning">YatraHyve suspended this sub-agent. Contact YatraHyve to have it reactivated.</Note>}
+      {s.status === 'SUSPENDED' && !s.suspendedByParent && <Note tone="warning">{tt('YatraHyve suspended this sub-agent. Contact YatraHyve to have it reactivated.')}</Note>}
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(
@@ -96,21 +97,21 @@ export function SubAgentDetailPage() {
         </div>
       )}
 
-      <Panel title="This month">
+      <Panel title={tt('This month')}>
         <PerformanceFigures p={s.performance} />
       </Panel>
 
-      <Panel title="By month" subtitle="Bookings made in each month (Nepal time). Your share is what you received, less any given back on refunds." flush>
+      <Panel title={tt('By month')} subtitle={tt('Bookings made in each month (Nepal time). Your share is what you received, less any given back on refunds.')} flush>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[34rem] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
-                <th className="px-4 py-2">Month</th>
-                <th className="px-4 py-2 text-right">Bookings</th>
-                <th className="px-4 py-2 text-right">Ticketed</th>
-                <th className="px-4 py-2 text-right">Sales</th>
-                <th className="px-4 py-2 text-right">Their commission</th>
-                <th className="px-4 py-2 text-right">Your share</th>
+                <th className="px-4 py-2">{tt('Month')}</th>
+                <th className="px-4 py-2 text-right">{tt('Bookings')}</th>
+                <th className="px-4 py-2 text-right">{tt('Ticketed')}</th>
+                <th className="px-4 py-2 text-right">{tt('Sales')}</th>
+                <th className="px-4 py-2 text-right">{tt('Their commission')}</th>
+                <th className="px-4 py-2 text-right">{tt('Your share')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -135,7 +136,7 @@ export function SubAgentDetailPage() {
       <Users d={d} manage={manage} onChange={load} />
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Details">
+        <Panel title={tt('Details')}>
           <KV
             items={[
               ['Registered name', s.legalName],
@@ -147,7 +148,7 @@ export function SubAgentDetailPage() {
             ]}
           />
         </Panel>
-        <Panel title="History">
+        <Panel title={tt('History')}>
           <ul className="space-y-2 text-sm">
             {d.statusHistory.map((h, i) => (
               <li key={i}>
@@ -157,7 +158,7 @@ export function SubAgentDetailPage() {
             ))}
             {d.creditHistory.map((c) => (
               <li key={c.id}>
-                <span className="font-semibold">Credit limit {npr(c.amount)}</span> · {dt(c.createdAt)} · {c.setBy ?? '—'}
+                <span className="font-semibold">{tx('Credit limit {0}', npr(c.amount))}</span> · {dt(c.createdAt)} · {c.setBy ?? '—'}
                 <span className="block text-ink-soft">{c.reason}</span>
               </li>
             ))}
@@ -178,7 +179,7 @@ function StatusAction({ d, onDone, onError }: { d: SubAgentDetail; onDone: (d: S
   if (!open)
     return (
       <Btn variant={to === 'SUSPENDED' ? 'danger' : 'primary'} onClick={() => setOpen(true)}>
-        {to === 'SUSPENDED' ? 'Suspend' : 'Reactivate'}
+        {to === 'SUSPENDED' ? tt('Suspend') : tt('Reactivate')}
       </Btn>
     );
   return (
@@ -198,14 +199,14 @@ function StatusAction({ d, onDone, onError }: { d: SubAgentDetail; onDone: (d: S
         setBusy(false);
       }}
     >
-      <Field label={to === 'SUSPENDED' ? 'Why suspend it?' : 'Why reactivate it?'} required className="min-w-[14rem] flex-1">
+      <Field label={to === 'SUSPENDED' ? tt('Why suspend it?') : tt('Why reactivate it?')} required className="min-w-[14rem] flex-1">
         {(p) => <Input {...p} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />}
       </Field>
       <Btn type="submit" variant={to === 'SUSPENDED' ? 'danger' : 'primary'} loading={busy} className="h-11">
-        {to === 'SUSPENDED' ? 'Suspend' : 'Reactivate'}
+        {to === 'SUSPENDED' ? tt('Suspend') : tt('Reactivate')}
       </Btn>
       <Btn type="button" variant="secondary" className="h-11" onClick={() => setOpen(false)}>
-        Cancel
+        {tt('Cancel')}
       </Btn>
     </form>
   );
@@ -241,10 +242,10 @@ function TransferForm({ d, onDone }: { d: SubAgentDetail; onDone: (d: SubAgentDe
   };
 
   return (
-    <Panel title="Move funds" subtitle="A transfer between your wallet and theirs, recorded on both statements.">
+    <Panel title={tt('Move funds')} subtitle={tt('A transfer between your wallet and theirs, recorded on both statements.')}>
       <form className="space-y-3" onSubmit={submit} noValidate>
         <fieldset>
-          <legend className="sr-only">Direction</legend>
+          <legend className="sr-only">{tt('Direction')}</legend>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
@@ -263,14 +264,14 @@ function TransferForm({ d, onDone }: { d: SubAgentDetail; onDone: (d: SubAgentDe
           </div>
         </fieldset>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Amount (NPR)" required>
+          <Field label={tt('Amount (NPR)')} required>
             {(p) => <Input {...p} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />}
           </Field>
-          <Field label="Note">{(p) => <Input {...p} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />}</Field>
+          <Field label={tt('Note')}>{(p) => <Input {...p} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />}</Field>
         </div>
         <ErrorNote msg={err} />
         <Btn type="submit" loading={busy}>
-          {direction === 'ALLOCATE' ? 'Give funds' : 'Take back'}
+          {direction === 'ALLOCATE' ? tt('Give funds') : tt('Take back')}
         </Btn>
       </form>
     </Panel>
@@ -284,9 +285,9 @@ function CreditForm({ d, onDone }: { d: SubAgentDetail; onDone: (d: SubAgentDeta
   const [busy, setBusy] = useState(false);
   const n = Math.round(Number(amount || 0) * 100) / 100;
   return (
-    <Panel title="Credit limit" subtitle="What it may spend beyond its balance. Its use also uses your own credit.">
+    <Panel title={tt('Credit limit')} subtitle={tt('What it may spend beyond its balance. Its use also uses your own credit.')}>
       {d.parentCreditLimit <= 0 ? (
-        <p className="text-sm text-ink-soft">Your agency has no credit limit, so it can’t pass credit on. Ask YatraHyve about credit terms.</p>
+        <p className="text-sm text-ink-soft">{tt('Your agency has no credit limit, so it can’t pass credit on. Ask YatraHyve about credit terms.')}</p>
       ) : (
         <form
           className="space-y-3"
@@ -307,16 +308,16 @@ function CreditForm({ d, onDone }: { d: SubAgentDetail; onDone: (d: SubAgentDeta
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="New limit (NPR)" required hint={`Up to ${npr(d.parentCreditLimit)}`}>
+            <Field label={tt('New limit (NPR)')} required hint={tt('Up to {0}', npr(d.parentCreditLimit))}>
               {(p) => <Input {...p} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />}
             </Field>
-            <Field label="Reason" required>
+            <Field label={tt('Reason')} required>
               {(p) => <Input {...p} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}
             </Field>
           </div>
           <ErrorNote msg={err} />
           <Btn type="submit" loading={busy}>
-            Set limit
+            {tt('Set limit')}
           </Btn>
         </form>
       )}
@@ -332,7 +333,7 @@ function SettingsForm({ d, manage, onDone }: { d: SubAgentDetail; manage: boolea
   const pct = Number(share || 0);
   const toggle = (p: SubAgentPermission) => setAllowed((a) => (a.includes(p) ? a.filter((x) => x !== p) : [...a, p]));
   return (
-    <Panel title="What it may do" subtitle="Its users get their role’s permissions, limited to these. You can only allow what your agency can do.">
+    <Panel title={tt('What it may do')} subtitle={tt('Its users get their role’s permissions, limited to these. You can only allow what your agency can do.')}>
       <form
         className="space-y-4"
         noValidate
@@ -350,7 +351,7 @@ function SettingsForm({ d, manage, onDone }: { d: SubAgentDetail; manage: boolea
         }}
       >
         <fieldset>
-          <legend className="text-sm font-semibold text-ink">Allowed</legend>
+          <legend className="text-sm font-semibold text-ink">{tt('Allowed')}</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {d.grantable.map((p) => (
               <label key={p} className="flex items-center gap-2 text-sm">
@@ -360,13 +361,13 @@ function SettingsForm({ d, manage, onDone }: { d: SubAgentDetail; manage: boolea
             ))}
           </div>
         </fieldset>
-        <Field label="Your share of its commission (%)" hint="Applies to tickets issued from now on">
+        <Field label={tt('Your share of its commission (%)')} hint={tt('Applies to tickets issued from now on')}>
           {(p) => <Input {...p} inputMode="decimal" className="sm:max-w-[10rem]" disabled={!manage} value={share} onChange={(e) => setShare(e.target.value.replace(/[^\d.]/g, ''))} />}
         </Field>
         <ErrorNote msg={err} />
         {manage && (
           <Btn type="submit" loading={busy}>
-            Save
+            {tt('Save')}
           </Btn>
         )}
       </form>
@@ -384,12 +385,12 @@ function Users({ d, manage, onChange }: { d: SubAgentDetail; manage: boolean; on
 
   return (
     <Panel
-      title="Users"
+      title={tt('Users')}
       actions={
         manage &&
         !adding && (
           <Btn size="sm" variant="secondary" onClick={() => setAdding(true)}>
-            Add user
+            {tt('Add user')}
           </Btn>
         )
       }
@@ -417,13 +418,13 @@ function Users({ d, manage, onChange }: { d: SubAgentDetail; manage: boolean; on
               setBusy(null);
             }}
           >
-            <Field label="Full name" required>
+            <Field label={tt('Full name')} required>
               {(p) => <Input {...p} value={f.fullName} maxLength={120} onChange={(e) => setF({ ...f, fullName: e.target.value })} />}
             </Field>
-            <Field label="Email" required>
+            <Field label={tt('Email')} required>
               {(p) => <Input {...p} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}
             </Field>
-            <Field label="Role" required>
+            <Field label={tt('Role')} required>
               {(p) => (
                 <Select {...p} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as SubAgentUserRole })}>
                   {Object.entries(ROLE_LABELS).map(([v, l]) => (
@@ -436,10 +437,10 @@ function Users({ d, manage, onChange }: { d: SubAgentDetail; manage: boolean; on
             </Field>
             <div className="flex gap-2">
               <Btn type="submit" loading={busy === 'add'} className="h-11">
-                Add
+                {tt('Add')}
               </Btn>
               <Btn type="button" variant="secondary" className="h-11" onClick={() => setAdding(false)}>
-                Cancel
+                {tt('Cancel')}
               </Btn>
             </div>
           </form>
@@ -450,10 +451,10 @@ function Users({ d, manage, onChange }: { d: SubAgentDetail; manage: boolean; on
             <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="min-w-0">
                 <span className="block font-semibold text-ink">
-                  {u.fullName} {!u.isActive && <Tag tone="neutral">Disabled</Tag>}
+                  {u.fullName} {!u.isActive && <Tag tone="neutral">{tt('Disabled')}</Tag>}
                 </span>
                 <span className="block text-xs text-ink-soft">
-                  {u.email} · {u.roles.map((r) => r.name).join(', ') || 'No role'} · {u.lastLoginAt ? `Last signed in ${dt(u.lastLoginAt)}` : 'Not signed in yet'}
+                  {u.email} · {u.roles.map((r) => r.name).join(', ') || tt('No role')} · {u.lastLoginAt ? tt('Last signed in {0}', dt(u.lastLoginAt)) : tt('Not signed in yet')}
                 </span>
               </span>
               {manage && (
@@ -473,7 +474,7 @@ function Users({ d, manage, onChange }: { d: SubAgentDetail; manage: boolean; on
                     setBusy(null);
                   }}
                 >
-                  {u.isActive ? 'Disable' : 'Enable'}
+                  {u.isActive ? tt('Disable') : tt('Enable')}
                 </Btn>
               )}
             </li>
@@ -497,11 +498,11 @@ function Bookings({ id }: { id: string }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <Panel
-      title="Bookings"
-      subtitle="Everything it has booked. Only the sub-agent can change its bookings."
+      title={tt('Bookings')}
+      subtitle={tt('Everything it has booked. Only the sub-agent can change its bookings.')}
       actions={
         <a href={fileUrl(`/subagents/${id}/statement?format=csv&from=${from}&to=${nepalToday()}`)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 text-xs font-semibold text-ink hover:bg-mist">
-          <Download className="h-3.5 w-3.5" aria-hidden /> Statement, last 30 days (CSV)
+          <Download className="h-3.5 w-3.5" aria-hidden /> {tt('Statement, last 30 days (CSV)')}
         </a>
       }
       flush
@@ -510,7 +511,7 @@ function Bookings({ id }: { id: string }) {
       {!data ? (
         <Loading rows={3} />
       ) : data.items.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-ink-soft">No bookings yet.</p>
+        <p className="px-4 py-6 text-sm text-ink-soft">{tt('No bookings yet.')}</p>
       ) : (
         <>
           <ul className="divide-y divide-line">
@@ -519,8 +520,7 @@ function Bookings({ id }: { id: string }) {
                 <span className="min-w-0">
                   <span className="font-mono font-bold">{b.reference}</span> <span className="text-ink-soft">{b.route}</span>
                   <span className="block truncate text-xs text-ink-soft">
-                    {b.leadPassenger ?? '—'} · booked {dt(b.createdAt)}
-                    {b.bookedBy.name ? ` by ${b.bookedBy.name}` : ''}
+                    {tx('{0} · booked {1}{2}', b.leadPassenger ?? '—', dt(b.createdAt), b.bookedBy.name ? tt(' by {0}', b.bookedBy.name) : '')}
                   </span>
                 </span>
                 <span>
@@ -529,7 +529,7 @@ function Bookings({ id }: { id: string }) {
                 </span>
                 <span className="text-right tabular-nums">
                   <span className="block font-semibold">{npr(b.money.total)}</span>
-                  <span className="block text-xs text-ink-soft">commission {npr(b.money.commission)}</span>
+                  <span className="block text-xs text-ink-soft">{tx('commission {0}', npr(b.money.commission))}</span>
                 </span>
               </li>
             ))}
@@ -537,13 +537,13 @@ function Bookings({ id }: { id: string }) {
           {pages > 1 && (
             <div className="flex items-center justify-between border-t border-line px-4 py-2 text-sm">
               <Btn size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                Previous
+                {tt('Previous')}
               </Btn>
               <span>
-                Page {page} of {pages}
+                {tx('Page {0} of {1}', page, pages)}
               </span>
               <Btn size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-                Next
+                {tt('Next')}
               </Btn>
             </div>
           )}

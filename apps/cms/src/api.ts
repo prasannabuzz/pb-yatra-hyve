@@ -60,6 +60,9 @@ export interface Entry<D = Record<string, any>> {
   publishedData: D | null;
   publishedTitle: string | null;
   publishedSlug: string | null;
+  /** 7.1: text in other languages, `{ ne: { title, data } }`; the published copy goes live with the English. */
+  translations: Record<string, { title?: string; data?: unknown }>;
+  publishedTranslations: Record<string, { title?: string; data?: unknown }> | null;
   publishedAt: string | null;
   scheduledAt: string | null;
   startsAt: string | null;

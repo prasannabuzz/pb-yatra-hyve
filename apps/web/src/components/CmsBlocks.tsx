@@ -6,6 +6,7 @@ import { cx } from '@yatrahyve/ui';
 import { cms, useCms, useSite } from '../lib/cms';
 import { setPendingPromo } from '../lib/promo';
 
+import { tt } from '../lib/i18n';
 const ICONS = { BadgeCheck, Receipt, ShieldCheck, Smartphone, Headset, Ticket, Clock, CreditCard, Plane, MapPin, Heart, Star, Zap, Globe };
 export function FeatureIcon({ name, className }: { name: string; className?: string }) {
   const I = ICONS[name as keyof typeof ICONS] ?? BadgeCheck;
@@ -81,7 +82,7 @@ export function FaqLibrary({ className }: { className?: string }) {
   return (
     <div className={className}>
       {data.groups.length > 1 && (
-        <nav aria-label="FAQ topics" className="mb-6 flex flex-wrap gap-2">
+        <nav aria-label={tt('FAQ topics')} className="mb-6 flex flex-wrap gap-2">
           {data.groups.map((g) => (
             <a key={g.category} href={`#${faqAnchor(g.category)}`} className="rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-ink-soft ring-1 ring-line hover:text-brand-700 hover:ring-brand-300">
               {g.category}
@@ -108,7 +109,7 @@ export function PreviewModeBar() {
   return (
     <div className="no-print sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-3 bg-marigold-400 px-4 py-1.5 text-center text-xs font-bold text-ink">
       <span className="inline-flex items-center gap-1.5">
-        <Eye className="h-3.5 w-3.5" /> Preview mode — you’re seeing unpublished CMS content. Visitors see the published site.
+        <Eye className="h-3.5 w-3.5" /> {tt('Preview mode — you’re seeing unpublished CMS content. Visitors see the published site.')}
       </span>
       <button
         onClick={async () => {
@@ -117,7 +118,7 @@ export function PreviewModeBar() {
         }}
         className="rounded-full bg-ink px-2.5 py-0.5 text-white hover:bg-ink/85"
       >
-        Exit preview
+        {tt('Exit preview')}
       </button>
     </div>
   );
@@ -138,7 +139,7 @@ export function AnnouncementBar() {
         {a.data.description && <span className="text-brand-100"> — {a.data.description}</span>}
         {a.data.ctaHref && (
           <CmsLink href={a.data.ctaHref} className="ml-2 font-bold text-marigold-300 underline-offset-2 hover:underline">
-            {a.data.ctaLabel || 'Learn more'}
+            {a.data.ctaLabel || tt('Learn more')}
           </CmsLink>
         )}
       </span>
@@ -148,7 +149,7 @@ export function AnnouncementBar() {
           setHidden(true);
         }}
         className="absolute right-2 rounded-full p-1 text-brand-200 hover:bg-white/10 hover:text-white"
-        aria-label="Dismiss announcement"
+        aria-label={tt('Dismiss announcement')}
       >
         <X className="h-4 w-4" />
       </button>
@@ -180,13 +181,13 @@ export function PromoCard({ p, compact, tall, eyebrow, note }: { p: PublicEntry<
             aria-live="polite"
             className="mt-3 inline-flex w-fit items-center gap-2 rounded-xl border border-dashed border-white/50 bg-white/10 px-3 py-1.5 text-sm text-white backdrop-blur-sm hover:bg-white/20"
           >
-            {saved ? 'Saved for checkout:' : 'Use code'} <code className="font-mono font-extrabold tracking-wider text-marigold-300">{d.coupon.code}</code>
+            {saved ? tt('Saved for checkout:') : tt('Use code')} <code className="font-mono font-extrabold tracking-wider text-marigold-300">{d.coupon.code}</code>
             <span className="hidden text-xs text-white/75 sm:inline">· {couponOfferText(d.coupon)}</span>
           </button>
         )}
         {d.ctaHref && (
           <CmsLink href={d.ctaHref} className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-xl bg-marigold-400 px-4 py-2 text-sm font-bold text-ink hover:bg-marigold-300">
-            {d.ctaLabel || 'Learn more'} <ArrowRight className="h-4 w-4" />
+            {d.ctaLabel || tt('Learn more')} <ArrowRight className="h-4 w-4" />
           </CmsLink>
         )}
       </div>

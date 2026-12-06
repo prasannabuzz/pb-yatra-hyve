@@ -11,6 +11,7 @@ import { DatePicker } from './DatePicker';
 import { AirportPicker, Cell } from './SearchForm';
 import { Button } from './ui';
 
+import { tt, tx } from '../lib/i18n';
 let citiesOnce: Promise<BusCity[]> | null = null;
 /** Bus cities, fetched once per page load. */
 export function useBusCities() {
@@ -40,7 +41,7 @@ export function TestInventoryNote({ className }: { className?: string }) {
     <p className={cx('flex items-start gap-2 rounded-2xl bg-marigold-50 px-4 py-3 text-sm text-marigold-700 ring-1 ring-marigold-200', className)} role="note">
       <FlaskConical className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <span>
-        <b>Test inventory.</b> These buses come from a test operator while we connect real bus companies. Bookings and tickets work end to end but are not valid for travel.
+        {tx('{0} These buses come from a test operator while we connect real bus companies. Bookings and tickets work end to end but are not valid for travel.', <b>{tt('Test inventory.')}</b>)}
       </span>
     </p>
   );
@@ -78,18 +79,18 @@ export function BusSearchForm({ initial, compact = false, onSubmitted }: { initi
   };
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Search buses" className={cx('rounded-[28px] bg-white', compact ? 'p-3 sm:p-4' : 'p-4 shadow-[var(--shadow-float)] ring-1 ring-black/5 sm:p-6')}>
+    <form onSubmit={submit} noValidate aria-label={tt('Search buses')} className={cx('rounded-[28px] bg-white', compact ? 'p-3 sm:p-4' : 'p-4 shadow-[var(--shadow-float)] ring-1 ring-black/5 sm:p-6')}>
       <div className={cx('grid gap-2.5', compact ? 'lg:grid-cols-[1fr_1fr_0.8fr_auto]' : 'lg:grid-cols-[1fr_1fr_0.8fr]')}>
         <div className="relative grid gap-2.5 sm:grid-cols-2 lg:col-span-2">
-          <AirportPicker kind="city" label="From" icon={<Navigation className="h-3.5 w-3.5" />} value={q.origin} onChange={(c) => set('origin', c)} airports={places} exclude={q.destination} invalid={error?.field === 'origin'} />
-          <AirportPicker kind="city" label="To" icon={<MapPin className="h-3.5 w-3.5" />} value={q.destination} onChange={(c) => set('destination', c)} airports={places} exclude={q.origin} invalid={error?.field === 'destination'} />
+          <AirportPicker kind="city" label={tt('From')} icon={<Navigation className="h-3.5 w-3.5" />} value={q.origin} onChange={(c) => set('origin', c)} airports={places} exclude={q.destination} invalid={error?.field === 'origin'} />
+          <AirportPicker kind="city" label={tt('To')} icon={<MapPin className="h-3.5 w-3.5" />} value={q.destination} onChange={(c) => set('destination', c)} airports={places} exclude={q.origin} invalid={error?.field === 'destination'} />
           <button
             type="button"
             onClick={() => {
               setSpin((s) => !s);
               setQ((x) => ({ ...x, origin: x.destination, destination: x.origin }));
             }}
-            aria-label="Swap origin and destination"
+            aria-label={tt('Swap origin and destination')}
             className="absolute right-5 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-brand-700 shadow-md ring-1 ring-line-strong transition-colors hover:bg-brand-700 hover:text-white sm:left-1/2 sm:right-auto sm:-translate-x-1/2"
           >
             <ArrowUpDown className={cx('h-4 w-4 transition-transform duration-300 sm:-rotate-90', spin && 'rotate-180 sm:rotate-90')} />
@@ -97,7 +98,7 @@ export function BusSearchForm({ initial, compact = false, onSubmitted }: { initi
         </div>
         <div className="relative">
           <button type="button" onClick={() => setCal(true)} className="w-full text-left" aria-haspopup="dialog" aria-expanded={cal}>
-            <Cell label="Travel date" icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal} error={error?.field === 'date'}>
+            <Cell label={tt('Travel date')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal} error={error?.field === 'date'}>
               <span className="mt-0.5 block text-lg font-extrabold text-ink">{fmtDate(q.date, { day: 'numeric', month: 'short' })}</span>
               <span className="block text-xs text-ink-faint">{fmtDate(q.date, { weekday: 'long' })}</span>
             </Cell>
@@ -117,14 +118,14 @@ export function BusSearchForm({ initial, compact = false, onSubmitted }: { initi
             }}
             footer={
               <p className="flex items-center gap-1.5 text-xs text-ink-faint">
-                <Info className="h-3.5 w-3.5" /> Dates are in Nepal time.
+                <Info className="h-3.5 w-3.5" /> {tt('Dates are in Nepal time.')}
               </p>
             }
           />
         </div>
         {compact && (
           <Button type="submit" variant="accent" className="h-auto min-h-14 px-6">
-            <Search className="h-4 w-4" /> Update
+            <Search className="h-4 w-4" /> {tt('Update')}
           </Button>
         )}
       </div>
@@ -136,10 +137,10 @@ export function BusSearchForm({ initial, compact = false, onSubmitted }: { initi
       {!compact && (
         <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:mt-5 sm:flex-row sm:items-center">
           <p className="flex items-center justify-center gap-1.5 text-xs text-ink-faint sm:justify-start">
-            <Info className="h-3.5 w-3.5" /> Pick your exact seat · Boarding and drop-off points of your choice
+            <Info className="h-3.5 w-3.5" /> {tt('Pick your exact seat · Boarding and drop-off points of your choice')}
           </p>
           <Button type="submit" variant="accent" size="lg" className="sm:min-w-56">
-            <Search className="h-5 w-5" /> Search buses
+            <Search className="h-5 w-5" /> {tt('Search buses')}
           </Button>
         </div>
       )}

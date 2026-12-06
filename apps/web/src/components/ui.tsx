@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Info, Loader2, X, XCircle } from 'lucide-react';
 import { cx } from '@yatrahyve/ui';
 
+import { tt, tx } from '../lib/i18n';
 export { cx };
 
 /* ---------------------------------------------------------------- button */
@@ -239,11 +240,11 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <button className="absolute inset-0 animate-fade-in bg-ink/50 backdrop-blur-[2px]" aria-label="Close" onClick={onClose} tabIndex={-1} />
+      <button className="absolute inset-0 animate-fade-in bg-ink/50 backdrop-blur-[2px]" aria-label={tt('Close')} onClick={onClose} tabIndex={-1} />
       <div className={cx('relative max-h-[92vh] w-full animate-slide-up overflow-auto rounded-t-3xl bg-white shadow-[var(--shadow-float)] sm:rounded-3xl', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-5 py-4">
           <h2 className="text-lg font-bold text-ink">{title}</h2>
-          <button onClick={onClose} className="rounded-full p-1.5 text-ink-faint hover:bg-mist hover:text-ink" aria-label="Close dialog">
+          <button onClick={onClose} className="rounded-full p-1.5 text-ink-faint hover:bg-mist hover:text-ink" aria-label={tt('Close dialog')}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -273,9 +274,9 @@ export const RENTAL_BOOKING_STEPS = ['Trip', 'Vehicle', 'Details', 'Payment', 'V
 
 export function Stepper({ current, className, steps = BOOKING_STEPS as readonly string[] }: { current: 0 | 1 | 2 | 3 | 4; className?: string; steps?: readonly string[] }) {
   return (
-    <nav aria-label="Booking progress" className={className}>
+    <nav aria-label={tt('Booking progress')} className={className}>
       <p className="mb-2 text-xs font-semibold text-ink-faint sm:hidden">
-        Step {current + 1} of {steps.length} · <span className="text-ink">{steps[current]}</span>
+        {tx('Step {0} of {1} · {2}', current + 1, steps.length, <span className="text-ink">{steps[current]}</span>)}
       </p>
       <ol className="flex items-center gap-1.5 sm:gap-2">
         {steps.map((s, i) => (

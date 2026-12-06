@@ -22,8 +22,7 @@ import {
 import { db, schema, type Tx } from '../../db/client';
 import { outboundRoute } from '../bookings/route-label';
 import { AppError } from '../../core/errors';
-import { env } from '../../config/env';
-import { notify } from '../notifications/notification.service';
+import { notify, siteLink } from '../notifications/notification.service';
 import { dueTimes, escalationHistory, firstResponse, priorityDueTimes, setEscalation, slaPolicies, statusChange, timersOf } from './sla.service';
 import type { EscalationLevel, SupportLinks } from '@yatrahyve/shared';
 
@@ -42,7 +41,8 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newTicketReference = () => 'SP' + Array.from(randomBytes(6), (b) => ALPHABET[b % ALPHABET.length]).join('');
 export const TICKET_REF = /^SP[A-Z0-9]{6}$/;
 
-const ticketUrl = (reference: string) => `${env().PUBLIC_WEB_URL.replace(/\/$/, '')}/support/${reference}`;
+/** In the language of the email it goes in (7.1). */
+const ticketUrl = (reference: string) => siteLink(`/support/${reference}`);
 
 export async function getTicketByRef(reference: string): Promise<TicketRow> {
   const [t] = await db().select().from(schema.supportTickets).where(eq(schema.supportTickets.reference, reference.toUpperCase()));

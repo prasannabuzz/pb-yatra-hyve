@@ -8,8 +8,9 @@ import { npr } from '../lib/format';
 import { Card } from './ui';
 import { SupportStatusPill } from '../pages/Support';
 
+import { dateLocale, tt } from '../lib/i18n';
 type State = 'done' | 'active' | 'pending' | 'failed';
-const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
+const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 /**
  * Where a cancellation and its refund have got to (2.4), built only from what the booking records:
@@ -23,32 +24,32 @@ export function RefundTracker({ b }: { b: BookingSummary }) {
   const steps: { title: string; state: State; detail: string }[] = [];
 
   if (c) {
-    steps.push({ title: 'Cancellation requested', state: 'done', detail: day(c.createdAt) ?? '' });
+    steps.push({ title: tt('Cancellation requested'), state: 'done', detail: day(c.createdAt) ?? '' });
     steps.push(
       c.status === 'APPROVED'
-        ? { title: 'Booking cancelled', state: 'done', detail: [`Cancelled with the ${supplier}`, day(c.resolvedAt)].filter(Boolean).join(' · ') }
+        ? { title: tt('Booking cancelled'), state: 'done', detail: [`Cancelled with the ${supplier}`, day(c.resolvedAt)].filter(Boolean).join(' · ') }
         : c.status === 'REJECTED'
-          ? { title: 'Cancellation not approved', state: 'failed', detail: `The ${supplier} couldn’t cancel this booking. Ask us below if you’d like to know more.` }
-          : { title: 'Cancelling with the ' + supplier, state: 'active', detail: `Our team is handling it with the ${supplier}. We’ll email you when it’s done.` },
+          ? { title: tt('Cancellation not approved'), state: 'failed', detail: tt('The {0} couldn’t cancel this booking. Ask us below if you’d like to know more.', supplier) }
+          : { title: 'Cancelling with the ' + supplier, state: 'active', detail: tt('Our team is handling it with the {0}. We’ll email you when it’s done.', supplier) },
     );
   }
   if (!c || c.status === 'APPROVED') {
     steps.push(
       r
         ? r.status === 'REJECTED'
-          ? { title: 'Refund declined', state: 'failed', detail: 'Ask us below if you’d like to know why.' }
+          ? { title: tt('Refund declined'), state: 'failed', detail: tt('Ask us below if you’d like to know why.') }
           : r.status === 'REQUESTED'
-            ? { title: 'Checking your refund', state: 'active', detail: `${npr(r.amount)}: our finance team checks the amount, usually within 2 working days, then pays it back.` }
-            : { title: 'Refund approved', state: 'done', detail: `${npr(r.amount)}${r.method ? ` to ${r.method}` : ''}` }
-        : { title: 'Refund', state: c?.status === 'APPROVED' && b.status === 'CANCELLED' ? 'done' : 'pending', detail: c?.status === 'APPROVED' && b.status === 'CANCELLED' ? 'No refund is due under the cancellation rules.' : 'Once the cancellation is confirmed' },
+            ? { title: tt('Checking your refund'), state: 'active', detail: tt('{0}: our finance team checks the amount, usually within 2 working days, then pays it back.', npr(r.amount)) }
+            : { title: tt('Refund approved'), state: 'done', detail: tt('{0}{1}', npr(r.amount), r.method ? ` to ${r.method}` : '') }
+        : { title: tt('Refund'), state: c?.status === 'APPROVED' && b.status === 'CANCELLED' ? 'done' : 'pending', detail: c?.status === 'APPROVED' && b.status === 'CANCELLED' ? tt('No refund is due under the cancellation rules.') : tt('Once the cancellation is confirmed') },
     );
     if (!r || r.status !== 'REJECTED') {
       steps.push(
         r?.status === 'PROCESSED'
-          ? { title: 'Refund paid', state: 'done', detail: `Sent ${day(r.processedAt)}. Banks and wallets can take a few days to show it.` }
+          ? { title: tt('Refund paid'), state: 'done', detail: tt('Sent {0}. Banks and wallets can take a few days to show it.', day(r.processedAt)) }
           : r && r.status !== 'REQUESTED'
-            ? { title: 'Paying it back', state: 'active', detail: `Our finance team pays it back${r.method ? ` to your ${r.method}` : ' to your original payment method'}, usually within 7 working days.` }
-            : { title: 'Refund paid', state: 'pending', detail: '' },
+            ? { title: tt('Paying it back'), state: 'active', detail: tt('Our finance team pays it back{0}, usually within 7 working days.', r.method ? ` to your ${r.method}` : ' to your original payment method') }
+            : { title: tt('Refund paid'), state: 'pending', detail: '' },
       );
     }
   }
@@ -57,8 +58,8 @@ export function RefundTracker({ b }: { b: BookingSummary }) {
 
   return (
     <Card as="section" className="p-5 sm:p-6">
-      <h2 className="mb-4 font-bold text-ink">Cancellation and refund</h2>
-      <ol className="relative space-y-4" aria-label="Cancellation and refund progress">
+      <h2 className="mb-4 font-bold text-ink">{tt('Cancellation and refund')}</h2>
+      <ol className="relative space-y-4" aria-label={tt('Cancellation and refund progress')}>
         {shown.map((s, i) => (
           <li key={s.title} className="relative flex gap-3">
             {i < shown.length - 1 && <span className={cx('absolute left-[11px] top-7 h-[calc(100%-4px)] w-0.5', s.state === 'done' ? 'bg-emerald-300' : 'bg-line')} aria-hidden />}
@@ -68,7 +69,7 @@ export function RefundTracker({ b }: { b: BookingSummary }) {
             <div>
               <p className={cx('font-bold', s.state === 'pending' ? 'text-ink-faint' : 'text-ink')}>
                 {s.title}
-                <span className="sr-only"> ({s.state === 'done' ? 'done' : s.state === 'active' ? 'in progress' : s.state === 'failed' ? 'not completed' : 'not started'})</span>
+                <span className="sr-only"> ({s.state === 'done' ? 'done' : s.state === 'active' ? tt('in progress') : s.state === 'failed' ? tt('not completed') : tt('not started')})</span>
               </p>
               {s.detail && <p className="text-sm text-ink-soft">{s.detail}</p>}
             </div>
@@ -92,7 +93,7 @@ export function BookingHelp({ b }: { b: BookingSummary }) {
   return (
     <Card className="no-print p-5">
       <h2 className="flex items-center gap-2 font-bold text-ink">
-        <MessageSquare className="h-4 w-4 text-brand-600" /> Questions about this booking?
+        <MessageSquare className="h-4 w-4 text-brand-600" /> {tt('Questions about this booking?')}
       </h2>
       {tickets.length > 0 && (
         <ul className="mt-3 space-y-2">
@@ -107,7 +108,7 @@ export function BookingHelp({ b }: { b: BookingSummary }) {
         </ul>
       )}
       <Link to={`/support/new?booking=${b.reference}&category=${category}`} className="mt-3 inline-block text-sm font-bold text-brand-700 underline underline-offset-4">
-        {tickets.length ? 'Ask something else' : 'Contact support about this booking'}
+        {tickets.length ? tt('Ask something else') : tt('Contact support about this booking')}
       </Link>
     </Card>
   );

@@ -1,4 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { chosenLocale } from '../../core/locale';
 import { AGENCY_TRANSITIONS, DEFAULT_SUBAGENT_PERMISSIONS, type AgencyStatus } from '@yatrahyve/shared';
 import { canHaveSubAgents } from '../b2b/sub-agents.service';
 import type { Db } from '../../db/client';
@@ -101,7 +102,8 @@ export async function createAgencyUser(
     const roleIds = await roleIdsByCode(tx, input.roleCodes, 'AGENCY');
     const [u] = await tx
       .insert(schema.agencyUsers)
-      .values({ agencyId: input.agencyId, email, fullName: input.fullName, phone: input.phone ?? null, passwordHash: await hashPassword(input.password) })
+      /* 7.1: someone signing up (or added by a colleague) in the portal starts in the portal's language. */
+      .values({ agencyId: input.agencyId, email, fullName: input.fullName, phone: input.phone ?? null, passwordHash: await hashPassword(input.password), language: chosenLocale() ?? 'en' })
       .returning({ id: schema.agencyUsers.id });
     if (roleIds.length) await tx.insert(schema.agencyUserRoles).values(roleIds.map((roleId) => ({ agencyUserId: u.id, roleId })));
     return u;

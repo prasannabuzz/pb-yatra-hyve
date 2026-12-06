@@ -11,6 +11,7 @@ import { BookingRow } from './Manage';
 import { TicketRow } from './Support';
 import type { SupportTicketListItem } from '@yatrahyve/shared';
 
+import { tt, tx } from '../lib/i18n';
 type Tab = 'trips' | 'travellers' | 'payments' | 'support' | 'profile';
 const TABS: Tab[] = ['trips', 'travellers', 'payments', 'support', 'profile'];
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
@@ -45,7 +46,7 @@ function VerifyPanel({ what, target, onVerified, autoSent = false }: { what: 'em
     try {
       const r = await api.sendVerification(what);
       setSent(true);
-      setMsg({ tone: 'info', text: `We sent a 6-digit code to ${target}. It works for ${r.expiresInMinutes} minutes.` });
+      setMsg({ tone: 'info', text: tt('We sent a 6-digit code to {0}. It works for {1} minutes.', target, r.expiresInMinutes) });
     } catch (e) {
       setMsg({ tone: 'error', text: errMsg(e) });
     } finally {
@@ -70,19 +71,19 @@ function VerifyPanel({ what, target, onVerified, autoSent = false }: { what: 'em
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       {sent ? (
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-          <Field label="Verification code" htmlFor={`code-${what}`} className="w-40">
+          <Field label={tt('Verification code')} htmlFor={`code-${what}`} className="w-40">
             <Input id={`code-${what}`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
           </Field>
           <Button type="submit" loading={busy} disabled={code.length !== 6}>
-            Verify
+            {tt('Verify')}
           </Button>
           <button type="button" className="pb-2.5 text-sm font-semibold text-brand-700 hover:underline" onClick={send} disabled={busy}>
-            Send a new code
+            {tt('Send a new code')}
           </button>
         </form>
       ) : (
         <Button variant="secondary" onClick={send} loading={busy}>
-          Send code to {target}
+          {tx('Send code to {0}', target)}
         </Button>
       )}
     </div>
@@ -98,7 +99,7 @@ function Trips({ bookings, error }: { bookings: BookingSummary[] | null; error: 
   const shown = view === 'upcoming' ? upcoming : bookings;
   return (
     <div className="space-y-3">
-      <Segmented label="Which trips" size="sm" value={view} onChange={setView} options={[{ value: 'upcoming', label: `Upcoming${upcoming ? ` (${upcoming.length})` : ''}` }, { value: 'all', label: 'All bookings' }]} />
+      <Segmented label={tt('Which trips')} size="sm" value={view} onChange={setView} options={[{ value: 'upcoming', label: tt('Upcoming{0}', upcoming ? ` (${upcoming.length})` : '') }, { value: 'all', label: tt('All bookings') }]} />
       {error && <Alert tone="error">{error}</Alert>}
       {shown === null && !error && (
         <>
@@ -107,8 +108,8 @@ function Trips({ bookings, error }: { bookings: BookingSummary[] | null; error: 
         </>
       )}
       {shown?.length === 0 && (
-        <EmptyState icon={<Plane className="h-6 w-6" />} title={view === 'upcoming' ? 'No upcoming trips' : 'No bookings yet'} action={<Link to="/"><Button>Search flights</Button></Link>}>
-          Bookings you make while signed in appear here.
+        <EmptyState icon={<Plane className="h-6 w-6" />} title={view === 'upcoming' ? tt('No upcoming trips') : tt('No bookings yet')} action={<Link to="/"><Button>{tt('Search flights')}</Button></Link>}>
+          {tt('Bookings you make while signed in appear here.')}
         </EmptyState>
       )}
       {shown?.map((b) => <BookingRow key={b.reference} b={b} />)}
@@ -150,47 +151,47 @@ function TravellerModal({ initial, onClose, onSaved }: { initial: SavedTraveller
     <Modal
       open
       onClose={onClose}
-      title={initial ? 'Edit traveller' : 'Add a traveller'}
+      title={initial ? tt('Edit traveller') : tt('Add a traveller')}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {tt('Cancel')}
           </Button>
           <Button onClick={() => void save()} loading={busy}>
-            Save traveller
+            {tt('Save traveller')}
           </Button>
         </div>
       }
     >
       <form onSubmit={save} className="space-y-4" noValidate>
         {apiErr && <Alert tone="error">{apiErr}</Alert>}
-        <p className="text-sm text-ink-soft">Enter names exactly as on the traveller’s citizenship card or passport.</p>
+        <p className="text-sm text-ink-soft">{tt('Enter names exactly as on the traveller’s citizenship card or passport.')}</p>
         <div className="grid grid-cols-[110px_1fr] gap-3">
-          <Field label="Title" htmlFor="t-title">
+          <Field label={tt('Title')} htmlFor="t-title">
             <Select id="t-title" value={t.title} onChange={(e) => setT({ ...t, title: e.target.value, gender: ['Mrs', 'Ms', 'Miss'].includes(e.target.value) ? 'FEMALE' : 'MALE' })}>
               {TRAVELLER_TITLES.map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </Select>
           </Field>
-          <Field label="First & middle name" htmlFor="t-first" error={errors.firstName}>
+          <Field label={tt('First & middle name')} htmlFor="t-first" error={errors.firstName}>
             <Input id="t-first" value={t.firstName} invalid={!!errors.firstName} onChange={(e) => setT({ ...t, firstName: e.target.value })} />
           </Field>
         </div>
-        <Field label="Last name" htmlFor="t-last" error={errors.lastName}>
+        <Field label={tt('Last name')} htmlFor="t-last" error={errors.lastName}>
           <Input id="t-last" value={t.lastName} invalid={!!errors.lastName} onChange={(e) => setT({ ...t, lastName: e.target.value })} />
         </Field>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Gender" htmlFor="t-gender">
+          <Field label={tt('Gender')} htmlFor="t-gender">
             <Select id="t-gender" value={t.gender} onChange={(e) => setT({ ...t, gender: e.target.value as 'MALE' | 'FEMALE' })}>
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
+              <option value="MALE">{tt('Male')}</option>
+              <option value="FEMALE">{tt('Female')}</option>
             </Select>
           </Field>
-          <Field label="Date of birth" htmlFor="t-dob" hint="Needed for children" error={errors.dateOfBirth}>
+          <Field label={tt('Date of birth')} htmlFor="t-dob" hint={tt('Needed for children')} error={errors.dateOfBirth}>
             <Input id="t-dob" type="date" max={nepalToday()} value={t.dateOfBirth ?? ''} invalid={!!errors.dateOfBirth} onChange={(e) => setT({ ...t, dateOfBirth: e.target.value })} />
           </Field>
-          <Field label="Nationality" htmlFor="t-nat">
+          <Field label={tt('Nationality')} htmlFor="t-nat">
             <Select id="t-nat" value={t.nationality} onChange={(e) => setT({ ...t, nationality: e.target.value })}>
               {NATIONALITIES.map(([k, v]) => (
                 <option key={k} value={k}>
@@ -218,7 +219,7 @@ function Travellers() {
   }, []);
   useEffect(load, [load]);
   const remove = async (t: SavedTraveller) => {
-    if (!confirm(`Remove ${t.firstName} ${t.lastName} from your saved travellers?`)) return;
+    if (!confirm(tt('Remove {0} {1} from your saved travellers?', t.firstName, t.lastName))) return;
     try {
       await api.deleteTraveller(t.id);
       load();
@@ -230,16 +231,16 @@ function Travellers() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-soft">Saved travellers fill in passenger details at checkout. Only you can see them.</p>
-        <Button size="sm" onClick={() => setEditing('new')} disabled={full} title={full ? `You can save up to ${MAX_SAVED_TRAVELLERS}` : undefined}>
-          <Plus className="h-4 w-4" /> Add traveller
+        <p className="text-sm text-ink-soft">{tt('Saved travellers fill in passenger details at checkout. Only you can see them.')}</p>
+        <Button size="sm" onClick={() => setEditing('new')} disabled={full} title={full ? tt('You can save up to {0}', MAX_SAVED_TRAVELLERS) : undefined}>
+          <Plus className="h-4 w-4" /> {tt('Add traveller')}
         </Button>
       </div>
       {error && <Alert tone="error">{error}</Alert>}
       {list === null && !error && <Skeleton className="h-20" />}
       {list?.length === 0 && (
-        <EmptyState icon={<Users className="h-6 w-6" />} title="No saved travellers yet">
-          Add yourself and the people you travel with, or tick “Save these travellers” when you book.
+        <EmptyState icon={<Users className="h-6 w-6" />} title={tt('No saved travellers yet')}>
+          {tt('Add yourself and the people you travel with, or tick “Save these travellers” when you book.')}
         </EmptyState>
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -254,14 +255,14 @@ function Travellers() {
                 {t.title} {t.firstName} {t.lastName}
               </span>
               <span className="block text-xs text-ink-faint">
-                {t.gender === 'MALE' ? 'Male' : 'Female'} · {natName(t.nationality)}
-                {t.dateOfBirth ? ` · Born ${fmtDate(t.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+                {t.gender === 'MALE' ? tt('Male') : tt('Female')} · {natName(t.nationality)}
+                {t.dateOfBirth ? tt(' · Born {0}', fmtDate(t.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })) : ''}
               </span>
             </span>
-            <button className="rounded-lg p-2 text-ink-faint hover:bg-mist hover:text-ink" aria-label={`Edit ${t.firstName} ${t.lastName}`} onClick={() => setEditing(t)}>
+            <button className="rounded-lg p-2 text-ink-faint hover:bg-mist hover:text-ink" aria-label={tt('Edit {0} {1}', t.firstName, t.lastName)} onClick={() => setEditing(t)}>
               <Pencil className="h-4 w-4" />
             </button>
-            <button className="rounded-lg p-2 text-ink-faint hover:bg-rhodo-50 hover:text-rhodo-700" aria-label={`Remove ${t.firstName} ${t.lastName}`} onClick={() => void remove(t)}>
+            <button className="rounded-lg p-2 text-ink-faint hover:bg-rhodo-50 hover:text-rhodo-700" aria-label={tt('Remove {0} {1}', t.firstName, t.lastName)} onClick={() => void remove(t)}>
               <Trash2 className="h-4 w-4" />
             </button>
           </li>
@@ -284,10 +285,10 @@ function Travellers() {
 /* --------------------------------------------------------------- payments */
 
 const REFUND_LABEL: Record<string, { label: string; tone: 'info' | 'success' | 'error' | 'neutral' }> = {
-  REQUESTED: { label: 'Being checked', tone: 'info' },
-  PENDING: { label: 'Approved · being paid', tone: 'info' },
-  PROCESSED: { label: 'Paid back', tone: 'success' },
-  REJECTED: { label: 'Not approved', tone: 'error' },
+  REQUESTED: { label: tt('Being checked'), tone: 'info' },
+  PENDING: { label: tt('Approved · being paid'), tone: 'info' },
+  PROCESSED: { label: tt('Paid back'), tone: 'success' },
+  REJECTED: { label: tt('Not approved'), tone: 'error' },
 };
 
 function Payments() {
@@ -305,10 +306,10 @@ function Payments() {
     <div className="space-y-6">
       <section>
         <h2 className="mb-3 flex items-center gap-2 font-bold text-ink">
-          <Undo2 className="h-4 w-4 text-brand-600" /> Refunds
+          <Undo2 className="h-4 w-4 text-brand-600" /> {tt('Refunds')}
         </h2>
         {data.refunds.length === 0 ? (
-          <p className="text-sm text-ink-faint">No refunds. If you cancel a booking, its refund shows here until it’s paid back.</p>
+          <p className="text-sm text-ink-faint">{tt('No refunds. If you cancel a booking, its refund shows here until it’s paid back.')}</p>
         ) : (
           <ul className="space-y-2">
             {data.refunds.map((r) => {
@@ -317,14 +318,12 @@ function Payments() {
                 <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-line">
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold text-ink">
-                      {npr(r.amount)} to {r.methodName}
+                      {tx('{0} to {1}', npr(r.amount), r.methodName)}
                     </span>
                     <span className="block text-xs text-ink-faint">
-                      <Link to={`/booking/${r.bookingReference}`} className="font-mono hover:underline">
+                      {tx('{0} · approved {1}{2}', <Link to={`/booking/${r.bookingReference}`} className="font-mono hover:underline">
                         {r.bookingReference}
-                      </Link>{' '}
-                      · approved {fmtDate(r.createdAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })}
-                      {r.processedAt ? ` · paid ${fmtDate(r.processedAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+                      </Link>, fmtDate(r.createdAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }), r.processedAt ? tt(' · paid {0}', fmtDate(r.processedAt.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })) : '')}
                     </span>
                     {r.reason && <span className="block text-xs text-ink-soft">{r.reason}</span>}
                   </span>
@@ -337,20 +336,20 @@ function Payments() {
       </section>
       <section>
         <h2 className="mb-3 flex items-center gap-2 font-bold text-ink">
-          <CreditCard className="h-4 w-4 text-brand-600" /> Payments
+          <CreditCard className="h-4 w-4 text-brand-600" /> {tt('Payments')}
         </h2>
         {data.payments.length === 0 ? (
-          <p className="text-sm text-ink-faint">No payments yet.</p>
+          <p className="text-sm text-ink-faint">{tt('No payments yet.')}</p>
         ) : (
           <div className="overflow-x-auto rounded-2xl ring-1 ring-line">
             <table className="w-full min-w-[520px] bg-white text-sm">
               <thead className="bg-cloud text-left text-xs uppercase tracking-wider text-ink-faint">
                 <tr>
-                  <th className="px-4 py-2.5 font-bold">Date</th>
-                  <th className="px-4 py-2.5 font-bold">Booking</th>
-                  <th className="px-4 py-2.5 font-bold">Method</th>
-                  <th className="px-4 py-2.5 text-right font-bold">Amount</th>
-                  <th className="px-4 py-2.5 font-bold">Status</th>
+                  <th className="px-4 py-2.5 font-bold">{tt('Date')}</th>
+                  <th className="px-4 py-2.5 font-bold">{tt('Booking')}</th>
+                  <th className="px-4 py-2.5 font-bold">{tt('Method')}</th>
+                  <th className="px-4 py-2.5 text-right font-bold">{tt('Amount')}</th>
+                  <th className="px-4 py-2.5 font-bold">{tt('Status')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -405,7 +404,7 @@ function Profile() {
     try {
       await api.updateProfile({ fullName: fullName.trim(), phone: phone.trim() || null });
       await refreshUser();
-      setNote({ tone: 'success', text: 'Saved.' });
+      setNote({ tone: 'success', text: tt('Saved.') });
     } catch (err) {
       setNote({ tone: 'error', text: errMsg(err) });
     } finally {
@@ -419,7 +418,7 @@ function Profile() {
     try {
       await api.changePassword(pw.current, pw.next);
       setPw({ current: '', next: '' });
-      setPwNote({ tone: 'success', text: 'Password changed. You’ve been signed out on your other devices.' });
+      setPwNote({ tone: 'success', text: tt('Password changed. You’ve been signed out on your other devices.') });
     } catch (err) {
       setPwNote({ tone: 'error', text: errMsg(err) });
     } finally {
@@ -433,19 +432,19 @@ function Profile() {
       <EmailPreferences />
       <Card className="p-6">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
-          <UserRound className="h-4 w-4 text-brand-600" /> Personal details
+          <UserRound className="h-4 w-4 text-brand-600" /> {tt('Personal details')}
         </h2>
         <form onSubmit={saveProfile} className="grid gap-4 sm:grid-cols-2">
           {note && <Alert tone={note.tone} className="sm:col-span-2">{note.text}</Alert>}
-          <Field label="Full name" htmlFor="p-name">
+          <Field label={tt('Full name')} htmlFor="p-name">
             <Input id="p-name" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} minLength={2} maxLength={120} required />
           </Field>
-          <Field label="Mobile number" htmlFor="p-phone" hint={phone.trim() !== (user.phone ?? '') && user.phoneVerified ? 'A new number needs verifying again' : undefined}>
+          <Field label={tt('Mobile number')} htmlFor="p-phone" hint={phone.trim() !== (user.phone ?? '') && user.phoneVerified ? tt('A new number needs verifying again') : undefined}>
             <Input id="p-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
             <Button type="submit" loading={saving} disabled={!dirty || fullName.trim().length < 2}>
-              Save changes
+              {tt('Save changes')}
             </Button>
           </div>
         </form>
@@ -453,52 +452,52 @@ function Profile() {
 
       <Card className="space-y-5 p-6">
         <h2 className="flex items-center gap-2 font-bold text-ink">
-          <BadgeCheck className="h-4 w-4 text-brand-600" /> Verification
+          <BadgeCheck className="h-4 w-4 text-brand-600" /> {tt('Verification')}
         </h2>
         <div className="space-y-3 border-b border-line pb-5">
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <Mail className="h-4 w-4 text-ink-faint" /> <b className="text-ink">{user.email}</b>
-            {user.emailVerified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Not verified</Badge>}
+            {user.emailVerified ? <Badge tone="success">{tt('Verified')}</Badge> : <Badge tone="warning">{tt('Not verified')}</Badge>}
           </p>
           {!user.emailVerified && <VerifyPanel what="email" target={user.email} onVerified={() => void refreshUser()} />}
-          <p className="text-xs text-ink-faint">To change your email address, contact support.</p>
+          <p className="text-xs text-ink-faint">{tt('To change your email address, contact support.')}</p>
         </div>
         <div className="space-y-3">
           <p className="flex flex-wrap items-center gap-2 text-sm">
-            <Phone className="h-4 w-4 text-ink-faint" /> <b className="text-ink">{user.phone ?? 'No mobile number'}</b>
-            {user.phone && (user.phoneVerified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Not verified</Badge>)}
+            <Phone className="h-4 w-4 text-ink-faint" /> <b className="text-ink">{user.phone ?? tt('No mobile number')}</b>
+            {user.phone && (user.phoneVerified ? <Badge tone="success">{tt('Verified')}</Badge> : <Badge tone="warning">{tt('Not verified')}</Badge>)}
           </p>
           {user.phone && !user.phoneVerified &&
             (canVerifyPhone ? (
               <VerifyPanel what="phone" target={user.phone} onVerified={() => void refreshUser()} />
             ) : (
-              <p className="text-sm text-ink-soft">Verifying by text message isn’t available yet. Your number still works for booking updates by email.</p>
+              <p className="text-sm text-ink-soft">{tt('Verifying by text message isn’t available yet. Your number still works for booking updates by email.')}</p>
             ))}
         </div>
       </Card>
 
       <Card className="p-6">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
-          <KeyRound className="h-4 w-4 text-brand-600" /> Password
+          <KeyRound className="h-4 w-4 text-brand-600" /> {tt('Password')}
         </h2>
         <form onSubmit={savePassword} className="grid gap-4 sm:grid-cols-2">
           {pwNote && <Alert tone={pwNote.tone} className="sm:col-span-2">{pwNote.text}</Alert>}
-          <Field label="Current password" htmlFor="pw-cur">
+          <Field label={tt('Current password')} htmlFor="pw-cur">
             <Input id="pw-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
           </Field>
-          <Field label="New password" htmlFor="pw-new" hint="At least 10 characters" error={pw.next && pw.next.length < 10 ? 'At least 10 characters' : undefined}>
+          <Field label={tt('New password')} htmlFor="pw-new" hint={tt('At least 10 characters')} error={pw.next && pw.next.length < 10 ? tt('At least 10 characters') : undefined}>
             <Input id="pw-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
           </Field>
           <div className="sm:col-span-2">
             <Button type="submit" variant="secondary" loading={pwBusy} disabled={!pw.current || pw.next.length < 10}>
-              Change password
+              {tt('Change password')}
             </Button>
           </div>
         </form>
       </Card>
 
       <Button variant="secondary" onClick={() => void logout()}>
-        Sign out
+        {tt('Sign out')}
       </Button>
     </div>
   );
@@ -540,20 +539,20 @@ export function AccountPage() {
       <div className="flex flex-wrap items-center gap-5 rounded-[28px] bg-brand-900 p-6 text-white sm:p-8">
         <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-marigold-400 text-xl font-extrabold text-ink">{initials}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-brand-200">My YatraHyve</p>
-          <h1 className="text-2xl font-extrabold">Namaste, {user.fullName.split(' ')[0]}</h1>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-200">{tt('My YatraHyve')}</p>
+          <h1 className="text-2xl font-extrabold">{tx('Namaste, {0}', user.fullName.split(' ')[0])}</h1>
           <p className="flex min-w-0 items-center gap-1.5 text-sm text-brand-200">
-            <span className="truncate">{user.email}</span> {user.emailVerified && <MailCheck className="h-4 w-4 text-emerald-300" aria-label="Email verified" />}
+            <span className="truncate">{user.email}</span> {user.emailVerified && <MailCheck className="h-4 w-4 text-emerald-300" aria-label={tt('Email verified')} />}
           </p>
         </div>
         <div className="flex w-full gap-6 border-t border-white/15 pt-4 text-center sm:w-auto sm:border-0 sm:pt-0">
           <div>
             <p className="text-2xl font-extrabold">{upcoming?.length ?? '–'}</p>
-            <p className="text-xs text-brand-200">Upcoming</p>
+            <p className="text-xs text-brand-200">{tt('Upcoming')}</p>
           </div>
           <div>
             <p className="text-2xl font-extrabold">{bookings?.filter((b) => b.status === 'TICKETED').length ?? '–'}</p>
-            <p className="text-xs text-brand-200">Ticketed</p>
+            <p className="text-xs text-brand-200">{tt('Ticketed')}</p>
           </div>
         </div>
       </div>
@@ -562,35 +561,34 @@ export function AccountPage() {
         <Alert
           tone="warning"
           className="mt-4"
-          title="Verify your email"
+          title={tt('Verify your email')}
           action={
             !verifyOpen ? (
               <button className="font-semibold underline" onClick={() => setVerifyOpen(true)}>
-                Enter code
+                {tt('Enter code')}
               </button>
             ) : undefined
           }
         >
-          We sent a code to {user.email} when you signed up. Verifying lets our support team confirm it’s you.
-          {verifyOpen && (
+          {tx('We sent a code to {0} when you signed up. Verifying lets our support team confirm it’s you.{1}', user.email, verifyOpen && (
             <div className="mt-3">
               <VerifyPanel what="email" target={user.email} autoSent onVerified={() => void refreshUser()} />
             </div>
-          )}
+          ))}
         </Alert>
       )}
 
-      <nav className="mt-6 overflow-x-auto" aria-label="Account sections">
+      <nav className="mt-6 overflow-x-auto" aria-label={tt('Account sections')}>
         <Segmented
-          label="Account sections"
+          label={tt('Account sections')}
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'trips', label: 'Trips' },
-            { value: 'travellers', label: 'Travellers' },
-            { value: 'payments', label: 'Payments & refunds' },
-            { value: 'support', label: 'Support' },
-            { value: 'profile', label: 'Profile & security' },
+            { value: 'trips', label: tt('Trips') },
+            { value: 'travellers', label: tt('Travellers') },
+            { value: 'payments', label: tt('Payments & refunds') },
+            { value: 'support', label: tt('Support') },
+            { value: 'profile', label: tt('Profile & security') },
           ]}
         />
       </nav>
@@ -617,16 +615,16 @@ function SupportTab() {
       .catch((e) => setError(e.message));
   }, []);
   return (
-    <section className="space-y-3" aria-label="Support requests">
+    <section className="space-y-3" aria-label={tt('Support requests')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-soft">Questions you’ve sent us, and our replies.</p>
+        <p className="text-sm text-ink-soft">{tt('Questions you’ve sent us, and our replies.')}</p>
         <Link to="/support/new" className="text-sm font-bold text-brand-700 underline underline-offset-4">
-          New request
+          {tt('New request')}
         </Link>
       </div>
       {error && <Alert tone="error">{error}</Alert>}
       {!tickets && !error && <Skeleton className="h-20 rounded-2xl" />}
-      {tickets?.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-ink-faint ring-1 ring-line">No support requests yet.</p>}
+      {tickets?.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-ink-faint ring-1 ring-line">{tt('No support requests yet.')}</p>}
       {tickets?.map((t) => <TicketRow key={t.reference} t={t} />)}
     </section>
   );
@@ -639,7 +637,7 @@ function EmailPreferences() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    api.marketing().then(setPrefs).catch((e) => setError(e instanceof ApiError ? e.message : 'Couldn’t load your email preferences'));
+    api.marketing().then(setPrefs).catch((e) => setError(e instanceof ApiError ? e.message : tt('Couldn’t load your email preferences')));
   }, []);
   const change = async (v: boolean) => {
     setBusy(true);
@@ -649,7 +647,7 @@ function EmailPreferences() {
       setPrefs(await api.setMarketing(v));
       setSaved(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Couldn’t save. Please try again.');
+      setError(e instanceof ApiError ? e.message : tt('Couldn’t save. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -657,7 +655,7 @@ function EmailPreferences() {
   return (
     <Card className="p-6">
       <h2 className="mb-3 flex items-center gap-2 font-bold text-ink">
-        <Mail className="h-4 w-4 text-brand-600" /> Email preferences
+        <Mail className="h-4 w-4 text-brand-600" /> {tt('Email preferences')}
       </h2>
       {!prefs ? (
         error ? <Alert tone="error">{error}</Alert> : <Skeleton className="h-10" />
@@ -669,10 +667,9 @@ function EmailPreferences() {
             </Checkbox>
           </div>
           <p className="text-xs text-ink-faint">
-            {prefs.marketingConsent && prefs.consentedAt ? `On since ${fmtDate(prefs.consentedAt.slice(0, 10))}. ` : ''}
-            Emails about your bookings (tickets, changes, refunds) are always sent.
+            {tx('{0}Emails about your bookings (tickets, changes, refunds) are always sent.', prefs.marketingConsent && prefs.consentedAt ? tt('On since {0}. ', fmtDate(prefs.consentedAt.slice(0, 10))) : '')}
           </p>
-          {saved && <p className="text-xs font-semibold text-emerald-700" role="status">Saved</p>}
+          {saved && <p className="text-xs font-semibold text-emerald-700" role="status">{tt('Saved')}</p>}
           {error && <Alert tone="error">{error}</Alert>}
         </div>
       )}

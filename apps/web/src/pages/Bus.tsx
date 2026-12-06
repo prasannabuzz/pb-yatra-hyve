@@ -9,13 +9,14 @@ import { api, ApiError } from '../lib/api';
 import { busQueryString, readBusQuery } from '../lib/bus-store';
 import { addDays, fmtDate, fmtDuration, nepalToday, npr } from '../lib/format';
 
+import { tt, tx } from '../lib/i18n';
 type SortKey = 'time' | 'price' | 'duration';
 type Slot = 'early' | 'morning' | 'afternoon' | 'night';
 const SLOTS: { key: Slot; label: string; Icon: typeof Sun; test: (m: number) => boolean }[] = [
-  { key: 'early', label: 'Before 08:00', Icon: Sunrise, test: (m) => m < 480 },
+  { key: 'early', label: tt('Before 08:00'), Icon: Sunrise, test: (m) => m < 480 },
   { key: 'morning', label: '08:00–12:00', Icon: Sun, test: (m) => m >= 480 && m < 720 },
   { key: 'afternoon', label: '12:00–17:00', Icon: Sunset, test: (m) => m >= 720 && m < 1020 },
-  { key: 'night', label: 'After 17:00', Icon: Moon, test: (m) => m >= 1020 },
+  { key: 'night', label: tt('After 17:00'), Icon: Moon, test: (m) => m >= 1020 },
 ];
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
@@ -47,15 +48,15 @@ export function BusTripCard({ t, onSelect }: { t: BusTrip; onSelect: () => void 
           <p className="flex flex-wrap items-center gap-2 font-extrabold text-ink">
             {t.operatorName}
             {t.testInventory && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700" title="Test operator: not a real bus">
-                <FlaskConical className="h-3 w-3" aria-hidden /> Test
+              <span className="inline-flex items-center gap-1 rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700" title={tt('Test operator: not a real bus')}>
+                <FlaskConical className="h-3 w-3" aria-hidden /> {tt('Test')}
               </span>
             )}
           </p>
           <p className="text-sm text-ink-soft">{t.busType}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-md bg-mist px-1.5 py-0.5 text-[11px] font-semibold text-ink-soft">
-              {t.sleeper ? <BedDouble className="h-3 w-3" aria-hidden /> : <Armchair className="h-3 w-3" aria-hidden />} {t.sleeper ? 'Sleeper' : 'Seater'}
+              {t.sleeper ? <BedDouble className="h-3 w-3" aria-hidden /> : <Armchair className="h-3 w-3" aria-hidden />} {t.sleeper ? tt('Sleeper') : tt('Seater')}
             </span>
             {t.amenities.slice(0, 4).map((a) => {
               const I = AMENITY_ICON[a];
@@ -77,7 +78,7 @@ export function BusTripCard({ t, onSelect }: { t: BusTrip; onSelect: () => void 
             <span className="relative my-1 block h-px w-full bg-line-strong">
               <Bus className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 bg-white px-0.5 text-brand-600" aria-hidden />
             </span>
-            <span>{t.boardingPoints.length} pickup · {t.droppingPoints.length} drop</span>
+            <span>{tx('{0} pickup · {1} drop', t.boardingPoints.length, t.droppingPoints.length)}</span>
           </div>
           <div className="text-right">
             <p className="text-2xl font-extrabold tabular text-ink">
@@ -89,12 +90,12 @@ export function BusTripCard({ t, onSelect }: { t: BusTrip; onSelect: () => void 
         </div>
         <div className="flex items-center justify-between gap-4 border-t border-line pt-3 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
           <div className="sm:text-right">
-            <p className="text-xs text-ink-faint">from</p>
+            <p className="text-xs text-ink-faint">{tt('from')}</p>
             <p className="text-xl font-extrabold text-ink">{npr(t.fareFrom)}</p>
-            <p className={cx('text-xs font-semibold', few ? 'text-rhodo-600' : 'text-emerald-700')}>{t.seatsAvailable === 0 ? 'Sold out' : t.seatsAvailable !== null ? `${t.seatsAvailable} seat${t.seatsAvailable === 1 ? '' : 's'} left` : 'Seats available'}</p>
+            <p className={cx('text-xs font-semibold', few ? 'text-rhodo-600' : 'text-emerald-700')}>{t.seatsAvailable === 0 ? tt('Sold out') : t.seatsAvailable !== null ? tt('{0} seat{1} left', t.seatsAvailable, t.seatsAvailable === 1 ? '' : 's') : tt('Seats available')}</p>
           </div>
-          <Button variant="accent" onClick={onSelect} disabled={t.seatsAvailable === 0} aria-label={`Select seats on ${t.operatorName} at ${t.departureTime}`}>
-            Select seats
+          <Button variant="accent" onClick={onSelect} disabled={t.seatsAvailable === 0} aria-label={tt('Select seats on {0} at {1}', t.operatorName, t.departureTime)}>
+            {tt('Select seats')}
           </Button>
         </div>
       </div>
@@ -107,13 +108,13 @@ function BusLanding() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <p className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
-        <Bus className="h-3.5 w-3.5" aria-hidden /> Buses across Nepal
+        <Bus className="h-3.5 w-3.5" aria-hidden /> {tt('Buses across Nepal')}
       </p>
-      <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Book your bus seat</h1>
-      <p className="mt-2 max-w-xl text-ink-soft">Compare operators, choose your exact seat and where you get on and off, and pay online.</p>
+      <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{tt('Book your bus seat')}</h1>
+      <p className="mt-2 max-w-xl text-ink-soft">{tt('Compare operators, choose your exact seat and where you get on and off, and pay online.')}</p>
       {ready && !available ? (
-        <Alert tone="info" title="Bus booking isn’t available yet" className="mt-6">
-          We’re connecting bus operators. Flights can be booked now. <Link to="/" className="font-semibold underline">Search flights</Link>
+        <Alert tone="info" title={tt('Bus booking isn’t available yet')} className="mt-6">
+          {tx('We’re connecting bus operators. Flights can be booked now. {0}', <Link to="/" className="font-semibold underline">{tt('Search flights')}</Link>)}
         </Alert>
       ) : (
         <>
@@ -187,17 +188,17 @@ export function BusResultsPage() {
               <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-ink">
                 {cityName(q.origin)} <ArrowRight className="h-5 w-5 text-ink-faint" aria-label="to" /> {cityName(q.destination)}
               </h1>
-              <p className="text-sm text-ink-soft">{fmtDate(q.date, { weekday: 'long', day: 'numeric', month: 'long' })} · bus</p>
+              <p className="text-sm text-ink-soft">{tx('{0} · bus', fmtDate(q.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" disabled={q.date <= today} onClick={() => shift(-1)} aria-label="Previous day">
+              <Button variant="secondary" size="sm" disabled={q.date <= today} onClick={() => shift(-1)} aria-label={tt('Previous day')}>
                 <ArrowLeft className="h-4 w-4" />
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => shift(1)} aria-label="Next day">
+              <Button variant="secondary" size="sm" onClick={() => shift(1)} aria-label={tt('Next day')}>
                 <ArrowRight className="h-4 w-4" />
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-                <Pencil className="h-4 w-4" /> Change
+                <Pencil className="h-4 w-4" /> {tt('Change')}
               </Button>
             </div>
           </div>
@@ -207,37 +208,37 @@ export function BusResultsPage() {
       {trips.some((t) => t.testInventory) && <TestInventoryNote className="mb-4" />}
 
       {error ? (
-        <Alert tone="error" title={error.code === 'PROVIDER_NOT_CONFIGURED' ? 'Bus booking isn’t available' : 'We couldn’t search buses'} action={<Button variant="secondary" size="sm" onClick={run}><RefreshCw className="h-4 w-4" /> Try again</Button>}>
+        <Alert tone="error" title={error.code === 'PROVIDER_NOT_CONFIGURED' ? tt('Bus booking isn’t available') : tt('We couldn’t search buses')} action={<Button variant="secondary" size="sm" onClick={run}><RefreshCw className="h-4 w-4" /> {tt('Try again')}</Button>}>
           {error.message}
         </Alert>
       ) : loading || !res ? (
-        <div className="space-y-3" aria-busy="true" aria-label="Searching buses">
+        <div className="space-y-3" aria-busy="true" aria-label={tt('Searching buses')}>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-36 rounded-3xl" />
           ))}
         </div>
       ) : trips.length === 0 ? (
-        <EmptyState icon={<SearchX className="h-6 w-6" />} title="No buses on this date" action={<Button variant="secondary" onClick={() => shift(1)}>Try the next day</Button>}>
-          No operator runs {cityName(q.origin)} to {cityName(q.destination)} on {fmtDate(q.date)}, or sales have closed.
+        <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No buses on this date')} action={<Button variant="secondary" onClick={() => shift(1)}>{tt('Try the next day')}</Button>}>
+          {tx('No operator runs {0} to {1} on {2}, or sales have closed.', cityName(q.origin), cityName(q.destination), fmtDate(q.date))}
         </EmptyState>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-ink-soft">
-              <b className="text-ink">{shown.length}</b> of {trips.length} bus{trips.length === 1 ? '' : 'es'}
+              {tx('{0} of {1} bus{2}', <b className="text-ink">{shown.length}</b>, trips.length, trips.length === 1 ? '' : 'es')}
             </p>
-            <Segmented label="Sort by" size="sm" value={sort} onChange={setSort} options={[{ value: 'time', label: 'Departure' }, { value: 'price', label: 'Price' }, { value: 'duration', label: 'Fastest' }]} />
+            <Segmented label={tt('Sort by')} size="sm" value={sort} onChange={setSort} options={[{ value: 'time', label: tt('Departure') }, { value: 'price', label: tt('Price') }, { value: 'duration', label: tt('Fastest') }]} />
           </div>
-          <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filters">
+          <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label={tt('Filters')}>
             {SLOTS.map(({ key, label, Icon }) => (
               <Chip key={key} on={f.slots.includes(key)} disabled={!trips.some((t) => SLOTS.find((x) => x.key === key)!.test(toMin(t.departureTime)))} onClick={() => setF({ ...f, slots: toggle(f.slots, key) })}>
                 <Icon className="h-3.5 w-3.5" aria-hidden /> {label}
               </Chip>
             ))}
-            <Chip on={f.ac === true} onClick={() => setF({ ...f, ac: f.ac === true ? null : true })}>AC</Chip>
-            <Chip on={f.ac === false} onClick={() => setF({ ...f, ac: f.ac === false ? null : false })}>Non-AC</Chip>
-            <Chip on={f.sleeper === true} onClick={() => setF({ ...f, sleeper: f.sleeper === true ? null : true })}>Sleeper</Chip>
-            <Chip on={f.sleeper === false} onClick={() => setF({ ...f, sleeper: f.sleeper === false ? null : false })}>Seater</Chip>
+            <Chip on={f.ac === true} onClick={() => setF({ ...f, ac: f.ac === true ? null : true })}>{tt('AC')}</Chip>
+            <Chip on={f.ac === false} onClick={() => setF({ ...f, ac: f.ac === false ? null : false })}>{tt('Non-AC')}</Chip>
+            <Chip on={f.sleeper === true} onClick={() => setF({ ...f, sleeper: f.sleeper === true ? null : true })}>{tt('Sleeper')}</Chip>
+            <Chip on={f.sleeper === false} onClick={() => setF({ ...f, sleeper: f.sleeper === false ? null : false })}>{tt('Seater')}</Chip>
             {operators.length > 1 &&
               operators.map((o) => (
                 <Chip key={o} on={f.operators.includes(o)} onClick={() => setF({ ...f, operators: toggle(f.operators, o) })}>
@@ -246,17 +247,17 @@ export function BusResultsPage() {
               ))}
             {filtered ? (
               <button type="button" onClick={() => setF(NONE)} className="shrink-0 px-2 text-sm font-semibold text-brand-700 underline">
-                Clear filters
+                {tt('Clear filters')}
               </button>
             ) : null}
           </div>
           {res.providerErrors.length > 0 && (
             <Alert tone="warning" className="mb-3">
-              Some operators couldn’t be reached, so not every bus may be shown.
+              {tt('Some operators couldn’t be reached, so not every bus may be shown.')}
             </Alert>
           )}
           {shown.length === 0 ? (
-            <EmptyState icon={<SearchX className="h-6 w-6" />} title="No buses match these filters" action={<Button variant="secondary" onClick={() => setF(NONE)}>Clear filters</Button>} />
+            <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No buses match these filters')} action={<Button variant="secondary" onClick={() => setF(NONE)}>{tt('Clear filters')}</Button>} />
           ) : (
             <ul className="space-y-3">
               {shown.map((t) => (

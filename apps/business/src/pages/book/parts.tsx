@@ -4,6 +4,7 @@ import type { B2bMoney } from '@yatrahyve/shared';
 import { npr } from '@yatrahyve/ui';
 import { Field, Input, cx } from '../../ui';
 
+import { tt, tx } from '../../i18n';
 /** The agency's price, its commission and net cost, and (5.4) its own markup and what its customer pays. */
 export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; compact?: boolean }) {
   if (compact) {
@@ -12,14 +13,14 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
         <p className="text-lg font-extrabold tabular-nums text-ink">{npr(money.total)}</p>
         {money.commission > 0 ? (
           <p className="text-xs text-ink-soft">
-            <span className="font-semibold text-emerald-700">{npr(money.commission)} commission</span> · net <span className="tabular-nums">{npr(money.net)}</span>
+            {tx('{0} · net {1}', <span className="font-semibold text-emerald-700">{tx('{0} commission', npr(money.commission))}</span>, <span className="tabular-nums">{npr(money.net)}</span>)}
           </p>
         ) : (
-          <p className="text-xs text-ink-faint">No commission on this fare</p>
+          <p className="text-xs text-ink-faint">{tt('No commission on this fare')}</p>
         )}
         {money.agencyMarkup > 0 && (
           <p className="text-xs text-ink-soft">
-            Customer pays <span className="font-semibold tabular-nums text-ink">{npr(money.customerPrice)}</span>
+            {tx('Customer pays {0}', <span className="font-semibold tabular-nums text-ink">{npr(money.customerPrice)}</span>)}
           </p>
         )}
       </div>
@@ -28,30 +29,30 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
   return (
     <dl className="space-y-2 text-sm">
       <div className="flex justify-between gap-4">
-        <dt className="text-ink-soft">Your price</dt>
+        <dt className="text-ink-soft">{tt('Your price')}</dt>
         <dd className="font-semibold tabular-nums text-ink">{npr(money.total)}</dd>
       </div>
       <div className="flex justify-between gap-4">
-        <dt className="text-ink-soft">Your commission</dt>
-        <dd className="font-semibold tabular-nums text-emerald-700">{money.commission > 0 ? `− ${npr(money.commission)}` : npr(0)}</dd>
+        <dt className="text-ink-soft">{tt('Your commission')}</dt>
+        <dd className="font-semibold tabular-nums text-emerald-700">{money.commission > 0 ? tt('− {0}', npr(money.commission)) : npr(0)}</dd>
       </div>
       <div className="flex justify-between gap-4 border-t border-line pt-2">
-        <dt className="font-bold text-ink">Your net cost</dt>
+        <dt className="font-bold text-ink">{tt('Your net cost')}</dt>
         <dd className="text-base font-extrabold tabular-nums text-ink">{npr(money.net)}</dd>
       </div>
       <div className="flex justify-between gap-4 border-t border-dashed border-line pt-2">
-        <dt className="text-ink-soft">Your markup</dt>
-        <dd className="font-semibold tabular-nums text-ink">{money.agencyMarkup > 0 ? `+ ${npr(money.agencyMarkup)}` : npr(0)}</dd>
+        <dt className="text-ink-soft">{tt('Your markup')}</dt>
+        <dd className="font-semibold tabular-nums text-ink">{money.agencyMarkup > 0 ? tt('+ {0}', npr(money.agencyMarkup)) : npr(0)}</dd>
       </div>
       <div className="flex justify-between gap-4">
-        <dt className="font-bold text-ink">Your customer pays</dt>
+        <dt className="font-bold text-ink">{tt('Your customer pays')}</dt>
         <dd className="text-base font-extrabold tabular-nums text-ink">{npr(money.customerPrice)}</dd>
       </div>
       <p className="text-xs text-ink-faint">
         {money.commissionReversed
-          ? 'The booking was refunded, so the commission has been taken back from your wallet.'
-          : 'Your price is paid from your wallet. The commission is credited when the booking is confirmed (ticket issued, eSIM delivered or room confirmed), and taken back if it is refunded.'}
-        {money.agencyMarkup > 0 && ' Your markup is yours: you collect it from your customer. Their e-ticket shows it as part of the service charges.'}
+          ? tt('The booking was refunded, so the commission has been taken back from your wallet.')
+          : tt('Your price is paid from your wallet. The commission is credited when the booking is confirmed (ticket issued, eSIM delivered or room confirmed), and taken back if it is refunded.')}
+        {money.agencyMarkup > 0 && tt(' Your markup is yours: you collect it from your customer. Their e-ticket shows it as part of the service charges.')}
       </p>
     </dl>
   );
@@ -68,13 +69,13 @@ export const emptyContact: Contact = { name: '', email: '', phone: '' };
 export function ContactFields({ value, onChange, errors = {} }: { value: Contact; onChange: (c: Contact) => void; errors?: Partial<Record<keyof Contact, string>> }) {
   return (
     <div className="grid gap-4 sm:grid-cols-3">
-      <Field label="Customer name" required error={errors.name}>
+      <Field label={tt('Customer name')} required error={errors.name}>
         {(p) => <Input {...p} autoComplete="off" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />}
       </Field>
-      <Field label="Customer email" required error={errors.email} hint="The e-ticket is sent here.">
+      <Field label={tt('Customer email')} required error={errors.email} hint={tt('The e-ticket is sent here.')}>
         {(p) => <Input {...p} type="email" autoComplete="off" value={value.email} onChange={(e) => onChange({ ...value, email: e.target.value })} />}
       </Field>
-      <Field label="Customer mobile" required error={errors.phone}>
+      <Field label={tt('Customer mobile')} required error={errors.phone}>
         {(p) => <Input {...p} type="tel" inputMode="tel" autoComplete="off" value={value.phone} onChange={(e) => onChange({ ...value, phone: e.target.value })} />}
       </Field>
     </div>
@@ -84,7 +85,7 @@ export function ContactFields({ value, onChange, errors = {} }: { value: Contact
 /** Numbered steps across the top of a booking. */
 export function Steps({ steps, current }: { steps: string[]; current: number }) {
   return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold" aria-label="Booking steps">
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold" aria-label={tt('Booking steps')}>
       {steps.map((s, i) => (
         <li key={s} className="flex items-center gap-2" aria-current={i === current ? 'step' : undefined}>
           <span className={cx('grid h-6 w-6 place-items-center rounded-full text-[11px]', i < current ? 'bg-brand-700 text-white' : i === current ? 'bg-brand-100 text-brand-800 ring-2 ring-brand-600' : 'bg-mist text-ink-faint')}>{i + 1}</span>

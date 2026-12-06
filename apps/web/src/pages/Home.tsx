@@ -20,6 +20,7 @@ import { addDays, fmtDuration, nepalToday } from '../lib/format';
 import { busQueryString } from '../lib/bus-store';
 import { searchToQuery } from '../lib/store';
 
+import { dateLocale, tt, tx } from '../lib/i18n';
 function useQuickSearch() {
   const navigate = useNavigate();
   return (origin: string, destination: string) =>
@@ -61,7 +62,7 @@ export function artFor(name: string, code: string | null | undefined, colors?: [
   };
 }
 
-const DEFAULT_HERO = { heading: 'Fly across Nepal,', highlight: 'fares you can trust.', subheading: 'Live seats straight from the airline, every tax itemised before you pay, and your e-ticket in minutes.', eyebrow: 'Domestic flights across Nepal' };
+const DEFAULT_HERO = { heading: tt('Fly across Nepal,'), highlight: 'fares you can trust.', subheading: 'Live seats straight from the airline, every tax itemised before you pay, and your e-ticket in minutes.', eyebrow: tt('Domestic flights across Nepal') };
 
 // ------------------------------------------------------------------ sections
 
@@ -115,7 +116,7 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
           {hero.subheading && <p className="mt-4 max-w-xl text-base text-brand-100 sm:text-lg">{hero.subheading}</p>}
           {hp?.hero?.data.ctaHref && (
             <CmsLink href={hp.hero.data.ctaHref} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur hover:bg-white hover:text-brand-800">
-              {hp.hero.data.ctaLabel || 'Learn more'} <ArrowRight className="h-4 w-4" />
+              {hp.hero.data.ctaLabel || tt('Learn more')} <ArrowRight className="h-4 w-4" />
             </CmsLink>
           )}
         </div>
@@ -126,7 +127,7 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
         </div>
         {shortcuts && mode === 'bus' && !!busRoutes.length && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">Popular</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">{tt('Popular')}</span>
             {busRoutes.slice(0, 5).map(({ r, from, to }) => (
               <button key={r.id} onClick={() => busQuick(r.data.origin, r.data.destination)} className="rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-semibold text-white ring-1 ring-white/20 backdrop-blur transition-colors hover:bg-white hover:text-brand-800">
                 {from} → {to}
@@ -136,7 +137,7 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
         )}
         {shortcuts && mode === 'flight' && !!flightRoutes.length && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">Popular</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">{tt('Popular')}</span>
             {flightRoutes.slice(0, 5).map((r) => (
               <button key={r.id} onClick={() => quick(r.data.origin, r.data.destination)} className="rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-semibold text-white ring-1 ring-white/20 backdrop-blur transition-colors hover:bg-white hover:text-brand-800">
                 {cityOf(r.data.origin)} → {cityOf(r.data.destination)}
@@ -200,7 +201,7 @@ function Banners({ items, s }: { items: PublicEntry<'banner'>[]; s: HomeSection 
           {items.map((b, n) => {
             const light = b.data.theme === 'light';
             return (
-              <article key={b.id} className={cx('relative min-h-[260px] w-full shrink-0 sm:min-h-[320px]', light ? 'bg-marigold-50' : 'bg-brand-900')} aria-hidden={n !== i} aria-roledescription="slide" aria-label={`${n + 1} of ${items.length}`}>
+              <article key={b.id} className={cx('relative min-h-[260px] w-full shrink-0 sm:min-h-[320px]', light ? 'bg-marigold-50' : 'bg-brand-900')} aria-hidden={n !== i} aria-roledescription="slide" aria-label={tt('{0} of {1}', n + 1, items.length)}>
                 {b.data.desktopImage || b.data.mobileImage ? (
                   <CmsPicture desktop={b.data.desktopImage} mobile={b.data.mobileImage} className="absolute inset-0 h-full w-full object-cover" />
                 ) : (
@@ -212,7 +213,7 @@ function Banners({ items, s }: { items: PublicEntry<'banner'>[]; s: HomeSection 
                   {b.data.description && <p className={cx('mt-2 text-sm sm:text-base', light ? 'text-ink-soft' : 'text-white/85')}>{b.data.description}</p>}
                   {b.data.ctaHref && (
                     <CmsLink href={b.data.ctaHref} className="mt-5 inline-flex w-fit items-center gap-1.5 rounded-xl bg-marigold-400 px-5 py-2.5 text-sm font-bold text-ink hover:bg-marigold-300">
-                      {b.data.ctaLabel || 'Learn more'} <ArrowRight className="h-4 w-4" />
+                      {b.data.ctaLabel || tt('Learn more')} <ArrowRight className="h-4 w-4" />
                     </CmsLink>
                   )}
                 </div>
@@ -222,11 +223,11 @@ function Banners({ items, s }: { items: PublicEntry<'banner'>[]; s: HomeSection 
         </div>
         {items.length > 1 && (
           <>
-            <button onClick={() => go(i - 1)} className="absolute left-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/80 p-2 text-ink shadow hover:bg-white sm:block" aria-label="Previous banner"><ChevronLeft className="h-5 w-5" /></button>
-            <button onClick={() => go(i + 1)} className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/80 p-2 text-ink shadow hover:bg-white sm:block" aria-label="Next banner"><ChevronRight className="h-5 w-5" /></button>
+            <button onClick={() => go(i - 1)} className="absolute left-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/80 p-2 text-ink shadow hover:bg-white sm:block" aria-label={tt('Previous banner')}><ChevronLeft className="h-5 w-5" /></button>
+            <button onClick={() => go(i + 1)} className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/80 p-2 text-ink shadow hover:bg-white sm:block" aria-label={tt('Next banner')}><ChevronRight className="h-5 w-5" /></button>
             <div className="absolute bottom-4 right-5 flex gap-1.5">
               {items.map((b, n) => (
-                <button key={b.id} onClick={() => go(n)} aria-label={`Show banner ${n + 1}`} aria-current={n === i} className={cx('h-2 rounded-full transition-all', n === i ? 'w-6 bg-marigold-400' : 'w-2 bg-white/70')} />
+                <button key={b.id} onClick={() => go(n)} aria-label={tt('Show banner {0}', n + 1)} aria-current={n === i} className={cx('h-2 rounded-full transition-all', n === i ? 'w-6 bg-marigold-400' : 'w-2 bg-white/70')} />
               ))}
             </div>
           </>
@@ -260,7 +261,7 @@ function Campaigns({ items, s }: { items: PublicEntry<'promotion'>[]; s: HomeSec
   );
 }
 
-const untilDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+const untilDate = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
 
 /** Seasonal campaign (4.3): the top HOME_SEASONAL promotion as a wide band, with the date it ends. */
 function Seasonal({ items, s }: { items: PublicEntry<'promotion'>[]; s: HomeSection }) {
@@ -269,7 +270,7 @@ function Seasonal({ items, s }: { items: PublicEntry<'promotion'>[]; s: HomeSect
   return (
     <Wrap>
       {s.title && <SectionTitle eyebrow={s.eyebrow} title={s.title} subtitle={s.subtitle} />}
-      <PromoCard p={p} eyebrow={s.title ? undefined : s.eyebrow} note={p.endsAt ? `Until ${untilDate(p.endsAt)}` : undefined} tall />
+      <PromoCard p={p} eyebrow={s.title ? undefined : s.eyebrow} note={p.endsAt ? tt('Until {0}', untilDate(p.endsAt)) : undefined} tall />
     </Wrap>
   );
 }
@@ -289,7 +290,7 @@ function Recommended({ items, s, quick }: { items: PublicEntry<'route'>[]; s: Ho
   if (!cards.length) return null;
   return (
     <Wrap>
-      <SectionTitle eyebrow={s.eyebrow} title={s.title || 'Recommended trips'} subtitle={s.subtitle} />
+      <SectionTitle eyebrow={s.eyebrow} title={s.title || tt('Recommended trips')} subtitle={s.subtitle} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.slice(0, 8).map(({ r, from, to, go }) => {
           const Icon = isBus(r) ? Bus : Plane;
@@ -309,7 +310,7 @@ function Recommended({ items, s, quick }: { items: PublicEntry<'route'>[]; s: Ho
               </div>
               <div className="flex flex-1 flex-col p-4">
                 <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-600">
-                  <Icon className="h-3.5 w-3.5" aria-hidden /> {isBus(r) ? 'By bus' : 'By air'}
+                  <Icon className="h-3.5 w-3.5" aria-hidden /> {isBus(r) ? tt('By bus') : tt('By air')}
                   {r.data.durationMinutes ? <span className="font-semibold normal-case tracking-normal text-ink-faint">· ~{fmtDuration(r.data.durationMinutes)}</span> : null}
                 </p>
                 <p className="mt-1 font-extrabold leading-snug text-ink">
@@ -317,7 +318,7 @@ function Recommended({ items, s, quick }: { items: PublicEntry<'route'>[]; s: Ho
                 </p>
                 {r.data.description && <p className="mt-1 line-clamp-2 text-sm text-ink-soft">{r.data.description}</p>}
                 <span className="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-bold text-brand-700 group-hover:gap-2">
-                  {isBus(r) ? 'See tomorrow’s seats' : 'See live fares'} <ArrowRight className="h-4 w-4" aria-hidden />
+                  {isBus(r) ? tt('See tomorrow’s seats') : tt('See live fares')} <ArrowRight className="h-4 w-4" aria-hidden />
                 </span>
               </div>
             </button>
@@ -333,7 +334,7 @@ function Routes({ items: all, s, quick }: { items: PublicEntry<'route'>[]; s: Ho
   if (!items.length) return null;
   return (
     <Wrap>
-      <SectionTitle eyebrow={s.eyebrow} title={s.title || 'Popular flight routes'} subtitle={s.subtitle} />
+      <SectionTitle eyebrow={s.eyebrow} title={s.title || tt('Popular flight routes')} subtitle={s.subtitle} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((r) => (
           <button key={r.id} onClick={() => quick(r.data.origin, r.data.destination)} className="group flex items-center gap-4 overflow-hidden rounded-2xl border border-line bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
@@ -350,10 +351,10 @@ function Routes({ items: all, s, quick }: { items: PublicEntry<'route'>[]; s: Ho
               <p className="mt-2 flex items-center gap-1 text-xs text-ink-faint">
                 {r.data.durationMinutes ? (
                   <>
-                    <Clock className="h-3.5 w-3.5" /> ~{r.data.durationMinutes} min · Non-stop
+                    <Clock className="h-3.5 w-3.5" /> {tx('~{0} min · Non-stop', r.data.durationMinutes)}
                   </>
                 ) : (
-                  r.data.description || 'See live seats and fares'
+                  r.data.description || tt('See live seats and fares')
                 )}
               </p>
             </div>
@@ -374,7 +375,7 @@ function BusRoutes({ items, s }: { items: PublicEntry<'route'>[]; s: HomeSection
   if (!routes.length) return null;
   return (
     <Wrap>
-      <SectionTitle eyebrow={s.eyebrow} title={s.title || 'Popular bus routes'} subtitle={s.subtitle} />
+      <SectionTitle eyebrow={s.eyebrow} title={s.title || tt('Popular bus routes')} subtitle={s.subtitle} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {routes.map(({ r, from, to }) => (
           <button key={r.id} onClick={() => go(r.data.origin, r.data.destination)} className="group flex items-center gap-4 overflow-hidden rounded-2xl border border-line bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
@@ -393,10 +394,10 @@ function BusRoutes({ items, s }: { items: PublicEntry<'route'>[]; s: HomeSection
               <p className="mt-2 flex items-center gap-1 text-xs text-ink-faint">
                 {r.data.durationMinutes ? (
                   <>
-                    <Clock className="h-3.5 w-3.5" aria-hidden /> ~{fmtDuration(r.data.durationMinutes)} by road
+                    <Clock className="h-3.5 w-3.5" aria-hidden /> {tx('~{0} by road', fmtDuration(r.data.durationMinutes))}
                   </>
                 ) : (
-                  r.data.description || 'See tomorrow’s seats and fares'
+                  r.data.description || tt('See tomorrow’s seats and fares')
                 )}
               </p>
             </div>
@@ -416,11 +417,11 @@ function Destinations({ items, s, quick }: { items: PublicEntry<'destination'>[]
     <Wrap className="mt-20">
       <SectionTitle
         eyebrow={s.eyebrow}
-        title={s.title || 'Popular destinations'}
+        title={s.title || tt('Popular destinations')}
         subtitle={s.subtitle}
         action={
           <Link to="/destinations" className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
-            All destinations <ArrowRight className="h-4 w-4" />
+            {tt('All destinations')} <ArrowRight className="h-4 w-4" />
           </Link>
         }
       />
@@ -442,13 +443,13 @@ function Destinations({ items, s, quick }: { items: PublicEntry<'destination'>[]
                 {d.data.description && <p className="mt-0.5 line-clamp-2 text-sm text-white/85">{d.data.description}</p>}
                 {d.slug ? (
                   <p className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-marigold-200">
-                    Explore {d.title} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    {tx('Explore {0}', d.title)} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </p>
                 ) : (
                   code &&
                   code !== 'KTM' && (
                     <p className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-marigold-200">
-                      Flights from Kathmandu <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                      {tt('Flights from Kathmandu')} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                     </p>
                   )
                 )}
@@ -482,7 +483,7 @@ function HowItWorks({ s }: { s: HomeSection }) {
   return (
     <section className="mt-20 bg-white py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <SectionTitle eyebrow={s.eyebrow} title={s.title || 'How booking works'} className="text-center [&>div]:mx-auto" />
+        <SectionTitle eyebrow={s.eyebrow} title={s.title || tt('How booking works')} className="text-center [&>div]:mx-auto" />
         <ol className="grid gap-4 md:grid-cols-3">
           {[
             { Icon: Search, t: 'Search', s: 'Pick your route, dates and travellers. We fetch live seats from the airline.' },
@@ -516,7 +517,7 @@ export function ArticleCard({ a, onFlights }: { a: PublicEntry<'article'>; onFli
         ) : (
           <DestinationArt d={artFor(a.title, code)} className="h-40 w-full transition-transform duration-500 group-hover:scale-105" />
         )}
-        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-ink">{blog ? 'Blog' : a.data.category}</span>
+        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-ink">{blog ? tt('Blog') : a.data.category}</span>
       </Link>
       <div className="flex flex-1 flex-col p-5">
         {code && <p className="text-xs font-semibold text-ink-faint">{cityOf(code)}</p>}
@@ -526,11 +527,11 @@ export function ArticleCard({ a, onFlights }: { a: PublicEntry<'article'>; onFli
         {a.data.excerpt && <p className="mt-1.5 text-sm text-ink-soft">{a.data.excerpt}</p>}
         <div className="mt-auto flex items-center gap-4 pt-4">
           <Link to={href} className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
-            Read more <ArrowRight className="h-4 w-4" />
+            {tt('Read more')} <ArrowRight className="h-4 w-4" />
           </Link>
           {code && onFlights && code !== 'KTM' && (
             <button onClick={() => onFlights(code)} className="-my-2 inline-flex min-h-10 items-center text-sm font-semibold text-ink-soft hover:text-brand-700">
-              Find flights
+              {tt('Find flights')}
             </button>
           )}
         </div>
@@ -545,11 +546,11 @@ function Inspiration({ items, s, quick }: { items: PublicEntry<'article'>[]; s: 
     <Wrap className="mt-20">
       <SectionTitle
         eyebrow={s.eyebrow}
-        title={s.title || 'Travel inspiration'}
+        title={s.title || tt('Travel inspiration')}
         subtitle={s.subtitle}
         action={
           <Link to="/inspiration" className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
-            All stories <ArrowRight className="h-4 w-4" />
+            {tt('All stories')} <ArrowRight className="h-4 w-4" />
           </Link>
         }
       />
@@ -568,10 +569,10 @@ function WhyChoose({ items, s, body }: { items: PublicEntry<'feature'>[]; s: Hom
         <div className="grid gap-10 p-8 sm:p-12 lg:grid-cols-[1fr_1.3fr]">
           <div>
             {s.eyebrow && <p className="text-xs font-bold uppercase tracking-[0.18em] text-marigold-300">{s.eyebrow}</p>}
-            <h2 className="mt-2 text-3xl font-extrabold leading-tight">{s.title || 'Why choose YatraHyve'}</h2>
+            <h2 className="mt-2 text-3xl font-extrabold leading-tight">{s.title || tt('Why choose YatraHyve')}</h2>
             {body && <p className="mt-3 text-brand-200">{body}</p>}
             <Link to="/manage" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-brand-800 hover:bg-marigold-100">
-              Manage a booking <ArrowRight className="h-4 w-4" />
+              {tt('Manage a booking')} <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -596,13 +597,13 @@ function Support({ s }: { s: HomeSection }) {
       <div className="grid gap-6 rounded-[32px] border border-line bg-white p-8 sm:p-10 lg:grid-cols-[1.2fr_1fr_1fr_1fr] lg:items-center">
         <div>
           {s.eyebrow && <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">{s.eyebrow}</p>}
-          <h2 className="mt-1 text-2xl font-extrabold text-ink">{s.title || 'Customer support'}</h2>
+          <h2 className="mt-1 text-2xl font-extrabold text-ink">{s.title || tt('Customer support')}</h2>
         </div>
         {c.phoneDisplay ? (
           <a href={c.phoneHref || undefined} className="flex items-center gap-3 rounded-2xl bg-cloud p-4 ring-1 ring-line hover:ring-brand-300">
             <Phone className="h-6 w-6 text-brand-700" />
             <span>
-              <span className="block text-xs text-ink-faint">Call {c.hours}</span>
+              <span className="block text-xs text-ink-faint">{tx('Call {0}', c.hours)}</span>
               <span className="font-bold text-ink">{c.phoneDisplay}</span>
             </span>
           </a>
@@ -611,7 +612,7 @@ function Support({ s }: { s: HomeSection }) {
           <a href={`mailto:${c.email}`} className="flex items-center gap-3 rounded-2xl bg-cloud p-4 ring-1 ring-line hover:ring-brand-300">
             <Mail className="h-6 w-6 text-brand-700" />
             <span className="min-w-0">
-              <span className="block text-xs text-ink-faint">Email us</span>
+              <span className="block text-xs text-ink-faint">{tt('Email us')}</span>
               <span className="block truncate font-bold text-ink">{c.email}</span>
             </span>
           </a>
@@ -619,8 +620,8 @@ function Support({ s }: { s: HomeSection }) {
         <Link to="/help" className="flex items-center gap-3 rounded-2xl bg-cloud p-4 ring-1 ring-line hover:ring-brand-300">
           <MessageCircle className="h-6 w-6 text-brand-700" />
           <span>
-            <span className="block text-xs text-ink-faint">Self-service</span>
-            <span className="font-bold text-ink">Help centre & FAQs</span>
+            <span className="block text-xs text-ink-faint">{tt('Self-service')}</span>
+            <span className="font-bold text-ink">{tt('Help centre & FAQs')}</span>
           </span>
         </Link>
       </div>
@@ -662,7 +663,7 @@ export function HomePage() {
       {error && (
         <>
           <Trust />
-          <Support s={{ key: 'support', enabled: true, eyebrow: 'Customer support', title: 'We’re here before, during and after your flight.' }} />
+          <Support s={{ key: 'support', enabled: true, eyebrow: tt('Customer support'), title: tt('We’re here before, during and after your flight.') }} />
         </>
       )}
       {hp?.layout.sections.map(render)}
@@ -675,16 +676,16 @@ const PRODUCT_KEY = 'yatrahyve.home-product';
 
 function ProductTabs({ value, onChange, bus, esim, intl, hotel, insurance, rental }: { value: Product; onChange: (v: Product) => void; bus: boolean; esim: boolean; intl: boolean; hotel: boolean; insurance: boolean; rental: boolean }) {
   const tabs: { v: Product; label: string; Icon: typeof Plane }[] = [
-    { v: 'flight', label: intl ? 'Flights in Nepal' : 'Flights', Icon: Plane },
-    ...(intl ? [{ v: 'intl' as const, label: 'International', Icon: Globe2 }] : []),
-    ...(hotel ? [{ v: 'hotel' as const, label: 'Hotels', Icon: BedDouble }] : []),
-    ...(bus ? [{ v: 'bus' as const, label: 'Buses', Icon: Bus }] : []),
-    ...(rental ? [{ v: 'rental' as const, label: 'Car with driver', Icon: Car }] : []),
-    ...(esim ? [{ v: 'esim' as const, label: 'Travel eSIM', Icon: Smartphone }] : []),
-    ...(insurance ? [{ v: 'insurance' as const, label: 'Insurance', Icon: ShieldCheck }] : []),
+    { v: 'flight', label: intl ? tt('Flights in Nepal') : tt('Flights'), Icon: Plane },
+    ...(intl ? [{ v: 'intl' as const, label: tt('International'), Icon: Globe2 }] : []),
+    ...(hotel ? [{ v: 'hotel' as const, label: tt('Hotels'), Icon: BedDouble }] : []),
+    ...(bus ? [{ v: 'bus' as const, label: tt('Buses'), Icon: Bus }] : []),
+    ...(rental ? [{ v: 'rental' as const, label: tt('Car with driver'), Icon: Car }] : []),
+    ...(esim ? [{ v: 'esim' as const, label: tt('Travel eSIM'), Icon: Smartphone }] : []),
+    ...(insurance ? [{ v: 'insurance' as const, label: tt('Insurance'), Icon: ShieldCheck }] : []),
   ];
   return (
-    <div role="radiogroup" aria-label="What are you booking?" onKeyDown={onRadioGroupKeys} className="mb-3 inline-flex max-w-full flex-wrap rounded-full bg-white/10 p-1 ring-1 ring-white/20 backdrop-blur">
+    <div role="radiogroup" aria-label={tt('What are you booking?')} onKeyDown={onRadioGroupKeys} className="mb-3 inline-flex max-w-full flex-wrap rounded-full bg-white/10 p-1 ring-1 ring-white/20 backdrop-blur">
       {tabs.map(({ v, label, Icon }) => (
         <button
           key={v}

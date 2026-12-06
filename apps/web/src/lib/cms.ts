@@ -3,6 +3,7 @@ import type { ArticleFormat, FaqCategory, FooterData, PublicDestinationPage, Pub
 import { STATIC_PAGE_SEO, fullTitle } from '@yatrahyve/shared';
 import { isDemo } from './mode';
 
+import { currentLocale, languages, localePath, pathInLocale, tt } from './i18n';
 /**
  * Website content from the YatraHyve CMS (/api/cms). Only published content is
  * served, unless this browser holds a CMS preview session. Flight data never
@@ -22,7 +23,10 @@ async function cmsGet<T>(path: string): Promise<T> {
   }
   let res: Response;
   try {
-    res = await fetch(`/api/cms${path}`, { credentials: 'include' });
+    // 7.1: published content in the page's language (English where it has no translation). A query parameter, not a
+    // header, so each language is cached under its own URL.
+    const lang = currentLocale();
+    res = await fetch(`/api/cms${path}${lang === 'en' ? '' : `${path.includes('?') ? '&' : '?'}lang=${lang}`}`, { credentials: 'include' });
   } catch {
     throw new CmsError(0, 'We could not reach YatraHyve.');
   }
@@ -134,6 +138,23 @@ function setMeta(attr: 'name' | 'property', key: string, value: string | null) {
   el.content = value;
 }
 
+/** 7.1: the page in each language the site offers (hreflang), English as x-default. None for pages kept out of search. */
+function setAlternates(canonical: string | null) {
+  document.head.querySelectorAll('link[data-seo-alt]').forEach((el) => el.remove());
+  if (!canonical || languages.length < 2) return;
+  const url = new URL(canonical);
+  if (url.origin !== window.location.origin) return;
+  const at = (code: (typeof languages)[number]['code']) => new URL(pathInLocale(code, { pathname: url.pathname, search: '', hash: '' }), url.origin).toString();
+  for (const [hreflang, href] of [...languages.map((l) => [l.code, at(l.code)] as const), ['x-default', at('en')] as const]) {
+    const el = document.createElement('link');
+    el.rel = 'alternate';
+    el.hreflang = hreflang;
+    el.href = href;
+    el.dataset.seoAlt = '';
+    document.head.appendChild(el);
+  }
+}
+
 function setCanonical(href: string | null) {
   let el = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!href) return el?.remove();
@@ -161,7 +182,8 @@ export function useSeo(seo: SeoInput | null) {
     const title = fullTitle(seo.title, s);
     document.title = title;
     const desc = seo.description || s?.defaultDescription || null;
-    const canonical = new URL(seo.canonical || window.location.pathname, window.location.origin).toString();
+    // The canonical is this language's page; a CMS canonical path is put in the current language too.
+    const canonical = new URL(seo.canonical ? localePath(seo.canonical) : window.location.pathname, window.location.origin).toString();
     setMeta('name', 'description', desc);
     setMeta('property', 'og:title', seo.ogTitle || title);
     setMeta('property', 'og:description', seo.ogDescription || desc);
@@ -175,6 +197,7 @@ export function useSeo(seo: SeoInput | null) {
     const robots = [seo.index === false || !open ? 'noindex' : 'index', seo.follow === false || !open ? 'nofollow' : 'follow'].join(', ');
     setMeta('name', 'robots', robots === 'index, follow' ? null : robots);
     setCanonical(canonical);
+    setAlternates(robots.startsWith('noindex') ? null : canonical);
     // Structured data from the server describes the page it served, not the one shown now.
     if (window.location.pathname !== servedPath) document.head.querySelectorAll('script[data-seo-ld]').forEach((el) => el.remove());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,7 +207,8 @@ export function useSeo(seo: SeoInput | null) {
 /** A fixed page's SEO from the table the server shares (4.4). */
 export const staticSeo = (path: keyof typeof STATIC_PAGE_SEO | string) => {
   const p = STATIC_PAGE_SEO[path];
-  return p ? { title: p.title, description: p.description ?? null, index: p.index !== false } : null;
+  // Titles and descriptions come from a shared table; the catalogue translates them (extract.ts lists them).
+  return p ? { title: p.title ? tt(p.title) : p.title, description: p.description ? tt(p.description) : null, index: p.index !== false } : null;
 };
 
 /** Map an entry's CMS SEO fields onto useSeo input. */

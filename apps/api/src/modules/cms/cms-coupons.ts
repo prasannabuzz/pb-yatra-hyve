@@ -1,3 +1,4 @@
+import { localised } from './cms-translations';
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   DISCOUNT_TERMS,
@@ -169,22 +170,24 @@ export interface LiveOffer extends PublicOffer {
  */
 export async function liveOffers(now = new Date()): Promise<Map<string, LiveOffer>> {
   const rows = await db()
-    .select({ c: schema.coupons, data: schema.cmsEntries.publishedData, order: schema.cmsEntries.displayOrder })
+    .select({ c: schema.coupons, data: schema.cmsEntries.publishedData, translations: schema.cmsEntries.publishedTranslations, order: schema.cmsEntries.displayOrder })
     .from(schema.coupons)
     .leftJoin(schema.cmsEntries, and(eq(schema.cmsEntries.id, schema.coupons.cmsEntryId), isNull(schema.cmsEntries.deletedAt)))
     .where(eq(schema.coupons.status, 'ACTIVE'));
   const open = rows.filter((r) => inWindow(r.c, now));
   const usage = await usageOf(open.map((r) => r.c.id));
   const out = new Map<string, LiveOffer>();
-  for (const { c, data, order } of open) {
+  for (const { c, data, translations, order } of open) {
     const u = usage.get(c.id)!;
     if (c.maxUses != null && u.reserved + u.redeemed >= c.maxUses) continue;
     if (c.budget != null && u.discountGiven + u.discountReserved >= c.budget) continue;
     const t = toTerms(c);
+    // 7.1: the offer's name and description in the reader's language when the coupon's entry is translated.
+    const text = data ? localised(t.name, data as Record<string, any>, translations) : null;
     out.set(c.code, {
       code: t.code,
-      name: t.name,
-      description: t.description ?? '',
+      name: text?.title ?? t.name,
+      description: (text?.data?.description as string | undefined) || t.description || '',
       calc: t.calc,
       value: t.value,
       maxDiscount: t.maxDiscount,

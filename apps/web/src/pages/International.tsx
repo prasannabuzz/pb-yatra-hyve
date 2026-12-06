@@ -11,6 +11,7 @@ import { useApp } from '../lib/app-context';
 import { fmtDate, newIdempotencyKey, npr } from '../lib/format';
 import { useSeo } from '../lib/cms';
 
+import { dateLocale, tt, tx } from '../lib/i18n';
 /** International flights on the consumer site (6.3): results, checkout with passports, and the booked itinerary. */
 
 const dayShift = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -39,7 +40,7 @@ export function SliceView({ s, label, open: initiallyOpen = false }: { s: IntlSl
           </div>
           <p className={cx('text-xs font-semibold', s.stops ? 'text-marigold-700' : 'text-emerald-700')}>
             {stopsLabel(s.stops)}
-            {s.stops ? ` · ${s.layovers.map((l) => l.airport).join(', ')}` : ''}
+            {s.stops ? tt(' · {0}', s.layovers.map((l) => l.airport).join(', ')) : ''}
           </p>
         </div>
         <div>
@@ -50,7 +51,7 @@ export function SliceView({ s, label, open: initiallyOpen = false }: { s: IntlSl
           <p className="text-xs font-semibold text-ink-soft">{s.destination}</p>
         </div>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-700">
-          Details <ChevronDown className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden />
+          {tt('Details')} <ChevronDown className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
       </div>
       {open && (
@@ -60,21 +61,20 @@ export function SliceView({ s, label, open: initiallyOpen = false }: { s: IntlSl
               <div className="rounded-xl bg-cloud p-3 text-sm ring-1 ring-line">
                 <p className="font-bold text-ink">
                   {g.departureTime} {g.origin} → {g.arrivalTime} {g.destination}
-                  {dayShift(g.departureDate, g.arrivalDate) > 0 && <span className="ml-1 text-xs text-rhodo-600">(arrives {fmtDate(g.arrivalDate)})</span>}
+                  {dayShift(g.departureDate, g.arrivalDate) > 0 && <span className="ml-1 text-xs text-rhodo-600">{tx('(arrives {0})', fmtDate(g.arrivalDate))}</span>}
                 </p>
                 <p className="text-ink-soft">
-                  {fmtDate(g.departureDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · {g.originName ?? g.origin} to {g.destinationName ?? g.destination}
+                  {tx('{0} · {1} to {2}', fmtDate(g.departureDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), g.originName ?? g.origin, g.destinationName ?? g.destination)}
                 </p>
                 <p className="text-xs text-ink-faint">
                   {g.marketingCarrierName} {g.flightNumber} · {formatDuration(g.durationMinutes)} · {CABIN_LABELS[g.cabin]}
-                  {g.aircraft ? ` · ${g.aircraft}` : ''}
-                  {g.operatingCarrierName ? ` · Operated by ${g.operatingCarrierName}` : ''}
+                  {g.aircraft ? tt(' · {0}', g.aircraft) : ''}
+                  {g.operatingCarrierName ? tt(' · Operated by {0}', g.operatingCarrierName) : ''}
                 </p>
               </div>
               {s.layovers[i] && (
                 <p className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-marigold-700">
-                  <Clock className="h-3.5 w-3.5" aria-hidden /> {formatDuration(s.layovers[i].minutes)} connection in {s.layovers[i].airport}
-                  {s.layovers[i].changeOfAirport ? ' — change of airport' : ''}
+                  <Clock className="h-3.5 w-3.5" aria-hidden /> {tx('{0} connection in {1}{2}', formatDuration(s.layovers[i].minutes), s.layovers[i].airport, s.layovers[i].changeOfAirport ? tt(' — change of airport') : '')}
                 </p>
               )}
             </li>
@@ -92,14 +92,14 @@ export function FareRules({ baggage, conditions, className, level = 3 }: { bagga
     <div className={cx('grid gap-3 text-sm sm:grid-cols-2', className)}>
       <div>
         <H className="mb-1 flex items-center gap-1.5 font-bold text-ink">
-          <Luggage className="h-4 w-4 text-brand-600" aria-hidden /> Baggage per traveller
+          <Luggage className="h-4 w-4 text-brand-600" aria-hidden /> {tt('Baggage per traveller')}
         </H>
-        <p className="text-ink-soft">Cabin: {baggage.cabin ?? 'not included'}</p>
-        <p className="text-ink-soft">Checked: {baggage.checked ?? 'not included'}</p>
+        <p className="text-ink-soft">{tx('Cabin: {0}', baggage.cabin ?? tt('not included'))}</p>
+        <p className="text-ink-soft">{tx('Checked: {0}', baggage.checked ?? tt('not included'))}</p>
       </div>
       <div>
         <H className="mb-1 flex items-center gap-1.5 font-bold text-ink">
-          <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> Fare rules
+          <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> {tt('Fare rules')}
         </H>
         <ul className="space-y-1 text-ink-soft">
           {conditions.summary.map((l) => (
@@ -123,25 +123,25 @@ function OfferCard({ o, onChoose }: { o: IntlOfferView; onChoose: () => void }) 
           <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
             {o.validatingCarrierName}
             <span className="rounded-md bg-mist px-1.5 py-0.5 text-[11px] font-bold text-ink-soft">{o.fareBrand}</span>
-            {o.testInventory && <span className="rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700">Test</span>}
-            {o.conditions.refundable && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">Refundable</span>}
+            {o.testInventory && <span className="rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700">{tt('Test')}</span>}
+            {o.conditions.refundable && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">{tt('Refundable')}</span>}
           </p>
           {o.slices.map((s, i) => (
-            <SliceView key={i} s={s} label={o.slices.length > 1 ? (i === 0 ? 'Depart' : 'Return') : undefined} />
+            <SliceView key={i} s={s} label={o.slices.length > 1 ? (i === 0 ? tt('Depart') : tt('Return')) : undefined} />
           ))}
           <button type="button" onClick={() => setRules((r) => !r)} aria-expanded={rules} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-700">
-            <Briefcase className="h-4 w-4" aria-hidden /> Baggage and fare rules <ChevronDown className={cx('h-4 w-4 transition-transform', rules && 'rotate-180')} aria-hidden />
+            <Briefcase className="h-4 w-4" aria-hidden /> {tt('Baggage and fare rules')} <ChevronDown className={cx('h-4 w-4 transition-transform', rules && 'rotate-180')} aria-hidden />
           </button>
           {rules && <FareRules baggage={o.baggage} conditions={o.conditions} className="rounded-xl bg-cloud p-3 ring-1 ring-line" />}
         </div>
         <div className="flex w-full flex-row items-center justify-between gap-3 border-t border-line pt-3 sm:w-44 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
           <div className="sm:text-right">
             <p className="text-2xl font-extrabold text-ink">{npr(o.price)}</p>
-            <p className="text-xs text-ink-faint">{o.breakdown.reduce((n, b) => n + b.count, 0) > 1 ? `${npr(o.pricePerAdult)} per adult · ` : ''}taxes included</p>
-            {o.seatsLeft !== null && o.seatsLeft <= 4 && <p className="text-xs font-bold text-rhodo-600">{o.seatsLeft} seats left at this price</p>}
+            <p className="text-xs text-ink-faint">{tx('{0}taxes included', o.breakdown.reduce((n, b) => n + b.count, 0) > 1 ? tt('{0} per adult · ', npr(o.pricePerAdult)) : '')}</p>
+            {o.seatsLeft !== null && o.seatsLeft <= 4 && <p className="text-xs font-bold text-rhodo-600">{tx('{0} seats left at this price', o.seatsLeft)}</p>}
           </div>
           <Button variant="accent" onClick={onChoose}>
-            Select
+            {tt('Select')}
           </Button>
         </div>
       </div>
@@ -163,7 +163,7 @@ export function IntlResultsPage() {
   const [sort, setSort] = useState<Sort>('price');
   const [direct, setDirect] = useState(false);
   const [refundable, setRefundable] = useState(false);
-  useSeo({ title: query ? `Flights ${query.origin} to ${query.destination}` : 'International flights', index: !query });
+  useSeo({ title: query ? tt('Flights {0} to {1}', query.origin, query.destination) : tt('International flights'), index: !query });
 
   useEffect(() => {
     if (!query) return;
@@ -189,8 +189,8 @@ export function IntlResultsPage() {
   if (meta && !available) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="info" title="International flights aren’t available right now">
-          Please check back soon.
+        <Alert tone="info" title={tt('International flights aren’t available right now')}>
+          {tt('Please check back soon.')}
         </Alert>
       </div>
     );
@@ -198,57 +198,56 @@ export function IntlResultsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{query ? `${query.origin} → ${query.destination}` : 'International flights'}</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{query ? tt('{0} → {1}', query.origin, query.destination) : tt('International flights')}</h1>
       {query && (
         <p className="mb-4 text-ink-soft">
-          {fmtDate(query.departureDate)}
-          {query.returnDate ? ` – ${fmtDate(query.returnDate)}` : ' · one way'} · {query.adults + query.children} traveller{query.adults + query.children > 1 ? 's' : ''} · {CABIN_LABELS[query.cabin]}
+          {tx('{0}{1} · {2} traveller{3} · {4}', fmtDate(query.departureDate), query.returnDate ? tt(' – {0}', fmtDate(query.returnDate)) : tt(' · one way'), query.adults + query.children, query.adults + query.children > 1 ? 's' : '', CABIN_LABELS[query.cabin])}
         </p>
       )}
       <IntlSearchForm initial={query} compact />
       {!query ? null : error ? (
-        <Alert tone="error" className="mt-6" title={error.code === 'PRODUCT_UNAVAILABLE' ? 'International flights aren’t available right now' : 'We couldn’t search these flights'}>
+        <Alert tone="error" className="mt-6" title={error.code === 'PRODUCT_UNAVAILABLE' ? tt('International flights aren’t available right now') : tt('We couldn’t search these flights')}>
           {error.message}
         </Alert>
       ) : !data ? (
-        <div className="mt-6 space-y-4" aria-busy="true" aria-label="Searching flights">
+        <div className="mt-6 space-y-4" aria-busy="true" aria-label={tt('Searching flights')}>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-40 rounded-3xl" />
           ))}
         </div>
       ) : !data.offers.length ? (
         <div className="mt-6">
-          <EmptyState icon={<SearchX className="h-6 w-6" />} title="No flights for this search">
-            Try other dates or a nearby airport.
+          <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No flights for this search')}>
+            {tt('Try other dates or a nearby airport.')}
           </EmptyState>
         </div>
       ) : (
         <>
           {data.offers.some((o) => o.testInventory) && <IntlTestNote className="mt-5" />}
           {data.providerErrors.length > 0 && (
-            <Alert tone="warning" className="mt-4" title="Some results may be missing">
-              One of our suppliers didn’t answer. The flights below are still bookable.
+            <Alert tone="warning" className="mt-4" title={tt('Some results may be missing')}>
+              {tt('One of our suppliers didn’t answer. The flights below are still bookable.')}
             </Alert>
           )}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-ink-soft">
-              <b className="text-ink">{list.length}</b> option{list.length === 1 ? '' : 's'} · total price for all travellers
+              {tx('{0} option{1} · total price for all travellers', <b className="text-ink">{list.length}</b>, list.length === 1 ? '' : 's')}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Checkbox checked={direct} onChange={setDirect}>
-                Direct only
+                {tt('Direct only')}
               </Checkbox>
               <Checkbox checked={refundable} onChange={setRefundable}>
-                Refundable
+                {tt('Refundable')}
               </Checkbox>
-              <Segmented size="sm" label="Sort by" value={sort} onChange={setSort} options={[{ value: 'price', label: 'Cheapest' }, { value: 'duration', label: 'Fastest' }, { value: 'departure', label: 'Earliest' }]} />
+              <Segmented size="sm" label={tt('Sort by')} value={sort} onChange={setSort} options={[{ value: 'price', label: tt('Cheapest') }, { value: 'duration', label: tt('Fastest') }, { value: 'departure', label: tt('Earliest') }]} />
             </div>
           </div>
           <div className="mt-4 space-y-4">
             {list.map((o) => (
               <OfferCard key={o.offerId} o={o} onChoose={() => navigate(`/international/checkout?${new URLSearchParams({ offer: o.offerId, back: intlQueryString(query) })}`)} />
             ))}
-            {!list.length && <p className="text-sm text-ink-soft">No option matches these filters.</p>}
+            {!list.length && <p className="text-sm text-ink-soft">{tt('No option matches these filters.')}</p>}
           </div>
         </>
       )}
@@ -288,7 +287,7 @@ export function IntlCheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [coupon, setCoupon] = useState<CouponCheck | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
-  useSeo({ title: 'Travellers and passports', index: false });
+  useSeo({ title: tt('Travellers and passports'), index: false });
 
   useEffect(() => {
     if (!offerId) return;
@@ -310,7 +309,7 @@ export function IntlCheckoutPage() {
   if (loadError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="This flight is no longer available" action={<Link to={backTo} className="font-semibold underline">Search again</Link>}>
+        <Alert tone="error" title={tt('This flight is no longer available')} action={<Link to={backTo} className="font-semibold underline">{tt('Search again')}</Link>}>
           {loadError.message}
         </Alert>
       </div>
@@ -319,7 +318,7 @@ export function IntlCheckoutPage() {
   if (!check) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" aria-busy="true">
-        <p className="mb-3 text-sm text-ink-soft">Checking the fare with the airline…</p>
+        <p className="mb-3 text-sm text-ink-soft">{tt('Checking the fare with the airline…')}</p>
         <Skeleton className="h-80 rounded-3xl" />
       </div>
     );
@@ -396,17 +395,17 @@ export function IntlCheckoutPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Other flights
+        <ArrowLeft className="h-4 w-4" /> {tt('Other flights')}
       </Link>
-      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">Who’s travelling?</h1>
+      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">{tt('Who’s travelling?')}</h1>
       {o.testInventory && <IntlTestNote className="mb-4" />}
       {check.priceChanged && (
-        <Alert tone="warning" className="mb-4" title="The airline changed the fare">
-          It was {npr(check.previousPrice)} when you searched; it’s now <b>{npr(o.price)}</b>. Nothing has been charged.
+        <Alert tone="warning" className="mb-4" title={tt('The airline changed the fare')}>
+          {tx('It was {0} when you searched; it’s now {1}. Nothing has been charged.', npr(check.previousPrice), <b>{npr(o.price)}</b>)}
         </Alert>
       )}
       {error && (
-        <Alert tone="error" className="mb-4" title={error.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : 'Please check the details'}>
+        <Alert tone="error" className="mb-4" title={error.code === 'COUPON_NOT_VALID' ? tt('Your promo code can’t be used') : tt('Please check the details')}>
           {error.message}
         </Alert>
       )}
@@ -418,46 +417,46 @@ export function IntlCheckoutPage() {
             return (
               <Card as="section" key={i} className="p-5 sm:p-6">
                 <h2 className="mb-1 flex items-center gap-2 font-bold text-ink">
-                  <UserRound className="h-5 w-5 text-brand-600" /> Traveller {i + 1} · {p.paxType === 'ADULT' ? 'Adult' : 'Child (2–11)'}
+                  <UserRound className="h-5 w-5 text-brand-600" /> {tx('Traveller {0} · {1}', i + 1, p.paxType === 'ADULT' ? tt('Adult') : tt('Child (2–11)'))}
                 </h2>
-                <p className="mb-4 text-sm text-ink-soft">Exactly as in the passport. The airline checks names letter by letter.</p>
+                <p className="mb-4 text-sm text-ink-soft">{tt('Exactly as in the passport. The airline checks names letter by letter.')}</p>
                 <div className="grid gap-4 sm:grid-cols-[110px_1fr_1fr]">
-                  <Field label="Title" htmlFor={k('title')}>
+                  <Field label={tt('Title')} htmlFor={k('title')}>
                     <Select id={k('title')} value={p.title} onChange={(e) => update(i, { title: e.target.value, gender: ['Mrs', 'Ms', 'Miss'].includes(e.target.value) ? 'FEMALE' : 'MALE' })}>
                       {TITLES[p.paxType].map((t) => (
                         <option key={t}>{t}</option>
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Given names" htmlFor={k('firstName')} error={errors[k('firstName')]}>
+                  <Field label={tt('Given names')} htmlFor={k('firstName')} error={errors[k('firstName')]}>
                     <Input id={k('firstName')} autoComplete={i === 0 ? 'given-name' : 'off'} value={p.firstName} {...inv('firstName')} onChange={(e) => update(i, { firstName: e.target.value })} />
                   </Field>
-                  <Field label="Surname" htmlFor={k('lastName')} error={errors[k('lastName')]}>
+                  <Field label={tt('Surname')} htmlFor={k('lastName')} error={errors[k('lastName')]}>
                     <Input id={k('lastName')} autoComplete={i === 0 ? 'family-name' : 'off'} value={p.lastName} {...inv('lastName')} onChange={(e) => update(i, { lastName: e.target.value })} />
                   </Field>
                 </div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                  <Field label="Gender" htmlFor={k('gender')}>
+                  <Field label={tt('Gender')} htmlFor={k('gender')}>
                     <Select id={k('gender')} value={p.gender} onChange={(e) => update(i, { gender: e.target.value as 'MALE' | 'FEMALE' })}>
-                      <option value="MALE">Male</option>
-                      <option value="FEMALE">Female</option>
+                      <option value="MALE">{tt('Male')}</option>
+                      <option value="FEMALE">{tt('Female')}</option>
                     </Select>
                   </Field>
-                  <Field label="Date of birth" htmlFor={k('dob')} error={errors[k('dob')]}>
+                  <Field label={tt('Date of birth')} htmlFor={k('dob')} error={errors[k('dob')]}>
                     <Input id={k('dob')} type="date" value={p.dateOfBirth} {...inv('dob')} onChange={(e) => update(i, { dateOfBirth: e.target.value })} />
                   </Field>
-                  <Field label="Nationality" htmlFor={k('nationality')} error={errors[k('nationality')]} hint="2-letter code">
+                  <Field label={tt('Nationality')} htmlFor={k('nationality')} error={errors[k('nationality')]} hint={tt('2-letter code')}>
                     <Input id={k('nationality')} maxLength={2} className="uppercase" value={p.nationality} {...inv('nationality')} onChange={(e) => update(i, { nationality: e.target.value })} />
                   </Field>
                 </div>
                 <div className="mt-4 grid gap-4 rounded-2xl bg-cloud p-4 ring-1 ring-line sm:grid-cols-3">
-                  <Field label="Passport number" htmlFor={k('passport')} error={errors[k('passport')]}>
+                  <Field label={tt('Passport number')} htmlFor={k('passport')} error={errors[k('passport')]}>
                     <Input id={k('passport')} autoComplete="off" className="uppercase" value={p.document.number} {...inv('passport')} onChange={(e) => update(i, { document: { ...p.document, number: e.target.value } })} />
                   </Field>
-                  <Field label="Issuing country" htmlFor={k('country')} error={errors[k('country')]} hint="2-letter code">
+                  <Field label={tt('Issuing country')} htmlFor={k('country')} error={errors[k('country')]} hint={tt('2-letter code')}>
                     <Input id={k('country')} maxLength={2} className="uppercase" value={p.document.country} {...inv('country')} onChange={(e) => update(i, { document: { ...p.document, country: e.target.value } })} />
                   </Field>
-                  <Field label="Expiry date" htmlFor={k('expiry')} error={errors[k('expiry')]} hint="Valid 6 months after you return">
+                  <Field label={tt('Expiry date')} htmlFor={k('expiry')} error={errors[k('expiry')]} hint={tt('Valid 6 months after you return')}>
                     <Input id={k('expiry')} type="date" value={p.document.expiry} {...inv('expiry')} onChange={(e) => update(i, { document: { ...p.document, expiry: e.target.value } })} />
                   </Field>
                 </div>
@@ -466,16 +465,16 @@ export function IntlCheckoutPage() {
           })}
 
           <Card as="section" className="p-5 sm:p-6">
-            <h2 className="font-bold text-ink">Contact details</h2>
-            <p className="mb-5 text-sm text-ink-soft">We send the e-ticket and any schedule change here.</p>
+            <h2 className="font-bold text-ink">{tt('Contact details')}</h2>
+            <p className="mb-5 text-sm text-ink-soft">{tt('We send the e-ticket and any schedule change here.')}</p>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Full name" htmlFor="c-name" error={errors['c.name']}>
+              <Field label={tt('Full name')} htmlFor="c-name" error={errors['c.name']}>
                 <Input id="c-name" autoComplete="name" value={contact.name} invalid={!!errors['c.name']} aria-invalid={!!errors['c.name'] || undefined} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
               </Field>
-              <Field label="Email" htmlFor="c-email" error={errors['c.email']}>
+              <Field label={tt('Email')} htmlFor="c-email" error={errors['c.email']}>
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors['c.email']} aria-invalid={!!errors['c.email'] || undefined} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
-              <Field label="Mobile number" htmlFor="c-phone" error={errors['c.phone']}>
+              <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
                 <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
@@ -483,13 +482,13 @@ export function IntlCheckoutPage() {
 
           <Card className="space-y-4 p-5 sm:p-6">
             <Checkbox id="agree" checked={agree} onChange={(v) => (setAgree(v), setErrors({}))} invalid={!!errors.agree}>
-              The names and passports match the travel documents. I’ve read the fare rules, and I’m responsible for visas, transit visas and entry rules for every country on this trip.
+              {tt('The names and passports match the travel documents. I’ve read the fare rules, and I’m responsible for visas, transit visas and entry rules for every country on this trip.')}
             </Checkbox>
             {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
             <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-ink-faint">Next: we check the fare once more and hold the seats, then you pay {npr(payable)}.</p>
+              <p className="text-xs text-ink-faint">{tx('Next: we check the fare once more and hold the seats, then you pay {0}.', npr(payable))}</p>
               <Button type="submit" variant="accent" size="lg" loading={submitting} className="w-full sm:w-auto">
-                <Lock className="h-4 w-4" /> {submitting ? 'Holding your seats…' : 'Hold seats & pay'}
+                <Lock className="h-4 w-4" /> {submitting ? tt('Holding your seats…') : tt('Hold seats & pay')}
               </Button>
             </div>
           </Card>
@@ -504,7 +503,7 @@ export function IntlCheckoutPage() {
               {o.slices.map((s, i) => (
                 <div key={i} className="text-sm">
                   <p className="font-bold text-ink">
-                    {i === 0 ? 'Depart' : 'Return'} · {s.origin} → {s.destination}
+                    {i === 0 ? tt('Depart') : tt('Return')} · {s.origin} → {s.destination}
                   </p>
                   <p className="text-ink-soft">
                     {fmtDate(s.departureDate)} · {s.segments[0].departureTime} · {formatDuration(s.durationMinutes)} · {stopsLabel(s.stops)}
@@ -516,7 +515,7 @@ export function IntlCheckoutPage() {
               {o.breakdown.map((b) => (
                 <div key={b.paxType} className="flex justify-between">
                   <span>
-                    {b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
+                    {b.paxType === 'ADULT' ? tt('Adult') : tt('Child')} × {b.count}
                   </span>
                   <span className="tabular">{npr(b.totalPerPax * b.count)}</span>
                 </div>
@@ -524,20 +523,20 @@ export function IntlCheckoutPage() {
               {coupon && (
                 <div className="flex justify-between">
                   <span>
-                    Coupon <code className="font-mono font-bold text-ink">{coupon.code}</code>
+                    {tx('Coupon {0}', <code className="font-mono font-bold text-ink">{coupon.code}</code>)}
                   </span>
                   <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
                 </div>
               )}
             </div>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-              <span className="font-bold text-ink">Total</span>
+              <span className="font-bold text-ink">{tt('Total')}</span>
               <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
             </div>
             <PromoCodeBox className="mt-4" trip={{ intl: { offerId: o.offerId } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>
           <Card className="p-5">
-            <h2 className="mb-3 font-bold text-ink">Baggage and fare rules</h2>
+            <h2 className="mb-3 font-bold text-ink">{tt('Baggage and fare rules')}</h2>
             <FareRules baggage={o.baggage} conditions={o.conditions} className="sm:grid-cols-1" />
           </Card>
         </aside>
@@ -554,48 +553,48 @@ export function IntlBookingPanel({ b, f }: { b: BookingSummary; f: IntlFlightDet
     <Card as="section" className="p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <h2 className="flex items-center gap-2 font-bold text-ink">
-          <Plane className="h-5 w-5 text-brand-600" /> Itinerary
+          <Plane className="h-5 w-5 text-brand-600" /> {tt('Itinerary')}
         </h2>
         <p className="text-sm text-ink-soft">
           {f.validatingCarrierName} · {f.fareBrand} · {CABIN_LABELS[f.cabin]}
-          {f.testInventory && <span className="ml-2 rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">Test ticket · not valid for travel</span>}
+          {f.testInventory && <span className="ml-2 rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">{tt('Test ticket · not valid for travel')}</span>}
         </p>
       </div>
       <div className="space-y-4">
         {f.slices.map((s, i) => (
           <div key={i} className="rounded-2xl bg-cloud p-4 ring-1 ring-line">
             <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">
-              {i === 0 ? 'Departure' : 'Return'} · {fmtDate(s.departureDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              {i === 0 ? tt('Departure') : tt('Return')} · {fmtDate(s.departureDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             </p>
             <SliceView s={s} open />
           </div>
         ))}
       </div>
-      <p className="mt-2 text-xs text-ink-faint">Times are local at each airport.</p>
+      <p className="mt-2 text-xs text-ink-faint">{tt('Times are local at each airport.')}</p>
       {f.voidUntil && b.status === 'TICKETED' && Date.parse(f.voidUntil) > Date.now() && (
         <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200">
-          Free cancellation of the fare until {new Date(f.voidUntil).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} (our service fee is not refunded).
+          {tx('Free cancellation of the fare until {0} (our service fee is not refunded).', new Date(f.voidUntil).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}
         </p>
       )}
-      <h3 className="mb-2 mt-6 font-bold text-ink">Travellers</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Travellers')}</h3>
       <ul className="divide-y divide-line">
         {b.passengers.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
             <span className="flex items-center gap-2 font-semibold text-ink">
-              <UserRound className="h-4 w-4 text-ink-faint" /> {p.title} {p.firstName} {p.lastName} <span className="font-normal text-ink-faint">· {p.paxType === 'ADULT' ? 'Adult' : 'Child'}</span>
+              <UserRound className="h-4 w-4 text-ink-faint" /> {p.title} {p.firstName} {p.lastName} <span className="font-normal text-ink-faint">· {p.paxType === 'ADULT' ? tt('Adult') : tt('Child')}</span>
             </span>
             <span className="flex flex-wrap items-center gap-3">
               {p.document && (
                 <span className="text-xs text-ink-soft">
-                  Passport {p.document.country} ••••{p.document.last4}
+                  {tx('Passport {0} ••••{1}', p.document.country, p.document.last4)}
                 </span>
               )}
-              <span className={cx('font-mono text-xs', p.tickets.length ? 'text-emerald-700' : 'text-ink-faint')}>{p.tickets.length ? [...new Set(p.tickets.map((t) => t.ticketNumber ?? 'Issued'))].join(', ') : 'Not ticketed yet'}</span>
+              <span className={cx('font-mono text-xs', p.tickets.length ? 'text-emerald-700' : 'text-ink-faint')}>{p.tickets.length ? [...new Set(p.tickets.map((t) => t.ticketNumber ?? 'Issued'))].join(', ') : tt('Not ticketed yet')}</span>
             </span>
           </li>
         ))}
       </ul>
-      <h3 className="mb-2 mt-6 font-bold text-ink">Baggage and fare rules</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Baggage and fare rules')}</h3>
       <FareRules baggage={f.baggage} conditions={f.conditions} level={4} />
     </Card>
   );

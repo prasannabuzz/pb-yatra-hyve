@@ -6,6 +6,7 @@ import type { AgencyCustomerListItem } from '@yatrahyve/shared';
 import { dt, fileUrl, get, message } from '../api';
 import { Btn, ErrorNote, Field, Input, Loading, Select } from '../ui';
 
+import { tt, tx } from '../i18n';
 interface ListResponse {
   items: AgencyCustomerListItem[];
   total: number;
@@ -48,15 +49,15 @@ export function CustomersPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Customers</h1>
-          <p className="mt-1 max-w-2xl text-sm text-ink-soft">Your agency’s customers and the people they book for. They’re your records: YatraHyve doesn’t contact them or use them for marketing.</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tt('Customers')}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-ink-soft">{tt('Your agency’s customers and the people they book for. They’re your records: YatraHyve doesn’t contact them or use them for marketing.')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={fileUrl(`/customers/export.csv?${exportQuery}`)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-4 text-sm font-semibold text-ink hover:bg-mist">
-            <Download className="h-4 w-4" aria-hidden /> Export CSV
+            <Download className="h-4 w-4" aria-hidden /> {tt('Export CSV')}
           </a>
           <Link to="/customers/new" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800">
-            <Plus className="h-4 w-4" aria-hidden /> Add customer
+            <Plus className="h-4 w-4" aria-hidden /> {tt('Add customer')}
           </Link>
         </div>
       </div>
@@ -69,10 +70,10 @@ export function CustomersPage() {
           set({ q: text.trim() || null });
         }}
       >
-        <Field filter label="Search" hint="Name, email, phone, or a traveller’s name">
-          {(p) => <Input {...p} value={text} onChange={(e) => setText(e.target.value)} placeholder="Customer or traveller" />}
+        <Field filter label={tt('Search')} hint={tt('Name, email, phone, or a traveller’s name')}>
+          {(p) => <Input {...p} value={text} onChange={(e) => setText(e.target.value)} placeholder={tt('Customer or traveller')} />}
         </Field>
-        <Field filter label="Sort by">
+        <Field filter label={tt('Sort by')}>
           {(p) => (
             <Select {...p} value={params.get('sort') ?? 'recent'} onChange={(e) => set({ sort: e.target.value === 'recent' ? null : e.target.value })}>
               {SORTS.map(([v, l]) => (
@@ -85,7 +86,7 @@ export function CustomersPage() {
         </Field>
         <div className="flex items-end gap-2">
           <Btn type="submit" className="h-11">
-            <Search className="h-4 w-4" aria-hidden /> Search
+            <Search className="h-4 w-4" aria-hidden /> {tt('Search')}
           </Btn>
           {q && (
             <Btn
@@ -97,7 +98,7 @@ export function CustomersPage() {
                 set({ q: null });
               }}
             >
-              Clear
+              {tt('Clear')}
             </Btn>
           )}
         </div>
@@ -109,10 +110,10 @@ export function CustomersPage() {
       ) : data.items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-white p-8 text-center">
           <UsersRound className="mx-auto h-8 w-8 text-ink-faint" aria-hidden />
-          <p className="mt-2 font-semibold text-ink">{q ? 'No customers match this search.' : 'No customers yet.'}</p>
+          <p className="mt-2 font-semibold text-ink">{q ? tt('No customers match this search.') : tt('No customers yet.')}</p>
           {!q && (
             <p className="mt-1 text-sm text-ink-soft">
-              Add one here, or tick <span className="font-semibold">Save as a new customer</span> when you book.
+              {tx('Add one here, or tick {0} when you book.', <span className="font-semibold">{tt('Save as a new customer')}</span>)}
             </p>
           )}
         </div>
@@ -123,10 +124,9 @@ export function CustomersPage() {
               <li key={c.id}>
                 <Link to={`/customers/${c.id}`} className="block rounded-xl border border-line bg-white p-4 hover:border-brand-300">
                   <p className="font-semibold text-ink">{c.fullName}</p>
-                  <p className="truncate text-sm text-ink-soft">{[c.email, c.phone].filter(Boolean).join(' · ') || 'No contact details'}</p>
+                  <p className="truncate text-sm text-ink-soft">{[c.email, c.phone].filter(Boolean).join(' · ') || tt('No contact details')}</p>
                   <p className="mt-1 text-xs text-ink-faint">
-                    {c.travellers} traveller{c.travellers === 1 ? '' : 's'} · {c.bookings} booking{c.bookings === 1 ? '' : 's'}
-                    {c.lastBookedAt ? ` · last booked ${dt(c.lastBookedAt)}` : ''}
+                    {tx('{0} traveller{1} · {2} booking{3}{4}', c.travellers, c.travellers === 1 ? '' : 's', c.bookings, c.bookings === 1 ? '' : 's', c.lastBookedAt ? tt(' · last booked {0}', dt(c.lastBookedAt)) : '')}
                   </p>
                 </Link>
               </li>
@@ -136,11 +136,11 @@ export function CustomersPage() {
             <table className="w-full text-sm">
               <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                 <tr>
-                  <th scope="col" className="px-4 py-2.5">Customer</th>
-                  <th scope="col" className="px-4 py-2.5">Contact</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Travellers</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Bookings</th>
-                  <th scope="col" className="px-4 py-2.5">Last booked</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Customer')}</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Contact')}</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">{tt('Travellers')}</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">{tt('Bookings')}</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Last booked')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -157,7 +157,7 @@ export function CustomersPage() {
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{c.travellers}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{c.bookings}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-soft">{c.lastBookedAt ? dt(c.lastBookedAt) : 'Never'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-soft">{c.lastBookedAt ? dt(c.lastBookedAt) : tt('Never')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -166,14 +166,14 @@ export function CustomersPage() {
           {pages > 1 && (
             <div className="flex items-center justify-between text-sm">
               <p className="text-ink-soft">
-                Page {page} of {pages} · {data.total} customers
+                {tx('Page {0} of {1} · {2} customers', page, pages, data.total)}
               </p>
               <div className="flex gap-2">
                 <Btn variant="secondary" size="sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>
-                  Previous
+                  {tt('Previous')}
                 </Btn>
                 <Btn variant="secondary" size="sm" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>
-                  Next
+                  {tt('Next')}
                 </Btn>
               </div>
             </div>

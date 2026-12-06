@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { TranslationsPanel } from '../components/Translations';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, CornerDownRight, Eye, EyeOff, GripVertical, Plus, Save, Trash2 } from 'lucide-react';
 import { HOME_SECTION_KEYS, HOME_SECTION_LABELS, NAV_INTERNAL_ROUTES, type CmsType, type FooterData, type HomeSection, type NavItem } from '@yatrahyve/shared';
@@ -63,6 +64,7 @@ function Inner({ initial, title, subtitle, previewPath, extraAside, children }: 
         <div className="min-w-0 space-y-4">
           <ErrorNote msg={err} />
           {children({ data: draft.data, set: (d) => setDraft((x) => (x ? { ...x, data: d } : x)), disabled: !entry.canEdit })}
+          <TranslationsPanel title={draft.title} data={draft.data} value={draft.translations} onChange={(v) => setDraft((x) => (x ? { ...x, translations: v } : x))} disabled={!entry.canEdit} />
         </div>
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
           <WorkflowPanel entry={entry} dirty={dirty} onChange={accept} singleton previewPath={previewPath} beforeAction={async () => (dirty && entry.canEdit ? doSave() : null)} />

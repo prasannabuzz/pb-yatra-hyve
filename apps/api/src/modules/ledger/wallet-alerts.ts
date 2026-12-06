@@ -10,7 +10,9 @@ import { eq } from 'drizzle-orm';
 import { DEFAULT_WALLET_ALERTS, type WalletAlert, type WalletAlertSettings } from '@yatrahyve/shared';
 import { env } from '../../config/env';
 import { db, schema, type Db, type Tx } from '../../db/client';
-import { notify } from '../notifications/notification.service';
+import { notify, translatable } from '../notifications/notification.service';
+import { currentLocale } from '../../core/locale';
+import { st } from '../../core/i18n';
 import { walletPosition } from './wallet-position';
 
 const A = schema.agencyWalletAlerts;
@@ -45,16 +47,17 @@ export async function walletFigures(agencyId: string, d: Tx | Db = db()): Promis
   };
 }
 
+/** An alert's text, translatable (7.1): the portal shows it in the user's language, the email in the email's. */
+function alertText(kind: WalletAlert['kind'], f: WalletFigures, s: WalletAlertSettings): [string, ...(string | number)[]] {
+  return kind === 'LOW_BALANCE' ? ['Available funds are below {0}', npr(s.lowBalanceBelow ?? 0)] : ['{0}% of your credit limit is in use', f.creditUsedPercent ?? 0];
+}
+
 /** Which alerts the wallet is in now (shown in the portal whether or not the email has gone). */
 export function alertsFor(f: WalletFigures, s: WalletAlertSettings): WalletAlert[] {
-  const out: WalletAlert[] = [];
-  if (s.lowBalanceBelow != null && f.available < s.lowBalanceBelow) {
-    out.push({ kind: 'LOW_BALANCE', message: `Available funds are below ${npr(s.lowBalanceBelow)}` });
-  }
-  if (s.creditUsePercent != null && f.creditUsedPercent != null && f.creditUsedPercent >= s.creditUsePercent) {
-    out.push({ kind: 'CREDIT_USE', message: `${f.creditUsedPercent}% of your credit limit is in use` });
-  }
-  return out;
+  const kinds: WalletAlert['kind'][] = [];
+  if (s.lowBalanceBelow != null && f.available < s.lowBalanceBelow) kinds.push('LOW_BALANCE');
+  if (s.creditUsePercent != null && f.creditUsedPercent != null && f.creditUsedPercent >= s.creditUsePercent) kinds.push('CREDIT_USE');
+  return kinds.map((kind) => ({ kind, message: st(currentLocale(), ...alertText(kind, f, s)) }));
 }
 
 /** Email any alert the wallet has just crossed into; re-arm the ones it has left. Idempotent. */
@@ -86,7 +89,7 @@ export async function checkWalletAlerts(tx: Tx, agencyId: string): Promise<Walle
       vars: {
         agencyName: a.tradeName ?? a.legalName,
         agencyCode: a.code,
-        alert: alert.message,
+        alert: translatable(...alertText(alert.kind, f, s)),
         available: npr(f.available),
         balance: npr(f.balance),
         creditLimit: npr(f.creditLimit),

@@ -8,6 +8,7 @@ import { NEW_DATA, TypeForm, previewPath, slugPrefix, type Data } from '../compo
 import { VersionHistory, WorkflowPanel } from '../components/Workflow';
 import { CouponUsagePanel } from '../components/CouponForm';
 import { CampaignSendPanel } from '../components/CampaignForm';
+import { TranslationsPanel, type Translations } from '../components/Translations';
 import { Btn, ErrorNote, Field, Input, Loading, Notice, PageHeader, Panel, Select, Toggle } from '../components/ui';
 
 export const LIST_PATH = (t: CmsType) => (t === 'hero' || t === 'homepage' ? '/homepage' : `/content/${t}`);
@@ -20,9 +21,10 @@ interface Draft {
   endsAt: string;
   isActive: boolean;
   assignedTo: string | null;
+  translations: Translations;
 }
 
-const fromEntry = (e: Entry): Draft => ({ title: e.title, slug: e.slug, data: e.data, startsAt: toLocalInput(e.startsAt), endsAt: toLocalInput(e.endsAt), isActive: e.isActive, assignedTo: e.assignedTo });
+const fromEntry = (e: Entry): Draft => ({ title: e.title, slug: e.slug, data: e.data, translations: e.translations ?? {}, startsAt: toLocalInput(e.startsAt), endsAt: toLocalInput(e.endsAt), isActive: e.isActive, assignedTo: e.assignedTo });
 
 /** Hooks for an editor with unsaved-change tracking and save-before-action. */
 export function useEntryDraft(initial: Entry | null) {
@@ -48,6 +50,7 @@ export function useEntryDraft(initial: Entry | null) {
       title: draft.title,
       slug: CMS_SLUG_TYPES.includes(entry.type) ? draft.slug : undefined,
       data: draft.data,
+      translations: draft.translations,
       startsAt: fromLocalInput(draft.startsAt),
       endsAt: fromLocalInput(draft.endsAt),
       isActive: draft.isActive,
@@ -196,6 +199,8 @@ function Editor({ initial }: { initial: Entry }) {
               <TypeForm type={type} data={draft.data} set={(p) => set({ data: { ...draft.data, ...p } })} title={draft.title} slug={draft.slug} disabled={disabled} published={!!entry.publishedData} />
             </div>
           </Panel>
+          {/* Campaign emails go out in English for now (7.1). */}
+          {type !== 'campaign' && <TranslationsPanel title={draft.title} data={draft.data} value={draft.translations} onChange={(v) => set({ translations: v })} disabled={disabled} />}
         </div>
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
           <WorkflowPanel

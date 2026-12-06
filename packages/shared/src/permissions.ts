@@ -289,6 +289,8 @@ export interface SessionPrincipal {
   id: string;
   email: string;
   fullName: string;
+  /** The user's language (7.1); English when not set. */
+  language?: string;
   roles: { code: string; name: string }[];
   permissions: Permission[];
 }

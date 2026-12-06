@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cx } from '@yatrahyve/ui';
 
+import { dateLocale, tt } from '../lib/i18n';
 const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
@@ -9,7 +10,7 @@ function Month({ y, m, min, start, end, hover, onPick, onHover }: { y: number; m
   const first = new Date(Date.UTC(y, m, 1)).getUTCDay();
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const rangeEnd = end ?? hover;
-  const label = new Date(Date.UTC(y, m, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const label = new Date(Date.UTC(y, m, 1)).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return (
     <div className="w-full sm:w-[17rem]">
       <p className="mb-2 text-center text-sm font-bold text-ink">{label}</p>
@@ -38,7 +39,7 @@ function Month({ y, m, min, start, end, hover, onPick, onHover }: { y: number; m
               onClick={() => onPick(d)}
               onMouseEnter={() => onHover(d)}
               aria-pressed={isStart || isEnd}
-              aria-label={new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+              aria-label={new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}
               className={cx(
                 'relative my-0.5 h-10 text-sm font-semibold tabular transition-colors disabled:cursor-not-allowed disabled:text-line-strong',
                 inRange && 'bg-brand-50 text-brand-800',
@@ -128,7 +129,7 @@ export function DatePicker({
     <div
       ref={ref}
       role="dialog"
-      aria-label={range ? (mode === 'start' ? 'Choose departure date' : 'Choose return date') : 'Choose date'}
+      aria-label={range ? (mode === 'start' ? tt('Choose departure date') : tt('Choose return date')) : tt('Choose date')}
       className={cx(
         'absolute top-full z-30 mt-2 w-[min(100vw-2rem,36rem)] animate-slide-up rounded-3xl border border-line bg-white p-4 shadow-[var(--shadow-float)] sm:p-5',
         align === 'right' ? 'right-0' : 'left-0',
@@ -136,15 +137,15 @@ export function DatePicker({
     >
       {range && (
         <div className="mb-3 flex gap-2 text-xs font-semibold">
-          <span className={cx('rounded-full px-3 py-1', mode === 'start' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>Departure</span>
-          <span className={cx('rounded-full px-3 py-1', mode === 'end' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>Return</span>
+          <span className={cx('rounded-full px-3 py-1', mode === 'start' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{tt('Departure')}</span>
+          <span className={cx('rounded-full px-3 py-1', mode === 'end' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{tt('Return')}</span>
         </div>
       )}
       <div className="relative">
-        <button type="button" disabled={atMin} onClick={() => setCursor((c) => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }))} className="absolute left-0 top-0 rounded-full p-1.5 hover:bg-mist disabled:opacity-30" aria-label="Previous month">
+        <button type="button" disabled={atMin} onClick={() => setCursor((c) => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }))} className="absolute left-0 top-0 rounded-full p-1.5 hover:bg-mist disabled:opacity-30" aria-label={tt('Previous month')}>
           <ChevronLeft className="h-5 w-5" />
         </button>
-        <button type="button" onClick={() => setCursor(next)} className="absolute right-0 top-0 rounded-full p-1.5 hover:bg-mist" aria-label="Next month">
+        <button type="button" onClick={() => setCursor(next)} className="absolute right-0 top-0 rounded-full p-1.5 hover:bg-mist" aria-label={tt('Next month')}>
           <ChevronRight className="h-5 w-5" />
         </button>
         <div className="flex gap-6" onMouseLeave={() => setHover(null)}>

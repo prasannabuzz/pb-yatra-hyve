@@ -3,6 +3,7 @@ import { z, ZodError } from 'zod';
 import { db, schema } from '../db/client';
 import { AppError, isAppError } from './errors';
 import { logger } from './logger';
+import { st } from './i18n';
 
 export const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler =>
   // `handler` lets the route-coverage test (3.7) read the wrapped function.
@@ -22,19 +23,34 @@ export function parse<T extends z.ZodTypeAny>(schemaDef: T, data: unknown): z.in
   return r.data;
 }
 
+/**
+ * 7.1: an error message in the request's language. A validation message ("field: message") is shown as its
+ * translated message when there is one, else as the translated "Invalid input": never English on a translated page.
+ */
+function localMessage(locale: string, err: AppError): string {
+  if (locale === 'en') return err.message;
+  const whole = st(locale, err.message);
+  if (whole !== err.message) return whole;
+  const issue = (err.details as { issues?: { message?: unknown }[] } | undefined)?.issues?.[0];
+  if (err.code !== 'VALIDATION_ERROR' || !issue) return whole;
+  const m = typeof issue.message === 'string' ? st(locale, issue.message) : null;
+  return m && m !== issue.message ? m : st(locale, 'Invalid input');
+}
+
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (isAppError(err)) {
     if (err.status >= 500) logger.warn({ code: err.code, msg: err.message, path: req.path }, 'Request failed');
-    return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    // 7.1: the message in the site's language when it has a translation; the code stays the same for the apps.
+    return res.status(err.status).json({ error: { code: err.code, message: localMessage(req.locale, err), details: err.details } });
   }
   if (err instanceof ZodError) {
-    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid input', details: err.issues } });
+    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: st(req.locale, 'Invalid input'), details: err.issues } });
   }
   if ((err as { type?: string })?.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Malformed JSON' } });
+    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: st(req.locale, 'Malformed JSON') } });
   }
   logger.error({ err, path: req.path }, 'Unhandled error');
-  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again.' } });
+  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: st(req.locale, 'Something went wrong. Please try again.') } });
 }
 
 /** CSRF defence: state-changing requests must carry the custom header (cannot be sent cross-site without CORS preflight). */

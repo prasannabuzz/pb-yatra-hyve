@@ -11,6 +11,7 @@ import { searchToQuery } from '../lib/store';
 import { ArticleCard, artFor } from './Home';
 import { NotFoundPage, Spinner } from './Content';
 
+import { tt, tx } from '../lib/i18n';
 function useFlights() {
   const navigate = useNavigate();
   return (origin: string, destination: string) =>
@@ -44,15 +45,15 @@ export function DestinationsPage() {
   const list = (data?.destinations ?? []).filter((d) => d.slug);
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Destinations</p>
-      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Discover Nepal</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">Lakes, temples, national parks and mountain gateways, most of them an hour or less from Kathmandu.</p>
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">{tt('Destinations')}</p>
+      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">{tt('Discover Nepal')}</h1>
+      <p className="mt-2 max-w-2xl text-ink-soft">{tt('Lakes, temples, national parks and mountain gateways, most of them an hour or less from Kathmandu.')}</p>
       {loading ? (
         <Spinner />
       ) : error ? (
-        <p className="mt-10 text-ink-soft">We couldn’t load destinations right now. Please try again shortly.</p>
+        <p className="mt-10 text-ink-soft">{tt('We couldn’t load destinations right now. Please try again shortly.')}</p>
       ) : !list.length ? (
-        <p className="py-16 text-center text-ink-soft">No destinations yet — check back soon.</p>
+        <p className="py-16 text-center text-ink-soft">{tt('No destinations yet — check back soon.')}</p>
       ) : (
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((d) => (
@@ -70,7 +71,7 @@ export function DestinationPage() {
   const flights = useFlights();
   const { data, error, loading } = useCms(() => cms.destination(slug), [slug]);
   const d = data?.destination;
-  useSeo(d ? seoOf(`${d.title}, ${d.data.country || 'Nepal'}`, { seo: d.data.seo, excerpt: d.data.description, image: d.data.image }) : error ? { title: 'Destination not found', index: false } : null);
+  useSeo(d ? seoOf(`${d.title}, ${d.data.country || 'Nepal'}`, { seo: d.data.seo, excerpt: d.data.description, image: d.data.image }) : error ? { title: tt('Destination not found'), index: false } : null);
   if (loading && !data) return <Spinner />;
   if (!d || !data) return <NotFoundPage />;
   const code = d.data.airportCode;
@@ -88,7 +89,7 @@ export function DestinationPage() {
         <div className="absolute inset-0 bg-gradient-to-t from-brand-950 via-brand-950/50 to-transparent" aria-hidden />
         <div className="relative mx-auto max-w-5xl px-4 pb-12 pt-16 sm:px-6 sm:pt-28">
           <Link to="/destinations" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-100 hover:text-white">
-            <ArrowLeft className="h-4 w-4" /> All destinations
+            <ArrowLeft className="h-4 w-4" /> {tt('All destinations')}
           </Link>
           <p className="mt-6 flex items-center gap-1.5 text-sm font-semibold text-marigold-200">
             <MapPin className="h-4 w-4" aria-hidden /> {[d.data.city && d.data.city !== d.title ? d.data.city : null, place(d)].filter(Boolean).join(' · ')}
@@ -97,7 +98,7 @@ export function DestinationPage() {
           {d.data.description && <p className="mt-3 max-w-2xl text-lg text-brand-100">{d.data.description}</p>}
           {code && code !== 'KTM' && (
             <Button className="mt-6" onClick={() => flights('KTM', code)}>
-              <PlaneTakeoff className="h-4 w-4" /> Flights from Kathmandu
+              <PlaneTakeoff className="h-4 w-4" /> {tt('Flights from Kathmandu')}
             </Button>
           )}
         </div>
@@ -108,7 +109,7 @@ export function DestinationPage() {
 
         {gallery.length > 0 && (
           <section className="mt-12" aria-labelledby="gallery-h">
-            <h2 id="gallery-h" className="mb-4 text-2xl font-extrabold text-ink">Gallery</h2>
+            <h2 id="gallery-h" className="mb-4 text-2xl font-extrabold text-ink">{tt('Gallery')}</h2>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
               {gallery.map((g, i) => (
                 <figure key={g.image.id + i} className="overflow-hidden rounded-2xl bg-mist">
@@ -122,7 +123,7 @@ export function DestinationPage() {
 
         {data.routes.length > 0 && (
           <section className="mt-12" aria-labelledby="routes-h">
-            <h2 id="routes-h" className="text-2xl font-extrabold text-ink">Fly to {d.title}</h2>
+            <h2 id="routes-h" className="text-2xl font-extrabold text-ink">{tx('Fly to {0}', d.title)}</h2>
             {airport && <p className="mt-1 text-sm text-ink-soft">{airport}</p>}
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {data.routes.map((r) => (
@@ -132,10 +133,10 @@ export function DestinationPage() {
                     <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-faint">
                       {r.data.durationMinutes ? (
                         <>
-                          <Clock className="h-3.5 w-3.5" aria-hidden /> ~{r.data.durationMinutes} min · See live fares
+                          <Clock className="h-3.5 w-3.5" aria-hidden /> {tx('~{0} min · See live fares', r.data.durationMinutes)}
                         </>
                       ) : (
-                        'See live seats and fares'
+                        tt('See live seats and fares')
                       )}
                     </span>
                   </span>
@@ -149,7 +150,7 @@ export function DestinationPage() {
 
       {data.guides.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 sm:px-6" aria-labelledby="guides-h">
-          <h2 id="guides-h" className="mb-5 text-2xl font-extrabold text-ink">Travel guides for {d.title}</h2>
+          <h2 id="guides-h" className="mb-5 text-2xl font-extrabold text-ink">{tx('Travel guides for {0}', d.title)}</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {data.guides.map((a) => (
               <ArticleCard key={a.id} a={a} onFlights={(c) => flights('KTM', c)} />
@@ -160,7 +161,7 @@ export function DestinationPage() {
 
       {data.more.length > 0 && (
         <section className="mx-auto mt-14 max-w-7xl px-4 sm:px-6" aria-labelledby="more-h">
-          <h2 id="more-h" className="mb-5 text-2xl font-extrabold text-ink">More places to explore</h2>
+          <h2 id="more-h" className="mb-5 text-2xl font-extrabold text-ink">{tt('More places to explore')}</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {data.more.filter((m) => m.slug).map((m) => (
               <DestinationCard key={m.id} d={m} />

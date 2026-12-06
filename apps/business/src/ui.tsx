@@ -1,6 +1,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cx } from '@yatrahyve/ui';
 
+import { tt } from './i18n';
 // Buttons, panels and notes come from the operations console's kit, so every YatraHyve tool behaves alike.
 export { Btn, Panel, ErrorNote, Loading, Tag, KV } from '@yatrahyve/admin/src/ui';
 export { cx };
@@ -17,7 +18,7 @@ export function Field({ label, hint, error, required, filter, children, classNam
     <div className={className}>
       <label htmlFor={id} className="block text-sm font-semibold text-ink">
         {label}
-        {required ? <span className="sr-only"> (required)</span> : filter ? null : <span className="ml-1 font-normal text-ink-faint">(optional)</span>}
+        {required ? <span className="sr-only"> {tt('(required)')}</span> : filter ? null : <span className="ml-1 font-normal text-ink-faint">{tt('(optional)')}</span>}
       </label>
       <div className="mt-1.5">{children({ id, 'aria-describedby': [hintId, errId].filter(Boolean).join(' ') || undefined, 'aria-invalid': error ? true : undefined, required })}</div>
       {hint && (

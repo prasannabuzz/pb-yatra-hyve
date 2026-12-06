@@ -57,6 +57,8 @@ const EnvSchema = z.object({
   /** 5.1: private directory for agency documents and contracts. Never served by the public media route. */
   AGENCY_DOCS_DIR: z.string().default('.data/agency-docs'),
   /** Seconds public CMS responses may be cached (in-process and by browsers). */
+  /** 7.1: languages the consumer site offers, comma-separated (`en,ne`). Unset: `en` in production, all elsewhere. */
+  SITE_LANGUAGES: z.string().trim().regex(/^[a-z]{2}(,[a-z]{2})*$/).optional(),
   CMS_CACHE_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
   /** 4.5: marketing campaigns go into the outbox this many at a time, one batch every CAMPAIGN_BATCH_SECONDS. */
   CAMPAIGN_BATCH_SIZE: z.coerce.number().int().min(1).max(5000).default(200),

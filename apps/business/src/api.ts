@@ -1,5 +1,6 @@
 import type { AgencyApplicationView, AgencyStatus, Permission } from '@yatrahyve/shared';
 
+import { currentLocale, dateLocale } from './i18n';
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details?: any) {
     super(message);
@@ -13,6 +14,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown, 
     credentials: 'include',
     headers: {
       'X-Requested-With': 'yatrahyve',
+      'X-YatraHyve-Lang': currentLocale(),
       ...(init.raw ? { 'Content-Type': init.raw.type || 'application/octet-stream' } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
@@ -41,6 +43,8 @@ export interface AgencyUser {
   id: string;
   email: string;
   fullName: string;
+  /** 7.1: the portal's language for this user (and of the emails sent to them). */
+  language?: string;
   roles: { code: string; name: string }[];
   permissions: Permission[];
   agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };
@@ -49,7 +53,7 @@ export interface AgencyUser {
 export type Application = AgencyApplicationView;
 
 export const dt = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '—';
+  iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '—';
 export const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 /** A fresh key for a booking request, so a retry never books twice. */
@@ -91,7 +95,7 @@ export function goToGateway(i: PaymentInitiation): boolean {
 
 /** Nepal-time date only, e.g. "12 Jan 2027". */
 export const day = (ymd: string | null | undefined) =>
-  ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
+  ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
 
 /** Today in Nepal, YYYY-MM-DD. */
 export const nepalToday = () => new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10);

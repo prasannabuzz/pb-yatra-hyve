@@ -12,6 +12,7 @@ import { useBusiness } from '../../context';
 import { Btn, ErrorNote, Input, Select, cx } from '../../ui';
 import { ContactFields, type Contact } from './parts';
 
+import { tt, tx } from '../../i18n';
 export interface CustomerChoice {
   customer: AgencyCustomerDetail | null;
   /** No saved customer chosen: add the contact as a new one. */
@@ -96,18 +97,17 @@ export function CustomerSection({
             <p className="flex min-w-0 items-center gap-2 text-sm text-ink">
               <UserRound className="h-4 w-4 shrink-0 text-brand-700" aria-hidden />
               <span className="min-w-0">
-                Booking for <Link to={`/customers/${c.id}`} target="_blank" className="font-semibold text-brand-800 hover:underline">{c.fullName}</Link>
-                <span className="text-ink-faint"> · {choice.customer!.travellers.length} saved traveller{choice.customer!.travellers.length === 1 ? '' : 's'}</span>
+                {tx('Booking for {0}{1}', <Link to={`/customers/${c.id}`} target="_blank" className="font-semibold text-brand-800 hover:underline">{c.fullName}</Link>, <span className="text-ink-faint"> {tx('· {0} saved traveller{1}', choice.customer!.travellers.length, choice.customer!.travellers.length === 1 ? '' : 's')}</span>)}
               </span>
             </p>
             <Btn type="button" variant="ghost" size="sm" onClick={() => onChoice({ ...noCustomer })}>
-              <X className="h-4 w-4" aria-hidden /> Change
+              <X className="h-4 w-4" aria-hidden /> {tt('Change')}
             </Btn>
           </div>
         ) : (
           <div className="relative">
             <label htmlFor={`${listId}-q`} className="mb-1.5 block text-sm font-semibold text-ink">
-              Find a saved customer
+              {tt('Find a saved customer')}
             </label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" aria-hidden />
@@ -116,26 +116,26 @@ export function CustomerSection({
                 className="pl-9"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Name, email, phone or a traveller’s name"
+                placeholder={tt('Name, email, phone or a traveller’s name')}
                 autoComplete="off"
                 aria-controls={found ? listId : undefined}
                 aria-expanded={!!found}
               />
             </div>
             {found && (
-              <ul id={listId} className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-white" aria-label="Matching customers">
+              <ul id={listId} className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-white" aria-label={tt('Matching customers')}>
                 {found.length === 0 ? (
-                  <li className="px-3 py-2.5 text-sm text-ink-soft">No saved customer matches. Type their details below.</li>
+                  <li className="px-3 py-2.5 text-sm text-ink-soft">{tt('No saved customer matches. Type their details below.')}</li>
                 ) : (
                   found.map((f) => (
                     <li key={f.id}>
                       <button type="button" onClick={() => void choose(f.id)} disabled={loading === f.id} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-mist/60">
                         <span className="min-w-0">
                           <span className="block truncate font-semibold text-ink">{f.fullName}</span>
-                          <span className="block truncate text-xs text-ink-faint">{[f.email, f.phone].filter(Boolean).join(' · ') || 'No contact details'}</span>
+                          <span className="block truncate text-xs text-ink-faint">{[f.email, f.phone].filter(Boolean).join(' · ') || tt('No contact details')}</span>
                         </span>
                         <span className="shrink-0 text-xs text-ink-faint">
-                          {f.travellers} traveller{f.travellers === 1 ? '' : 's'}
+                          {tx('{0} traveller{1}', f.travellers, f.travellers === 1 ? '' : 's')}
                         </span>
                       </button>
                     </li>
@@ -153,14 +153,14 @@ export function CustomerSection({
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={choice.saveCustomer} onChange={(e) => onChoice({ ...choice, saveCustomer: e.target.checked })} />
               <span>
-                Save as a new customer <span className="text-ink-faint">(or add to the saved customer with this email)</span>
+                {tx('Save as a new customer {0}', <span className="text-ink-faint">{tt('(or add to the saved customer with this email)')}</span>)}
               </span>
             </label>
           )}
           {(c || choice.saveCustomer) && (
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={choice.saveTravellers} onChange={(e) => onChoice({ ...choice, saveTravellers: e.target.checked })} />
-              <span>Save these passengers to the customer’s travellers</span>
+              <span>{tt('Save these passengers to the customer’s travellers')}</span>
             </label>
           )}
         </div>
@@ -176,7 +176,7 @@ export function TravellerFill({ travellers, onPick, className }: { travellers: A
   return (
     <div className={cx('flex flex-wrap items-center gap-2', className)}>
       <label htmlFor={id} className="text-xs font-semibold text-ink-soft">
-        Fill from a saved traveller
+        {tt('Fill from a saved traveller')}
       </label>
       <Select
         id={id}
@@ -187,11 +187,11 @@ export function TravellerFill({ travellers, onPick, className }: { travellers: A
           if (t) onPick(t);
         }}
       >
-        <option value="">Choose…</option>
+        <option value="">{tt('Choose…')}</option>
         {travellers.map((t) => (
           <option key={t.id} value={t.id}>
             {t.firstName} {t.lastName}
-            {t.dateOfBirth ? ` · born ${t.dateOfBirth}` : ''}
+            {t.dateOfBirth ? tt(' · born {0}', t.dateOfBirth) : ''}
           </option>
         ))}
       </Select>

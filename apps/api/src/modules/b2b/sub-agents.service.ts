@@ -24,6 +24,7 @@ import { notifyWallet, postJournal, walletSpec } from '../ledger/ledger.service'
 import { walletSummaries } from '../ledger/ledger-views';
 import { checkWalletAlerts } from '../ledger/wallet-alerts';
 import { agencyChain, lockWalletChain, walletPosition } from '../ledger/wallet-position';
+import { translatable } from '../notifications/notification.service';
 
 /**
  * Sub-agents (5.6). An approved agency creates sub-agents under it; each is an agency of its own with its own users,
@@ -309,7 +310,7 @@ export async function transferWithSubAgent(
     });
     if (posted.created) {
       await notifyWallet(tx, subId, {
-        what: toSub ? `Funds from ${p.code}` : `Funds taken back by ${p.code}`,
+        what: toSub ? translatable('Funds from {0}', p.code) : translatable('Funds taken back by {0}', p.code),
         amount: input.amount,
         reference: posted.journal.reference,
         note: input.note,

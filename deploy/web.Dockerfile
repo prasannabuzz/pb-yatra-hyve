@@ -16,6 +16,10 @@ COPY apps/web apps/web
 COPY apps/admin apps/admin
 COPY apps/cms apps/cms
 COPY apps/business apps/business
+# 7.1: the languages the consumer site and the Business portal offer, e.g. `en,ne`. Unset: English only. Set the
+# API's SITE_LANGUAGES to the same list (hreflang and the sitemap). See docs/languages.md.
+ARG VITE_LANGUAGES=en
+ENV VITE_LANGUAGES=$VITE_LANGUAGES
 # The web build also bundles the admin console source for /preview/admin (enabled only with VITE_DESIGN_PREVIEW=true).
 RUN npm run build --workspace @yatrahyve/web && npm run build --workspace @yatrahyve/admin && npm run build --workspace @yatrahyve/cms && npm run build --workspace @yatrahyve/business
 

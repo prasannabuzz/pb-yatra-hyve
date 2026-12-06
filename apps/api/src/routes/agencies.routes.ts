@@ -2,7 +2,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { hierarchyView } from '../modules/b2b/sub-agents.service';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { AGENCY_CONTRACT_KINDS, AGENCY_DOCUMENT_KINDS, AGENCY_FILE_MAX_MB, AGENCY_STATUSES, DEFAULT_ROLES } from '@yatrahyve/shared';
+import { AGENCY_CONTRACT_KINDS, AGENCY_DOCUMENT_KINDS, AGENCY_FILE_MAX_MB, AGENCY_STATUSES, DEFAULT_ROLES, LOCALES } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -385,6 +385,16 @@ export function b2bAuthRoutes(): Router {
   r.get('/auth/me', requireAgencySession(), (req, res) => {
     res.json({ user: agencyPrincipal(req.agencyUser!) });
   });
+  // The user's language for the portal and their emails (7.1). Any signed-in user may change their own.
+  r.put(
+    '/auth/me/language',
+    requireAgencySession(),
+    asyncHandler(async (req, res) => {
+      const { language } = parse(z.object({ language: z.enum(LOCALES) }), req.body);
+      await db().update(schema.agencyUsers).set({ language, updatedAt: new Date() }).where(eq(schema.agencyUsers.id, req.agencyUser!.id));
+      res.json({ user: agencyPrincipal({ ...req.agencyUser!, language }) });
+    }),
+  );
 
   // ---------------- password reset (5.1). Always answers the same way, whether or not the email has an account.
   const resetLimiter = limiter(15 * 60_000, 10);

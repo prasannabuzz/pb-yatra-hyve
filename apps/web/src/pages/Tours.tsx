@@ -11,6 +11,7 @@ import { useApp } from '../lib/app-context';
 import { fmtDate, newIdempotencyKey, npr } from '../lib/format';
 import { useSeo } from '../lib/cms';
 
+import { tt, tx } from '../lib/i18n';
 /**
  * Tours and activities (6.5): browse packages, a package's page with its departures and a party's price, the
  * travellers at checkout, and the tour on the booking page. Sample packages (test inventory outside production)
@@ -30,7 +31,7 @@ export function TourSampleNote({ className }: { className?: string }) {
     <p className={cx('flex items-start gap-2 rounded-2xl bg-marigold-50 px-4 py-3 text-sm text-marigold-700 ring-1 ring-marigold-200', className)} role="note">
       <FlaskConical className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <span>
-        <b>Sample tour.</b> This package is test inventory: booking works end to end, but it isn’t a real trip.
+        {tx('{0} This package is test inventory: booking works end to end, but it isn’t a real trip.', <b>{tt('Sample tour.')}</b>)}
       </span>
     </p>
   );
@@ -59,27 +60,26 @@ export function TourCardView({ t }: { t: TourCard }) {
       <div className="relative">
         <CardImage t={t} className="h-44 w-full transition-transform duration-500 group-hover:scale-105" />
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-brand-800">{t.categoryLabel}</span>
-        {t.sample && <span className="absolute right-3 top-3 rounded-full bg-marigold-100 px-2.5 py-0.5 text-[11px] font-bold text-marigold-800">Sample</span>}
+        {t.sample && <span className="absolute right-3 top-3 rounded-full bg-marigold-100 px-2.5 py-0.5 text-[11px] font-bold text-marigold-800">{tt('Sample')}</span>}
       </div>
       <div className="flex flex-1 flex-col p-4">
         <p className="text-xs font-semibold text-ink-faint">
           <MapPin className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
           {t.destination}
-          {t.region ? `, ${t.region}` : ''} · {t.durationLabel}
-          {t.difficulty ? ` · ${TOUR_DIFFICULTY_LABELS[t.difficulty]}` : ''}
+          {t.region ? tt(', {0}', t.region) : ''} · {t.durationLabel}
+          {t.difficulty ? tt(' · {0}', TOUR_DIFFICULTY_LABELS[t.difficulty]) : ''}
         </p>
         <p className="mt-1 font-bold text-ink group-hover:text-brand-800">{t.title}</p>
         <p className="mt-1 line-clamp-2 text-sm text-ink-soft">{t.summary}</p>
         <div className="mt-auto flex items-end justify-between pt-4">
           {t.fromPrice !== null ? (
             <p className="text-sm text-ink-soft">
-              From <span className="text-lg font-extrabold text-ink">{npr(t.fromPrice)}</span>
-              <span className="text-xs"> / adult</span>
+              {tx('From {0}{1}', <span className="text-lg font-extrabold text-ink">{npr(t.fromPrice)}</span>, <span className="text-xs"> {tt('/ adult')}</span>)}
             </p>
           ) : (
-            <p className="text-sm font-semibold text-ink-faint">No dates open</p>
+            <p className="text-sm font-semibold text-ink-faint">{tt('No dates open')}</p>
           )}
-          {t.nextDeparture && <p className="text-xs text-ink-faint">Next: {fmtDate(t.nextDeparture)}</p>}
+          {t.nextDeparture && <p className="text-xs text-ink-faint">{tx('Next: {0}', fmtDate(t.nextDeparture))}</p>}
         </div>
       </div>
     </Link>
@@ -97,7 +97,7 @@ export function ToursPage() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [data, setData] = useState<Awaited<ReturnType<typeof api.tours>> | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  useSeo({ title: 'Tours and activities in Nepal', description: 'Treks, tours, adventures and local experiences with fixed departures, clear prices and instant confirmation.' });
+  useSeo({ title: tt('Tours and activities in Nepal'), description: tt('Treks, tours, adventures and local experiences with fixed departures, clear prices and instant confirmation.') });
 
   useEffect(() => {
     setData(null);
@@ -118,14 +118,14 @@ export function ToursPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <p className="text-xs font-bold uppercase tracking-wider text-brand-700">Tours and activities</p>
-      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Treks, tours and experiences</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">Fixed departures with the price per person up front. Your places are held while you pay and confirmed straight after.</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-brand-700">{tt('Tours and activities')}</p>
+      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">{tt('Treks, tours and experiences')}</h1>
+      <p className="mt-2 max-w-2xl text-ink-soft">{tt('Fixed departures with the price per person up front. Your places are held while you pay and confirmed straight after.')}</p>
 
       <div className="mt-6 flex flex-wrap items-end gap-3">
-        <div role="group" aria-label="Kind of trip" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={tt('Kind of trip')} className="flex flex-wrap gap-2">
           <button type="button" onClick={() => set('category', undefined)} className={cx('rounded-full px-4 py-2 text-sm font-bold ring-1', !category ? 'bg-brand-800 text-white ring-brand-800' : 'bg-white text-ink-soft ring-line hover:ring-brand-300')} aria-pressed={!category}>
-            All
+            {tt('All')}
           </button>
           {categories.map((c) => (
             <button key={c} type="button" onClick={() => set('category', c)} className={cx('rounded-full px-4 py-2 text-sm font-bold ring-1', category === c ? 'bg-brand-800 text-white ring-brand-800' : 'bg-white text-ink-soft ring-line hover:ring-brand-300')} aria-pressed={category === c}>
@@ -134,9 +134,9 @@ export function ToursPage() {
           ))}
         </div>
         <div className="ml-auto flex flex-wrap gap-3">
-          <Field label="Where" htmlFor="t-dest" className="w-44">
+          <Field label={tt('Where')} htmlFor="t-dest" className="w-44">
             <Select id="t-dest" value={destination ?? ''} onChange={(e) => set('destination', e.target.value || undefined)}>
-              <option value="">Anywhere</option>
+              <option value="">{tt('Anywhere')}</option>
               {data?.destinations.map((d) => (
                 <option key={d}>{d}</option>
               ))}
@@ -148,15 +148,15 @@ export function ToursPage() {
               set('q', q.trim() || undefined);
             }}
           >
-            <Field label="Search" htmlFor="t-q" className="w-56">
-              <Input id="t-q" type="search" placeholder="e.g. Poon Hill" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Field label={tt('Search')} htmlFor="t-q" className="w-56">
+              <Input id="t-q" type="search" placeholder={tt('e.g. Poon Hill')} value={q} onChange={(e) => setQ(e.target.value)} />
             </Field>
           </form>
         </div>
       </div>
 
       {error ? (
-        <Alert tone="error" className="mt-8" title="Tours are unavailable right now">
+        <Alert tone="error" className="mt-8" title={tt('Tours are unavailable right now')}>
           {error.message}
         </Alert>
       ) : !data ? (
@@ -167,8 +167,8 @@ export function ToursPage() {
         </div>
       ) : !data.tours.length ? (
         <div className="mt-8">
-          <EmptyState icon={<SearchX className="h-6 w-6" />} title="No tours match">
-            Try another kind of trip or place.
+          <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No tours match')}>
+            {tt('Try another kind of trip or place.')}
           </EmptyState>
         </div>
       ) : (
@@ -192,13 +192,13 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm font-semibold text-ink">{label}</span>
       <span className="flex items-center gap-2">
-        <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)} className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-line disabled:opacity-40">
+        <button type="button" aria-label={tt('Fewer {0}', label.toLowerCase())} disabled={value <= min} onClick={() => onChange(value - 1)} className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-line disabled:opacity-40">
           <Minus className="h-4 w-4" />
         </button>
         <span className="w-6 text-center font-bold tabular" aria-live="polite">
           {value}
         </span>
-        <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)} className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-line disabled:opacity-40">
+        <button type="button" aria-label={tt('More {0}', label.toLowerCase())} disabled={value >= max} onClick={() => onChange(value + 1)} className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-line disabled:opacity-40">
           <Plus className="h-4 w-4" />
         </button>
       </span>
@@ -220,7 +220,7 @@ function DepartureOption({ d, chosen, onChoose }: { d: TourDepartureView; chosen
         <span className="block text-sm font-bold text-ink">{longDate(d.date)}</span>
         <span className="block text-xs text-ink-faint">
           {d.startTime}
-          {d.endDate !== d.date ? ` · back ${fmtDate(d.endDate)}` : ''} · {d.status !== 'OPEN' ? 'Closed' : d.placesLeft === 0 ? 'Full' : d.placesLeft <= 3 ? `${d.placesLeft} left` : `${d.placesLeft} places`}
+          {d.endDate !== d.date ? tt(' · back {0}', fmtDate(d.endDate)) : ''} · {d.status !== 'OPEN' ? tt('Closed') : d.placesLeft === 0 ? tt('Full') : d.placesLeft <= 3 ? tt('{0} left', d.placesLeft) : tt('{0} places', d.placesLeft)}
         </span>
       </span>
       <span className="text-right text-sm font-extrabold text-ink tabular">{npr(d.adultPrice)}</span>
@@ -269,7 +269,7 @@ export function TourPage() {
   if (error) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="Tour not found" action={<Link to="/tours" className="font-semibold underline">All tours</Link>}>
+        <Alert tone="error" title={tt('Tour not found')} action={<Link to="/tours" className="font-semibold underline">{tt('All tours')}</Link>}>
           {error.message}
         </Alert>
       </div>
@@ -293,7 +293,7 @@ export function TourPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to="/tours" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> All tours
+        <ArrowLeft className="h-4 w-4" /> {tt('All tours')}
       </Link>
       <div className="relative overflow-hidden rounded-[28px]">
         <CardImage t={{ image: c?.image ?? null, title: tour.title }} className="h-56 w-full sm:h-80" />
@@ -307,8 +307,7 @@ export function TourPage() {
           <h1 className="mt-2 text-2xl font-extrabold text-white sm:text-4xl">{tour.title}</h1>
           <p className="mt-1 text-sm text-white/85">
             <MapPin className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden />
-            {tour.destination}
-            {tour.region ? `, ${tour.region}` : ''} · run by {tour.operatorName}
+            {tx('{0}{1} · run by {2}', tour.destination, tour.region ? tt(', {0}', tour.region) : '', tour.operatorName)}
           </p>
         </div>
       </div>
@@ -331,7 +330,7 @@ export function TourPage() {
           </Card>
 
           {!!c?.gallery.length && (
-            <section aria-label="Photos" className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 scrollbar-none sm:mx-0 sm:px-0">
+            <section aria-label={tt('Photos')} className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 scrollbar-none sm:mx-0 sm:px-0">
               {c.gallery.map((g, i) => (
                 <figure key={i} className="w-64 shrink-0 snap-start">
                   <img src={g.url} srcSet={g.srcset || undefined} sizes="256px" alt={g.alt} loading="lazy" className="h-44 w-full rounded-2xl object-cover" />
@@ -343,20 +342,20 @@ export function TourPage() {
 
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
-              <Mountain className="h-5 w-5 text-brand-600" /> Itinerary
+              <Mountain className="h-5 w-5 text-brand-600" /> {tt('Itinerary')}
             </h2>
             <ol className="space-y-4">
               {tour.itinerary.map((d) => (
                 <li key={`${d.day}-${d.title}`} className="grid grid-cols-[56px_1fr] gap-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-brand-700">Day {d.day}</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-brand-700">{tx('Day {0}', d.day)}</span>
                   <div>
                     <p className="font-bold text-ink">{d.title}</p>
                     <p className="text-sm text-ink-soft">{d.description}</p>
                     {(d.overnight || d.meals) && (
                       <p className="mt-1 text-xs text-ink-faint">
-                        {d.overnight ? `Night: ${d.overnight}` : ''}
+                        {d.overnight ? tt('Night: {0}', d.overnight) : ''}
                         {d.overnight && d.meals ? ' · ' : ''}
-                        {d.meals ? `Meals: ${d.meals}` : ''}
+                        {d.meals ? tt('Meals: {0}', d.meals) : ''}
                       </p>
                     )}
                   </div>
@@ -367,7 +366,7 @@ export function TourPage() {
 
           <div className="grid gap-6 sm:grid-cols-2">
             <Card as="section" className="p-5">
-              <h2 className="mb-2 font-bold text-ink">What’s included</h2>
+              <h2 className="mb-2 font-bold text-ink">{tt('What’s included')}</h2>
               <ul className="space-y-1.5 text-sm text-ink-soft">
                 {tour.inclusions.map((x) => (
                   <li key={x} className="flex gap-2">
@@ -377,29 +376,29 @@ export function TourPage() {
               </ul>
             </Card>
             <Card as="section" className="p-5">
-              <h2 className="mb-2 font-bold text-ink">Not included</h2>
+              <h2 className="mb-2 font-bold text-ink">{tt('Not included')}</h2>
               <ul className="space-y-1.5 text-sm text-ink-soft">
                 {tour.exclusions.map((x) => (
                   <li key={x} className="flex gap-2">
                     <X className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden /> {x}
                   </li>
                 ))}
-                {!tour.exclusions.length && <li>Nothing listed.</li>}
+                {!tour.exclusions.length && <li>{tt('Nothing listed.')}</li>}
               </ul>
             </Card>
           </div>
 
           <Card as="section" className="grid gap-4 p-5 text-sm sm:grid-cols-2">
             <div>
-              <h2 className="mb-1 font-bold text-ink">Meeting point</h2>
+              <h2 className="mb-1 font-bold text-ink">{tt('Meeting point')}</h2>
               <p className="text-ink-soft">
-                {tour.meetingPoint}, at {tour.startTime} unless the departure says otherwise.
+                {tx('{0}, at {1} unless the departure says otherwise.', tour.meetingPoint, tour.startTime)}
               </p>
-              <p className="mt-2 text-ink-soft">{tour.minAge ? `Minimum age ${tour.minAge}. ` : ''}Up to {tour.maxTravellers} travellers per booking.</p>
+              <p className="mt-2 text-ink-soft">{tx('{0}Up to {1} travellers per booking.', tour.minAge ? tt('Minimum age {0}. ', tour.minAge) : '', tour.maxTravellers)}</p>
             </div>
             <div>
               <h2 className="mb-1 flex items-center gap-1.5 font-bold text-ink">
-                <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> Cancellation
+                <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> {tt('Cancellation')}
               </h2>
               <ul className="space-y-1 text-ink-soft">
                 {tour.cancellation.summary.map((s) => (
@@ -413,12 +412,12 @@ export function TourPage() {
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card className="p-5">
             <h2 className="mb-3 flex items-center gap-2 font-bold text-ink">
-              <CalendarDays className="h-5 w-5 text-brand-600" /> Choose a date
+              <CalendarDays className="h-5 w-5 text-brand-600" /> {tt('Choose a date')}
             </h2>
             {!tour.departureList.length ? (
-              <p className="text-sm text-ink-soft">No departures are open right now. Check back soon.</p>
+              <p className="text-sm text-ink-soft">{tt('No departures are open right now. Check back soon.')}</p>
             ) : (
-              <div role="radiogroup" aria-label="Departures" className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              <div role="radiogroup" aria-label={tt('Departures')} className="max-h-72 space-y-2 overflow-y-auto pr-1">
                 {tour.departureList.map((d) => (
                   <DepartureOption key={d.id} d={d} chosen={d.id === depId} onChoose={() => setDepId(d.id)} />
                 ))}
@@ -426,21 +425,20 @@ export function TourPage() {
             )}
             {dep && (
               <div className="mt-4 space-y-3 border-t border-line pt-4">
-                <Stepper label="Adults" value={adults} min={1} max={Math.max(1, max - children)} onChange={setAdults} />
+                <Stepper label={tt('Adults')} value={adults} min={1} max={Math.max(1, max - children)} onChange={setAdults} />
                 {childOk ? (
-                  <Stepper label={`Children (under ${TOUR_CHILD_UNDER_AGE})`} value={children} min={0} max={Math.max(0, max - adults)} onChange={setChildren} />
+                  <Stepper label={tt('Children (under {0})', TOUR_CHILD_UNDER_AGE)} value={children} min={0} max={Math.max(0, max - adults)} onChange={setChildren} />
                 ) : (
-                  <p className="text-xs text-ink-faint">This departure is for adults only.</p>
+                  <p className="text-xs text-ink-faint">{tt('This departure is for adults only.')}</p>
                 )}
                 {tour.guide.available && (
                   <Checkbox id="t-guide" checked={guide} onChange={setGuide}>
-                    Add a private guide (+{npr(tour.guide.price ?? 0)})
-                    {tour.guide.note && <span className="block text-xs text-ink-faint">{tour.guide.note}</span>}
+                    {tx('Add a private guide (+{0}){1}', npr(tour.guide.price ?? 0), tour.guide.note && <span className="block text-xs text-ink-faint">{tour.guide.note}</span>)}
                   </Checkbox>
                 )}
                 {dep.groupMinSize && dep.groupAdultPrice !== null && (
                   <p className="text-xs text-ink-faint">
-                    Groups of {dep.groupMinSize} or more pay {npr(dep.groupAdultPrice)} per adult.
+                    {tx('Groups of {0} or more pay {1} per adult.', dep.groupMinSize, npr(dep.groupAdultPrice))}
                   </p>
                 )}
                 {quoteError && <p className="text-sm font-medium text-rhodo-600">{quoteError}</p>}
@@ -455,16 +453,16 @@ export function TourPage() {
                       </div>
                     ))}
                     <div className="flex items-baseline justify-between border-t border-line pt-2">
-                      <span className="font-bold text-ink">Total</span>
+                      <span className="font-bold text-ink">{tt('Total')}</span>
                       <span className="text-xl font-extrabold text-ink tabular">{npr(quote.total)}</span>
                     </div>
                   </div>
                 )}
                 <Button variant="accent" size="lg" className="w-full" disabled={!quote} onClick={book}>
-                  Book {adults + children} place{adults + children === 1 ? '' : 's'} <ArrowRight className="h-4 w-4" />
+                  {tx('Book {0} place{1}', adults + children, adults + children === 1 ? '' : 's')} <ArrowRight className="h-4 w-4" />
                 </Button>
                 <p className="flex items-start gap-1.5 text-xs text-ink-faint">
-                  <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> We hold your places while you pay, then confirm them straight away.
+                  <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {tt('We hold your places while you pay, then confirm them straight away.')}
                 </p>
               </div>
             )}
@@ -504,7 +502,7 @@ export function TourCheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [coupon, setCoupon] = useState<CouponCheck | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
-  useSeo({ title: 'Travellers and payment', index: false });
+  useSeo({ title: tt('Travellers and payment'), index: false });
 
   const party = useMemo(() => ({ departureId, adults, children, guide }), [departureId, adults, children, guide]);
   useEffect(() => {
@@ -525,7 +523,7 @@ export function TourCheckoutPage() {
   if (loadError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="This departure can’t be booked" action={<Link to={backTo} className="font-semibold underline">Choose another date</Link>}>
+        <Alert tone="error" title={tt('This departure can’t be booked')} action={<Link to={backTo} className="font-semibold underline">{tt('Choose another date')}</Link>}>
           {loadError.message}
         </Alert>
       </div>
@@ -597,18 +595,18 @@ export function TourCheckoutPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Other dates
+        <ArrowLeft className="h-4 w-4" /> {tt('Other dates')}
       </Link>
-      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">Who’s coming?</h1>
+      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">{tt('Who’s coming?')}</h1>
       {tour.sample && <TourSampleNote className="mb-4" />}
       {error && (
-        <Alert tone="error" className="mb-4" title={error.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : error.code === 'SEAT_UNAVAILABLE' ? 'Not enough places left' : 'Please check the details'}>
+        <Alert tone="error" className="mb-4" title={error.code === 'COUPON_NOT_VALID' ? tt('Your promo code can’t be used') : error.code === 'SEAT_UNAVAILABLE' ? tt('Not enough places left') : tt('Please check the details')}>
           {error.message}
           {error.code === 'SEAT_UNAVAILABLE' && (
             <>
               {' '}
               <Link to={backTo} className="font-semibold underline">
-                Choose another date
+                {tt('Choose another date')}
               </Link>
             </>
           )}
@@ -618,31 +616,31 @@ export function TourCheckoutPage() {
         <div className="min-w-0 space-y-5">
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-1 flex items-center gap-2 font-bold text-ink">
-              <Users className="h-5 w-5 text-brand-600" /> Travellers
+              <Users className="h-5 w-5 text-brand-600" /> {tt('Travellers')}
             </h2>
-            <p className="mb-4 text-sm text-ink-soft">Names as on each traveller’s photo ID: the operator checks them at the meeting point.</p>
+            <p className="mb-4 text-sm text-ink-soft">{tt('Names as on each traveller’s photo ID: the operator checks them at the meeting point.')}</p>
             <div className="space-y-4">
               {travellers.map((t, i) => (
                 <fieldset key={i}>
                   <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">
-                    Traveller {i + 1} · {t.type === 'ADULT' ? 'adult' : `child (under ${TOUR_CHILD_UNDER_AGE})`}
+                    {tx('Traveller {0} · {1}', i + 1, t.type === 'ADULT' ? 'adult' : tt('child (under {0})', TOUR_CHILD_UNDER_AGE))}
                   </legend>
                   <div className={cx('grid gap-4', t.type === 'CHILD' ? 'sm:grid-cols-[110px_1fr_1fr_90px]' : 'sm:grid-cols-[110px_1fr_1fr]')}>
-                    <Field label="Title" htmlFor={`t${i}-title`}>
+                    <Field label={tt('Title')} htmlFor={`t${i}-title`}>
                       <Select id={`t${i}-title`} value={t.title} onChange={(e) => update(i, { title: e.target.value })}>
                         {TITLES[t.type].map((x) => (
                           <option key={x}>{x}</option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="First name" htmlFor={`t${i}-first`} error={errors[`t${i}.firstName`]}>
+                    <Field label={tt('First name')} htmlFor={`t${i}-first`} error={errors[`t${i}.firstName`]}>
                       <Input id={`t${i}-first`} autoComplete={i === 0 ? 'given-name' : 'off'} value={t.firstName} {...inv(`t${i}.firstName`)} onChange={(e) => update(i, { firstName: e.target.value })} />
                     </Field>
-                    <Field label="Last name" htmlFor={`t${i}-last`} error={errors[`t${i}.lastName`]}>
+                    <Field label={tt('Last name')} htmlFor={`t${i}-last`} error={errors[`t${i}.lastName`]}>
                       <Input id={`t${i}-last`} autoComplete={i === 0 ? 'family-name' : 'off'} value={t.lastName} {...inv(`t${i}.lastName`)} onChange={(e) => update(i, { lastName: e.target.value })} />
                     </Field>
                     {t.type === 'CHILD' && (
-                      <Field label="Age" htmlFor={`t${i}-age`} error={errors[`t${i}.age`]}>
+                      <Field label={tt('Age')} htmlFor={`t${i}-age`} error={errors[`t${i}.age`]}>
                         <Input id={`t${i}-age`} inputMode="numeric" maxLength={2} value={t.age} {...inv(`t${i}.age`)} onChange={(e) => update(i, { age: e.target.value.replace(/\D/g, '') })} />
                       </Field>
                     )}
@@ -653,16 +651,16 @@ export function TourCheckoutPage() {
           </Card>
 
           <Card as="section" className="p-5 sm:p-6">
-            <h2 className="font-bold text-ink">Contact details</h2>
-            <p className="mb-5 text-sm text-ink-soft">We send the voucher and any change from the operator here.</p>
+            <h2 className="font-bold text-ink">{tt('Contact details')}</h2>
+            <p className="mb-5 text-sm text-ink-soft">{tt('We send the voucher and any change from the operator here.')}</p>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Full name" htmlFor="c-name" error={errors['c.name']}>
+              <Field label={tt('Full name')} htmlFor="c-name" error={errors['c.name']}>
                 <Input id="c-name" autoComplete="name" value={contact.name} {...inv('c.name')} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
               </Field>
-              <Field label="Email" htmlFor="c-email" error={errors['c.email']}>
+              <Field label={tt('Email')} htmlFor="c-email" error={errors['c.email']}>
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
-              <Field label="Mobile number" htmlFor="c-phone" error={errors['c.phone']}>
+              <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
                 <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
@@ -670,13 +668,13 @@ export function TourCheckoutPage() {
 
           <Card className="space-y-4 p-5 sm:p-6">
             <Checkbox id="agree" checked={agree} onChange={(v) => (setAgree(v), setErrors({}))} invalid={!!errors.agree}>
-              I’ve read the itinerary, what’s included and the cancellation terms, and the names match the travellers’ photo IDs.
+              {tt('I’ve read the itinerary, what’s included and the cancellation terms, and the names match the travellers’ photo IDs.')}
             </Checkbox>
             {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
             <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-ink-faint">Next: we hold your places and you pay {npr(payable)}; they are confirmed straight after.</p>
+              <p className="text-xs text-ink-faint">{tx('Next: we hold your places and you pay {0}; they are confirmed straight after.', npr(payable))}</p>
               <Button type="submit" variant="accent" size="lg" loading={submitting} className="w-full sm:w-auto">
-                <Lock className="h-4 w-4" /> {submitting ? 'Holding your places…' : 'Hold places and pay'}
+                <Lock className="h-4 w-4" /> {submitting ? tt('Holding your places…') : tt('Hold places and pay')}
               </Button>
             </div>
           </Card>
@@ -692,8 +690,7 @@ export function TourCheckoutPage() {
               </p>
               {dep && (
                 <p className="mt-3 text-sm text-ink-soft">
-                  <b className="text-ink">{longDate(dep.date)}</b> at {dep.startTime}
-                  {dep.endDate !== dep.date ? ` → ${longDate(dep.endDate)}` : ''}
+                  {tx('{0} at {1}{2}', <b className="text-ink">{longDate(dep.date)}</b>, dep.startTime, dep.endDate !== dep.date ? tt(' → {0}', longDate(dep.endDate)) : '')}
                 </p>
               )}
               <div className="mt-4 space-y-1 border-t border-line pt-3 text-sm text-ink-soft">
@@ -708,14 +705,14 @@ export function TourCheckoutPage() {
                 {coupon && (
                   <div className="flex justify-between">
                     <span>
-                      Coupon <code className="font-mono font-bold text-ink">{coupon.code}</code>
+                      {tx('Coupon {0}', <code className="font-mono font-bold text-ink">{coupon.code}</code>)}
                     </span>
                     <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
                   </div>
                 )}
               </div>
               <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-                <span className="font-bold text-ink">Total</span>
+                <span className="font-bold text-ink">{tt('Total')}</span>
                 <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
               </div>
               <PromoCodeBox className="mt-4" trip={{ tour: party }} email={contact.email} applied={coupon} onChange={setCoupon} />
@@ -723,7 +720,7 @@ export function TourCheckoutPage() {
           </Card>
           <Card className="p-5">
             <h2 className="mb-2 flex items-center gap-1.5 font-bold text-ink">
-              <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> Cancellation
+              <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> {tt('Cancellation')}
             </h2>
             <ul className="space-y-1 text-sm text-ink-soft">
               {tour.cancellation.summary.map((s) => (
@@ -750,57 +747,56 @@ export function TourBookingPanel({ b, t }: { b: BookingSummary; t: TourBookingDe
             <Mountain className="h-5 w-5 text-brand-600" /> {t.title}
           </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            {t.categoryLabel} · {t.destination} · {t.durationLabel} · run by {t.operatorName}
-            {t.operatorPhone && (
+            {tx('{0} · {1} · {2} · run by {3}{4}', t.categoryLabel, t.destination, t.durationLabel, t.operatorName, t.operatorPhone && (
               <span className="ml-2 inline-flex items-center gap-1">
                 <Phone className="h-3.5 w-3.5" aria-hidden /> {t.operatorPhone}
               </span>
-            )}
+            ))}
           </p>
         </div>
-        {t.sample && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">Sample tour · not a real trip</span>}
+        {t.sample && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">{tt('Sample tour · not a real trip')}</span>}
       </div>
       <div className="grid gap-3 rounded-2xl bg-cloud p-4 text-sm ring-1 ring-line sm:grid-cols-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Departure</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Departure')}</p>
           <p className="font-bold text-ink">{longDate(t.departureDate)}</p>
-          <p className="text-ink-soft">at {t.startTime}</p>
+          <p className="text-ink-soft">{tx('at {0}', t.startTime)}</p>
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{t.endDate !== t.departureDate ? 'Ends' : 'Duration'}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{t.endDate !== t.departureDate ? tt('Ends') : tt('Duration')}</p>
           <p className="font-bold text-ink">{t.endDate !== t.departureDate ? longDate(t.endDate) : t.durationLabel}</p>
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Meeting point</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Meeting point')}</p>
           <p className="text-ink">{t.meetingPoint}</p>
         </div>
       </div>
       {t.confirmedAt && !cancelled && b.pnr && (
         <p className="mt-3 text-sm text-ink-soft">
-          Places confirmed · confirmation <b className="font-mono text-ink">{b.pnr}</b>
+          {tx('Places confirmed · confirmation {0}', <b className="font-mono text-ink">{b.pnr}</b>)}
         </p>
       )}
-      <h3 className="mb-2 mt-6 font-bold text-ink">Travellers</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Travellers')}</h3>
       <ul className="divide-y divide-line">
         {t.travellers.map((x, i) => (
           <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
             <span className="flex items-center gap-2 font-semibold text-ink">
               <UserRound className="h-4 w-4 text-ink-faint" /> {x.name}
             </span>
-            <span className="text-ink-soft">{x.type === 'CHILD' ? `Child${x.age !== null ? `, aged ${x.age}` : ''}` : 'Adult'}</span>
+            <span className="text-ink-soft">{x.type === 'CHILD' ? tt('Child{0}', x.age !== null ? `, aged ${x.age}` : '') : tt('Adult')}</span>
           </li>
         ))}
       </ul>
-      {t.guide && <p className="mt-2 text-sm text-ink-soft">A private guide comes with your party.</p>}
+      {t.guide && <p className="mt-2 text-sm text-ink-soft">{tt('A private guide comes with your party.')}</p>}
       {!!t.inclusions.length && (
         <>
-          <h3 className="mb-2 mt-6 font-bold text-ink">Included</h3>
+          <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Included')}</h3>
           <p className="text-sm text-ink-soft">{t.inclusions.join(' · ')}</p>
         </>
       )}
-      <h3 className="mb-2 mt-6 font-bold text-ink">Cancellation</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Cancellation')}</h3>
       {cancelled ? (
-        <p className="text-sm text-ink-soft">This tour booking has been cancelled.</p>
+        <p className="text-sm text-ink-soft">{tt('This tour booking has been cancelled.')}</p>
       ) : (
         <ul className="space-y-1 text-sm text-ink-soft">
           {t.cancellation.summary.map((s) => (
@@ -828,11 +824,11 @@ export function FeaturedTours({ eyebrow, title, subtitle }: { eyebrow?: string; 
     <section className="mx-auto mt-20 max-w-7xl px-4 sm:px-6">
       <SectionTitle
         eyebrow={eyebrow}
-        title={title || 'Tours and activities'}
+        title={title || tt('Tours and activities')}
         subtitle={subtitle}
         action={
           <Link to="/tours" className="inline-flex items-center gap-1 text-sm font-bold text-brand-700 hover:gap-2">
-            All tours <ArrowRight className="h-4 w-4" />
+            {tt('All tours')} <ArrowRight className="h-4 w-4" />
           </Link>
         }
       />

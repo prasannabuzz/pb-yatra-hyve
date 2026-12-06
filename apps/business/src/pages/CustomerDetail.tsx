@@ -17,6 +17,7 @@ import { useBusiness } from '../context';
 import { Btn, ErrorNote, Field, Input, Loading, Note, Panel, Select, Textarea } from '../ui';
 import { issueMap } from './book/parts';
 
+import { tt, tx } from '../i18n';
 type CustomerForm = { fullName: string; email: string; phone: string; address: string; notes: string };
 const blankCustomer: CustomerForm = { fullName: '', email: '', phone: '', address: '', notes: '' };
 
@@ -44,29 +45,29 @@ function CustomerFields({ initial, onSaved, onCancel, id }: { initial: CustomerF
     <form className="space-y-4" onSubmit={save} noValidate>
       <ErrorNote msg={err} />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Full name" required error={issues.fullName}>
+        <Field label={tt('Full name')} required error={issues.fullName}>
           {(p) => <Input {...p} autoComplete="off" value={f.fullName} onChange={(e) => set({ fullName: e.target.value })} />}
         </Field>
-        <Field label="Email" error={issues.email} hint="Tickets for their bookings go here.">
+        <Field label={tt('Email')} error={issues.email} hint={tt('Tickets for their bookings go here.')}>
           {(p) => <Input {...p} type="email" autoComplete="off" value={f.email} onChange={(e) => set({ email: e.target.value })} />}
         </Field>
-        <Field label="Mobile" error={issues.phone}>
+        <Field label={tt('Mobile')} error={issues.phone}>
           {(p) => <Input {...p} type="tel" inputMode="tel" autoComplete="off" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />}
         </Field>
       </div>
-      <Field label="Address" error={issues.address}>
+      <Field label={tt('Address')} error={issues.address}>
         {(p) => <Input {...p} autoComplete="off" value={f.address} onChange={(e) => set({ address: e.target.value })} />}
       </Field>
-      <Field label="Notes" error={issues.notes} hint="Only your agency sees these.">
+      <Field label={tt('Notes')} error={issues.notes} hint={tt('Only your agency sees these.')}>
         {(p) => <Textarea {...p} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />}
       </Field>
       <div className="flex flex-wrap gap-2">
         <Btn type="submit" loading={busy}>
-          {id ? 'Save changes' : 'Add customer'}
+          {id ? tt('Save changes') : tt('Add customer')}
         </Btn>
         {onCancel && (
           <Btn type="button" variant="ghost" onClick={onCancel}>
-            Cancel
+            {tt('Cancel')}
           </Btn>
         )}
       </div>
@@ -134,10 +135,10 @@ function TravellerEditor({ customerId, existing, onDone, onCancel }: { customerI
   const hasStored = !!existing?.document?.last4 && existing.document.type === f.docType;
   return (
     <form className="space-y-4 rounded-lg border border-brand-200 bg-brand-50/40 p-4" onSubmit={save} noValidate>
-      <p className="text-sm font-bold text-ink">{existing ? `Edit ${existing.firstName} ${existing.lastName}` : 'Add a traveller'}</p>
+      <p className="text-sm font-bold text-ink">{existing ? tt('Edit {0} {1}', existing.firstName, existing.lastName) : tt('Add a traveller')}</p>
       <ErrorNote msg={err} />
       <div className="grid gap-4 sm:grid-cols-6">
-        <Field label="Title" required error={issues.title}>
+        <Field label={tt('Title')} required error={issues.title}>
           {(p) => (
             <Select {...p} value={f.title} onChange={(e) => set({ title: e.target.value })}>
               {TRAVELLER_TITLES.map((t) => (
@@ -146,30 +147,30 @@ function TravellerEditor({ customerId, existing, onDone, onCancel }: { customerI
             </Select>
           )}
         </Field>
-        <Field label="First name" required className="sm:col-span-2" error={issues.firstName} hint="As on their ID, in English letters">
+        <Field label={tt('First name')} required className="sm:col-span-2" error={issues.firstName} hint={tt('As on their ID, in English letters')}>
           {(p) => <Input {...p} autoComplete="off" value={f.firstName} onChange={(e) => set({ firstName: e.target.value })} />}
         </Field>
-        <Field label="Last name" required className="sm:col-span-2" error={issues.lastName}>
+        <Field label={tt('Last name')} required className="sm:col-span-2" error={issues.lastName}>
           {(p) => <Input {...p} autoComplete="off" value={f.lastName} onChange={(e) => set({ lastName: e.target.value })} />}
         </Field>
-        <Field label="Gender" required error={issues.gender}>
+        <Field label={tt('Gender')} required error={issues.gender}>
           {(p) => (
             <Select {...p} value={f.gender} onChange={(e) => set({ gender: e.target.value as TravellerForm['gender'] })}>
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
+              <option value="MALE">{tt('Male')}</option>
+              <option value="FEMALE">{tt('Female')}</option>
             </Select>
           )}
         </Field>
-        <Field label="Date of birth" className="sm:col-span-2" error={issues.dateOfBirth} hint="Needed for children on flights">
+        <Field label={tt('Date of birth')} className="sm:col-span-2" error={issues.dateOfBirth} hint={tt('Needed for children on flights')}>
           {(p) => <Input {...p} type="date" max={nepalToday()} value={f.dateOfBirth} onChange={(e) => set({ dateOfBirth: e.target.value })} />}
         </Field>
-        <Field label="Nationality" required className="sm:col-span-2" error={issues.nationality} hint="2-letter code, e.g. NP, IN">
+        <Field label={tt('Nationality')} required className="sm:col-span-2" error={issues.nationality} hint={tt('2-letter code, e.g. NP, IN')}>
           {(p) => <Input {...p} maxLength={2} value={f.nationality} onChange={(e) => set({ nationality: e.target.value.toUpperCase() })} />}
         </Field>
-        <Field label="ID document" className="sm:col-span-2" error={issues['document.type']}>
+        <Field label={tt('ID document')} className="sm:col-span-2" error={issues['document.type']}>
           {(p) => (
             <Select {...p} value={f.docType} onChange={(e) => set({ docType: e.target.value as TravellerForm['docType'] })}>
-              <option value="">None</option>
+              <option value="">{tt('None')}</option>
               {AGENCY_TRAVELLER_DOCUMENT_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {AGENCY_TRAVELLER_DOCUMENT_LABELS[t]}
@@ -180,13 +181,13 @@ function TravellerEditor({ customerId, existing, onDone, onCancel }: { customerI
         </Field>
         {f.docType && (
           <>
-            <Field label="ID number" className="sm:col-span-2" error={issues['document.number']} hint={hasStored ? `Leave blank to keep the number ending ${existing!.document!.last4}` : 'Stored encrypted'}>
-              {(p) => <Input {...p} autoComplete="off" value={f.docNumber} onChange={(e) => set({ docNumber: e.target.value })} placeholder={hasStored ? `•••• ${existing!.document!.last4}` : ''} />}
+            <Field label={tt('ID number')} className="sm:col-span-2" error={issues['document.number']} hint={hasStored ? tt('Leave blank to keep the number ending {0}', existing!.document!.last4) : tt('Stored encrypted')}>
+              {(p) => <Input {...p} autoComplete="off" value={f.docNumber} onChange={(e) => set({ docNumber: e.target.value })} placeholder={hasStored ? tt('•••• {0}', existing!.document!.last4) : ''} />}
             </Field>
-            <Field label="Issued by (country)" className="sm:col-span-2" error={issues['document.country']}>
+            <Field label={tt('Issued by (country)')} className="sm:col-span-2" error={issues['document.country']}>
               {(p) => <Input {...p} maxLength={2} value={f.docCountry} onChange={(e) => set({ docCountry: e.target.value.toUpperCase() })} placeholder="NP" />}
             </Field>
-            <Field label="Expiry date" className="sm:col-span-2" error={issues['document.expiry']}>
+            <Field label={tt('Expiry date')} className="sm:col-span-2" error={issues['document.expiry']}>
               {(p) => <Input {...p} type="date" value={f.docExpiry} onChange={(e) => set({ docExpiry: e.target.value })} />}
             </Field>
           </>
@@ -194,10 +195,10 @@ function TravellerEditor({ customerId, existing, onDone, onCancel }: { customerI
       </div>
       <div className="flex flex-wrap gap-2">
         <Btn type="submit" size="sm" loading={busy}>
-          {existing ? 'Save traveller' : 'Add traveller'}
+          {existing ? tt('Save traveller') : tt('Add traveller')}
         </Btn>
         <Btn type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tt('Cancel')}
         </Btn>
       </div>
     </form>
@@ -240,9 +241,9 @@ function TravellerRow({ customerId, t, onEdit, onChanged }: { customerId: string
             {t.title} {t.firstName} {t.lastName}
           </p>
           <p className="text-xs text-ink-soft">
-            {t.gender === 'MALE' ? 'Male' : 'Female'} · {t.nationality}
-            {t.dateOfBirth ? ` · born ${day(t.dateOfBirth)}` : ''}
-            {t.lastUsedAt ? ` · last booked ${dt(t.lastUsedAt)}` : ''}
+            {t.gender === 'MALE' ? tt('Male') : tt('Female')} · {t.nationality}
+            {t.dateOfBirth ? tt(' · born {0}', day(t.dateOfBirth)) : ''}
+            {t.lastUsedAt ? tt(' · last booked {0}', dt(t.lastUsedAt)) : ''}
           </p>
           {doc && (
             <p className="mt-1 text-xs text-ink-soft">
@@ -250,41 +251,41 @@ function TravellerRow({ customerId, t, onEdit, onChanged }: { customerId: string
               {doc.last4 && (
                 <>
                   {' '}
-                  <span className="font-mono text-ink">{shown ?? `•••• ${doc.last4}`}</span>
+                  <span className="font-mono text-ink">{shown ?? tt('•••• {0}', doc.last4)}</span>
                 </>
               )}
-              {doc.country ? ` · ${doc.country}` : ''}
-              {doc.expiry ? ` · expires ${day(doc.expiry)}` : ''}
-              {doc.expiry && doc.expiry < nepalToday() && <span className="ml-1 font-semibold text-rhodo-700">Expired</span>}
+              {doc.country ? tt(' · {0}', doc.country) : ''}
+              {doc.expiry ? tt(' · expires {0}', day(doc.expiry)) : ''}
+              {doc.expiry && doc.expiry < nepalToday() && <span className="ml-1 font-semibold text-rhodo-700">{tt('Expired')}</span>}
             </p>
           )}
         </div>
         <div className="flex flex-wrap gap-1">
           {doc?.last4 && (
-            <Btn variant="ghost" size="sm" onClick={() => void reveal()} loading={busy && !confirm} aria-label={shown ? 'Hide the ID number' : `Show the full ID number of ${t.firstName} ${t.lastName}`}>
-              {shown ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />} {shown ? 'Hide' : 'Show number'}
+            <Btn variant="ghost" size="sm" onClick={() => void reveal()} loading={busy && !confirm} aria-label={shown ? tt('Hide the ID number') : tt('Show the full ID number of {0} {1}', t.firstName, t.lastName)}>
+              {shown ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />} {shown ? tt('Hide') : tt('Show number')}
             </Btn>
           )}
-          <Btn variant="ghost" size="sm" onClick={onEdit} aria-label={`Edit ${t.firstName} ${t.lastName}`}>
-            <Pencil className="h-4 w-4" aria-hidden /> Edit
+          <Btn variant="ghost" size="sm" onClick={onEdit} aria-label={tt('Edit {0} {1}', t.firstName, t.lastName)}>
+            <Pencil className="h-4 w-4" aria-hidden /> {tt('Edit')}
           </Btn>
-          <Btn variant="ghost" size="sm" onClick={() => setConfirm(true)} aria-label={`Remove ${t.firstName} ${t.lastName}`}>
-            <Trash2 className="h-4 w-4" aria-hidden /> Remove
+          <Btn variant="ghost" size="sm" onClick={() => setConfirm(true)} aria-label={tt('Remove {0} {1}', t.firstName, t.lastName)}>
+            <Trash2 className="h-4 w-4" aria-hidden /> {tt('Remove')}
           </Btn>
         </div>
       </div>
       {confirm && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-sm">
-          <span>Remove {t.firstName} from this customer’s travellers?</span>
+          <span>{tx('Remove {0} from this customer’s travellers?', t.firstName)}</span>
           <Btn size="sm" variant="danger" loading={busy} onClick={() => void remove()}>
-            Remove
+            {tt('Remove')}
           </Btn>
           <Btn size="sm" variant="ghost" onClick={() => setConfirm(false)}>
-            Keep
+            {tt('Keep')}
           </Btn>
         </div>
       )}
-      {shown && <p className="mt-1 text-[11px] text-ink-faint">Each time an ID number is shown, who looked and when is recorded.</p>}
+      {shown && <p className="mt-1 text-[11px] text-ink-faint">{tt('Each time an ID number is shown, who looked and when is recorded.')}</p>}
       <ErrorNote msg={err} />
     </li>
   );
@@ -304,12 +305,12 @@ function CustomerBookings({ customerId }: { customerId: string }) {
   }, [customerId]);
   return (
     <Panel
-      title="Bookings"
-      subtitle={items ? `${total} booking${total === 1 ? '' : 's'} for this customer` : undefined}
+      title={tt('Bookings')}
+      subtitle={items ? tt('{0} booking{1} for this customer', total, total === 1 ? '' : 's') : undefined}
       actions={
         items && total > items.length ? (
           <Link to={`/bookings?customer=${customerId}`} className="text-sm font-semibold text-brand-700 hover:underline">
-            See all
+            {tt('See all')}
           </Link>
         ) : undefined
       }
@@ -321,7 +322,7 @@ function CustomerBookings({ customerId }: { customerId: string }) {
           <Loading rows={2} />
         </div>
       ) : items.length === 0 ? (
-        <p className="p-4 text-sm text-ink-soft">No bookings yet. Choose this customer on the passengers step when you book.</p>
+        <p className="p-4 text-sm text-ink-soft">{tt('No bookings yet. Choose this customer on the passengers step when you book.')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {items.map((b) => (
@@ -336,7 +337,7 @@ function CustomerBookings({ customerId }: { customerId: string }) {
                 </span>
                 <span className="block text-xs text-ink-faint">
                   {b.leadPassenger}
-                  {b.passengers > 1 ? ` +${b.passengers - 1}` : ''}
+                  {b.passengers > 1 ? tt(' +{0}', b.passengers - 1) : ''}
                 </span>
                 <StatusPill status={b.status} label={b.statusLabel} />
               </Link>
@@ -375,7 +376,7 @@ export function CustomerDetailPage() {
 
   const back = (
     <Link to="/customers" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
-      <ArrowLeft className="h-4 w-4" aria-hidden /> Customers
+      <ArrowLeft className="h-4 w-4" aria-hidden /> {tt('Customers')}
     </Link>
   );
 
@@ -383,7 +384,7 @@ export function CustomerDetailPage() {
     return (
       <div className="space-y-5">
         {back}
-        <h1 className="text-2xl font-extrabold text-ink">Add a customer</h1>
+        <h1 className="text-2xl font-extrabold text-ink">{tt('Add a customer')}</h1>
         <Panel>
           <CustomerFields initial={blankCustomer} onSaved={(saved) => nav(`/customers/${saved.customer.id}`, { replace: true })} />
         </Panel>
@@ -428,31 +429,30 @@ export function CustomerDetailPage() {
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-extrabold text-ink">{c.fullName}</h1>
             <p className="text-sm text-ink-soft">
-              Added {dt(c.createdAt)}
-              {c.createdBy.name ? ` by ${c.createdBy.name}` : ''}
+              {tx('Added {0}{1}', dt(c.createdAt), c.createdBy.name ? tt(' by {0}', c.createdBy.name) : '')}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {can('b2b.booking.create') && (
             <Link to="/book" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800">
-              <Plus className="h-4 w-4" aria-hidden /> New booking
+              <Plus className="h-4 w-4" aria-hidden /> {tt('New booking')}
             </Link>
           )}
           <Btn variant="secondary" onClick={() => setConfirmDelete(true)}>
-            <Trash2 className="h-4 w-4" aria-hidden /> Delete
+            <Trash2 className="h-4 w-4" aria-hidden /> {tt('Delete')}
           </Btn>
         </div>
       </div>
       {confirmDelete && (
-        <Note tone="warning" title={`Delete ${c.fullName}?`}>
-          <p>Their details and saved travellers, including ID numbers, are removed for good. Their bookings stay in your bookings list.</p>
+        <Note tone="warning" title={tt('Delete {0}?', c.fullName)}>
+          <p>{tt('Their details and saved travellers, including ID numbers, are removed for good. Their bookings stay in your bookings list.')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn variant="danger" size="sm" loading={deleting} onClick={() => void remove()}>
-              Delete customer
+              {tt('Delete customer')}
             </Btn>
             <Btn variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-              Keep
+              {tt('Keep')}
             </Btn>
           </div>
         </Note>
@@ -462,11 +462,11 @@ export function CustomerDetailPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-5">
           <Panel
-            title="Details"
+            title={tt('Details')}
             actions={
               !editing && (
                 <Btn variant="ghost" size="sm" onClick={() => setEditing(true)}>
-                  <Pencil className="h-4 w-4" aria-hidden /> Edit
+                  <Pencil className="h-4 w-4" aria-hidden /> {tt('Edit')}
                 </Btn>
               )
             }
@@ -498,7 +498,7 @@ export function CustomerDetailPage() {
                 ))}
                 {c.notes && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs font-semibold text-ink-faint">Notes</dt>
+                    <dt className="text-xs font-semibold text-ink-faint">{tt('Notes')}</dt>
                     <dd className="whitespace-pre-line text-ink">{c.notes}</dd>
                   </div>
                 )}
@@ -507,12 +507,12 @@ export function CustomerDetailPage() {
           </Panel>
 
           <Panel
-            title="Travellers"
-            subtitle="People this customer books for. Choose them on the passengers step."
+            title={tt('Travellers')}
+            subtitle={tt('People this customer books for. Choose them on the passengers step.')}
             actions={
               traveller !== 'new' && (
                 <Btn variant="secondary" size="sm" onClick={() => setTraveller('new')}>
-                  <Plus className="h-4 w-4" aria-hidden /> Add traveller
+                  <Plus className="h-4 w-4" aria-hidden /> {tt('Add traveller')}
                 </Btn>
               )
             }
@@ -528,7 +528,7 @@ export function CustomerDetailPage() {
               />
             )}
             {d.travellers.length === 0 && traveller !== 'new' ? (
-              <p className="text-sm text-ink-soft">No travellers saved yet.</p>
+              <p className="text-sm text-ink-soft">{tt('No travellers saved yet.')}</p>
             ) : (
               <ul className="divide-y divide-line">
                 {d.travellers.map((t) =>

@@ -32,6 +32,7 @@ import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
 import { publicProductRoutes } from './routes/products.routes';
 
+import { LOCALE_HEADER, requestLocale } from './core/locale';
 export function createApp(ctx: AppContext) {
   const app = express();
   app.disable('x-powered-by');
@@ -43,7 +44,7 @@ export function createApp(ctx: AppContext) {
     cors({
       origin: (origin, cb) => cb(null, !origin || origins.has(origin)),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'X-Requested-With', 'Idempotency-Key', 'X-File-Name'],
+      allowedHeaders: ['Content-Type', 'X-Requested-With', 'Idempotency-Key', 'X-File-Name', LOCALE_HEADER],
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
@@ -63,6 +64,7 @@ export function createApp(ctx: AppContext) {
     req.ctx = ctx;
     next();
   });
+  app.use(requestLocale);
   app.use('/api', limiter(60_000, 300));
   app.use('/api', requireAppHeader([/^\/payments\/dev\//, /^\/marketing\/unsubscribe$/]));
   app.use('/api', optionalCustomer);

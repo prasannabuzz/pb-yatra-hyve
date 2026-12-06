@@ -5,7 +5,7 @@ import type { Db, Tx } from '../../db/client';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
-import { notify } from '../notifications/notification.service';
+import { notify, translatable, type Translatable } from '../notifications/notification.service';
 import { checkWalletAlerts } from './wallet-alerts';
 import { lockWalletChain, walletPosition } from './wallet-position';
 import { bookingsMissingInvoices, syncBookingInvoicesSafe } from '../finance/invoices.service';
@@ -220,7 +220,7 @@ export async function creditWalletForRefund(tx: Tx, input: { agencyId: string; r
 }
 
 /** Email the agency about a wallet movement (in the posting transaction). */
-export async function notifyWallet(tx: Tx, agencyId: string, input: { what: string; amount: number; reference: string; note?: string | null; dedupeKey: string }) {
+export async function notifyWallet(tx: Tx, agencyId: string, input: { what: string | Translatable; amount: number; reference: string; note?: string | null; dedupeKey: string }) {
   const [a] = await tx.select().from(schema.agencies).where(eq(schema.agencies.id, agencyId));
   if (!a) return;
   const balance = await walletBalance(agencyId, tx);
@@ -230,7 +230,7 @@ export async function notifyWallet(tx: Tx, agencyId: string, input: { what: stri
     vars: {
       agencyName: a.tradeName ?? a.legalName,
       agencyCode: a.code,
-      what: input.what,
+      what: typeof input.what === 'string' ? translatable(input.what) : input.what,
       amount: `NPR ${input.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
       balance: `NPR ${balance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
       reference: input.reference,

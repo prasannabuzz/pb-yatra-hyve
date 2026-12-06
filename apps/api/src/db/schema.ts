@@ -41,6 +41,8 @@ export const users = pgTable('users', {
   /** 4.5: agreed to marketing emails (offers and news). Every change is in marketing_consent_log. */
   marketingConsent: boolean('marketing_consent').notNull().default(false),
   marketingConsentAt: timestamp('marketing_consent_at', { withTimezone: true }),
+  /** 7.1: the language of the customer's emails and texts (`en`, `ne`); set from the site's language. */
+  language: varchar('language', { length: 8 }).notNull().default('en'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -283,6 +285,8 @@ export const agencyUsers = pgTable(
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     tokenVersion: integer('token_version').notNull().default(0),
+    /** 7.1: the portal's language for this user, and of the emails sent to them. */
+    language: varchar('language', { length: 8 }).notNull().default('en'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -620,6 +624,8 @@ export const bookings = pgTable(
     contactName: varchar('contact_name', { length: 120 }).notNull(),
     contactEmail: varchar('contact_email', { length: 254 }).notNull(),
     contactPhone: varchar('contact_phone', { length: 20 }).notNull(),
+    /** 7.1: the language the booking was made in; its emails and texts use it. */
+    locale: varchar('locale', { length: 8 }).notNull().default('en'),
     currency: varchar('currency', { length: 3 }).notNull().default('NPR'),
     netFareTotal: money('net_fare_total').notNull(), // owed to airline
     /**
@@ -1868,6 +1874,12 @@ export const cmsEntries = pgTable(
     status: varchar('status', { length: 12 }).notNull(), // CmsStatus
     data: jsonb('data').notNull(),
     publishedData: jsonb('published_data'),
+    /**
+     * 7.1: translations of the working copy, by language: `{ ne: { title, data } }`. `data` holds only the
+     * translated text fields; anything missing falls back to English. Published with the entry.
+     */
+    translations: jsonb('translations').notNull().default({}),
+    publishedTranslations: jsonb('published_translations'),
     publishedTitle: varchar('published_title', { length: 200 }),
     publishedSlug: varchar('published_slug', { length: 120 }),
     publishedAt: timestamp('published_at', { withTimezone: true }),
@@ -1911,6 +1923,8 @@ export const cmsEntryVersions = pgTable(
     title: varchar('title', { length: 200 }).notNull(),
     slug: varchar('slug', { length: 120 }),
     data: jsonb('data').notNull(),
+    /** 7.1: the entry's translations at this version. */
+    translations: jsonb('translations'),
     note: text('note'),
     actorId: uuid('actor_id').references(() => staffUsers.id),
     createdAt: createdAt(),

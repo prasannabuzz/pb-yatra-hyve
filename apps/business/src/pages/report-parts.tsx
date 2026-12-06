@@ -5,6 +5,7 @@ import { cx } from '@yatrahyve/ui';
 import { nepalToday } from '../api';
 import { Field, Input, Select } from '../ui';
 
+import { tt, tx } from '../i18n';
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Named periods, worked out in Nepal time. */
@@ -12,12 +13,12 @@ export function presets(today = nepalToday()) {
   const monthStart = `${today.slice(0, 7)}-01`;
   const lastMonthEnd = addDays(monthStart, -1);
   return [
-    { key: 'month', label: 'This month', from: monthStart, to: today },
-    { key: 'today', label: 'Today', from: today, to: today },
-    { key: '7d', label: 'Last 7 days', from: addDays(today, -6), to: today },
-    { key: '30d', label: 'Last 30 days', from: addDays(today, -29), to: today },
-    { key: 'last-month', label: 'Last month', from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd },
-    { key: 'year', label: 'This year', from: `${today.slice(0, 4)}-01-01`, to: today },
+    { key: 'month', label: tt('This month'), from: monthStart, to: today },
+    { key: 'today', label: tt('Today'), from: today, to: today },
+    { key: '7d', label: tt('Last 7 days'), from: addDays(today, -6), to: today },
+    { key: '30d', label: tt('Last 30 days'), from: addDays(today, -29), to: today },
+    { key: 'last-month', label: tt('Last month'), from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd },
+    { key: 'year', label: tt('This year'), from: `${today.slice(0, 4)}-01-01`, to: today },
   ];
 }
 
@@ -41,7 +42,7 @@ export function PeriodPicker({ from, to, onChange, children }: { from: string; t
   const current = list.find((x) => x.from === from && x.to === to)?.key ?? 'custom';
   return (
     <form className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
-      <Field filter label="Period">
+      <Field filter label={tt('Period')}>
         {(p) => (
           <Select
             {...p}
@@ -56,14 +57,14 @@ export function PeriodPicker({ from, to, onChange, children }: { from: string; t
                 {x.label}
               </option>
             ))}
-            {current === 'custom' && <option value="custom">Custom dates</option>}
+            {current === 'custom' && <option value="custom">{tt('Custom dates')}</option>}
           </Select>
         )}
       </Field>
-      <Field filter label="From">
+      <Field filter label={tt('From')}>
         {(p) => <Input {...p} type="date" value={from} max={to} onChange={(e) => e.target.value && onChange({ from: e.target.value, to })} />}
       </Field>
-      <Field filter label="To">
+      <Field filter label={tt('To')}>
         {(p) => <Input {...p} type="date" value={to} min={from} max={nepalToday()} onChange={(e) => e.target.value && onChange({ from, to: e.target.value })} />}
       </Field>
       {children}
@@ -74,12 +75,12 @@ export function PeriodPicker({ from, to, onChange, children }: { from: string; t
 /** Change against the previous period, as text a screen reader reads sensibly. */
 export function Change({ now, before }: { now: number; before: number }) {
   if (!before && !now) return null;
-  if (!before) return <span className="text-xs font-semibold text-ink-faint">new this period</span>;
+  if (!before) return <span className="text-xs font-semibold text-ink-faint">{tt('new this period')}</span>;
   const pct = Math.round(((now - before) / before) * 100);
-  if (!pct) return <span className="text-xs font-semibold text-ink-faint">same as before</span>;
+  if (!pct) return <span className="text-xs font-semibold text-ink-faint">{tt('same as before')}</span>;
   return (
     <span className={cx('text-xs font-semibold', pct > 0 ? 'text-emerald-700' : 'text-rhodo-700')}>
-      {pct > 0 ? '▲' : '▼'} {Math.abs(pct)}%<span className="sr-only">{pct > 0 ? ' up' : ' down'}</span> on the previous period
+      {tx('{0} {1}%{2} on the previous period', pct > 0 ? '▲' : '▼', Math.abs(pct), <span className="sr-only">{pct > 0 ? ' up' : ' down'}</span>)}
     </span>
   );
 }

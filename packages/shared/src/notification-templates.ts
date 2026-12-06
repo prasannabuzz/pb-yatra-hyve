@@ -1,4 +1,5 @@
 import { NOTIFICATION_EVENT_INFO, type NotificationChannel, type NotificationEvent } from './notifications';
+import { EMAIL_FOOTERS } from './notification-templates-ne';
 
 /**
  * Templates are plain text with {{variable}} placeholders. Staff can't write HTML: the email HTML is built
@@ -221,20 +222,20 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const linkify = (escaped: string) => escaped.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#0f6b5c">${u}</a>`);
 
 /** Email HTML from the filled text: escaped, paragraphs on blank lines, links clickable, one layout. */
-const MARKETING_FOOTER = 'You received this because you agreed to offers and news from YatraHyve.';
-
-export function emailHtml(text: string, subject: string, footer = 'You received this because of activity on your YatraHyve booking or account.') {
+export function emailHtml(text: string, subject: string, footer: string = EMAIL_FOOTERS.en.account, lang = 'en') {
   const paras = text
     .trim()
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 14px">${linkify(esc(p)).replace(/\n/g, '<br/>')}</p>`)
     .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:#0f6b5c;margin-bottom:16px">YatraHyve</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">${esc(footer)}</div></div></body></html>`;
+  return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:#0f6b5c;margin-bottom:16px">YatraHyve</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">${esc(footer)}</div></div></body></html>`;
 }
 
-export function render(t: { channel: string; subject: string | null; body: string; event?: string }, vars: Record<string, unknown>) {
+/** Render a template. `locale` picks the email footer's language (7.1); the template itself is already in it. */
+export function render(t: { channel: string; subject: string | null; body: string; event?: string }, vars: Record<string, unknown>, locale = 'en') {
   const subject = t.subject ? fill(t.subject, vars).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
   const text = fill(t.body, vars).replace(/\n{3,}/g, '\n\n').trim();
   const marketing = !!NOTIFICATION_EVENT_INFO[t.event as NotificationEvent]?.marketing;
-  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '', marketing ? MARKETING_FOOTER : undefined) : null };
+  const footers = locale === 'ne' ? EMAIL_FOOTERS.ne : EMAIL_FOOTERS.en;
+  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '', marketing ? footers.marketing : footers.account, locale === 'ne' ? 'ne' : 'en') : null };
 }

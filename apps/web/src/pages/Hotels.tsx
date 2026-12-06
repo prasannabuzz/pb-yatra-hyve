@@ -11,6 +11,7 @@ import { useApp } from '../lib/app-context';
 import { fmtDate, newIdempotencyKey, npr } from '../lib/format';
 import { useSeo } from '../lib/cms';
 
+import { tt, tx } from '../lib/i18n';
 /** Hotels on the consumer site (6.4): results, the hotel page with its rooms, checkout, and the stay on a booking. */
 
 const toApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, 'ERROR', 'Something went wrong'));
@@ -21,7 +22,7 @@ const longDate = (d: string) => fmtDate(d, { weekday: 'short', day: 'numeric', m
 export function Stars({ n, className }: { n: number; className?: string }) {
   if (!n) return null;
   return (
-    <span className={cx('inline-flex items-center gap-0.5 text-marigold-500', className)} aria-label={`${n}-star hotel`} role="img">
+    <span className={cx('inline-flex items-center gap-0.5 text-marigold-500', className)} aria-label={tt('{0}-star hotel', n)} role="img">
       {Array.from({ length: n }, (_, i) => (
         <Star key={i} className="h-3.5 w-3.5 fill-current" aria-hidden />
       ))}
@@ -58,26 +59,26 @@ function HotelCard({ h, onChoose }: { h: HotelSummaryView; onChoose: () => void 
             <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
               <Stars n={h.stars} />
               <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5" aria-hidden /> {h.area ? `${h.area}, ` : ''}
+                <MapPin className="h-3.5 w-3.5" aria-hidden /> {h.area ? tt('{0}, ', h.area) : ''}
                 {h.city}
               </span>
               {h.guestRating !== null && <span className="rounded-md bg-brand-700 px-1.5 py-0.5 text-xs font-bold text-white">{h.guestRating.toFixed(1)}</span>}
-              {h.testInventory && <span className="rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700">Test</span>}
+              {h.testInventory && <span className="rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700">{tt('Test')}</span>}
             </p>
             <p className="text-sm text-ink-soft">{h.amenities.slice(0, 4).join(' · ')}</p>
             <p className="flex flex-wrap gap-2 text-xs font-semibold">
-              {h.freeCancellation && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-emerald-200">Free cancellation available</span>}
-              {h.boards.includes('BED_AND_BREAKFAST') && <span className="rounded-full bg-mist px-2 py-0.5 text-ink-soft">Breakfast options</span>}
+              {h.freeCancellation && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-emerald-200">{tt('Free cancellation available')}</span>}
+              {h.boards.includes('BED_AND_BREAKFAST') && <span className="rounded-full bg-mist px-2 py-0.5 text-ink-soft">{tt('Breakfast options')}</span>}
             </p>
           </div>
           <div className="flex shrink-0 flex-row items-center justify-between gap-3 border-t border-line pt-3 sm:w-40 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
             <div className="sm:text-right">
-              <p className="text-xs text-ink-faint">from</p>
+              <p className="text-xs text-ink-faint">{tt('from')}</p>
               <p className="text-2xl font-extrabold text-ink">{npr(h.priceFrom)}</p>
-              <p className="text-xs text-ink-faint">{BOARD_LABELS[h.priceFromBoard]} · taxes included</p>
+              <p className="text-xs text-ink-faint">{tx('{0} · taxes included', BOARD_LABELS[h.priceFromBoard])}</p>
             </div>
             <Button variant="accent" onClick={onChoose}>
-              See rooms
+              {tt('See rooms')}
             </Button>
           </div>
         </div>
@@ -101,7 +102,7 @@ export function HotelResultsPage() {
   const [freeCancel, setFreeCancel] = useState(false);
   const [breakfast, setBreakfast] = useState(false);
   const [minStars, setMinStars] = useState(0);
-  useSeo({ title: data?.destination ? `Hotels in ${data.destination.name}` : 'Hotels', index: !query });
+  useSeo({ title: data?.destination ? tt('Hotels in {0}', data.destination.name) : tt('Hotels'), index: !query });
 
   useEffect(() => {
     if (!query) return;
@@ -125,8 +126,8 @@ export function HotelResultsPage() {
   if (meta && !available) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="info" title="Hotels aren’t available right now">
-          Please check back soon.
+        <Alert tone="info" title={tt('Hotels aren’t available right now')}>
+          {tt('Please check back soon.')}
         </Alert>
       </div>
     );
@@ -134,63 +135,63 @@ export function HotelResultsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{data?.destination ? `Hotels in ${data.destination.name}` : 'Hotels'}</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{data?.destination ? tt('Hotels in {0}', data.destination.name) : tt('Hotels')}</h1>
       {query && (
         <p className="mb-4 text-ink-soft">
           {fmtDate(query.checkIn)} – {fmtDate(query.checkOut)}
-          {data ? ` · ${data.nights} night${data.nights === 1 ? '' : 's'}` : ''} · {roomsLabel(query.rooms)}
+          {data ? tt(' · {0} night{1}', data.nights, data.nights === 1 ? '' : 's') : ''} · {roomsLabel(query.rooms)}
         </p>
       )}
       <HotelSearchForm initial={query} compact />
       {!query ? null : error ? (
-        <Alert tone="error" className="mt-6" title={error.code === 'PRODUCT_UNAVAILABLE' ? 'Hotels aren’t available right now' : 'We couldn’t search hotels'}>
+        <Alert tone="error" className="mt-6" title={error.code === 'PRODUCT_UNAVAILABLE' ? tt('Hotels aren’t available right now') : tt('We couldn’t search hotels')}>
           {error.message}
         </Alert>
       ) : !data ? (
-        <div className="mt-6 space-y-4" aria-busy="true" aria-label="Searching hotels">
+        <div className="mt-6 space-y-4" aria-busy="true" aria-label={tt('Searching hotels')}>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-44 rounded-3xl" />
           ))}
         </div>
       ) : !data.hotels.length ? (
         <div className="mt-6">
-          <EmptyState icon={<SearchX className="h-6 w-6" />} title="No rooms for this stay">
-            Try other dates, fewer guests per room, or another city.
+          <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No rooms for this stay')}>
+            {tt('Try other dates, fewer guests per room, or another city.')}
           </EmptyState>
         </div>
       ) : (
         <>
           {data.hotels.some((h) => h.testInventory) && <HotelTestNote className="mt-5" />}
           {data.providerErrors.length > 0 && (
-            <Alert tone="warning" className="mt-4" title="Some results may be missing">
-              One of our suppliers didn’t answer. The hotels below are still bookable.
+            <Alert tone="warning" className="mt-4" title={tt('Some results may be missing')}>
+              {tt('One of our suppliers didn’t answer. The hotels below are still bookable.')}
             </Alert>
           )}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-ink-soft">
-              <b className="text-ink">{list.length}</b> hotel{list.length === 1 ? '' : 's'} · price for the whole stay, every room
+              {tx('{0} hotel{1} · price for the whole stay, every room', <b className="text-ink">{list.length}</b>, list.length === 1 ? '' : 's')}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Checkbox checked={freeCancel} onChange={setFreeCancel}>
-                Free cancellation
+                {tt('Free cancellation')}
               </Checkbox>
               <Checkbox checked={breakfast} onChange={setBreakfast}>
-                Meals included
+                {tt('Meals included')}
               </Checkbox>
-              <Select aria-label="Star rating" value={minStars} onChange={(e) => setMinStars(Number(e.target.value))} className="h-9 w-auto py-1 text-sm">
-                <option value={0}>Any stars</option>
-                <option value={3}>3 stars and up</option>
-                <option value={4}>4 stars and up</option>
-                <option value={5}>5 stars</option>
+              <Select aria-label={tt('Star rating')} value={minStars} onChange={(e) => setMinStars(Number(e.target.value))} className="h-9 w-auto py-1 text-sm">
+                <option value={0}>{tt('Any stars')}</option>
+                <option value={3}>{tt('3 stars and up')}</option>
+                <option value={4}>{tt('4 stars and up')}</option>
+                <option value={5}>{tt('5 stars')}</option>
               </Select>
-              <Segmented size="sm" label="Sort by" value={sort} onChange={setSort} options={[{ value: 'price', label: 'Cheapest' }, { value: 'stars', label: 'Stars' }, { value: 'rating', label: 'Guest rating' }]} />
+              <Segmented size="sm" label={tt('Sort by')} value={sort} onChange={setSort} options={[{ value: 'price', label: tt('Cheapest') }, { value: 'stars', label: tt('Stars') }, { value: 'rating', label: tt('Guest rating') }]} />
             </div>
           </div>
           <div className="mt-4 space-y-4">
             {list.map((h) => (
               <HotelCard key={`${h.supplier}:${h.hotelId}`} h={h} onChoose={() => navigate(`/hotels/${encodeURIComponent(h.hotelId)}?${hotelQueryString(query)}`)} />
             ))}
-            {!list.length && <p className="text-sm text-ink-soft">No hotel matches these filters.</p>}
+            {!list.length && <p className="text-sm text-ink-soft">{tt('No hotel matches these filters.')}</p>}
           </div>
         </>
       )}
@@ -209,22 +210,22 @@ function RateRow({ r, onChoose }: { r: HotelRateView; onChoose: () => void }) {
         </p>
         {r.payAtHotel && (
           <p className="mt-1 text-xs text-ink-faint">
-            Plus {r.payAtHotel.currency} {r.payAtHotel.amount} city tax, paid at the hotel
+            {tx('Plus {0} {1} city tax, paid at the hotel', r.payAtHotel.currency, r.payAtHotel.amount)}
           </p>
         )}
-        {r.roomsLeft !== null && r.roomsLeft <= 3 && <p className="mt-1 text-xs font-bold text-rhodo-600">Only {r.roomsLeft} left at this price</p>}
+        {r.roomsLeft !== null && r.roomsLeft <= 3 && <p className="mt-1 text-xs font-bold text-rhodo-600">{tx('Only {0} left at this price', r.roomsLeft)}</p>}
       </div>
       <div>
-        <p className={cx('text-sm font-bold', r.refundable ? 'text-emerald-700' : 'text-ink')}>{r.refundable ? (r.cancellation.freeUntil ? 'Free cancellation' : 'Refundable with a charge') : 'Non-refundable'}</p>
+        <p className={cx('text-sm font-bold', r.refundable ? 'text-emerald-700' : 'text-ink')}>{r.refundable ? (r.cancellation.freeUntil ? tt('Free cancellation') : tt('Refundable with a charge')) : tt('Non-refundable')}</p>
         <CancellationTerms c={r.cancellation} className="mt-1 text-xs" />
       </div>
       <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
         <div className="sm:text-right">
           <p className="text-xl font-extrabold text-ink">{npr(r.price)}</p>
-          <p className="text-xs text-ink-faint">{npr(r.pricePerNight)} a night · taxes included</p>
+          <p className="text-xs text-ink-faint">{tx('{0} a night · taxes included', npr(r.pricePerNight))}</p>
         </div>
         <Button variant="accent" onClick={onChoose}>
-          Reserve
+          {tt('Reserve')}
         </Button>
       </div>
     </li>
@@ -240,7 +241,7 @@ export function HotelPage() {
   const [data, setData] = useState<HotelRatesResponse | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [photo, setPhoto] = useState(0);
-  useSeo({ title: data?.hotel.name ?? 'Hotel', index: false });
+  useSeo({ title: data?.hotel.name ?? tt('Hotel'), index: false });
 
   useEffect(() => {
     if (!query) return;
@@ -267,7 +268,7 @@ export function HotelPage() {
   if (error) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="We couldn’t load this hotel" action={<Link to={back} className="font-semibold underline">Back to hotels</Link>}>
+        <Alert tone="error" title={tt('We couldn’t load this hotel')} action={<Link to={back} className="font-semibold underline">{tt('Back to hotels')}</Link>}>
           {error.message}
         </Alert>
       </div>
@@ -275,7 +276,7 @@ export function HotelPage() {
   }
   if (!data) {
     return (
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6" aria-busy="true" aria-label="Loading the hotel">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6" aria-busy="true" aria-label={tt('Loading the hotel')}>
         <Skeleton className="h-72 rounded-3xl" />
         <Skeleton className="h-40 rounded-3xl" />
       </div>
@@ -286,7 +287,7 @@ export function HotelPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <Link to={back} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Other hotels
+        <ArrowLeft className="h-4 w-4" /> {tt('Other hotels')}
       </Link>
       <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{h.name}</h1>
       <p className="mb-4 mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
@@ -301,9 +302,9 @@ export function HotelPage() {
         <div className="min-w-0 space-y-3">
           {current && <img src={current.url} alt={current.caption ?? h.name} className="aspect-[16/9] w-full rounded-3xl object-cover ring-1 ring-line" />}
           {h.photos.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Photos">
+            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label={tt('Photos')}>
               {h.photos.map((p, i) => (
-                <button key={i} type="button" onClick={() => setPhoto(i)} aria-label={p.caption ?? `Photo ${i + 1}`} aria-pressed={i === photo} className={cx('shrink-0 overflow-hidden rounded-xl ring-2', i === photo ? 'ring-brand-600' : 'ring-transparent')}>
+                <button key={i} type="button" onClick={() => setPhoto(i)} aria-label={p.caption ?? tt('Photo {0}', i + 1)} aria-pressed={i === photo} className={cx('shrink-0 overflow-hidden rounded-xl ring-2', i === photo ? 'ring-brand-600' : 'ring-transparent')}>
                   <img src={p.url} alt="" className="h-16 w-24 object-cover" />
                 </button>
               ))}
@@ -313,7 +314,7 @@ export function HotelPage() {
         <Card className="space-y-4 p-5">
           <p className="text-sm text-ink-soft">{h.description}</p>
           <div>
-            <h2 className="mb-2 text-sm font-bold text-ink">Amenities</h2>
+            <h2 className="mb-2 text-sm font-bold text-ink">{tt('Amenities')}</h2>
             <ul className="grid grid-cols-2 gap-1 text-sm text-ink-soft">
               {h.amenities.map((a) => (
                 <li key={a} className="flex items-center gap-1.5">
@@ -323,25 +324,25 @@ export function HotelPage() {
             </ul>
           </div>
           <p className="flex items-center gap-1.5 text-sm text-ink-soft">
-            <Clock className="h-4 w-4 text-brand-600" aria-hidden /> Check-in from {h.checkInFrom} · check-out until {h.checkOutUntil}
+            <Clock className="h-4 w-4 text-brand-600" aria-hidden /> {tx('Check-in from {0} · check-out until {1}', h.checkInFrom, h.checkOutUntil)}
           </p>
         </Card>
       </div>
 
-      <h2 className="mb-1 mt-8 text-xl font-extrabold text-ink">Rooms for your stay</h2>
+      <h2 className="mb-1 mt-8 text-xl font-extrabold text-ink">{tt('Rooms for your stay')}</h2>
       <p className="mb-4 text-sm text-ink-soft">
-        {longDate(query.checkIn)} – {longDate(query.checkOut)} · {data.nights} night{data.nights === 1 ? '' : 's'} · {roomsLabel(query.rooms)}. Prices are for the whole stay, every room.
+        {tx('{0} – {1} · {2} night{3} · {4}. Prices are for the whole stay, every room.', longDate(query.checkIn), longDate(query.checkOut), data.nights, data.nights === 1 ? '' : 's', roomsLabel(query.rooms))}
       </p>
       {!rooms.length ? (
-        <EmptyState icon={<BedDouble className="h-6 w-6" />} title="No rooms left for this stay">
-          Try other dates or fewer guests per room.
+        <EmptyState icon={<BedDouble className="h-6 w-6" />} title={tt('No rooms left for this stay')}>
+          {tt('Try other dates or fewer guests per room.')}
         </EmptyState>
       ) : (
         <div className="space-y-4">
           {rooms.map((room) => (
             <Card as="section" key={room.name} className="p-5">
               <h3 className="flex flex-wrap items-baseline gap-2 font-bold text-ink">
-                {query.rooms.length > 1 ? `${query.rooms.length} × ` : ''}
+                {query.rooms.length > 1 ? tt('{0} × ', query.rooms.length) : ''}
                 {room.name}
                 {room.beds && <span className="text-sm font-normal text-ink-soft">· {room.beds}</span>}
               </h3>
@@ -356,7 +357,7 @@ export function HotelPage() {
       )}
       {h.policies.length > 0 && (
         <Card as="section" className="mt-6 p-5">
-          <h2 className="mb-2 font-bold text-ink">House rules</h2>
+          <h2 className="mb-2 font-bold text-ink">{tt('House rules')}</h2>
           <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
             {h.policies.map((p) => (
               <li key={p}>{p}</li>
@@ -393,7 +394,7 @@ export function HotelCheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [coupon, setCoupon] = useState<CouponCheck | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
-  useSeo({ title: 'Guests and payment', index: false });
+  useSeo({ title: tt('Guests and payment'), index: false });
 
   useEffect(() => {
     if (!offerId) return;
@@ -414,7 +415,7 @@ export function HotelCheckoutPage() {
   if (loadError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="This room is no longer available" action={<Link to={backTo} className="font-semibold underline">Choose another room</Link>}>
+        <Alert tone="error" title={tt('This room is no longer available')} action={<Link to={backTo} className="font-semibold underline">{tt('Choose another room')}</Link>}>
           {loadError.message}
         </Alert>
       </div>
@@ -423,7 +424,7 @@ export function HotelCheckoutPage() {
   if (!check) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" aria-busy="true">
-        <p className="mb-3 text-sm text-ink-soft">Checking the rate with the hotel…</p>
+        <p className="mb-3 text-sm text-ink-soft">{tt('Checking the rate with the hotel…')}</p>
         <Skeleton className="h-80 rounded-3xl" />
       </div>
     );
@@ -489,17 +490,17 @@ export function HotelCheckoutPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Other rooms
+        <ArrowLeft className="h-4 w-4" /> {tt('Other rooms')}
       </Link>
-      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">Who’s staying?</h1>
+      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">{tt('Who’s staying?')}</h1>
       {h.testInventory && <HotelTestNote className="mb-4" />}
       {check.priceChanged && (
-        <Alert tone="warning" className="mb-4" title="The hotel changed the price">
-          It was {npr(check.previousPrice)} when you searched; it’s now <b>{npr(r.price)}</b>. Nothing has been charged.
+        <Alert tone="warning" className="mb-4" title={tt('The hotel changed the price')}>
+          {tx('It was {0} when you searched; it’s now {1}. Nothing has been charged.', npr(check.previousPrice), <b>{npr(r.price)}</b>)}
         </Alert>
       )}
       {error && (
-        <Alert tone="error" className="mb-4" title={error.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : error.code === 'FARE_CHANGED' ? 'The price has changed' : 'Please check the details'}>
+        <Alert tone="error" className="mb-4" title={error.code === 'COUPON_NOT_VALID' ? tt('Your promo code can’t be used') : error.code === 'FARE_CHANGED' ? tt('The price has changed') : tt('Please check the details')}>
           {error.message}
         </Alert>
       )}
@@ -507,30 +508,29 @@ export function HotelCheckoutPage() {
         <div className="min-w-0 space-y-5">
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-1 flex items-center gap-2 font-bold text-ink">
-              <UserRound className="h-5 w-5 text-brand-600" /> Lead guest{guests.length > 1 ? ' for each room' : ''}
+              <UserRound className="h-5 w-5 text-brand-600" /> {tx('Lead guest{0}', guests.length > 1 ? tt(' for each room') : '')}
             </h2>
-            <p className="mb-4 text-sm text-ink-soft">The hotel looks for this name at check-in. Bring a photo ID (a passport outside Nepal and India).</p>
+            <p className="mb-4 text-sm text-ink-soft">{tt('The hotel looks for this name at check-in. Bring a photo ID (a passport outside Nepal and India).')}</p>
             <div className="space-y-4">
               {guests.map((g, i) => (
                 <fieldset key={i}>
                   {guests.length > 1 && (
                     <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">
-                      Room {i + 1} · {q.rooms[i].adults} adult{q.rooms[i].adults === 1 ? '' : 's'}
-                      {q.rooms[i].childAges.length ? `, ${q.rooms[i].childAges.length} child${q.rooms[i].childAges.length === 1 ? '' : 'ren'}` : ''}
+                      {tx('Room {0} · {1} adult{2}{3}', i + 1, q.rooms[i].adults, q.rooms[i].adults === 1 ? '' : 's', q.rooms[i].childAges.length ? tt(', {0} child{1}', q.rooms[i].childAges.length, q.rooms[i].childAges.length === 1 ? '' : 'ren') : '')}
                     </legend>
                   )}
                   <div className="grid gap-4 sm:grid-cols-[110px_1fr_1fr]">
-                    <Field label="Title" htmlFor={`g${i}-title`}>
+                    <Field label={tt('Title')} htmlFor={`g${i}-title`}>
                       <Select id={`g${i}-title`} value={g.title} onChange={(e) => update(i, { title: e.target.value })}>
                         {TITLES.map((t) => (
                           <option key={t}>{t}</option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="First name" htmlFor={`g${i}-first`} error={errors[`g${i}.firstName`]}>
+                    <Field label={tt('First name')} htmlFor={`g${i}-first`} error={errors[`g${i}.firstName`]}>
                       <Input id={`g${i}-first`} autoComplete={i === 0 ? 'given-name' : 'off'} value={g.firstName} {...inv(`g${i}.firstName`)} onChange={(e) => update(i, { firstName: e.target.value })} />
                     </Field>
-                    <Field label="Last name" htmlFor={`g${i}-last`} error={errors[`g${i}.lastName`]}>
+                    <Field label={tt('Last name')} htmlFor={`g${i}-last`} error={errors[`g${i}.lastName`]}>
                       <Input id={`g${i}-last`} autoComplete={i === 0 ? 'family-name' : 'off'} value={g.lastName} {...inv(`g${i}.lastName`)} onChange={(e) => update(i, { lastName: e.target.value })} />
                     </Field>
                   </div>
@@ -538,26 +538,26 @@ export function HotelCheckoutPage() {
               ))}
             </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-[160px_1fr]">
-              <Field label="Nationality" htmlFor="h-nat" error={errors.nationality} hint="Of the lead guest">
+              <Field label={tt('Nationality')} htmlFor="h-nat" error={errors.nationality} hint={tt('Of the lead guest')}>
                 <Input id="h-nat" maxLength={2} className="uppercase" value={nationality} {...inv('nationality')} onChange={(e) => (setNationality(e.target.value), setErrors({}))} />
               </Field>
-              <Field label="Special requests (optional)" htmlFor="h-req" hint="Passed to the hotel; not guaranteed">
-                <Input id="h-req" maxLength={500} placeholder="e.g. a quiet room, late arrival" value={requests} onChange={(e) => setRequests(e.target.value)} />
+              <Field label={tt('Special requests (optional)')} htmlFor="h-req" hint={tt('Passed to the hotel; not guaranteed')}>
+                <Input id="h-req" maxLength={500} placeholder={tt('e.g. a quiet room, late arrival')} value={requests} onChange={(e) => setRequests(e.target.value)} />
               </Field>
             </div>
           </Card>
 
           <Card as="section" className="p-5 sm:p-6">
-            <h2 className="font-bold text-ink">Contact details</h2>
-            <p className="mb-5 text-sm text-ink-soft">We send the voucher and any change from the hotel here.</p>
+            <h2 className="font-bold text-ink">{tt('Contact details')}</h2>
+            <p className="mb-5 text-sm text-ink-soft">{tt('We send the voucher and any change from the hotel here.')}</p>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Full name" htmlFor="c-name" error={errors['c.name']}>
+              <Field label={tt('Full name')} htmlFor="c-name" error={errors['c.name']}>
                 <Input id="c-name" autoComplete="name" value={contact.name} {...inv('c.name')} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
               </Field>
-              <Field label="Email" htmlFor="c-email" error={errors['c.email']}>
+              <Field label={tt('Email')} htmlFor="c-email" error={errors['c.email']}>
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
-              <Field label="Mobile number" htmlFor="c-phone" error={errors['c.phone']}>
+              <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
                 <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
@@ -565,13 +565,13 @@ export function HotelCheckoutPage() {
 
           <Card className="space-y-4 p-5 sm:p-6">
             <Checkbox id="agree" checked={agree} onChange={(v) => (setAgree(v), setErrors({}))} invalid={!!errors.agree}>
-              I’ve read the room details and the cancellation terms, and the names match the guests’ photo IDs.
+              {tt('I’ve read the room details and the cancellation terms, and the names match the guests’ photo IDs.')}
             </Checkbox>
             {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
             <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-ink-faint">Next: you pay {npr(payable)}, then we confirm the room with the hotel straight away.</p>
+              <p className="text-xs text-ink-faint">{tx('Next: you pay {0}, then we confirm the room with the hotel straight away.', npr(payable))}</p>
               <Button type="submit" variant="accent" size="lg" loading={submitting} className="w-full sm:w-auto">
-                <Lock className="h-4 w-4" /> {submitting ? 'Checking the rate…' : 'Continue to payment'}
+                <Lock className="h-4 w-4" /> {submitting ? tt('Checking the rate…') : tt('Continue to payment')}
               </Button>
             </div>
           </Card>
@@ -587,11 +587,11 @@ export function HotelCheckoutPage() {
               </p>
               <div className="mt-3 space-y-1 text-sm text-ink-soft">
                 <p>
-                  <b className="text-ink">{longDate(q.checkIn)}</b> → <b className="text-ink">{longDate(q.checkOut)}</b> · {check.nights} night{check.nights === 1 ? '' : 's'}
+                  {tx('{0} → {1} · {2} night{3}', <b className="text-ink">{longDate(q.checkIn)}</b>, <b className="text-ink">{longDate(q.checkOut)}</b>, check.nights, check.nights === 1 ? '' : 's')}
                 </p>
                 <p>
                   {q.rooms.length} × {r.roomName}
-                  {r.beds ? ` (${r.beds})` : ''}
+                  {r.beds ? tt(' ({0})', r.beds) : ''}
                 </p>
                 <p>{r.boardLabel}</p>
                 <p>{roomsLabel(q.rooms)}</p>
@@ -599,26 +599,26 @@ export function HotelCheckoutPage() {
               <div className="mt-4 space-y-1 border-t border-line pt-3 text-sm text-ink-soft">
                 <div className="flex justify-between">
                   <span>
-                    {q.rooms.length} room{q.rooms.length === 1 ? '' : 's'} × {check.nights} night{check.nights === 1 ? '' : 's'}
+                    {tx('{0} room{1} × {2} night{3}', q.rooms.length, q.rooms.length === 1 ? '' : 's', check.nights, check.nights === 1 ? '' : 's')}
                   </span>
                   <span className="tabular">{npr(r.price)}</span>
                 </div>
                 {coupon && (
                   <div className="flex justify-between">
                     <span>
-                      Coupon <code className="font-mono font-bold text-ink">{coupon.code}</code>
+                      {tx('Coupon {0}', <code className="font-mono font-bold text-ink">{coupon.code}</code>)}
                     </span>
                     <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
                   </div>
                 )}
               </div>
               <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-                <span className="font-bold text-ink">Total</span>
+                <span className="font-bold text-ink">{tt('Total')}</span>
                 <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
               </div>
               {r.payAtHotel && (
                 <p className="mt-2 text-xs text-ink-faint">
-                  Plus {r.payAtHotel.currency} {r.payAtHotel.amount} city tax, paid at the hotel.
+                  {tx('Plus {0} {1} city tax, paid at the hotel.', r.payAtHotel.currency, r.payAtHotel.amount)}
                 </p>
               )}
               <PromoCodeBox className="mt-4" trip={{ hotel: { offerId: r.offerId } }} email={contact.email} applied={coupon} onChange={setCoupon} />
@@ -626,7 +626,7 @@ export function HotelCheckoutPage() {
           </Card>
           <Card className="p-5">
             <h2 className="mb-2 flex items-center gap-1.5 font-bold text-ink">
-              <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> Cancellation
+              <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> {tt('Cancellation')}
             </h2>
             <CancellationTerms c={r.cancellation} />
           </Card>
@@ -659,66 +659,62 @@ export function HotelBookingPanel({ b, h }: { b: BookingSummary; h: HotelBooking
               )}
             </p>
           </div>
-          {h.testInventory && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">Test booking · no real room</span>}
+          {h.testInventory && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">{tt('Test booking · no real room')}</span>}
         </div>
         <div className="grid gap-3 rounded-2xl bg-cloud p-4 text-sm ring-1 ring-line sm:grid-cols-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Check-in</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Check-in')}</p>
             <p className="font-bold text-ink">{longDate(h.checkIn)}</p>
-            <p className="text-ink-soft">from {h.checkInFrom}</p>
+            <p className="text-ink-soft">{tx('from {0}', h.checkInFrom)}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Check-out</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Check-out')}</p>
             <p className="font-bold text-ink">{longDate(h.checkOut)}</p>
-            <p className="text-ink-soft">until {h.checkOutUntil}</p>
+            <p className="text-ink-soft">{tx('until {0}', h.checkOutUntil)}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Stay</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Stay')}</p>
             <p className="font-bold text-ink">
-              {h.nights} night{h.nights === 1 ? '' : 's'} · {h.rooms.length} × {h.roomName}
+              {tx('{0} night{1} · {2} × {3}', h.nights, h.nights === 1 ? '' : 's', h.rooms.length, h.roomName)}
             </p>
             <p className="text-ink-soft">{BOARD_LABELS[h.board as BoardType] ?? h.boardLabel}</p>
           </div>
         </div>
         {confirmed && (
           <p className="mt-3 text-sm text-ink-soft">
-            Confirmed with the hotel{h.hotelConfirmation ? (
+            {tx('Confirmed with the hotel{0}{1}', h.hotelConfirmation ? (
               <>
-                {' '}
-                · hotel confirmation <b className="font-mono text-ink">{h.hotelConfirmation}</b>
+                {tx('· hotel confirmation {0}', <b className="font-mono text-ink">{h.hotelConfirmation}</b>)}
               </>
-            ) : null}
-            {h.supplierReference ? (
+            ) : null, h.supplierReference ? (
               <>
-                {' '}
-                · supplier reference <span className="font-mono">{h.supplierReference}</span>
+                {tx('· supplier reference {0}', <span className="font-mono">{h.supplierReference}</span>)}
               </>
-            ) : null}
+            ) : null)}
           </p>
         )}
-        <h3 className="mb-2 mt-6 font-bold text-ink">Rooms</h3>
+        <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Rooms')}</h3>
         <ul className="divide-y divide-line">
           {h.rooms.map((r, i) => (
             <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
               <span className="flex items-center gap-2 font-semibold text-ink">
                 <UserRound className="h-4 w-4 text-ink-faint" /> {r.leadGuest}
-                <span className="font-normal text-ink-faint">· lead guest, room {i + 1}</span>
+                <span className="font-normal text-ink-faint">{tx('· lead guest, room {0}', i + 1)}</span>
               </span>
               <span className="text-ink-soft">
-                {r.adults} adult{r.adults === 1 ? '' : 's'}
-                {r.childAges.length ? `, children aged ${r.childAges.join(', ')}` : ''}
+                {tx('{0} adult{1}{2}', r.adults, r.adults === 1 ? '' : 's', r.childAges.length ? tt(', children aged {0}', r.childAges.join(', ')) : '')}
               </span>
             </li>
           ))}
         </ul>
-        {h.specialRequests && <p className="mt-2 text-sm text-ink-soft">Requests: {h.specialRequests} (subject to availability)</p>}
+        {h.specialRequests && <p className="mt-2 text-sm text-ink-soft">{tx('Requests: {0} (subject to availability)', h.specialRequests)}</p>}
         {h.payAtHotel && (
           <p className="mt-2 text-sm text-ink-soft">
-            Pay at the hotel: {h.payAtHotel.currency} {h.payAtHotel.amount} city tax, at check-in.
+            {tx('Pay at the hotel: {0} {1} city tax, at check-in.', h.payAtHotel.currency, h.payAtHotel.amount)}
           </p>
         )}
-        <h3 className="mb-2 mt-6 font-bold text-ink">Cancellation</h3>
-        {h.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status) ? <p className="text-sm text-ink-soft">This stay has been cancelled.</p> : <CancellationTerms c={h.cancellation} />}
+        <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Cancellation')}</h3>
+        {h.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status) ? <p className="text-sm text-ink-soft">{tt('This stay has been cancelled.')}</p> : <CancellationTerms c={h.cancellation} />}
       </div>
     </Card>
   );

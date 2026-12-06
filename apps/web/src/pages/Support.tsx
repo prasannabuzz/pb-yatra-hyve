@@ -9,6 +9,7 @@ import { destinationOf } from '../lib/destinations';
 import { api, ApiError } from '../lib/api';
 import { staticSeo, useContact, useSeo } from '../lib/cms';
 
+import { dateLocale, tt, tx } from '../lib/i18n';
 const TONE: Record<SupportStatus, string> = {
   OPEN: 'bg-marigold-50 text-marigold-700 ring-marigold-200',
   PENDING_CUSTOMER: 'bg-brand-50 text-brand-800 ring-brand-200',
@@ -20,7 +21,7 @@ export function SupportStatusPill({ status, label }: { status: SupportStatus; la
   return <span className={cx('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ring-1', TONE[status])}>{label}</span>;
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const TEXTAREA = 'w-full rounded-xl border border-line-strong bg-white p-3 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100';
 
@@ -34,7 +35,7 @@ export function TicketRow({ t }: { t: SupportTicketListItem }) {
         <p className="truncate font-bold text-ink">{t.subject}</p>
         <p className="truncate text-sm text-ink-soft">
           {t.reference}
-          {t.bookingReference ? ` · booking ${t.bookingReference}` : ''} · {t.lastMessageFrom === 'STAFF' ? 'We replied' : 'Updated'} {when(t.lastMessageAt)}
+          {t.bookingReference ? tt(' · booking {0}', t.bookingReference) : ''} · {t.lastMessageFrom === 'STAFF' ? tt('We replied') : tt('Updated')} {when(t.lastMessageAt)}
         </p>
       </div>
       <SupportStatusPill status={t.status} label={t.statusLabel} />
@@ -82,25 +83,25 @@ export function SupportHomePage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <Link to="/help" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Help centre
+        <ArrowLeft className="h-4 w-4" /> {tt('Help centre')}
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Support</p>
-          <h1 className="mt-1 text-3xl font-extrabold text-ink">Your support requests</h1>
-          <p className="mt-1 text-ink-soft">Our team replies by email and here. We usually answer within one working day.</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">{tt('Support')}</p>
+          <h1 className="mt-1 text-3xl font-extrabold text-ink">{tt('Your support requests')}</h1>
+          <p className="mt-1 text-ink-soft">{tt('Our team replies by email and here. We usually answer within one working day.')}</p>
         </div>
         <Link to="/support/new" className="inline-flex items-center gap-2 rounded-xl bg-marigold-400 px-5 py-3 font-bold text-ink hover:bg-marigold-300">
-          <Plus className="h-4 w-4" /> New request
+          <Plus className="h-4 w-4" /> {tt('New request')}
         </Link>
       </div>
 
-      <section className="mt-6 space-y-3" aria-label="Your requests">
+      <section className="mt-6 space-y-3" aria-label={tt('Your requests')}>
         {error && <Alert tone="error">{error}</Alert>}
         {!tickets && !error && [0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}
         {tickets?.length === 0 && (
-          <EmptyState icon={<LifeBuoy className="h-6 w-6" />} title="No requests on this device">
-            Requests you open here, or while signed in, show up in this list. Opened one elsewhere? Find it below.
+          <EmptyState icon={<LifeBuoy className="h-6 w-6" />} title={tt('No requests on this device')}>
+            {tt('Requests you open here, or while signed in, show up in this list. Opened one elsewhere? Find it below.')}
           </EmptyState>
         )}
         {tickets?.map((t) => <TicketRow key={t.reference} t={t} />)}
@@ -109,13 +110,13 @@ export function SupportHomePage() {
       <div className="mt-8 grid gap-4 md:grid-cols-2">
         <Card className="p-5">
           <h2 className="flex items-center gap-2 font-bold text-ink">
-            <Search className="h-4 w-4 text-brand-600" /> Find a request
+            <Search className="h-4 w-4 text-brand-600" /> {tt('Find a request')}
           </h2>
           <form onSubmit={lookup} noValidate className="mt-3 space-y-3">
-            <Field label="Support reference" htmlFor="sp-ref">
+            <Field label={tt('Support reference')} htmlFor="sp-ref">
               <Input id="sp-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="SP7Q2KWX" autoCapitalize="characters" />
             </Field>
-            <Field label="Email" htmlFor="sp-email">
+            <Field label={tt('Email')} htmlFor="sp-email">
               <Input id="sp-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
             {lookupError && (
@@ -124,15 +125,15 @@ export function SupportHomePage() {
               </p>
             )}
             <Button type="submit" variant="secondary" loading={busy}>
-              Find request
+              {tt('Find request')}
             </Button>
           </form>
         </Card>
         <Card className="p-5">
           <h2 className="flex items-center gap-2 font-bold text-ink">
-            <Headset className="h-4 w-4 text-brand-600" /> Urgent, travelling today?
+            <Headset className="h-4 w-4 text-brand-600" /> {tt('Urgent, travelling today?')}
           </h2>
-          <p className="mt-2 text-sm text-ink-soft">For problems on the day of travel, call us{contact.hours ? ` (${contact.hours})` : ''}.</p>
+          <p className="mt-2 text-sm text-ink-soft">{tx('For problems on the day of travel, call us{0}.', contact.hours ? tt(' ({0})', contact.hours) : '')}</p>
           {contact.phoneDisplay && (
             <a href={contact.phoneHref || undefined} className="mt-3 inline-block text-lg font-extrabold text-brand-800 underline-offset-4 hover:underline">
               {contact.phoneDisplay}
@@ -140,7 +141,7 @@ export function SupportHomePage() {
           )}
           {contact.email && (
             <p className="mt-2 text-sm text-ink-soft">
-              Or email <a href={`mailto:${contact.email}`} className="font-semibold text-brand-700">{contact.email}</a>
+              {tx('Or email {0}', <a href={`mailto:${contact.email}`} className="font-semibold text-brand-700">{contact.email}</a>)}
             </p>
           )}
         </Card>
@@ -165,7 +166,7 @@ export function NewSupportPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useSeo({ title: 'Contact support', description: 'Send a question to YatraHyve support.' });
+  useSeo({ title: tt('Contact support'), description: tt('Send a question to YatraHyve support.') });
 
   useEffect(() => {
     (user ? api.myBookings() : api.recent())
@@ -204,7 +205,7 @@ export function NewSupportPage() {
       });
       navigate(`/support/${r.ticket.reference}?new=1`);
     } catch (err) {
-      setError(err instanceof ApiError ? (err.status === 404 ? 'We couldn’t open that booking on this device. Find it under Manage booking first, or leave the booking out.' : err.message) : 'Something went wrong. Please try again.');
+      setError(err instanceof ApiError ? (err.status === 404 ? tt('We couldn’t open that booking on this device. Find it under Manage booking first, or leave the booking out.') : err.message) : tt('Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -213,10 +214,10 @@ export function NewSupportPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
       <Link to="/support" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Support requests
+        <ArrowLeft className="h-4 w-4" /> {tt('Support requests')}
       </Link>
-      <h1 className="text-3xl font-extrabold text-ink">Contact support</h1>
-      <p className="mt-1 text-ink-soft">Tell us what you need. We’ll reply by email{user ? ` to ${user.email}` : ''} and on the request page.</p>
+      <h1 className="text-3xl font-extrabold text-ink">{tt('Contact support')}</h1>
+      <p className="mt-1 text-ink-soft">{tx('Tell us what you need. We’ll reply by email{0} and on the request page.', user ? tt(' to {0}', user.email) : '')}</p>
       {error && (
         <Alert tone="error" className="mt-5">
           {error}
@@ -224,9 +225,9 @@ export function NewSupportPage() {
       )}
       <form onSubmit={submit} noValidate className="mt-6 space-y-5">
         <Card className="space-y-4 p-5 sm:p-6">
-          <Field label="What is it about?" htmlFor="s-cat" error={errors.category}>
+          <Field label={tt('What is it about?')} htmlFor="s-cat" error={errors.category}>
             <Select id="s-cat" value={category} invalid={!!errors.category} aria-invalid={!!errors.category || undefined} onChange={(e) => (setCategory(e.target.value as SupportCategory), setErrors({}))}>
-              <option value="">Choose…</option>
+              <option value="">{tt('Choose…')}</option>
               {SUPPORT_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {SUPPORT_CATEGORY_LABELS[c]}
@@ -234,9 +235,9 @@ export function NewSupportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Booking" htmlFor="s-booking" hint={bookings.length ? undefined : 'Bookings you made or opened on this device appear here.'}>
+          <Field label={tt('Booking')} htmlFor="s-booking" hint={bookings.length ? undefined : tt('Bookings you made or opened on this device appear here.')}>
             <Select id="s-booking" value={bookingRef} onChange={(e) => setBookingRef(e.target.value)}>
-              <option value="">No particular booking</option>
+              <option value="">{tt('No particular booking')}</option>
               {bookingRef && !bookings.some((b) => b.reference === bookingRef) && <option value={bookingRef}>{bookingRef}</option>}
               {bookings.map((b) => (
                 <option key={b.reference} value={b.reference}>
@@ -247,14 +248,13 @@ export function NewSupportPage() {
           </Field>
           {booking && (category === 'CANCELLATION' || category === 'REFUND') && (
             <Alert tone="info">
-              You can see where a cancellation or refund has got to on <Link to={`/booking/${booking.reference}`} className="font-semibold underline">the booking page</Link>
-              {booking.status === 'TICKETED' && booking.productType === 'BUS' ? ', and cancel a bus ticket there yourself' : ''}.
+              {tx('You can see where a cancellation or refund has got to on {0}{1}.', <Link to={`/booking/${booking.reference}`} className="font-semibold underline">{tt('the booking page')}</Link>, booking.status === 'TICKETED' && booking.productType === 'BUS' ? tt(', and cancel a bus ticket there yourself') : '')}
             </Alert>
           )}
-          <Field label="Subject" htmlFor="s-subject" error={errors.subject}>
-            <Input id="s-subject" maxLength={SUPPORT_SUBJECT_MAX} value={subject} invalid={!!errors.subject} aria-invalid={!!errors.subject || undefined} onChange={(e) => (setSubject(e.target.value), setErrors({}))} placeholder="e.g. Change of boarding point" />
+          <Field label={tt('Subject')} htmlFor="s-subject" error={errors.subject}>
+            <Input id="s-subject" maxLength={SUPPORT_SUBJECT_MAX} value={subject} invalid={!!errors.subject} aria-invalid={!!errors.subject || undefined} onChange={(e) => (setSubject(e.target.value), setErrors({}))} placeholder={tt('e.g. Change of boarding point')} />
           </Field>
-          <Field label="Message" htmlFor="s-message" error={errors.message} hint={`${message.length}/${SUPPORT_MESSAGE_MAX}`}>
+          <Field label={tt('Message')} htmlFor="s-message" error={errors.message} hint={tt('{0}/{1}', message.length, SUPPORT_MESSAGE_MAX)}>
             <textarea
               id="s-message"
               rows={6}
@@ -263,29 +263,29 @@ export function NewSupportPage() {
               aria-invalid={!!errors.message || undefined}
               onChange={(e) => (setMessage(e.target.value), setErrors({}))}
               className={cx(TEXTAREA, errors.message && 'border-rhodo-500')}
-              placeholder="What happened, and what would you like us to do? Please don’t include card or bank details."
+              placeholder={tt('What happened, and what would you like us to do? Please don’t include card or bank details.')}
             />
           </Field>
         </Card>
         {needsContact && (
           <Card className="grid gap-4 p-5 sm:grid-cols-3 sm:p-6">
             <p className="text-sm text-ink-soft sm:col-span-3">
-              How do we reach you? <Link to="/login" className="font-semibold text-brand-700 underline">Log in</Link> to skip this.
+              {tx('How do we reach you? {0} to skip this.', <Link to="/login" className="font-semibold text-brand-700 underline">{tt('Log in')}</Link>)}
             </p>
-            <Field label="Your name" htmlFor="s-name" error={errors.name}>
+            <Field label={tt('Your name')} htmlFor="s-name" error={errors.name}>
               <Input id="s-name" autoComplete="name" value={contact.name} invalid={!!errors.name} aria-invalid={!!errors.name || undefined} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
             </Field>
-            <Field label="Email" htmlFor="s-email" error={errors.email}>
+            <Field label={tt('Email')} htmlFor="s-email" error={errors.email}>
               <Input id="s-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors.email} aria-invalid={!!errors.email || undefined} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
             </Field>
-            <Field label="Mobile (optional)" htmlFor="s-phone">
+            <Field label={tt('Mobile (optional)')} htmlFor="s-phone">
               <Input id="s-phone" type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
             </Field>
           </Card>
         )}
-        {!needsContact && !user && booking && <p className="text-sm text-ink-soft">We’ll reply to the booking’s contact email, {booking.contact.email}.</p>}
+        {!needsContact && !user && booking && <p className="text-sm text-ink-soft">{tx('We’ll reply to the booking’s contact email, {0}.', booking.contact.email)}</p>}
         <Button type="submit" variant="accent" size="lg" loading={busy} className="w-full sm:w-auto">
-          <Send className="h-4 w-4" /> Send to support
+          <Send className="h-4 w-4" /> {tt('Send to support')}
         </Button>
       </form>
     </div>
@@ -302,7 +302,7 @@ export function SupportTicketPage() {
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useSeo({ title: `Support request ${ref.toUpperCase()}` });
+  useSeo({ title: tt('Support request {0}', ref.toUpperCase()) });
 
   useEffect(() => {
     api
@@ -318,7 +318,7 @@ export function SupportTicketPage() {
       setT((await fn()).ticket);
       if (name === 'reply') setReply('');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong');
+      setError(e instanceof ApiError ? e.message : tt('Something went wrong'));
     } finally {
       setBusy(null);
     }
@@ -327,8 +327,8 @@ export function SupportTicketPage() {
   if (loadError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="Support request not found" action={<Link to="/support" className="font-semibold underline">Find your request</Link>}>
-          {loadError.status === 404 ? 'Find it with its reference and your email to open it on this device.' : loadError.message}
+        <Alert tone="error" title={tt('Support request not found')} action={<Link to="/support" className="font-semibold underline">{tt('Find your request')}</Link>}>
+          {loadError.status === 404 ? tt('Find it with its reference and your email to open it on this device.') : loadError.message}
         </Alert>
       </div>
     );
@@ -345,11 +345,11 @@ export function SupportTicketPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <Link to="/support" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Support requests
+        <ArrowLeft className="h-4 w-4" /> {tt('Support requests')}
       </Link>
       {params.get('new') && (
-        <Alert tone="success" title="Request sent" className="mb-4">
-          We’ve emailed a copy to {t.contactEmail}. Keep the reference <b>{t.reference}</b>: you can find this request with it from any device.
+        <Alert tone="success" title={tt('Request sent')} className="mb-4">
+          {tx('We’ve emailed a copy to {0}. Keep the reference {1}: you can find this request with it from any device.', t.contactEmail, <b>{t.reference}</b>)}
         </Alert>
       )}
       <Card className="p-5 sm:p-6">
@@ -361,10 +361,9 @@ export function SupportTicketPage() {
             <h1 className="mt-1 text-2xl font-extrabold text-ink">{t.subject}</h1>
             {t.bookingReference && (
               <p className="mt-1 text-sm text-ink-soft">
-                About booking{' '}
-                <Link to={`/booking/${t.bookingReference}`} className="font-semibold text-brand-700 underline">
+                {tx('About booking {0}', <Link to={`/booking/${t.bookingReference}`} className="font-semibold text-brand-700 underline">
                   {t.bookingReference}
-                </Link>
+                </Link>)}
               </p>
             )}
           </div>
@@ -372,7 +371,7 @@ export function SupportTicketPage() {
         </div>
       </Card>
 
-      <ol className="mt-5 space-y-3" aria-label="Messages">
+      <ol className="mt-5 space-y-3" aria-label={tt('Messages')}>
         {t.messages.map((m) =>
           m.author === 'SYSTEM' ? (
             <li key={m.id} className="text-center text-xs text-ink-faint">
@@ -400,25 +399,25 @@ export function SupportTicketPage() {
       {t.canReply ? (
         <Card className="mt-5 p-5">
           <label htmlFor="reply" className="block text-sm font-bold text-ink">
-            {t.status === 'RESOLVED' ? 'Still need help? Reply to reopen it' : 'Reply'}
+            {t.status === 'RESOLVED' ? tt('Still need help? Reply to reopen it') : tt('Reply')}
           </label>
           <textarea id="reply" rows={4} maxLength={SUPPORT_MESSAGE_MAX} value={reply} onChange={(e) => setReply(e.target.value)} className={cx(TEXTAREA, 'mt-2')} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             {t.status !== 'RESOLVED' ? (
               <button type="button" disabled={!!busy} onClick={() => act('resolve', () => api.resolveSupportTicket(t.reference))} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-ink-soft underline hover:text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> My question is answered
+                <CheckCircle2 className="h-4 w-4" /> {tt('My question is answered')}
               </button>
             ) : (
               <span />
             )}
             <Button variant="primary" disabled={reply.trim().length < 2} loading={busy === 'reply'} onClick={() => act('reply', () => api.replySupportTicket(t.reference, reply.trim()))}>
-              <Send className="h-4 w-4" /> Send reply
+              <Send className="h-4 w-4" /> {tt('Send reply')}
             </Button>
           </div>
         </Card>
       ) : (
-        <Alert tone="info" className="mt-5" action={<Link to={`/support/new${t.bookingReference ? `?booking=${t.bookingReference}` : ''}`} className="font-semibold underline">Open a new request</Link>}>
-          This request is closed.
+        <Alert tone="info" className="mt-5" action={<Link to={`/support/new${t.bookingReference ? `?booking=${t.bookingReference}` : ''}`} className="font-semibold underline">{tt('Open a new request')}</Link>}>
+          {tt('This request is closed.')}
         </Alert>
       )}
     </div>

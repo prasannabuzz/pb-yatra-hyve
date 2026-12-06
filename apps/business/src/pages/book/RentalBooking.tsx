@@ -9,6 +9,7 @@ import { Btn, ErrorNote, Field, Input, Note, Select, Tag, Textarea, cx } from '.
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
 import { CustomerSection, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
 
+import { tt, tx } from '../../i18n';
 const STEPS = ['Trip', 'Choose a vehicle', 'Pickup details', 'Review and pay'];
 const TITLES = ['Mr', 'Mrs', 'Ms', 'Miss', 'Dr'];
 const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
@@ -128,9 +129,9 @@ export function RentalBooking() {
       <ErrorNote msg={err} />
 
       {step === 0 && (
-        <Section title="Where and when does your customer need a vehicle?">
+        <Section title={tt('Where and when does your customer need a vehicle?')}>
           <form onSubmit={search} className="space-y-4">
-            <div role="radiogroup" aria-label="Kind of trip" className="inline-flex rounded-lg border border-line bg-mist p-1">
+            <div role="radiogroup" aria-label={tt('Kind of trip')} className="inline-flex rounded-lg border border-line bg-mist p-1">
               {(
                 [
                   ['TRANSFER', 'One-way transfer'],
@@ -143,16 +144,16 @@ export function RentalBooking() {
               ))}
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Pickup" required>
+              <Field label={tt('Pickup')} required>
                 {(p) => <PlaceSelect id={p.id} value={q.pickup} onChange={(v) => setQ({ ...q, pickup: v })} />}
               </Field>
-              <Field label={hire ? 'The hire ends at' : 'Drop-off'} required>
+              <Field label={hire ? tt('The hire ends at') : tt('Drop-off')} required>
                 {(p) => <PlaceSelect id={p.id} value={q.dropoff} onChange={(v) => setQ({ ...q, dropoff: v })} />}
               </Field>
-              <Field label="Pickup date" required>
+              <Field label={tt('Pickup date')} required>
                 {(p) => <Input {...p} type="date" min={today} max={addDays(today, RENTAL_MAX_DAYS_AHEAD)} value={q.pickupDate} onChange={(e) => setQ({ ...q, pickupDate: e.target.value, endDate: q.endDate < e.target.value ? e.target.value : q.endDate })} />}
               </Field>
-              <Field label="Time" hint="Nepal time" required>
+              <Field label={tt('Time')} hint={tt('Nepal time')} required>
                 {(p) => (
                   <Select {...p} value={q.pickupTime} onChange={(e) => setQ({ ...q, pickupTime: e.target.value })}>
                     {TIMES.map((t) => (
@@ -164,20 +165,20 @@ export function RentalBooking() {
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               {hire && (
-                <Field label="Last day" required hint={`${days} day${days === 1 ? '' : 's'} with the driver`}>
+                <Field label={tt('Last day')} required hint={tt('{0} day{1} with the driver', days, days === 1 ? '' : 's')}>
                   {(p) => <Input {...p} type="date" min={q.pickupDate} value={q.endDate} onChange={(e) => setQ({ ...q, endDate: e.target.value })} />}
                 </Field>
               )}
-              <Field label="Passengers" required>
+              <Field label={tt('Passengers')} required>
                 {(p) => <Input {...p} type="number" min={1} max={RENTAL_MAX_PASSENGERS} value={q.passengers} onChange={(e) => setQ({ ...q, passengers: Math.max(1, Math.min(RENTAL_MAX_PASSENGERS, Number(e.target.value) || 1)) })} />}
               </Field>
-              <Field label="Bags" filter>
+              <Field label={tt('Bags')} filter>
                 {(p) => <Input {...p} type="number" min={0} max={RENTAL_MAX_BAGS} value={q.bags} onChange={(e) => setQ({ ...q, bags: Math.max(0, Math.min(RENTAL_MAX_BAGS, Number(e.target.value) || 0)) })} />}
               </Field>
             </div>
             <div className="flex justify-end">
               <Btn type="submit" loading={busy}>
-                <Car className="h-4 w-4" aria-hidden /> Find vehicles
+                <Car className="h-4 w-4" aria-hidden /> {tt('Find vehicles')}
               </Btn>
             </div>
           </form>
@@ -188,30 +189,28 @@ export function RentalBooking() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink-soft">
-              <span className="font-bold text-ink">
+              {tx('{0} · {1} at {2}{3} · {4} passengers · one vehicle, whole trip', <span className="font-bold text-ink">
                 {result.trip.pickup.name} → {result.trip.dropoff.name}
-              </span>{' '}
-              · {day(result.trip.pickupDate)} at {result.trip.pickupTime}
-              {result.trip.kind === 'HIRE' ? ` to ${day(result.trip.endDate)} (${result.trip.days} days)` : ` · about ${result.trip.distanceKm} km`} · {result.trip.passengers} passengers · one vehicle, whole trip
+              </span>, day(result.trip.pickupDate), result.trip.pickupTime, result.trip.kind === 'HIRE' ? tt(' to {0} ({1} days)', day(result.trip.endDate), result.trip.days) : tt(' · about {0} km', result.trip.distanceKm), result.trip.passengers)}
             </p>
             <Btn variant="secondary" size="sm" onClick={() => setStep(0)}>
-              Change search
+              {tt('Change search')}
             </Btn>
           </div>
-          {result.providerErrors.length > 0 && <Note tone="warning">One rental supplier didn’t answer; some vehicles may be missing.</Note>}
-          {result.offers.some(isTest) && <Note tone="warning">Some of these vehicles are test data: booking them works, but no vehicle or driver is sent.</Note>}
+          {result.providerErrors.length > 0 && <Note tone="warning">{tt('One rental supplier didn’t answer; some vehicles may be missing.')}</Note>}
+          {result.offers.some(isTest) && <Note tone="warning">{tt('Some of these vehicles are test data: booking them works, but no vehicle or driver is sent.')}</Note>}
           {result.offers.length === 0 ? (
-            <Note>No vehicle is free for this trip. Try another time or fewer passengers.</Note>
+            <Note>{tt('No vehicle is free for this trip. Try another time or fewer passengers.')}</Note>
           ) : (
             <ul className="space-y-2">
               {result.offers.map((o) => (
                 <li key={o.offerId} className="grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-start">
                   <div>
                     <p className="flex flex-wrap items-center gap-2 font-bold text-ink">
-                      {o.categoryLabel} with driver {o.testInventory ? <Tag tone="warning">Test supplier</Tag> : o.sample ? <Tag tone="warning">Sample</Tag> : null}
+                      {tx('{0} with driver {1}', o.categoryLabel, o.testInventory ? <Tag tone="warning">{tt('Test supplier')}</Tag> : o.sample ? <Tag tone="warning">{tt('Sample')}</Tag> : null)}
                     </p>
                     <p className="text-sm text-ink-soft">
-                      {o.vehicle} · {o.seats} seats, {o.bags} bags{o.airCon ? ' · AC' : ''}
+                      {tx('{0} · {1} seats, {2} bags{3}', o.vehicle, o.seats, o.bags, o.airCon ? tt(' · AC') : '')}
                     </p>
                     <p className="text-sm text-ink-soft">{o.partnerName}</p>
                   </div>
@@ -222,11 +221,11 @@ export function RentalBooking() {
                   <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
                     <div className="text-right">
                       <p className="text-lg font-extrabold tabular-nums text-ink">{npr(o.price)}</p>
-                      {(o.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{npr(o.agencyCommission!)} commission</p>}
-                      {(o.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">Customer pays {npr(o.customerPrice ?? o.price)}</p>}
+                      {(o.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(o.agencyCommission!))}</p>}
+                      {(o.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(o.customerPrice ?? o.price))}</p>}
                     </div>
                     <Btn size="sm" loading={busy} onClick={() => void choose(o)}>
-                      Choose
+                      {tt('Choose')}
                     </Btn>
                   </div>
                 </li>
@@ -245,14 +244,14 @@ export function RentalBooking() {
           }}
         >
           {check.priceChanged && (
-            <Note tone="warning" title="The rental company changed the price">
-              It was {npr(check.previousPrice)} when you searched; it’s now {npr(check.offer.price)}.
+            <Note tone="warning" title={tt('The rental company changed the price')}>
+              {tx('It was {0} when you searched; it’s now {1}.', npr(check.previousPrice), npr(check.offer.price))}
             </Note>
           )}
-          <Section title="Lead passenger" aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>Other vehicles</Btn>}>
-            <p className="mb-3 text-sm text-ink-soft">The driver asks for this person at pickup.</p>
+          <Section title={tt('Lead passenger')} aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>{tt('Other vehicles')}</Btn>}>
+            <p className="mb-3 text-sm text-ink-soft">{tt('The driver asks for this person at pickup.')}</p>
             <div className="grid gap-3 sm:grid-cols-[7rem_1fr_1fr] sm:items-end">
-              <Field label="Title" filter>
+              <Field label={tt('Title')} filter>
                 {(p) => (
                   <Select {...p} value={lead.title} onChange={(e) => setLead({ ...lead, title: e.target.value })}>
                     {TITLES.map((t) => (
@@ -261,43 +260,43 @@ export function RentalBooking() {
                   </Select>
                 )}
               </Field>
-              <Field label="First name" required error={issues['lead.firstName']}>
+              <Field label={tt('First name')} required error={issues['lead.firstName']}>
                 {(p) => <Input {...p} autoComplete="off" required value={lead.firstName} onChange={(e) => setLead({ ...lead, firstName: e.target.value })} />}
               </Field>
-              <Field label="Last name" required error={issues['lead.lastName']}>
+              <Field label={tt('Last name')} required error={issues['lead.lastName']}>
                 {(p) => <Input {...p} autoComplete="off" required value={lead.lastName} onChange={(e) => setLead({ ...lead, lastName: e.target.value })} />}
               </Field>
             </div>
           </Section>
-          <Section title="Where to meet">
+          <Section title={tt('Where to meet')}>
             <p className="mb-3 text-sm text-ink-soft">
-              {check.trip.pickup.name}, {day(check.trip.pickupDate)} at {check.trip.pickupTime}.
+              {tx('{0}, {1} at {2}.', check.trip.pickup.name, day(check.trip.pickupDate), check.trip.pickupTime)}
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={airport ? 'Meeting point at the airport' : 'Pickup address'} required hint={airport ? 'e.g. Arrivals hall' : 'Hotel name or street address'} error={issues.pickupAddress}>
+              <Field label={airport ? tt('Meeting point at the airport') : tt('Pickup address')} required hint={airport ? tt('e.g. Arrivals hall') : tt('Hotel name or street address')} error={issues.pickupAddress}>
                 {(p) => <Input {...p} required minLength={5} maxLength={300} value={pickup.address} onChange={(e) => setPickup({ ...pickup, address: e.target.value })} />}
               </Field>
               {airport ? (
-                <Field label="Arriving flight" hint="So the driver can follow a delay" error={issues.flightNumber}>
+                <Field label={tt('Arriving flight')} hint={tt('So the driver can follow a delay')} error={issues.flightNumber}>
                   {(p) => <Input {...p} maxLength={8} className="uppercase" value={pickup.flight} onChange={(e) => setPickup({ ...pickup, flight: e.target.value })} />}
                 </Field>
               ) : (
                 <div />
               )}
-              <Field label="Drop-off address" error={issues.dropoffAddress}>
+              <Field label={tt('Drop-off address')} error={issues.dropoffAddress}>
                 {(p) => <Input {...p} maxLength={300} value={pickup.dropoff} onChange={(e) => setPickup({ ...pickup, dropoff: e.target.value })} />}
               </Field>
-              <Field label="Notes for the driver" hint="Child seats, a stop on the way…" error={issues.notes}>
+              <Field label={tt('Notes for the driver')} hint={tt('Child seats, a stop on the way…')} error={issues.notes}>
                 {(p) => <Textarea {...p} maxLength={500} value={pickup.notes} onChange={(e) => setPickup({ ...pickup, notes: e.target.value })} />}
               </Field>
             </div>
           </Section>
-          <Section title="Your customer" aside={<span className="text-xs text-ink-faint">The voucher goes to the customer’s email; the driver may call this number</span>}>
+          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('The voucher goes to the customer’s email; the driver may call this number')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex justify-end">
             <Btn type="submit">
-              Review <ArrowRight className="h-4 w-4" aria-hidden />
+              {tt('Review')} <ArrowRight className="h-4 w-4" aria-hidden />
             </Btn>
           </div>
         </form>
@@ -306,41 +305,40 @@ export function RentalBooking() {
       {step === 3 && check && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-5">
-            <Section title="Rental" aside={<Btn variant="ghost" size="sm" onClick={() => setStep(2)}>Edit</Btn>}>
+            <Section title={tt('Rental')} aside={<Btn variant="ghost" size="sm" onClick={() => setStep(2)}>{tt('Edit')}</Btn>}>
               <p className="text-sm font-semibold text-ink">
-                {check.offer.categoryLabel} with driver · {check.offer.vehicle} · {check.offer.partnerName}
+                {tx('{0} with driver · {1} · {2}', check.offer.categoryLabel, check.offer.vehicle, check.offer.partnerName)}
               </p>
               <p className="text-sm text-ink-soft">
-                {check.trip.kindLabel}: {check.trip.pickup.name} → {check.trip.dropoff.name} · {day(check.trip.pickupDate)} at {check.trip.pickupTime}
-                {check.trip.kind === 'HIRE' ? ` to ${day(check.trip.endDate)} (${check.trip.days} days)` : ''}
+                {tx('{0}: {1} → {2} · {3} at {4}{5}', check.trip.kindLabel, check.trip.pickup.name, check.trip.dropoff.name, day(check.trip.pickupDate), check.trip.pickupTime, check.trip.kind === 'HIRE' ? tt(' to {0} ({1} days)', day(check.trip.endDate), check.trip.days) : '')}
               </p>
               <p className="mt-2 text-sm text-ink-soft">
                 {lead.title} {lead.firstName} {lead.lastName} · {pickup.address}
-                {pickup.flight ? ` · flight ${pickup.flight.toUpperCase()}` : ''}
+                {pickup.flight ? tt(' · flight {0}', pickup.flight.toUpperCase()) : ''}
               </p>
               <p className="mt-3 text-sm text-ink-soft">
                 {contact.name} · {contact.email} · {contact.phone}
               </p>
             </Section>
-            <Section title="Included and not included">
-              <p className="text-sm text-ink-soft">Included: {check.offer.inclusions.join(' · ')}.</p>
-              <p className="mt-1 text-sm text-ink-soft">Paid on the spot or not included: {check.offer.exclusions.join(' · ')}.</p>
+            <Section title={tt('Included and not included')}>
+              <p className="text-sm text-ink-soft">{tx('Included: {0}.', check.offer.inclusions.join(' · '))}</p>
+              <p className="mt-1 text-sm text-ink-soft">{tx('Paid on the spot or not included: {0}.', check.offer.exclusions.join(' · '))}</p>
             </Section>
-            <Section title="Cancellation">
+            <Section title={tt('Cancellation')}>
               <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
                 {check.offer.cancellation.summary.map((l) => (
                   <li key={l}>{l}</li>
                 ))}
               </ul>
             </Section>
-            <Note tone="info">You pay from your wallet; the vehicle is confirmed with the rental company straight after. If it can’t be confirmed, the full amount goes back to your wallet.</Note>
+            <Note tone="info">{tt('You pay from your wallet; the vehicle is confirmed with the rental company straight after. If it can’t be confirmed, the full amount goes back to your wallet.')}</Note>
           </div>
           <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-            <Section title="Price">
+            <Section title={tt('Price')}>
               <MoneyBreakdown money={rentalMoney(check.offer)} />
             </Section>
             <Btn className="h-11 w-full" loading={busy} onClick={() => void book()}>
-              Book and continue to payment
+              {tt('Book and continue to payment')}
             </Btn>
           </aside>
         </div>

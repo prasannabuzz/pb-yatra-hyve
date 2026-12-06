@@ -11,9 +11,10 @@ import { api, ApiError } from '../lib/api';
 import { fmtDate, fmtDuration, nepalToday, npr } from '../lib/format';
 import { clearCheckout, loadCheckout } from '../lib/store';
 
+import { tt, tx } from '../lib/i18n';
 const TITLES = { ADULT: ['Mr', 'Mrs', 'Ms', 'Miss'], CHILD: ['Mstr', 'Miss'] } as const;
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
-const NAT_LABEL: Record<string, string> = { NP: 'Nepali', IN: 'Indian', US: 'Foreign national' };
+const NAT_LABEL: Record<string, string> = { NP: tt('Nepali'), IN: tt('Indian'), US: tt('Foreign national') };
 
 interface PaxForm extends PassengerInput {
   key: string;
@@ -182,23 +183,23 @@ export function CheckoutPage() {
     <aside className="lg:sticky lg:top-24 lg:self-start">
       <Card className="overflow-hidden">
         <div className="border-b border-line bg-brand-900 px-5 py-4 text-white">
-          <p className="text-xs font-bold uppercase tracking-wider text-brand-200">Your trip</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-200">{tt('Your trip')}</p>
           <p className="mt-0.5 text-lg font-extrabold">
             {outbound.origin} {inbound ? '⇄' : '→'} {outbound.destination}
           </p>
           <p className="text-sm text-brand-200">
-            {pax.length} traveller{pax.length > 1 ? 's' : ''} · {NAT_LABEL[search.nationality] ?? search.nationality} fare
+            {tx('{0} traveller{1} · {2} fare', pax.length, pax.length > 1 ? 's' : '', NAT_LABEL[search.nationality] ?? search.nationality)}
           </p>
         </div>
         <div className="space-y-3 p-5">
-          <SegmentSummary o={outbound} label="Departure" />
-          {inbound && <SegmentSummary o={inbound} label="Return" />}
+          <SegmentSummary o={outbound} label={tt('Departure')} />
+          {inbound && <SegmentSummary o={inbound} label={tt('Return')} />}
           <div className="pt-2">
             <FareTable breakdown={combined} total={payable} coupon={coupon} />
           </div>
           <PromoCodeBox trip={{ flight: { outboundOfferId: outbound.offerId, inboundOfferId: inbound?.offerId ?? null } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           <p className="flex gap-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-700">
-            <ShieldCheck className="h-4 w-4 shrink-0" /> We re-confirm the fare with {outbound.airlineName} before holding your seat. If it changes, you’ll be asked first.
+            <ShieldCheck className="h-4 w-4 shrink-0" /> {tx('We re-confirm the fare with {0} before holding your seat. If it changes, you’ll be asked first.', outbound.airlineName)}
           </p>
         </div>
       </Card>
@@ -210,9 +211,9 @@ export function CheckoutPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <button type="button" onClick={() => (step === 'review' ? setStep('details') : navigate(-1))} className="mb-1 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-            <ArrowLeft className="h-4 w-4" /> {step === 'review' ? 'Edit passenger details' : 'Back to flights'}
+            <ArrowLeft className="h-4 w-4" /> {step === 'review' ? tt('Edit passenger details') : tt('Back to flights')}
           </button>
-          <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{step === 'details' ? 'Who’s flying?' : 'Review your booking'}</h1>
+          <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{step === 'details' ? tt('Who’s flying?') : tt('Review your booking')}</h1>
         </div>
         <Stepper current={step === 'details' ? 1 : 2} className="w-full sm:w-auto" />
       </div>
@@ -221,15 +222,15 @@ export function CheckoutPage() {
         <Alert
           tone="error"
           className="mb-4"
-          title={apiError.code === 'OFFER_EXPIRED' ? 'Your selected fare has expired' : apiError.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : 'We could not continue'}
+          title={apiError.code === 'OFFER_EXPIRED' ? tt('Your selected fare has expired') : apiError.code === 'COUPON_NOT_VALID' ? tt('Your promo code can’t be used') : tt('We could not continue')}
           action={
             apiError.code === 'COUPON_NOT_VALID' ? (
               <button type="button" onClick={() => (setCoupon(null), setApiError(null))} className="font-semibold underline">
-                Remove the code
+                {tt('Remove the code')}
               </button>
             ) : apiError.code === 'OFFER_EXPIRED' || apiError.code === 'CONFLICT' ? (
               <Link to={apiError.code === 'CONFLICT' ? '/manage' : '/'} className="font-semibold underline">
-                {apiError.code === 'CONFLICT' ? 'View my booking' : 'Search again'}
+                {apiError.code === 'CONFLICT' ? tt('View my booking') : tt('Search again')}
               </Link>
             ) : undefined
           }
@@ -244,10 +245,10 @@ export function CheckoutPage() {
             {!user && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800 ring-1 ring-brand-100">
                 <span className="flex items-center gap-2">
-                  <UserRound className="h-4 w-4" /> Log in to fill your details faster and keep all trips in one place.
+                  <UserRound className="h-4 w-4" /> {tt('Log in to fill your details faster and keep all trips in one place.')}
                 </span>
                 <Link to="/login" className="font-bold underline">
-                  Log in
+                  {tt('Log in')}
                 </Link>
               </div>
             )}
@@ -258,16 +259,15 @@ export function CheckoutPage() {
                   <h2 className="mb-5 flex items-center gap-3 font-bold text-ink">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">{p.paxType === 'ADULT' ? <User className="h-4 w-4" /> : <Baby className="h-4 w-4" />}</span>
                     <span>
-                      Traveller {i + 1}
-                      <span className="block text-xs font-medium text-ink-faint">{p.paxType === 'ADULT' ? 'Adult (12+ years)' : 'Child (2–11 years)'}</span>
+                      {tx('Traveller {0}{1}', i + 1, <span className="block text-xs font-medium text-ink-faint">{p.paxType === 'ADULT' ? tt('Adult (12+ years)') : tt('Child (2–11 years)')}</span>)}
                     </span>
                   </h2>
                   {(() => {
                     const options = saved.filter((t) => fits(t, p.paxType, search.nationality, outbound.departureDate, lastDate));
                     if (!options.length) return null;
                     return (
-                      <div className="mb-5 flex flex-wrap items-center gap-2" role="group" aria-label={`Fill traveller ${i + 1} from saved travellers`}>
-                        <span className="text-xs font-bold uppercase tracking-wider text-ink-faint">Saved</span>
+                      <div className="mb-5 flex flex-wrap items-center gap-2" role="group" aria-label={tt('Fill traveller {0} from saved travellers', i + 1)}>
+                        <span className="text-xs font-bold uppercase tracking-wider text-ink-faint">{tt('Saved')}</span>
                         {options.map((t) => {
                           const on = p.firstName.trim().toLowerCase() === t.firstName.toLowerCase() && p.lastName.trim().toLowerCase() === t.lastName.toLowerCase();
                           const taken = usedName(t, i);
@@ -278,7 +278,7 @@ export function CheckoutPage() {
                               disabled={taken}
                               aria-pressed={on}
                               onClick={() => fill(i, t)}
-                              title={taken ? 'Already added as another traveller' : undefined}
+                              title={taken ? tt('Already added as another traveller') : undefined}
                               className={cx('rounded-full px-3 py-1.5 text-sm font-semibold ring-1 transition-colors disabled:opacity-40', on ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-ink ring-line hover:ring-brand-300')}
                             >
                               {t.firstName} {t.lastName}
@@ -289,32 +289,32 @@ export function CheckoutPage() {
                     );
                   })()}
                   <div className="grid gap-4 sm:grid-cols-[120px_1fr_1fr]">
-                    <Field label="Title" htmlFor={k('title')}>
+                    <Field label={tt('Title')} htmlFor={k('title')}>
                       <Select id={k('title')} value={p.title} onChange={(e) => update(i, { title: e.target.value, gender: ['Mrs', 'Ms', 'Miss'].includes(e.target.value) ? 'FEMALE' : 'MALE' })}>
                         {TITLES[p.paxType].map((t) => (
                           <option key={t}>{t}</option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="First & middle name" htmlFor={k('firstName')} error={errors[k('firstName')]}>
-                      <Input id={k('firstName')} autoComplete={i === 0 ? 'given-name' : 'off'} placeholder="As on citizenship / passport" value={p.firstName} invalid={!!errors[k('firstName')]} onChange={(e) => update(i, { firstName: e.target.value })} />
+                    <Field label={tt('First & middle name')} htmlFor={k('firstName')} error={errors[k('firstName')]}>
+                      <Input id={k('firstName')} autoComplete={i === 0 ? 'given-name' : 'off'} placeholder={tt('As on citizenship / passport')} value={p.firstName} invalid={!!errors[k('firstName')]} onChange={(e) => update(i, { firstName: e.target.value })} />
                     </Field>
-                    <Field label="Last name" htmlFor={k('lastName')} error={errors[k('lastName')]}>
+                    <Field label={tt('Last name')} htmlFor={k('lastName')} error={errors[k('lastName')]}>
                       <Input id={k('lastName')} autoComplete={i === 0 ? 'family-name' : 'off'} value={p.lastName} invalid={!!errors[k('lastName')]} onChange={(e) => update(i, { lastName: e.target.value })} />
                     </Field>
-                    <Field label="Gender" htmlFor={k('gender')}>
+                    <Field label={tt('Gender')} htmlFor={k('gender')}>
                       <Select id={k('gender')} value={p.gender} onChange={(e) => update(i, { gender: e.target.value as 'MALE' | 'FEMALE' })}>
-                        <option value="MALE">Male</option>
-                        <option value="FEMALE">Female</option>
+                        <option value="MALE">{tt('Male')}</option>
+                        <option value="FEMALE">{tt('Female')}</option>
                       </Select>
                     </Field>
-                    <Field label={p.paxType === 'CHILD' ? 'Date of birth' : 'Date of birth (optional)'} htmlFor={k('dateOfBirth')} error={errors[k('dateOfBirth')]}>
+                    <Field label={p.paxType === 'CHILD' ? tt('Date of birth') : tt('Date of birth (optional)')} htmlFor={k('dateOfBirth')} error={errors[k('dateOfBirth')]}>
                       <Input id={k('dateOfBirth')} type="date" max={nepalToday()} value={p.dateOfBirth ?? ''} invalid={!!errors[k('dateOfBirth')]} onChange={(e) => update(i, { dateOfBirth: e.target.value })} />
                     </Field>
-                    <Field label="Nationality" htmlFor={k('nat')} hint="Matches the fare you searched">
+                    <Field label={tt('Nationality')} htmlFor={k('nat')} hint={tt('Matches the fare you searched')}>
                       <Input id={k('nat')} value={NAT_LABEL[p.nationality] ?? p.nationality} readOnly />
                     </Field>
-                    <Field label="Royal Club card (optional)" htmlFor={k('rc')} className="sm:col-span-3 sm:max-w-sm" hint="Buddha Air frequent flyer number">
+                    <Field label={tt('Royal Club card (optional)')} htmlFor={k('rc')} className="sm:col-span-3 sm:max-w-sm" hint={tt('Buddha Air frequent flyer number')}>
                       <Input id={k('rc')} value={p.royalClubCardNumber ?? ''} onChange={(e) => update(i, { royalClubCardNumber: e.target.value })} inputMode="numeric" />
                     </Field>
                   </div>
@@ -323,16 +323,16 @@ export function CheckoutPage() {
             })}
 
             <Card as="section" className="p-5 sm:p-6">
-              <h2 className="font-bold text-ink">Contact details</h2>
-              <p className="mb-5 text-sm text-ink-soft">We’ll send the e-ticket and any schedule changes here.</p>
+              <h2 className="font-bold text-ink">{tt('Contact details')}</h2>
+              <p className="mb-5 text-sm text-ink-soft">{tt('We’ll send the e-ticket and any schedule changes here.')}</p>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Full name" htmlFor="c-name" error={errors['c.name']}>
+                <Field label={tt('Full name')} htmlFor="c-name" error={errors['c.name']}>
                   <Input id="c-name" autoComplete="name" value={contact.name} invalid={!!errors['c.name']} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
                 </Field>
-                <Field label="Email" htmlFor="c-email" error={errors['c.email']}>
+                <Field label={tt('Email')} htmlFor="c-email" error={errors['c.email']}>
                   <Input id="c-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors['c.email']} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
                 </Field>
-                <Field label="Mobile number" htmlFor="c-phone" error={errors['c.phone']}>
+                <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
                   <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} invalid={!!errors['c.phone']} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
                 </Field>
               </div>
@@ -341,13 +341,13 @@ export function CheckoutPage() {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               {user ? (
                 <Checkbox id="save-travellers" checked={saveTravellers} onChange={setSaveTravellers}>
-                  Save these travellers to my account for next time
+                  {tt('Save these travellers to my account for next time')}
                 </Checkbox>
               ) : (
                 <span />
               )}
               <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto">
-                Review booking <ArrowRight className="h-4 w-4" />
+                {tt('Review booking')} <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -358,11 +358,11 @@ export function CheckoutPage() {
           <div className="space-y-5">
             <Card as="section" className="p-5 sm:p-6">
               <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
-                <Plane className="h-5 w-5 text-brand-600" /> Flights
+                <Plane className="h-5 w-5 text-brand-600" /> {tt('Flights')}
               </h2>
               <div className="grid gap-3 md:grid-cols-2">
-                <SegmentSummary o={outbound} label="Departure" />
-                {inbound && <SegmentSummary o={inbound} label="Return" />}
+                <SegmentSummary o={outbound} label={tt('Departure')} />
+                {inbound && <SegmentSummary o={inbound} label={tt('Return')} />}
               </div>
               <ul className="mt-4 grid gap-1.5 text-sm text-ink-soft sm:grid-cols-2">
                 {[...new Set([...outbound.conditions, ...(inbound?.conditions ?? [])])].map((c) => (
@@ -374,10 +374,10 @@ export function CheckoutPage() {
             <Card as="section" className="p-5 sm:p-6">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-bold text-ink">
-                  <User className="h-5 w-5 text-brand-600" /> Travellers
+                  <User className="h-5 w-5 text-brand-600" /> {tt('Travellers')}
                 </h2>
                 <button onClick={() => setStep('details')} className="inline-flex items-center gap-1 text-sm font-bold text-brand-700">
-                  <Pencil className="h-3.5 w-3.5" /> Edit
+                  <Pencil className="h-3.5 w-3.5" /> {tt('Edit')}
                 </button>
               </div>
               <ul className="divide-y divide-line">
@@ -390,8 +390,8 @@ export function CheckoutPage() {
                           {p.title} {p.firstName} {p.lastName}
                         </span>
                         <span className="text-xs text-ink-faint">
-                          {p.paxType === 'ADULT' ? 'Adult' : 'Child'} · {p.gender === 'MALE' ? 'Male' : 'Female'} · {NAT_LABEL[p.nationality] ?? p.nationality}
-                          {p.dateOfBirth ? ` · Born ${fmtDate(p.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+                          {p.paxType === 'ADULT' ? tt('Adult') : tt('Child')} · {p.gender === 'MALE' ? tt('Male') : tt('Female')} · {NAT_LABEL[p.nationality] ?? p.nationality}
+                          {p.dateOfBirth ? tt(' · Born {0}', fmtDate(p.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })) : ''}
                         </span>
                       </span>
                     </span>
@@ -413,15 +413,15 @@ export function CheckoutPage() {
 
             <Card className="space-y-4 p-5 sm:p-6">
               <Checkbox id="agree" checked={agree} onChange={(v) => (setAgree(v), setErrors({}))} invalid={!!errors.agree}>
-                I confirm each traveller’s name matches their government ID and I accept the fare rules above. Name changes may not be possible after the ticket is issued.
+                {tt('I confirm each traveller’s name matches their government ID and I accept the fare rules above. Name changes may not be possible after the ticket is issued.')}
               </Checkbox>
               {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
               <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-ink-faint">
-                  Next: we hold your seat with the airline and you pay <b className="text-ink">{npr(payable)}</b>. Nothing is charged yet.
+                  {tx('Next: we hold your seat with the airline and you pay {0}. Nothing is charged yet.', <b className="text-ink">{npr(payable)}</b>)}
                 </p>
                 <Button variant="accent" size="lg" loading={submitting} onClick={submit} className={cx('w-full sm:w-auto')}>
-                  <Lock className="h-4 w-4" /> {submitting ? 'Holding your seat…' : 'Hold seat & go to payment'}
+                  <Lock className="h-4 w-4" /> {submitting ? tt('Holding your seat…') : tt('Hold seat & go to payment')}
                 </Button>
               </div>
             </Card>

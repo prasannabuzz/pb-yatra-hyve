@@ -61,7 +61,8 @@ export function notificationRoutes(): Router {
       if (!t) throw new AppError('NOT_FOUND', 'Template not found');
       const subject = t.channel === 'EMAIL' ? (body.subject ?? null) : null;
       validateTemplate(t.event as NotificationEvent, t.channel as NotificationChannel, subject, body.body);
-      if (!body.enabled && REQUIRED[`${t.event}:${t.channel}`]) throw new AppError('VALIDATION_ERROR', `This email can’t be switched off: ${REQUIRED[`${t.event}:${t.channel}`]}`);
+      // A translation may be switched off: its message then goes out in English (7.1).
+      if (!body.enabled && t.locale === 'en' && REQUIRED[`${t.event}:${t.channel}`]) throw new AppError('VALIDATION_ERROR', `This email can’t be switched off: ${REQUIRED[`${t.event}:${t.channel}`]}`);
       const [saved] = await db()
         .update(schema.notificationTemplates)
         .set({ subject, body: body.body, enabled: body.enabled, version: t.version + 1, updatedBy: req.staff!.id, updatedAt: new Date() })
@@ -71,6 +72,7 @@ export function notificationRoutes(): Router {
       await audit(req, 'notification.template.update', { type: 'notification_template', id }, {
         event: t.event,
         channel: t.channel,
+        locale: t.locale,
         version: saved.version,
         enabled: saved.enabled,
         changed: [t.subject !== subject && 'subject', t.body !== body.body && 'body', t.enabled !== body.enabled && 'enabled'].filter(Boolean),
@@ -90,7 +92,7 @@ export function notificationRoutes(): Router {
       const subject = t.channel === 'EMAIL' ? (draft.subject !== undefined ? draft.subject : t.subject) : null;
       const text = draft.body ?? t.body;
       validateTemplate(t.event as NotificationEvent, t.channel as NotificationChannel, subject, text);
-      res.json(render({ channel: t.channel, subject, body: text, event: t.event }, NOTIFICATION_EVENT_INFO[t.event as NotificationEvent].variables));
+      res.json(render({ channel: t.channel, subject, body: text, event: t.event }, NOTIFICATION_EVENT_INFO[t.event as NotificationEvent].variables, t.locale));
     }),
   );
 

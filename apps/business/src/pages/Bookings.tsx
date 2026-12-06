@@ -8,6 +8,7 @@ import { day, dt, get, message } from '../api';
 import { useBusiness } from '../context';
 import { Btn, ErrorNote, Field, Input, Loading, Select, cx } from '../ui';
 
+import { tt, tx } from '../i18n';
 interface ListResponse {
   items: B2bBookingListItem[];
   total: number;
@@ -52,17 +53,17 @@ export function BookingsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Bookings</h1>
-          <p className="mt-1 text-sm text-ink-soft">Every booking your agency has made, by anyone on your team.</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tt('Bookings')}</h1>
+          <p className="mt-1 text-sm text-ink-soft">{tt('Every booking your agency has made, by anyone on your team.')}</p>
         </div>
         {can('b2b.booking.create') && (
           <Link to="/book" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800">
-            <Plus className="h-4 w-4" aria-hidden /> New booking
+            <Plus className="h-4 w-4" aria-hidden /> {tt('New booking')}
           </Link>
         )}
       </div>
 
-      <nav aria-label="Booking stage" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <nav aria-label={tt('Booking stage')} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <ul className="flex min-w-max gap-1 border-b border-line">
           {[['', 'All', all] as const, ...B2B_BOOKING_FILTER_STAGES.map((s) => [s, B2B_STAGE_LABELS[s], data?.stages[s] ?? 0] as const)].map(([code, label, n]) => (
             <li key={code}>
@@ -88,23 +89,23 @@ export function BookingsPage() {
         }}
         role="search"
       >
-        <Field filter label="Search" hint="Reference, PNR, customer name, email or phone">
-          {(p) => <Input {...p} value={text} onChange={(e) => setText(e.target.value)} placeholder="YH…, PNR or customer" />}
+        <Field filter label={tt('Search')} hint={tt('Reference, PNR, customer name, email or phone')}>
+          {(p) => <Input {...p} value={text} onChange={(e) => setText(e.target.value)} placeholder={tt('YH…, PNR or customer')} />}
         </Field>
-        <Field filter label="Product" className={cx(!more && 'hidden xl:block')}>
+        <Field filter label={tt('Product')} className={cx(!more && 'hidden xl:block')}>
           {(p) => (
             <Select {...p} value={params.get('product') ?? ''} onChange={(e) => set({ product: e.target.value || null })}>
-              <option value="">All</option>
-              <option value="FLIGHT">Flights</option>
-              <option value="BUS">Buses</option>
+              <option value="">{tt('All')}</option>
+              <option value="FLIGHT">{tt('Flights')}</option>
+              <option value="BUS">{tt('Buses')}</option>
             </Select>
           )}
         </Field>
-        <Field filter label="Booked by" className={cx(!more && 'hidden xl:block')}>
+        <Field filter label={tt('Booked by')} className={cx(!more && 'hidden xl:block')}>
           {(p) => (
             <Select {...p} value={params.get('bookedBy') ?? ''} onChange={(e) => set({ bookedBy: e.target.value || null })}>
-              <option value="">Anyone</option>
-              <option value="me">Me</option>
+              <option value="">{tt('Anyone')}</option>
+              <option value="me">{tt('Me')}</option>
               {data?.bookers.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -113,18 +114,18 @@ export function BookingsPage() {
             </Select>
           )}
         </Field>
-        <Field filter label="Booked from" className={cx(!more && 'hidden xl:block')}>
+        <Field filter label={tt('Booked from')} className={cx(!more && 'hidden xl:block')}>
           {(p) => <Input {...p} type="date" value={params.get('from') ?? ''} onChange={(e) => set({ from: e.target.value || null })} />}
         </Field>
-        <Field filter label="Booked to" className={cx(!more && 'hidden xl:block')}>
+        <Field filter label={tt('Booked to')} className={cx(!more && 'hidden xl:block')}>
           {(p) => <Input {...p} type="date" value={params.get('to') ?? ''} onChange={(e) => set({ to: e.target.value || null })} />}
         </Field>
         <div className="flex items-end gap-2">
           <Btn type="button" variant="secondary" className="h-11 xl:hidden" aria-expanded={more} onClick={() => setMore(!more)}>
-            {more ? 'Fewer filters' : 'More filters'}
+            {more ? tt('Fewer filters') : tt('More filters')}
           </Btn>
           <Btn type="submit" className="h-11">
-            <Search className="h-4 w-4" aria-hidden /> Search
+            <Search className="h-4 w-4" aria-hidden /> {tt('Search')}
           </Btn>
           {filtered && (
             <Btn
@@ -136,7 +137,7 @@ export function BookingsPage() {
                 setParams(stage ? { stage } : {}, { replace: true });
               }}
             >
-              Clear
+              {tt('Clear')}
             </Btn>
           )}
         </div>
@@ -148,10 +149,10 @@ export function BookingsPage() {
         <Loading rows={5} />
       ) : data.items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-white p-8 text-center">
-          <p className="font-semibold text-ink">{filtered || stage ? 'No bookings match these filters.' : 'No bookings yet.'}</p>
+          <p className="font-semibold text-ink">{filtered || stage ? tt('No bookings match these filters.') : tt('No bookings yet.')}</p>
           {!filtered && !stage && can('b2b.booking.create') && (
             <Link to="/book" className="mt-2 inline-block text-sm font-semibold text-brand-700 hover:underline">
-              Make your first booking
+              {tt('Make your first booking')}
             </Link>
           )}
         </div>
@@ -168,13 +169,13 @@ export function BookingsPage() {
                       <p className="truncate text-sm text-ink">{b.route}</p>
                       <p className="text-xs text-ink-soft">
                         {day(b.travelDate)} · {b.leadPassenger ?? b.customer.name}
-                        {b.passengers > 1 ? ` +${b.passengers - 1}` : ''}
+                        {b.passengers > 1 ? tt(' +{0}', b.passengers - 1) : ''}
                       </p>
                     </div>
                     <div className="text-right">
                       <p className="font-bold tabular-nums">{npr(b.money.total)}</p>
                       {b.money.commission > 0 && <p className="text-xs text-emerald-700">+{npr(b.money.commission)}</p>}
-                      {b.money.agencyMarkup > 0 && <p className="text-xs text-ink-faint">Customer {npr(b.money.customerPrice)}</p>}
+                      {b.money.agencyMarkup > 0 && <p className="text-xs text-ink-faint">{tx('Customer {0}', npr(b.money.customerPrice))}</p>}
                     </div>
                   </div>
                   <div className="mt-2">
@@ -188,13 +189,13 @@ export function BookingsPage() {
             <table className="w-full text-sm">
               <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                 <tr>
-                  <th scope="col" className="px-4 py-2.5">Booking</th>
-                  <th scope="col" className="px-4 py-2.5">Trip</th>
-                  <th scope="col" className="px-4 py-2.5">Passenger / customer</th>
-                  <th scope="col" className="px-4 py-2.5">Status</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Fare</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Commission</th>
-                  <th scope="col" className="px-4 py-2.5">Booked</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Booking')}</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Trip')}</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Passenger / customer')}</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Status')}</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">{tt('Fare')}</th>
+                  <th scope="col" className="px-4 py-2.5 text-right">{tt('Commission')}</th>
+                  <th scope="col" className="px-4 py-2.5">{tt('Booked')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -202,10 +203,10 @@ export function BookingsPage() {
                   <tr key={b.reference} className="hover:bg-mist/40">
                     <td className="px-4 py-3">
                       <Link to={`/bookings/${b.reference}`} className="flex items-center gap-2 font-mono font-bold text-brand-800 hover:underline">
-                        {b.productType === 'BUS' ? <Bus className="h-4 w-4 text-ink-faint" aria-label="Bus" /> : <Plane className="h-4 w-4 text-ink-faint" aria-label="Flight" />}
+                        {b.productType === 'BUS' ? <Bus className="h-4 w-4 text-ink-faint" aria-label={tt('Bus')} /> : <Plane className="h-4 w-4 text-ink-faint" aria-label={tt('Flight')} />}
                         {b.reference}
                       </Link>
-                      {b.pnr && <p className="text-xs text-ink-faint">PNR {b.pnr}</p>}
+                      {b.pnr && <p className="text-xs text-ink-faint">{tx('PNR {0}', b.pnr)}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <p className="whitespace-nowrap text-ink">{b.route}</p>
@@ -223,7 +224,7 @@ export function BookingsPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
                       {npr(b.money.total)}
-                      {b.money.agencyMarkup > 0 && <span className="block text-xs font-normal text-ink-faint">Customer {npr(b.money.customerPrice)}</span>}
+                      {b.money.agencyMarkup > 0 && <span className="block text-xs font-normal text-ink-faint">{tx('Customer {0}', npr(b.money.customerPrice))}</span>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-emerald-700">{b.money.commission > 0 ? npr(b.money.commission) : '—'}</td>
                     <td className="px-4 py-3">
@@ -238,14 +239,14 @@ export function BookingsPage() {
           {pages > 1 && (
             <div className="flex items-center justify-between text-sm">
               <p className="text-ink-soft">
-                Page {page} of {pages} · {data.total} bookings
+                {tx('Page {0} of {1} · {2} bookings', page, pages, data.total)}
               </p>
               <div className="flex gap-2">
                 <Btn variant="secondary" size="sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>
-                  Previous
+                  {tt('Previous')}
                 </Btn>
                 <Btn variant="secondary" size="sm" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>
-                  Next
+                  {tt('Next')}
                 </Btn>
               </div>
             </div>
@@ -268,16 +269,16 @@ function CustomerFilter({ id, onClear }: { id: string; onClear: () => void }) {
   }, [id, can]);
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-      Showing bookings for{' '}
+      {tt('Showing bookings for')}{' '}
       {name ? (
         <Link to={`/customers/${id}`} className="font-semibold text-brand-800 hover:underline">
           {name}
         </Link>
       ) : (
-        'one customer'
+        tt('one customer')
       )}
       <Btn variant="ghost" size="sm" onClick={onClear}>
-        Show all
+        {tt('Show all')}
       </Btn>
     </p>
   );

@@ -2,6 +2,7 @@ import type {
   MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput, TourCard, TourPackageView, TourQuote, TourCategory, TourTravellerInput, InsuranceQuoteRequest, InsuranceQuoteResponse, InsurancePlanView, InsurancePriceView, InsuranceTripPrefill, InsuranceZone, RentalSearchRequest, RentalSearchResponse, RentalOfferView, RentalTripView } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
+import { currentLocale } from './i18n';
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -24,7 +25,7 @@ async function request<T>(method: string, url: string, body?: unknown, headers: 
     res = await fetch(`/api${url}`, {
       method,
       credentials: 'include',
-      headers: { 'X-Requested-With': 'yatrahyve', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { 'X-Requested-With': 'yatrahyve', 'X-YatraHyve-Lang': currentLocale(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {

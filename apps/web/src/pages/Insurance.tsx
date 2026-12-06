@@ -27,6 +27,7 @@ import { useApp } from '../lib/app-context';
 import { addDays, fmtDate, nepalToday, newIdempotencyKey, npr } from '../lib/format';
 import { useSeo } from '../lib/cms';
 
+import { tt, tx } from '../lib/i18n';
 /**
  * Travel insurance (6.6): a quote for the trip (countries, dates, travellers' ages), plans side by side, the travellers
  * at checkout with optional covers, and the policy on the booking page. It is also offered on an international flight
@@ -50,7 +51,7 @@ export function InsuranceTestNote({ className }: { className?: string }) {
     <p className={cx('flex items-start gap-2 rounded-2xl bg-marigold-50 px-4 py-3 text-sm text-marigold-700 ring-1 ring-marigold-200', className)} role="note">
       <FlaskConical className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <span>
-        <b>Test insurer.</b> These plans come from a test insurer while we connect a real one. Buying works end to end, but no real policy is issued and nothing is covered.
+        {tx('{0} These plans come from a test insurer while we connect a real one. Buying works end to end, but no real policy is issued and nothing is covered.', <b>{tt('Test insurer.')}</b>)}
       </span>
     </p>
   );
@@ -117,9 +118,9 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
   const errFor = (k: string) => (error?.field === k ? error.msg : null);
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Get a travel insurance quote" className={cx('rounded-[28px] bg-white', compact ? 'p-3 sm:p-4' : 'p-4 shadow-[var(--shadow-float)] ring-1 ring-black/5 sm:p-6')}>
+    <form onSubmit={submit} noValidate aria-label={tt('Get a travel insurance quote')} className={cx('rounded-[28px] bg-white', compact ? 'p-3 sm:p-4' : 'p-4 shadow-[var(--shadow-float)] ring-1 ring-black/5 sm:p-6')}>
       <div className="grid gap-2.5 md:grid-cols-[1.3fr_1fr_1fr]">
-        <Field label="Where are you going?" htmlFor="ins-country" error={errFor('countries')} hint={`Up to ${INSURANCE_MAX_COUNTRIES} countries`}>
+        <Field label={tt('Where are you going?')} htmlFor="ins-country" error={errFor('countries')} hint={tt('Up to {0} countries', INSURANCE_MAX_COUNTRIES)}>
           <Select
             id="ins-country"
             value={pick}
@@ -131,7 +132,7 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
               if (c && !f.countries.includes(c)) set({ countries: [...f.countries, c] });
             }}
           >
-            <option value="">{f.countries.length ? 'Add another country' : 'Choose a country'}</option>
+            <option value="">{f.countries.length ? tt('Add another country') : tt('Choose a country')}</option>
             {countries.map((c) => (
               <option key={c.code} value={c.code} disabled={f.countries.includes(c.code)}>
                 {c.name}
@@ -139,7 +140,7 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
             ))}
           </Select>
         </Field>
-        <Field label="First day of cover" htmlFor="ins-start" error={errFor('start')}>
+        <Field label={tt('First day of cover')} htmlFor="ins-start" error={errFor('start')}>
           <Input
             id="ins-start"
             type="date"
@@ -153,16 +154,16 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
             }}
           />
         </Field>
-        <Field label="Last day of cover" htmlFor="ins-end" error={errFor('end')} hint={days > 0 ? `${days} day${days === 1 ? '' : 's'}` : undefined}>
+        <Field label={tt('Last day of cover')} htmlFor="ins-end" error={errFor('end')} hint={days > 0 ? tt('{0} day{1}', days, days === 1 ? '' : 's') : undefined}>
           <Input id="ins-end" type="date" min={f.startDate || today} value={f.endDate} invalid={!!errFor('end')} onChange={(e) => set({ endDate: e.target.value })} />
         </Field>
       </div>
       {!!f.countries.length && (
-        <ul className="mt-2.5 flex flex-wrap gap-2" aria-label="Countries">
+        <ul className="mt-2.5 flex flex-wrap gap-2" aria-label={tt('Countries')}>
           {f.countries.map((c) => (
             <li key={c} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
               {name(c)}
-              <button type="button" onClick={() => set({ countries: f.countries.filter((x) => x !== c) })} className="-my-1 grid h-7 w-7 place-items-center rounded-full hover:bg-brand-100" aria-label={`Remove ${name(c)}`}>
+              <button type="button" onClick={() => set({ countries: f.countries.filter((x) => x !== c) })} className="-my-1 grid h-7 w-7 place-items-center rounded-full hover:bg-brand-100" aria-label={tt('Remove {0}', name(c))}>
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             </li>
@@ -170,18 +171,18 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
         </ul>
       )}
       <fieldset className="mt-3">
-        <legend className="mb-1.5 text-sm font-semibold text-ink">Travellers’ ages on the first day</legend>
+        <legend className="mb-1.5 text-sm font-semibold text-ink">{tt('Travellers’ ages on the first day')}</legend>
         <div className="flex flex-wrap items-center gap-2">
           {f.ages.map((a, i) => (
             <div key={i} className="flex items-center gap-1">
               <label htmlFor={`ins-age-${i}`} className="sr-only">
-                Traveller {i + 1} age
+                {tx('Traveller {0} age', i + 1)}
               </label>
               <div className="w-16">
               <Input id={`ins-age-${i}`} inputMode="numeric" maxLength={2} value={a} className="text-center" invalid={!!errFor('ages') && (a === '' || Number(a) > INSURANCE_MAX_AGE)} onChange={(e) => set({ ages: f.ages.map((x, j) => (j === i ? e.target.value.replace(/\D/g, '') : x)) })} />
               </div>
               {f.ages.length > 1 && (
-                <button type="button" onClick={() => set({ ages: f.ages.filter((_, j) => j !== i) })} className="grid h-8 w-8 place-items-center rounded-full text-ink-faint hover:bg-cloud" aria-label={`Remove traveller ${i + 1}`}>
+                <button type="button" onClick={() => set({ ages: f.ages.filter((_, j) => j !== i) })} className="grid h-8 w-8 place-items-center rounded-full text-ink-faint hover:bg-cloud" aria-label={tt('Remove traveller {0}', i + 1)}>
                   <Minus className="h-4 w-4" aria-hidden />
                 </button>
               )}
@@ -189,7 +190,7 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
           ))}
           {f.ages.length < MAX_INSURED_TRAVELLERS && (
             <Button type="button" variant="ghost" size="sm" onClick={() => set({ ages: [...f.ages, ''] })}>
-              <Plus className="h-4 w-4" /> Add traveller
+              <Plus className="h-4 w-4" /> {tt('Add traveller')}
             </Button>
           )}
         </div>
@@ -201,10 +202,10 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
       )}
       <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-faint sm:justify-start">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> For residents of Nepal · Single trip · Free-look cancellation
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> {tt('For residents of Nepal · Single trip · Free-look cancellation')}
         </p>
         <Button type="submit" variant="accent" size={compact ? 'md' : 'lg'} className="sm:min-w-56">
-          <Search className="h-5 w-5" /> Get a quote
+          <Search className="h-5 w-5" /> {tt('Get a quote')}
         </Button>
       </div>
     </form>
@@ -236,22 +237,22 @@ function PlanCard({ plan, travellers, onChoose }: { plan: InsurancePlanView; tra
           );
         })}
         <div className="flex items-start justify-between gap-3 border-t border-line pt-1.5">
-          <dt className="text-ink-soft">Excess per claim</dt>
-          <dd className="shrink-0 font-semibold text-ink tabular">{plan.excess ? `${plan.excess.currency} ${plan.excess.amount.toLocaleString('en-IN')}` : 'None'}</dd>
+          <dt className="text-ink-soft">{tt('Excess per claim')}</dt>
+          <dd className="shrink-0 font-semibold text-ink tabular">{plan.excess ? tt('{0} {1}', plan.excess.currency, plan.excess.amount.toLocaleString('en-IN')) : tt('None')}</dd>
         </div>
       </dl>
       {!!plan.options.length && (
         <p className="mt-3 text-xs text-ink-faint">
-          Add at checkout: {plan.options.map((o) => `${o.label} (+${npr(o.price)})`).join(' · ')}
+          {tx('Add at checkout: {0}', plan.options.map((o) => `${o.label} (+${npr(o.price)})`).join(' · '))}
         </p>
       )}
       <div className="mt-auto pt-4">
         <p className="text-2xl font-extrabold text-ink">{npr(plan.price)}</p>
         <p className="text-xs text-ink-faint">
-          {travellers} traveller{travellers === 1 ? '' : 's'}, whole trip · {plan.freeLookDays}-day free look
+          {tx('{0} traveller{1}, whole trip · {2}-day free look', travellers, travellers === 1 ? '' : 's', plan.freeLookDays)}
         </p>
         <Button className="mt-3 w-full" variant="secondary" onClick={onChoose}>
-          Choose {plan.name}
+          {tx('Choose {0}', plan.name)}
         </Button>
       </div>
     </Card>
@@ -269,7 +270,7 @@ export function InsurancePage() {
   const [result, setResult] = useState<InsuranceQuoteResponse | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
-  useSeo({ title: 'Travel insurance', description: 'Compare travel insurance plans for your trip and buy online.' });
+  useSeo({ title: tt('Travel insurance'), description: tt('Compare travel insurance plans for your trip and buy online.') });
 
   useEffect(() => {
     if (!linkedRef || !available) return;
@@ -300,8 +301,8 @@ export function InsurancePage() {
   if (meta && !available) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="Travel insurance isn’t available yet">
-          We’ll offer travel insurance here as soon as we can. In the meantime, our support team can point you to an insurer.
+        <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title={tt('Travel insurance isn’t available yet')}>
+          {tt('We’ll offer travel insurance here as soon as we can. In the meantime, our support team can point you to an insurer.')}
         </EmptyState>
       </div>
     );
@@ -309,13 +310,11 @@ export function InsurancePage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">Travel insurance</h1>
-      <p className="mb-4 mt-1 text-ink-soft">Medical emergencies, evacuation, cancellations and lost bags: cover for one trip, for residents of Nepal.</p>
+      <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{tt('Travel insurance')}</h1>
+      <p className="mb-4 mt-1 text-ink-soft">{tt('Medical emergencies, evacuation, cancellations and lost bags: cover for one trip, for residents of Nepal.')}</p>
       {prefill && linkedRef && (
-        <Alert tone="info" className="mb-4" title={`Insurance for your trip ${prefill.reference}`}>
-          {prefill.label}, {longDate(prefill.startDate)} to {longDate(prefill.endDate)}.{' '}
-          {prefill.travellers.some((t) => t.age === null) ? 'Add each traveller’s age, then get a quote.' : 'We filled in the trip; check it and get a quote.'}
-          {!!prefill.existingPolicies.length && <> This trip already has a policy ({prefill.existingPolicies.join(', ')}).</>}
+        <Alert tone="info" className="mb-4" title={tt('Insurance for your trip {0}', prefill.reference)}>
+          {tx('{0}, {1} to {2}. {3}{4}', prefill.label, longDate(prefill.startDate), longDate(prefill.endDate), prefill.travellers.some((t) => t.age === null) ? tt('Add each traveller’s age, then get a quote.') : tt('We filled in the trip; check it and get a quote.'), !!prefill.existingPolicies.length && <> {tx('This trip already has a policy ({0}).', prefill.existingPolicies.join(', '))}</>)}
         </Alert>
       )}
       <InsuranceSearchForm initial={initial} linked={linkedRef} compact />
@@ -328,7 +327,7 @@ export function InsurancePage() {
           </div>
         )}
         {error && (
-          <Alert tone="error" title="We couldn’t get a quote">
+          <Alert tone="error" title={tt('We couldn’t get a quote')}>
             {error.message}
           </Alert>
         )}
@@ -336,7 +335,7 @@ export function InsurancePage() {
           <>
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg font-bold text-ink">
-                {result.zoneLabel} · {result.days} day{result.days === 1 ? '' : 's'} · {trip.ages.length} traveller{trip.ages.length === 1 ? '' : 's'}
+                {tx('{0} · {1} day{2} · {3} traveller{4}', result.zoneLabel, result.days, result.days === 1 ? '' : 's', trip.ages.length, trip.ages.length === 1 ? '' : 's')}
               </h2>
               <p className="text-sm text-ink-soft">{result.countries.map((c) => c.name).join(', ')}</p>
             </div>
@@ -353,11 +352,11 @@ export function InsurancePage() {
                 ))}
               </div>
             ) : (
-              <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="No plan covers this trip">
-                Try fewer travellers, other dates or fewer countries.
+              <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title={tt('No plan covers this trip')}>
+                {tt('Try fewer travellers, other dates or fewer countries.')}
               </EmptyState>
             )}
-            <p className="mt-4 text-xs text-ink-faint">Prices are for the whole trip, for every traveller, and include our service fee. Pre-existing medical conditions are not covered. The insurer’s policy wording decides every claim.</p>
+            <p className="mt-4 text-xs text-ink-faint">{tt('Prices are for the whole trip, for every traveller, and include our service fee. Pre-existing medical conditions are not covered. The insurer’s policy wording decides every claim.')}</p>
           </>
         )}
       </div>
@@ -390,7 +389,7 @@ export function InsuranceCheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [coupon, setCoupon] = useState<CouponCheck | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
-  useSeo({ title: 'Travellers and payment', index: false });
+  useSeo({ title: tt('Travellers and payment'), index: false });
 
   useEffect(() => {
     if (!offerId) return;
@@ -427,7 +426,7 @@ export function InsuranceCheckoutPage() {
   if (loadError) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
-        <Alert tone="error" title="This quote has expired" action={<Link to="/insurance" className="font-semibold underline">Get a new quote</Link>}>
+        <Alert tone="error" title={tt('This quote has expired')} action={<Link to="/insurance" className="font-semibold underline">{tt('Get a new quote')}</Link>}>
           {loadError.message}
         </Alert>
       </div>
@@ -520,22 +519,22 @@ export function InsuranceCheckoutPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        <ArrowLeft className="h-4 w-4" /> Other plans
+        <ArrowLeft className="h-4 w-4" /> {tt('Other plans')}
       </Link>
-      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">Who’s insured?</h1>
+      <h1 className="mb-4 text-2xl font-extrabold text-ink sm:text-3xl">{tt('Who’s insured?')}</h1>
       {plan.testInventory && <InsuranceTestNote className="mb-4" />}
       {error && (
         <Alert
           tone="error"
           className="mb-4"
-          title={error.code === 'FARE_CHANGED' ? 'The premium has changed' : error.code === 'COUPON_NOT_VALID' ? 'Your promo code can’t be used' : error.code === 'OFFER_EXPIRED' ? 'This quote has expired' : 'Please check the details'}
+          title={error.code === 'FARE_CHANGED' ? tt('The premium has changed') : error.code === 'COUPON_NOT_VALID' ? tt('Your promo code can’t be used') : error.code === 'OFFER_EXPIRED' ? tt('This quote has expired') : tt('Please check the details')}
         >
-          {error.code === 'FARE_CHANGED' && changed !== undefined ? <>The insurer’s premium is now {npr(changed)}. Press the button again to buy at the new price, or go back to compare plans.</> : error.message}
+          {error.code === 'FARE_CHANGED' && changed !== undefined ? <>{tx('The insurer’s premium is now {0}. Press the button again to buy at the new price, or go back to compare plans.', npr(changed))}</> : error.message}
           {error.code === 'OFFER_EXPIRED' && (
             <>
               {' '}
               <Link to={backTo} className="font-semibold underline">
-                Get a new quote
+                {tt('Get a new quote')}
               </Link>
             </>
           )}
@@ -545,8 +544,8 @@ export function InsuranceCheckoutPage() {
         <div className="min-w-0 space-y-5">
           {!!plan.options.length && (
             <Card as="section" className="p-5 sm:p-6">
-              <h2 className="mb-1 font-bold text-ink">Extra cover</h2>
-              <p className="mb-4 text-sm text-ink-soft">Optional, for every traveller on the policy.</p>
+              <h2 className="mb-1 font-bold text-ink">{tt('Extra cover')}</h2>
+              <p className="mb-4 text-sm text-ink-soft">{tt('Optional, for every traveller on the policy.')}</p>
               <div className="space-y-3">
                 {plan.options.map((o) => (
                   <Checkbox key={o.code} id={`opt-${o.code}`} checked={options.includes(o.code)} onChange={(v) => toggle(o.code, v)}>
@@ -560,42 +559,42 @@ export function InsuranceCheckoutPage() {
 
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-1 flex items-center gap-2 font-bold text-ink">
-              <Users className="h-5 w-5 text-brand-600" /> Travellers
+              <Users className="h-5 w-5 text-brand-600" /> {tt('Travellers')}
             </h2>
-            <p className="mb-4 text-sm text-ink-soft">{abroad ? 'Names and passports exactly as printed: the insurer checks them when you claim.' : 'Names as on each traveller’s ID: the insurer checks them when you claim.'}</p>
+            <p className="mb-4 text-sm text-ink-soft">{abroad ? tt('Names and passports exactly as printed: the insurer checks them when you claim.') : tt('Names as on each traveller’s ID: the insurer checks them when you claim.')}</p>
             <div className="space-y-5">
               {travellers.map((t, i) => (
                 <fieldset key={i}>
                   <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-faint">
-                    Traveller {i + 1} · aged {query.ages[i]} on {fmtDate(query.startDate)}
+                    {tx('Traveller {0} · aged {1} on {2}', i + 1, query.ages[i], fmtDate(query.startDate))}
                   </legend>
                   <div className="grid gap-4 sm:grid-cols-[110px_1fr_1fr_170px]">
-                    <Field label="Title" htmlFor={`t${i}-title`}>
+                    <Field label={tt('Title')} htmlFor={`t${i}-title`}>
                       <Select id={`t${i}-title`} value={t.title} onChange={(e) => update(i, { title: e.target.value })}>
                         {titlesFor(query.ages[i]).map((x) => (
                           <option key={x}>{x}</option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="First name" htmlFor={`t${i}-first`} error={errors[`t${i}.firstName`]}>
+                    <Field label={tt('First name')} htmlFor={`t${i}-first`} error={errors[`t${i}.firstName`]}>
                       <Input id={`t${i}-first`} autoComplete={i === 0 ? 'given-name' : 'off'} value={t.firstName} {...inv(`t${i}.firstName`)} onChange={(e) => update(i, { firstName: e.target.value })} />
                     </Field>
-                    <Field label="Last name" htmlFor={`t${i}-last`} error={errors[`t${i}.lastName`]}>
+                    <Field label={tt('Last name')} htmlFor={`t${i}-last`} error={errors[`t${i}.lastName`]}>
                       <Input id={`t${i}-last`} autoComplete={i === 0 ? 'family-name' : 'off'} value={t.lastName} {...inv(`t${i}.lastName`)} onChange={(e) => update(i, { lastName: e.target.value })} />
                     </Field>
-                    <Field label="Date of birth" htmlFor={`t${i}-dob`} error={errors[`t${i}.dob`]}>
+                    <Field label={tt('Date of birth')} htmlFor={`t${i}-dob`} error={errors[`t${i}.dob`]}>
                       <Input id={`t${i}-dob`} type="date" max={nepalToday()} value={t.dateOfBirth} {...inv(`t${i}.dob`)} onChange={(e) => update(i, { dateOfBirth: e.target.value })} />
                     </Field>
                   </div>
                   {abroad && (
                     <div className="mt-3 grid gap-4 sm:grid-cols-[1fr_120px_170px]">
-                      <Field label="Passport number" htmlFor={`t${i}-pp`} error={errors[`t${i}.number`]}>
+                      <Field label={tt('Passport number')} htmlFor={`t${i}-pp`} error={errors[`t${i}.number`]}>
                         <Input id={`t${i}-pp`} autoComplete="off" className="uppercase" value={t.number} {...inv(`t${i}.number`)} onChange={(e) => update(i, { number: e.target.value })} />
                       </Field>
-                      <Field label="Issued by" htmlFor={`t${i}-ppc`} error={errors[`t${i}.country`]} hint="2-letter code">
+                      <Field label={tt('Issued by')} htmlFor={`t${i}-ppc`} error={errors[`t${i}.country`]} hint={tt('2-letter code')}>
                         <Input id={`t${i}-ppc`} maxLength={2} className="uppercase" value={t.country} {...inv(`t${i}.country`)} onChange={(e) => update(i, { country: e.target.value })} />
                       </Field>
-                      <Field label="Expiry date" htmlFor={`t${i}-ppe`} error={errors[`t${i}.expiry`]}>
+                      <Field label={tt('Expiry date')} htmlFor={`t${i}-ppe`} error={errors[`t${i}.expiry`]}>
                         <Input id={`t${i}-ppe`} type="date" min={query.endDate} value={t.expiry} {...inv(`t${i}.expiry`)} onChange={(e) => update(i, { expiry: e.target.value })} />
                       </Field>
                     </div>
@@ -606,16 +605,16 @@ export function InsuranceCheckoutPage() {
           </Card>
 
           <Card as="section" className="p-5 sm:p-6">
-            <h2 className="font-bold text-ink">Contact details</h2>
-            <p className="mb-5 text-sm text-ink-soft">We send the policy and anything from the insurer here.</p>
+            <h2 className="font-bold text-ink">{tt('Contact details')}</h2>
+            <p className="mb-5 text-sm text-ink-soft">{tt('We send the policy and anything from the insurer here.')}</p>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Full name" htmlFor="c-name" error={errors['c.name']}>
+              <Field label={tt('Full name')} htmlFor="c-name" error={errors['c.name']}>
                 <Input id="c-name" autoComplete="name" value={contact.name} {...inv('c.name')} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
               </Field>
-              <Field label="Email" htmlFor="c-email" error={errors['c.email']}>
+              <Field label={tt('Email')} htmlFor="c-email" error={errors['c.email']}>
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
-              <Field label="Mobile number" htmlFor="c-phone" error={errors['c.phone']}>
+              <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
                 <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
@@ -623,13 +622,13 @@ export function InsuranceCheckoutPage() {
 
           <Card className="space-y-4 p-5 sm:p-6">
             <Checkbox id="declare" checked={declare} onChange={(v) => (setDeclare(v), setErrors({}))} invalid={!!errors.declare}>
-              Every traveller lives in Nepal and is fit to travel. I understand that pre-existing medical conditions are not covered, and I’ve read the covers, the excess and the free-look terms.
+              {tt('Every traveller lives in Nepal and is fit to travel. I understand that pre-existing medical conditions are not covered, and I’ve read the covers, the excess and the free-look terms.')}
             </Checkbox>
             {errors.declare && <p className="text-sm font-medium text-rhodo-600">{errors.declare}</p>}
             <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-ink-faint">Next: you pay {npr(changed ?? payable)}; the insurer issues the policy straight after.</p>
+              <p className="text-xs text-ink-faint">{tx('Next: you pay {0}; the insurer issues the policy straight after.', npr(changed ?? payable))}</p>
               <Button type="submit" variant="accent" size="lg" loading={submitting} className="w-full sm:w-auto">
-                <Lock className="h-4 w-4" /> {submitting ? 'Checking the premium…' : 'Continue to payment'}
+                <Lock className="h-4 w-4" /> {submitting ? tt('Checking the premium…') : tt('Continue to payment')}
               </Button>
             </div>
           </Card>
@@ -645,13 +644,13 @@ export function InsuranceCheckoutPage() {
               <Globe2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {offer.zoneLabel}: {offer.countries.map((c) => c.name).join(', ')}
             </p>
             <p className="mt-1 flex items-start gap-1.5 text-sm text-ink-soft">
-              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {longDate(query.startDate)} to {longDate(query.endDate)} ({offer.days} day{offer.days === 1 ? '' : 's'})
+              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {tx('{0} to {1} ({2} day{3})', longDate(query.startDate), longDate(query.endDate), offer.days, offer.days === 1 ? '' : 's')}
             </p>
             <div className="mt-4 space-y-1 border-t border-line pt-3 text-sm text-ink-soft">
               {breakdown.map((b, i) => (
                 <div key={i} className="flex justify-between gap-3">
                   <span>
-                    Traveller{b.count > 1 ? 's' : ''} × {b.count}
+                    {tx('Traveller{0} × {1}', b.count > 1 ? 's' : '', b.count)}
                   </span>
                   <span className="tabular">{npr(b.totalPerPax * b.count)}</span>
                 </div>
@@ -659,21 +658,21 @@ export function InsuranceCheckoutPage() {
               {coupon && (
                 <div className="flex justify-between">
                   <span>
-                    Coupon <code className="font-mono font-bold text-ink">{coupon.code}</code>
+                    {tx('Coupon {0}', <code className="font-mono font-bold text-ink">{coupon.code}</code>)}
                   </span>
                   <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
                 </div>
               )}
             </div>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-              <span className="font-bold text-ink">Total</span>
+              <span className="font-bold text-ink">{tt('Total')}</span>
               <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
             </div>
             <PromoCodeBox className="mt-4" trip={{ insurance: { offerId, options } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>
           <Card className="p-5">
-            <h2 className="mb-2 font-bold text-ink">Cancelling</h2>
-            <p className="text-sm text-ink-soft">Cancel within {plan.freeLookDays} days of buying, before the trip starts, for a full refund of the premium. After that the policy can’t be cancelled. Our service fee is not refunded.</p>
+            <h2 className="mb-2 font-bold text-ink">{tt('Cancelling')}</h2>
+            <p className="text-sm text-ink-soft">{tx('Cancel within {0} days of buying, before the trip starts, for a full refund of the premium. After that the policy can’t be cancelled. Our service fee is not refunded.', plan.freeLookDays)}</p>
           </Card>
         </aside>
       </form>
@@ -691,40 +690,39 @@ export function InsuranceBookingPanel({ b, p }: { b: BookingSummary; p: Insuranc
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-bold text-ink">
-            <ShieldCheck className="h-5 w-5 text-brand-600" /> {p.planName} travel insurance
+            <ShieldCheck className="h-5 w-5 text-brand-600" /> {tx('{0} travel insurance', p.planName)}
           </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Insured by {p.insurerName} · {p.zoneLabel}: {p.countries.map((c) => c.name).join(', ')}
+            {tx('Insured by {0} · {1}: {2}', p.insurerName, p.zoneLabel, p.countries.map((c) => c.name).join(', '))}
           </p>
         </div>
-        {p.testInventory && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">Test insurer · not a real policy</span>}
+        {p.testInventory && <span className="rounded-full bg-marigold-50 px-2.5 py-0.5 text-xs font-bold text-marigold-700 ring-1 ring-marigold-200">{tt('Test insurer · not a real policy')}</span>}
       </div>
       <div className="grid gap-3 rounded-2xl bg-cloud p-4 text-sm ring-1 ring-line sm:grid-cols-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Cover starts</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Cover starts')}</p>
           <p className="font-bold text-ink">{longDate(p.startDate)}</p>
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Cover ends</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Cover ends')}</p>
           <p className="font-bold text-ink">{longDate(p.endDate)}</p>
           <p className="text-ink-soft">
-            {p.days} day{p.days === 1 ? '' : 's'}
+            {tx('{0} day{1}', p.days, p.days === 1 ? '' : 's')}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Policy number</p>
-          <p className="font-mono font-bold text-ink">{p.policyNumber ?? 'After payment'}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Policy number')}</p>
+          <p className="font-mono font-bold text-ink">{p.policyNumber ?? tt('After payment')}</p>
         </div>
       </div>
       {p.linkedBooking && (
         <p className="mt-3 text-sm text-ink-soft">
-          For your trip:{' '}
-          <Link to={`/booking/${p.linkedBooking.reference}`} className="font-semibold text-brand-700 underline">
+          {tx('For your trip: {0}', <Link to={`/booking/${p.linkedBooking.reference}`} className="font-semibold text-brand-700 underline">
             {p.linkedBooking.label} ({p.linkedBooking.reference})
-          </Link>
+          </Link>)}
         </p>
       )}
-      <h3 className="mb-2 mt-6 font-bold text-ink">Insured travellers</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Insured travellers')}</h3>
       <ul className="divide-y divide-line">
         {p.travellers.map((t, i) => (
           <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
@@ -732,13 +730,12 @@ export function InsuranceBookingPanel({ b, p }: { b: BookingSummary; p: Insuranc
               <UserRound className="h-4 w-4 text-ink-faint" /> {t.name}
             </span>
             <span className="text-ink-soft">
-              Born {fmtDate(t.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })} · aged {t.age}
-              {t.passportLast4 ? ` · passport ••••${t.passportLast4}` : ''}
+              {tx('Born {0} · aged {1}{2}', fmtDate(t.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' }), t.age, t.passportLast4 ? tt(' · passport ••••{0}', t.passportLast4) : '')}
             </span>
           </li>
         ))}
       </ul>
-      <h3 className="mb-2 mt-6 font-bold text-ink">What’s covered</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('What’s covered')}</h3>
       <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
         {p.covers.map((c) => (
           <div key={c.code} className="flex justify-between gap-3">
@@ -747,32 +744,32 @@ export function InsuranceBookingPanel({ b, p }: { b: BookingSummary; p: Insuranc
           </div>
         ))}
         <div className="flex justify-between gap-3">
-          <dt className="text-ink-soft">Excess per claim</dt>
-          <dd className="shrink-0 font-semibold text-ink tabular">{p.excess ? `${p.excess.currency} ${p.excess.amount.toLocaleString('en-IN')}` : 'None'}</dd>
+          <dt className="text-ink-soft">{tt('Excess per claim')}</dt>
+          <dd className="shrink-0 font-semibold text-ink tabular">{p.excess ? tt('{0} {1}', p.excess.currency, p.excess.amount.toLocaleString('en-IN')) : tt('None')}</dd>
         </div>
       </dl>
       {!!p.options.length && (
         <p className="mt-3 flex items-center gap-1.5 text-sm text-ink-soft">
-          <Check className="h-4 w-4 text-emerald-600" aria-hidden /> Extra cover: {p.options.map((o) => o.label).join(', ')}
+          <Check className="h-4 w-4 text-emerald-600" aria-hidden /> {tx('Extra cover: {0}', p.options.map((o) => o.label).join(', '))}
         </p>
       )}
       {(p.certificateUrl || p.wordingUrl) && (
         <p className="mt-3 flex flex-wrap gap-4 text-sm">
           {p.certificateUrl && (
             <a href={p.certificateUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-700 underline">
-              Insurer’s certificate <ExternalLink className="h-3.5 w-3.5" />
+              {tt('Insurer’s certificate')} <ExternalLink className="h-3.5 w-3.5" />
             </a>
           )}
           {p.wordingUrl && (
             <a href={p.wordingUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-700 underline">
-              Policy wording <ExternalLink className="h-3.5 w-3.5" />
+              {tt('Policy wording')} <ExternalLink className="h-3.5 w-3.5" />
             </a>
           )}
         </p>
       )}
-      <h3 className="mb-2 mt-6 font-bold text-ink">Cancelling</h3>
+      <h3 className="mb-2 mt-6 font-bold text-ink">{tt('Cancelling')}</h3>
       {cancelled ? (
-        <p className="text-sm text-ink-soft">This policy has been cancelled.</p>
+        <p className="text-sm text-ink-soft">{tt('This policy has been cancelled.')}</p>
       ) : (
         <ul className="space-y-1 text-sm text-ink-soft">
           {p.cancellation.map((s) => (
@@ -805,15 +802,14 @@ export function InsuranceAddOn({ b }: { b: BookingSummary }) {
       <Card className="flex items-center gap-3 p-4 text-sm">
         <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
         <span className="text-ink-soft">
-          This trip is insured:{' '}
-          {trip.existingPolicies.map((r, i) => (
+          {tx('This trip is insured: {0}', trip.existingPolicies.map((r, i) => (
             <span key={r}>
               {i > 0 && ', '}
               <Link to={`/booking/${r}`} className="font-semibold text-brand-700 underline">
                 {r}
               </Link>
             </span>
-          ))}
+          )))}
         </span>
       </Card>
     );
@@ -823,14 +819,14 @@ export function InsuranceAddOn({ b }: { b: BookingSummary }) {
       <div className="flex items-start gap-3">
         <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-brand-600" aria-hidden />
         <div>
-          <p className="font-bold text-ink">Add travel insurance for this trip</p>
+          <p className="font-bold text-ink">{tt('Add travel insurance for this trip')}</p>
           <p className="text-sm text-ink-soft">
-            Medical emergencies, evacuation, cancellation and lost bags, {fmtDate(trip.startDate)} to {fmtDate(trip.endDate)}. We fill in the trip and the travellers for you.
+            {tx('Medical emergencies, evacuation, cancellation and lost bags, {0} to {1}. We fill in the trip and the travellers for you.', fmtDate(trip.startDate), fmtDate(trip.endDate))}
           </p>
         </div>
       </div>
       <Link to={`/insurance?for=${b.reference}`} className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700">
-        <ShieldCheck className="h-4 w-4" /> Get a quote
+        <ShieldCheck className="h-4 w-4" /> {tt('Get a quote')}
       </Link>
     </Card>
   );

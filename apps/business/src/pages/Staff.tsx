@@ -9,6 +9,7 @@ import { dt, get, message, post, put } from '../api';
 import { Btn, ErrorNote, Field, Input, Loading, Note, Panel, Select, Tag } from '../ui';
 import { TemporaryPassword } from './SubAgents';
 
+import { tt } from '../i18n';
 const emailOk = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
 function AddForm({ roles, onDone, onCancel }: { roles: AgencyStaffList['roles']; onDone: (email: string, password: string) => void; onCancel: () => void }) {
@@ -40,18 +41,18 @@ function AddForm({ roles, onDone, onCancel }: { roles: AgencyStaffList['roles'];
       }}
     >
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Full name" required error={errors.fullName}>
+        <Field label={tt('Full name')} required error={errors.fullName}>
           {(p) => <Input {...p} autoComplete="off" value={f.fullName} maxLength={120} onChange={(e) => setF({ ...f, fullName: e.target.value })} />}
         </Field>
-        <Field label="Email" required error={errors.email} hint="They sign in with this">
+        <Field label={tt('Email')} required error={errors.email} hint={tt('They sign in with this')}>
           {(p) => <Input {...p} type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}
         </Field>
-        <Field label="Phone" error={errors.phone}>
+        <Field label={tt('Phone')} error={errors.phone}>
           {(p) => <Input {...p} type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />}
         </Field>
       </div>
       <fieldset>
-        <legend className="text-sm font-semibold text-ink">Role</legend>
+        <legend className="text-sm font-semibold text-ink">{tt('Role')}</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {roles.map((r) => (
             <label key={r.code} className="flex cursor-pointer items-start gap-2 rounded-lg border border-line p-3 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
@@ -67,10 +68,10 @@ function AddForm({ roles, onDone, onCancel }: { roles: AgencyStaffList['roles'];
       <ErrorNote msg={err} />
       <div className="flex gap-2">
         <Btn type="submit" loading={busy}>
-          Add and create password
+          {tt('Add and create password')}
         </Btn>
         <Btn type="button" variant="secondary" onClick={onCancel}>
-          Cancel
+          {tt('Cancel')}
         </Btn>
       </div>
     </form>
@@ -98,20 +99,20 @@ function Row({ m, roles, onChanged, onPassword }: { m: AgencyStaffMember; roles:
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
           {m.fullName}
-          {m.you && <Tag tone="brand">You</Tag>}
-          {!m.isActive && <Tag tone="neutral">Disabled</Tag>}
-          {m.lockedUntil && <Tag tone="warning">Locked</Tag>}
+          {m.you && <Tag tone="brand">{tt('You')}</Tag>}
+          {!m.isActive && <Tag tone="neutral">{tt('Disabled')}</Tag>}
+          {m.lockedUntil && <Tag tone="warning">{tt('Locked')}</Tag>}
         </p>
         {m.you && <p className="text-sm text-ink-soft">{m.roles.map((r) => r.name).join(', ')}</p>}
       </div>
       <p className="break-all text-xs text-ink-soft">
         {m.email}
-        {m.phone ? ` · ${m.phone}` : ''} · {m.lastLoginAt ? `Last signed in ${dt(m.lastLoginAt)}` : 'Not signed in yet'}
+        {m.phone ? tt(' · {0}', m.phone) : ''} · {m.lastLoginAt ? tt('Last signed in {0}', dt(m.lastLoginAt)) : tt('Not signed in yet')}
       </p>
       {!m.you && (
         <div className="flex flex-wrap items-center gap-2">
-          <Select aria-label={`Role for ${m.fullName}`} value={role} disabled={!!busy} className="h-9 w-full sm:w-64" onChange={(e) => setRole(e.target.value as AgencyStaffRole)}>
-            {!current && <option value="">Choose a role</option>}
+          <Select aria-label={tt('Role for {0}', m.fullName)} value={role} disabled={!!busy} className="h-9 w-full sm:w-64" onChange={(e) => setRole(e.target.value as AgencyStaffRole)}>
+            {!current && <option value="">{tt('Choose a role')}</option>}
             {roles.map((r) => (
               <option key={r.code} value={r.code}>
                 {r.name}
@@ -129,7 +130,7 @@ function Row({ m, roles, onChanged, onPassword }: { m: AgencyStaffMember; roles:
                 })
               }
             >
-              Save role
+              {tt('Save role')}
             </Btn>
           )}
           {m.isActive && (
@@ -144,7 +145,7 @@ function Row({ m, roles, onChanged, onPassword }: { m: AgencyStaffMember; roles:
                 })
               }
             >
-              New password
+              {tt('New password')}
             </Btn>
           )}
           <Btn
@@ -158,7 +159,7 @@ function Row({ m, roles, onChanged, onPassword }: { m: AgencyStaffMember; roles:
               })
             }
           >
-            {m.isActive ? 'Disable' : 'Enable'}
+            {m.isActive ? tt('Disable') : tt('Enable')}
           </Btn>
         </div>
       )}
@@ -194,10 +195,10 @@ export function StaffPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Staff</h1>
-          <p className="mt-1 max-w-3xl text-sm text-ink-soft">Everyone who signs in for your agency. What they can do depends on their role. Changes apply straight away.</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tt('Staff')}</h1>
+          <p className="mt-1 max-w-3xl text-sm text-ink-soft">{tt('Everyone who signs in for your agency. What they can do depends on their role. Changes apply straight away.')}</p>
         </div>
-        {!adding && <Btn onClick={() => (setAdding(true), setNotice(null), setPassword(null))}>Add staff member</Btn>}
+        {!adding && <Btn onClick={() => (setAdding(true), setNotice(null), setPassword(null))}>{tt('Add staff member')}</Btn>}
       </div>
       <div aria-live="polite" className="space-y-3">
         {notice && <Note tone="success">{notice}</Note>}
@@ -215,19 +216,19 @@ export function StaffPage() {
               onDone={(email, pw) => {
                 setAdding(false);
                 setNotice(null);
-                setPassword({ email, password: pw, title: `Account created for ${email}` });
+                setPassword({ email, password: pw, title: tt('Account created for {0}', email) });
                 void load();
               }}
             />
           )}
-          <Panel title={`${v.staff.length} account${v.staff.length === 1 ? '' : 's'}`} subtitle={`${active} active`}>
+          <Panel title={tt('{0} account{1}', v.staff.length, v.staff.length === 1 ? '' : 's')} subtitle={tt('{0} active', active)}>
             <ul className="divide-y divide-line">
               {v.staff.map((m) => (
-                <Row key={`${m.id}:${m.roles.map((r) => r.code).join()}`} m={m} roles={v.roles} onChanged={changed} onPassword={(email, pw) => (setNotice(null), setPassword({ email, password: pw, title: `New password for ${email}` }))} />
+                <Row key={`${m.id}:${m.roles.map((r) => r.code).join()}`} m={m} roles={v.roles} onChanged={changed} onPassword={(email, pw) => (setNotice(null), setPassword({ email, password: pw, title: tt('New password for {0}', email) }))} />
               ))}
             </ul>
           </Panel>
-          <Panel title="Roles">
+          <Panel title={tt('Roles')}>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               {v.roles.map((r) => (
                 <div key={r.code}>

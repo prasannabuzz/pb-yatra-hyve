@@ -52,8 +52,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.7 — Vehicle rentals | ✅ Done |
 | 6.8 — Step 6 acceptance | ✅ Done |
 | **Step 7 — Platform expansion** | In progress |
-| 7.1 — Languages | ⏭ Next |
-| 7.2 — Markets and currencies | Planned |
+| 7.1 — Languages | ✅ Done |
+| 7.2 — Markets and currencies | ⏭ Next |
 | 7.3 — Public booking API | Planned |
 | 7.4 — Supplier distribution | Planned |
 | 7.5 — Advanced agency hierarchies | Planned |
@@ -4462,3 +4462,126 @@ Every product is on both the consumer site and the Business portal. Each runs on
 own inventory until its supplier is activated.
 
 **Next:** 7.1 — Languages (Step 7 plan above).
+
+## 7.1 — Languages
+
+**Completed**
+- **Message catalogues** (gettext style: the English text is the key; a missing translation shows the English):
+  - consumer site: `apps/web/src/locales/ne.json`, **1,383 of 1,383** messages in Nepali;
+  - Business portal: `apps/business/src/locales/ne.json`, **1,025 of 1,025**;
+  - API: `apps/api/src/locales/ne.json`, **228 of 430**. All customer- and agency-facing errors and texts written
+    in code are translated. The rest are Operations, CMS and supplier set-up messages, which stay English.
+  - Shared `*_LABEL(S)` tables (statuses, product names, document types…) are translated when a site starts, so
+    each use needs no wrapping.
+  - **Adding a language means adding catalogues and listing its code**, not changing screens (see
+    [languages.md](languages.md)).
+- **`scripts/i18n/extract.ts`** finds every translatable message in the code:
+  - `tt`/`tx` in the sites;
+  - `st`, `translatable` and `new AppError` in the API;
+  - the label tables and the static page SEO.
+
+  It reports per catalogue what is translated, missing, unused or has a placeholder the English lacks. With
+  `--missing` it prints the missing messages as JSON for translators.
+- **Consumer site:**
+  - language URLs: `/ne/...` is Nepali, English has no prefix;
+  - a language switcher in the header, the mobile menu and the footer;
+  - every page, form, error and date in the chosen language;
+  - the site sends its language to the API (`X-YatraHyve-Lang`).
+- **Business portal:** each agency user picks a language in the account menu. It is saved on their account
+  (`PUT /api/b2b/auth/me/language`) and follows them to any device.
+- **Stored languages:**
+  - `bookings.locale`: the language of the page the booking was made on;
+  - `users.language`: set at registration, then follows the site language the customer uses;
+  - `agency_users.language`: set at registration or when a user is added, changed by the user.
+- **Emails and SMS:**
+  - a Nepali draft of all 39 templates, seeded alongside the English;
+  - Operations → Notifications has a tab per language;
+  - a message goes in the language of the code's request, else the page, else the booking, the customer or the
+    agency user, else English;
+  - the English template switches a message on or off for every language, and a Nepali template that is off (for
+    example, not yet reviewed) means the English is sent;
+  - texts written in code (times, refund wording, wallet movements) and site links are put into the language of
+    the template actually sent, so a fallback never mixes languages;
+  - email footers and the email's `lang` follow the language;
+  - the SMS counter knows Nepali is sent as Unicode (70 characters a part).
+- **API errors** are translated for the sites. Only the header counts, never the browser's Accept-Language, so
+  Operations and the CMS stay English. A field validation error on a Nepali page shows its translation when
+  there is one, else a general Nepali "invalid input", never English technical text.
+- **CMS content per language:**
+  - a Translations panel in every entry editor (except campaigns) and on the singletons;
+  - only text is translated: links, images, prices and structure come from English;
+  - translations are validated and sanitised like English, and stored sparsely;
+  - fallback to English field by field;
+  - published, versioned and restored with the entry;
+  - the public CMS API reads `?lang=` and caches per language;
+  - promotions and offers show their translated name and description.
+- **SEO:**
+  - each language's page is its own canonical;
+  - `hreflang` alternates for every language plus `x-default`;
+  - a sitemap URL per language with `xhtml:link` alternates;
+  - robots.txt rules per language.
+- **Gating:** `VITE_LANGUAGES` (sites) and `SITE_LANGUAGES` (API) decide which languages are offered. Both default
+  to English only in production, so Nepali goes live only after review. A `/ne/` address on a site built
+  without Nepali redirects to the English page.
+- **Fixed along the way:** a Nepali booking whose Nepali template was switched off got an English email that
+  still said "(नेपाली समय)". Times and refund wording are now translated at delivery.
+
+**Database changes** — migration `0037_languages`:
+- `bookings.locale`, `users.language` and `agency_users.language`: `varchar(8)`, default `en`;
+- `cms_entries.translations` (default `{}`), `cms_entries.published_translations` and
+  `cms_entry_versions.translations`: jsonb;
+- `notification_templates` rows per language (the existing `locale` column), seeded for Nepali.
+
+**API changes**
+- The `X-YatraHyve-Lang` request header (`en`/`ne`) sets the language of messages and of anything the request
+  stores (booking, customer, agency user).
+- `PUT /api/b2b/auth/me/language` `{ language }`; `GET /api/b2b/auth/me` returns `language`.
+- `GET /api/auth/me` keeps the customer's language in step with the site's.
+- Public CMS endpoints take `?lang=`. `/api/cms/head?path=/ne/...` gives that language's canonical and the
+  alternates.
+- CMS admin entries take and return `translations`.
+- New setting: `SITE_LANGUAGES`.
+
+**Tests** — full suite **675 passed in 65 files** (22 new):
+- `test/unit/languages.test.ts` (15):
+  - language picking and language paths;
+  - placeholders;
+  - label-table translation;
+  - API messages;
+  - CMS overlay, cleaning and fallback;
+  - notification variables and links per language;
+  - a Nepali draft for every template, with no unknown variables;
+  - Nepali email rendering;
+  - **the catalogues:** no broken placeholders or unused messages anywhere, and both sites fully translated.
+- `test/integration/languages.test.ts` (7):
+  - errors translated only with the header (Accept-Language ignored);
+  - a Nepali booking stores its language and gets a Nepali email with Nepali links;
+  - English fallback, entirely in English, when the Nepali template is off, and nothing when English is off;
+  - a customer registers in Nepali and follows the site's language;
+  - an agency user's language from registration, its reset email in Nepali with no page language, and the
+    language setting (invalid language and no session refused);
+  - CMS translations saved clean and sparse, live only once published, field-level fallback;
+  - the Nepali page's canonical, alternates, sitemap entries and robots.txt.
+- Updated: `cms-seo.test.ts` (sitemap with alternates).
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- `npx tsx scripts/i18n/extract.ts`: web 100%, business 100%, api 53% (the rest staff-only), no broken
+  placeholders.
+
+**Outstanding / notes**
+- **The Nepali texts are drafts.** A Nepali reviewer must check them before Nepali is switched on in production:
+  the site catalogues, the email and SMS templates, and the legal and payment wording first. The checklist is in
+  [languages.md](languages.md).
+- **PDFs stay English:** e-tickets, vouchers, policy schedules, invoices and credit notes.
+- Supplier itinerary lines in emails stay English, and so do marketing campaign emails.
+- API field validation messages are mostly English in the catalogue. Nepali pages show a general Nepali message
+  instead.
+- The CMS discount-claim check matches English words only, so Nepali promotion text relies on the reviewer.
+- Nepali SMS cost more (70 characters a part).
+- The Docker build takes the languages as a build argument. The Docker files are still unbuilt in this
+  environment.
+
+**External dependencies:** a Nepali reviewer, a person, for the translations.
+
+**Next:** 7.2 — Markets and currencies.

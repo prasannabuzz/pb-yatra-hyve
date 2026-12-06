@@ -18,6 +18,7 @@ import { del, dt, fileSize, get, message, patch, post, upload, type Application 
 import { useBusiness } from '../context';
 import { Btn, ErrorNote, Field, Input, KV, Loading, Note, Panel, Tag, Textarea, cx } from '../ui';
 
+import { tt, tx } from '../i18n';
 export function useApplication() {
   const [app, setApp] = useState<Application | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -43,33 +44,33 @@ function StatusBanner({ a }: { a: Application }) {
   const s = a.agency.status;
   if (s === 'UNDER_REVIEW')
     return (
-      <Note tone="info" icon={<Hourglass className="h-5 w-5" aria-hidden />} title="We’re reviewing your application">
-        Sent {dt(a.agency.submittedAt)}. We usually reply within two working days, by email to {a.agency.email}. You can’t change it while we review it.
+      <Note tone="info" icon={<Hourglass className="h-5 w-5" aria-hidden />} title={tt('We’re reviewing your application')}>
+        {tx('Sent {0}. We usually reply within two working days, by email to {1}. You can’t change it while we review it.', dt(a.agency.submittedAt), a.agency.email)}
       </Note>
     );
   if (s === 'PENDING' && a.lastMessage)
     return (
-      <Note tone="warning" icon={<AlertTriangle className="h-5 w-5" aria-hidden />} title="We need a change before we can approve you">
+      <Note tone="warning" icon={<AlertTriangle className="h-5 w-5" aria-hidden />} title={tt('We need a change before we can approve you')}>
         <p className="whitespace-pre-line">{a.lastMessage}</p>
-        <p className="mt-2">Make the change below, then send the application again.</p>
+        <p className="mt-2">{tt('Make the change below, then send the application again.')}</p>
       </Note>
     );
   if (s === 'REJECTED')
     return (
-      <Note tone="danger" icon={<XCircle className="h-5 w-5" aria-hidden />} title="We couldn’t approve your application">
+      <Note tone="danger" icon={<XCircle className="h-5 w-5" aria-hidden />} title={tt('We couldn’t approve your application')}>
         {a.lastMessage && <p className="whitespace-pre-line">{a.lastMessage}</p>}
-        <p className="mt-2">If you can fix this, update the application and send it again.</p>
+        <p className="mt-2">{tt('If you can fix this, update the application and send it again.')}</p>
       </Note>
     );
   if (s === 'APPROVED')
     return (
-      <Note tone="success" icon={<CheckCircle2 className="h-5 w-5" aria-hidden />} title={`${a.agency.tradeName ?? a.agency.legalName} is approved`}>
-        Approved {dt(a.agency.approvedAt)}. To change these details, email YatraHyve from {a.agency.email}.
+      <Note tone="success" icon={<CheckCircle2 className="h-5 w-5" aria-hidden />} title={tt('{0} is approved', a.agency.tradeName ?? a.agency.legalName)}>
+        {tx('Approved {0}. To change these details, email YatraHyve from {1}.', dt(a.agency.approvedAt), a.agency.email)}
       </Note>
     );
   return (
-    <Note tone="info" icon={<Clock className="h-5 w-5" aria-hidden />} title="Finish your application">
-      Check your details, upload the required documents, then send it to us for review.
+    <Note tone="info" icon={<Clock className="h-5 w-5" aria-hidden />} title={tt('Finish your application')}>
+      {tt('Check your details, upload the required documents, then send it to us for review.')}
     </Note>
   );
 }
@@ -86,12 +87,12 @@ export function ApplicationPage() {
     <div className="space-y-6">
       <div>
         <p className="text-sm font-semibold text-ink-faint">
-          Agency code <span className="font-mono text-ink">{app.agency.code}</span>
+          {tx('Agency code {0}', <span className="font-mono text-ink">{app.agency.code}</span>)}
         </p>
-        <h1 className="mt-1 text-2xl font-extrabold text-ink">{app.agency.status === 'APPROVED' ? 'Agency profile' : 'Your application'}</h1>
+        <h1 className="mt-1 text-2xl font-extrabold text-ink">{app.agency.status === 'APPROVED' ? tt('Agency profile') : tt('Your application')}</h1>
       </div>
       {app.agency.status !== 'APPROVED' && (
-        <ol className="grid grid-cols-4 gap-2" aria-label="Application progress">
+        <ol className="grid grid-cols-4 gap-2" aria-label={tt('Application progress')}>
           {STAGES.map((s, i) => (
             <li key={s} aria-current={i === stage ? 'step' : undefined} className={cx('border-t-4 pt-2 text-xs font-semibold sm:text-sm', i < stage ? 'border-brand-600 text-brand-700' : i === stage ? 'border-marigold-400 text-ink' : 'border-line text-ink-faint')}>
               {s}
@@ -100,7 +101,7 @@ export function ApplicationPage() {
         </ol>
       )}
       <StatusBanner a={app} />
-      {app.editable && !canEdit && <Note tone="info">Only your agency’s administrator can change the application.</Note>}
+      {app.editable && !canEdit && <Note tone="info">{tt('Only your agency’s administrator can change the application.')}</Note>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           <DetailsPanel app={app} editable={editable} onSaved={setApp} />
@@ -130,17 +131,17 @@ const fromApp = (a: Application): Details => ({
   contactPhone: a.agency.contactPhone ?? '',
 });
 const LABELS: Record<keyof Details, string> = {
-  legalName: 'Registered company name',
-  tradeName: 'Trading name',
-  panVatNumber: 'PAN/VAT number',
-  licenceNumber: 'Tourism or IATA licence no.',
-  website: 'Website',
-  email: 'Agency email',
-  phone: 'Office phone',
-  address: 'Office address',
-  city: 'City',
-  contactName: 'Contact person',
-  contactPhone: 'Contact person’s mobile',
+  legalName: tt('Registered company name'),
+  tradeName: tt('Trading name'),
+  panVatNumber: tt('PAN/VAT number'),
+  licenceNumber: tt('Tourism or IATA licence no.'),
+  website: tt('Website'),
+  email: tt('Agency email'),
+  phone: tt('Office phone'),
+  address: tt('Office address'),
+  city: tt('City'),
+  contactName: tt('Contact person'),
+  contactPhone: tt('Contact person’s mobile'),
 };
 const REQUIRED: (keyof Details)[] = ['legalName', 'panVatNumber', 'email', 'phone', 'address', 'city', 'contactName'];
 
@@ -180,11 +181,11 @@ function DetailsPanel({ app, editable, onSaved }: { app: Application; editable: 
   if (!editing)
     return (
       <Panel
-        title="Business details"
+        title={tt('Business details')}
         actions={
           editable && (
             <Btn variant="secondary" size="sm" onClick={() => setEditing(true)}>
-              <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+              <Pencil className="h-3.5 w-3.5" aria-hidden /> {tt('Edit')}
             </Btn>
           )
         }
@@ -211,7 +212,7 @@ function DetailsPanel({ app, editable, onSaved }: { app: Application; editable: 
     </Field>
   );
   return (
-    <Panel title="Business details">
+    <Panel title={tt('Business details')}>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -237,10 +238,10 @@ function DetailsPanel({ app, editable, onSaved }: { app: Application; editable: 
         <ErrorNote msg={err} />
         <div className="flex justify-end gap-2">
           <Btn type="button" variant="secondary" onClick={() => (setEditing(false), setF(fromApp(app)), setErrors({}), setErr(null))}>
-            Cancel
+            {tt('Cancel')}
           </Btn>
           <Btn type="submit" loading={busy}>
-            Save details
+            {tt('Save details')}
           </Btn>
         </div>
       </form>
@@ -260,16 +261,16 @@ function DocumentRow({ d, editable, onRemove }: { d: AgencyDocumentView; editabl
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-ink">{d.fileName}</p>
         <p className="text-xs text-ink-faint">
-          {fileSize(d.size)} · uploaded {dt(d.createdAt)}
+          {tx('{0} · uploaded {1}', fileSize(d.size), dt(d.createdAt))}
         </p>
-        {d.status === 'REJECTED' && d.reason && <p className="mt-1 text-xs font-semibold text-rhodo-700">Not accepted: {d.reason}</p>}
+        {d.status === 'REJECTED' && d.reason && <p className="mt-1 text-xs font-semibold text-rhodo-700">{tx('Not accepted: {0}', d.reason)}</p>}
       </div>
       <Tag tone={DOC_TONE[d.status]}>{AGENCY_DOCUMENT_STATUS_LABELS[d.status]}</Tag>
-      <a href={`/api/b2b/application/documents/${d.id}/file`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-ink-soft hover:bg-mist hover:text-ink" aria-label={`Open ${d.fileName}`}>
-        <Eye className="h-4 w-4" aria-hidden /> Open
+      <a href={`/api/b2b/application/documents/${d.id}/file`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-ink-soft hover:bg-mist hover:text-ink" aria-label={tt('Open {0}', d.fileName)}>
+        <Eye className="h-4 w-4" aria-hidden /> {tt('Open')}
       </a>
       {editable && d.status !== 'ACCEPTED' && (
-        <Btn variant="ghost" size="sm" onClick={() => onRemove(d)} aria-label={`Remove ${d.fileName}`}>
+        <Btn variant="ghost" size="sm" onClick={() => onRemove(d)} aria-label={tt('Remove {0}', d.fileName)}>
           <Trash2 className="h-4 w-4" aria-hidden />
         </Btn>
       )}
@@ -314,7 +315,7 @@ function DocumentsPanel({ app, editable, onChange }: { app: Application; editabl
   const [extraKind, setExtraKind] = useState<AgencyDocumentKind>('TOURISM_LICENCE');
   const [err, setErr] = useState<string | null>(null);
   const remove = async (d: AgencyDocumentView) => {
-    if (!confirm(`Remove ${d.fileName}?`)) return;
+    if (!confirm(tt('Remove {0}?', d.fileName))) return;
     setErr(null);
     try {
       onChange((await del<{ application: Application }>(`/application/documents/${d.id}`)).application);
@@ -325,7 +326,7 @@ function DocumentsPanel({ app, editable, onChange }: { app: Application; editabl
   const optional = AGENCY_DOCUMENT_KINDS.filter((k) => !REQUIRED_AGENCY_DOCUMENTS.includes(k));
   const others = app.documents.filter((d) => !REQUIRED_AGENCY_DOCUMENTS.includes(d.kind));
   return (
-    <Panel title="Documents" subtitle={`PDF, JPEG or PNG, up to ${AGENCY_FILE_MAX_MB} MB each. Only you and YatraHyve’s verification team can see them.`}>
+    <Panel title={tt('Documents')} subtitle={tt('PDF, JPEG or PNG, up to {0} MB each. Only you and YatraHyve’s verification team can see them.', AGENCY_FILE_MAX_MB)}>
       <ErrorNote msg={err} />
       <div className="divide-y divide-line">
         {REQUIRED_AGENCY_DOCUMENTS.map((kind) => {
@@ -337,9 +338,9 @@ function DocumentsPanel({ app, editable, onChange }: { app: Application; editabl
                 <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
                   {ok ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : <span className="h-2 w-2 rounded-full bg-marigold-500" aria-hidden />}
                   {AGENCY_DOCUMENT_LABELS[kind]}
-                  <span className="text-xs font-semibold text-ink-faint">Required</span>
+                  <span className="text-xs font-semibold text-ink-faint">{tt('Required')}</span>
                 </h3>
-                {editable && <UploadButton kind={kind} label={docs.length ? 'Upload another' : 'Upload'} variant={ok ? 'secondary' : 'primary'} onUploaded={onChange} />}
+                {editable && <UploadButton kind={kind} label={docs.length ? tt('Upload another') : tt('Upload')} variant={ok ? 'secondary' : 'primary'} onUploaded={onChange} />}
               </div>
               {docs.length > 0 && (
                 <ul className="mt-1">
@@ -351,9 +352,9 @@ function DocumentsPanel({ app, editable, onChange }: { app: Application; editabl
             </section>
           );
         })}
-        <section className="py-3" aria-label="Other documents">
-          <h3 className="text-sm font-bold text-ink">Other documents</h3>
-          <p className="text-xs text-ink-faint">A tourism licence or IATA accreditation helps us approve you faster.</p>
+        <section className="py-3" aria-label={tt('Other documents')}>
+          <h3 className="text-sm font-bold text-ink">{tt('Other documents')}</h3>
+          <p className="text-xs text-ink-faint">{tt('A tourism licence or IATA accreditation helps us approve you faster.')}</p>
           {others.length > 0 && (
             <ul className="mt-1">
               {others.map((d) => (
@@ -369,7 +370,7 @@ function DocumentsPanel({ app, editable, onChange }: { app: Application; editabl
           {editable && (
             <div className="mt-3 flex flex-wrap items-start gap-2">
               <label className="sr-only" htmlFor="extra-kind">
-                Document type
+                {tt('Document type')}
               </label>
               <select id="extra-kind" className="h-8 rounded-lg border border-line-strong bg-white px-2 text-xs" value={extraKind} onChange={(e) => setExtraKind(e.target.value as AgencyDocumentKind)}>
                 {optional.map((k) => (
@@ -378,7 +379,7 @@ function DocumentsPanel({ app, editable, onChange }: { app: Application; editabl
                   </option>
                 ))}
               </select>
-              <UploadButton kind={extraKind} label="Upload" onUploaded={onChange} />
+              <UploadButton kind={extraKind} label={tt('Upload')} onUploaded={onChange} />
             </div>
           )}
         </section>
@@ -407,10 +408,10 @@ function SubmitPanel({ app, onSent }: { app: Application; onSent: (a: Applicatio
     }
   };
   return (
-    <Panel title={again ? 'Send your application again' : 'Send for review'}>
+    <Panel title={again ? tt('Send your application again') : tt('Send for review')}>
       <div className="space-y-4">
         {app.missing.length > 0 ? (
-          <Note tone="warning" title="Still needed">
+          <Note tone="warning" title={tt('Still needed')}>
             <ul className="list-disc pl-4">
               {app.missing.map((k) => (
                 <li key={k}>{AGENCY_DOCUMENT_LABELS[k]}</li>
@@ -418,15 +419,15 @@ function SubmitPanel({ app, onSent }: { app: Application; onSent: (a: Applicatio
             </ul>
           </Note>
         ) : (
-          <p className="text-sm text-ink-soft">Everything required is here. Once you send it, you can’t change the application while we review it.</p>
+          <p className="text-sm text-ink-soft">{tt('Everything required is here. Once you send it, you can’t change the application while we review it.')}</p>
         )}
-        <Field label={again ? 'What did you change?' : 'Anything we should know?'} hint="Optional. Our verification team reads this.">
+        <Field label={again ? tt('What did you change?') : tt('Anything we should know?')} hint={tt('Optional. Our verification team reads this.')}>
           {(p) => <Textarea {...p} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Field>
         <ErrorNote msg={err} />
         <div className="flex justify-end">
           <Btn onClick={send} loading={busy} disabled={app.missing.length > 0 || !app.agency.panVatNumber} className="h-10">
-            <Send className="h-4 w-4" aria-hidden /> Send application
+            <Send className="h-4 w-4" aria-hidden /> {tt('Send application')}
           </Btn>
         </div>
       </div>
@@ -438,15 +439,15 @@ function SubmitPanel({ app, onSent }: { app: Application; onSent: (a: Applicatio
 
 function HistoryPanel({ app }: { app: Application }) {
   return (
-    <Panel title="History" className="self-start">
+    <Panel title={tt('History')} className="self-start">
       <ol className="space-y-4">
         {app.history.map((h, i) => (
           <li key={i} className="relative pl-5">
             <span className={cx('absolute left-0 top-1.5 h-2.5 w-2.5 rounded-full', i === 0 ? 'bg-brand-600' : 'bg-line-strong')} aria-hidden />
-            <p className="text-sm font-semibold text-ink">{h.toStatus === 'PENDING' && h.fromStatus ? 'Changes requested' : AGENCY_STATUS_LABELS[h.toStatus]}</p>
+            <p className="text-sm font-semibold text-ink">{h.toStatus === 'PENDING' && h.fromStatus ? tt('Changes requested') : AGENCY_STATUS_LABELS[h.toStatus]}</p>
             <p className="text-xs text-ink-faint">
               {dt(h.createdAt)}
-              {h.by ? ` · ${h.by}` : ''}
+              {h.by ? tt(' · {0}', h.by) : ''}
             </p>
             {h.reason && <p className="mt-1 whitespace-pre-line text-xs text-ink-soft">{h.reason}</p>}
           </li>

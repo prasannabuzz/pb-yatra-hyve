@@ -14,6 +14,7 @@ import { TourBooking } from './TourBooking';
 import { InsuranceBooking } from './InsuranceBooking';
 import { RentalBooking } from './RentalBooking';
 
+import { tt } from '../../i18n';
 const SLUG: Record<B2bProductCode, string> = {
   FLIGHT_DOMESTIC: 'flights',
   BUS: 'bus',
@@ -55,15 +56,15 @@ export function BookPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-ink">New booking</h1>
-        <p className="mt-1 text-sm text-ink-soft">Book for your customer at your agency’s price. You see your commission on every fare.</p>
+        <h1 className="text-2xl font-extrabold text-ink">{tt('New booking')}</h1>
+        <p className="mt-1 text-sm text-ink-soft">{tt('Book for your customer at your agency’s price. You see your commission on every fare.')}</p>
       </div>
       <ErrorNote msg={err} />
       {!products ? (
         <Loading rows={2} />
       ) : (
         <>
-          <nav aria-label="Products" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <nav aria-label={tt('Products')} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             <ul className="flex min-w-max gap-2">
               {products.map((p) => {
                 const Icon = ICON[p.code];
@@ -81,7 +82,7 @@ export function BookPage() {
                     >
                       <Icon className="h-4 w-4" aria-hidden /> {p.label}
                       {!p.available && (
-                        <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', on ? 'bg-white/20' : 'bg-mist')}>{p.reasonCode === 'NOT_BUILT' ? 'Soon' : 'Unavailable'}</span>
+                        <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', on ? 'bg-white/20' : 'bg-mist')}>{p.reasonCode === 'NOT_BUILT' ? tt('Soon') : tt('Unavailable')}</span>
                       )}
                     </Link>
                   </li>
@@ -90,10 +91,10 @@ export function BookPage() {
             </ul>
           </nav>
           {!current ? (
-            <Note tone="warning">That product doesn’t exist. Choose one above.</Note>
+            <Note tone="warning">{tt('That product doesn’t exist. Choose one above.')}</Note>
           ) : !current.available ? (
-            <Note tone="info" title={`${current.label}: ${current.reasonCode === 'NOT_BUILT' ? 'not yet available' : 'unavailable'}`}>
-              {current.reason} {current.reasonCode === 'NOT_BUILT' ? `We’ll let you know when you can book ${current.label.toLowerCase()} here.` : 'Please try again later, or contact YatraHyve.'}
+            <Note tone="info" title={tt('{0}: {1}', current.label, current.reasonCode === 'NOT_BUILT' ? 'not yet available' : 'unavailable')}>
+              {current.reason} {current.reasonCode === 'NOT_BUILT' ? tt('We’ll let you know when you can book {0} here.', current.label.toLowerCase()) : tt('Please try again later, or contact YatraHyve.')}
             </Note>
           ) : current.code === 'BUS' ? (
             <BusBooking key="bus" />

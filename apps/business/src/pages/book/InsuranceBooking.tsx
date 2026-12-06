@@ -25,6 +25,7 @@ import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '..
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
 import { CustomerSection, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
 
+import { tt, tx } from '../../i18n';
 const STEPS = ['Trip', 'Plan', 'Travellers', 'Review and pay'];
 type Traveller = { title: string; firstName: string; lastName: string; dateOfBirth: string; number: string; country: string; expiry: string };
 const titlesFor = (age: number) => (age >= 18 ? ['Mr', 'Mrs', 'Ms', 'Miss'] : ['Mstr', 'Miss']);
@@ -189,16 +190,16 @@ export function InsuranceBooking() {
       <Steps steps={STEPS} current={step} />
       <ErrorNote msg={err} />
       {prefill && (
-        <Note tone="info" title={`For booking ${prefill.reference}`}>
-          {prefill.label}. The policy is linked to that booking.{prefill.existingPolicies.length ? ` It already has a policy: ${prefill.existingPolicies.join(', ')}.` : ''}
+        <Note tone="info" title={tt('For booking {0}', prefill.reference)}>
+          {tx('{0}. The policy is linked to that booking.{1}', prefill.label, prefill.existingPolicies.length ? tt(' It already has a policy: {0}.', prefill.existingPolicies.join(', ')) : '')}
         </Note>
       )}
 
       {step === 0 && (
         <form onSubmit={quote}>
-          <Section title="The trip">
+          <Section title={tt('The trip')}>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Countries visited" filter hint={`Up to ${INSURANCE_MAX_COUNTRIES}`}>
+              <Field label={tt('Countries visited')} filter hint={tt('Up to {0}', INSURANCE_MAX_COUNTRIES)}>
                 {(p) => (
                   <Select
                     {...p}
@@ -206,7 +207,7 @@ export function InsuranceBooking() {
                     disabled={trip.countries.length >= INSURANCE_MAX_COUNTRIES}
                     onChange={(e) => e.target.value && !trip.countries.includes(e.target.value) && setTrip({ ...trip, countries: [...trip.countries, e.target.value] })}
                   >
-                    <option value="">{trip.countries.length ? 'Add another country' : 'Choose a country'}</option>
+                    <option value="">{trip.countries.length ? tt('Add another country') : tt('Choose a country')}</option>
                     {countries.map((c) => (
                       <option key={c.code} value={c.code} disabled={trip.countries.includes(c.code)}>
                         {c.name}
@@ -215,19 +216,19 @@ export function InsuranceBooking() {
                   </Select>
                 )}
               </Field>
-              <Field label="First day of cover" filter>
+              <Field label={tt('First day of cover')} filter>
                 {(p) => <Input {...p} type="date" min={today()} value={trip.startDate} onChange={(e) => setTrip({ ...trip, startDate: e.target.value, endDate: trip.endDate < e.target.value ? e.target.value : trip.endDate })} />}
               </Field>
-              <Field label="Last day of cover" filter hint={days > 0 ? `${days} day${days === 1 ? '' : 's'}` : undefined}>
+              <Field label={tt('Last day of cover')} filter hint={days > 0 ? tt('{0} day{1}', days, days === 1 ? '' : 's') : undefined}>
                 {(p) => <Input {...p} type="date" min={trip.startDate} value={trip.endDate} onChange={(e) => setTrip({ ...trip, endDate: e.target.value })} />}
               </Field>
             </div>
             {!!trip.countries.length && (
-              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Countries">
+              <ul className="mt-3 flex flex-wrap gap-2" aria-label={tt('Countries')}>
                 {trip.countries.map((c) => (
                   <li key={c} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1 text-sm font-semibold text-brand-800">
                     {name(c)}
-                    <button type="button" className="rounded-full p-1 hover:bg-brand-100" aria-label={`Remove ${name(c)}`} onClick={() => setTrip({ ...trip, countries: trip.countries.filter((x) => x !== c) })}>
+                    <button type="button" className="rounded-full p-1 hover:bg-brand-100" aria-label={tt('Remove {0}', name(c))} onClick={() => setTrip({ ...trip, countries: trip.countries.filter((x) => x !== c) })}>
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </li>
@@ -235,13 +236,13 @@ export function InsuranceBooking() {
               </ul>
             )}
             <fieldset className="mt-4">
-              <legend className="mb-1.5 text-sm font-semibold text-ink">Travellers’ ages on the first day</legend>
+              <legend className="mb-1.5 text-sm font-semibold text-ink">{tt('Travellers’ ages on the first day')}</legend>
               <div className="flex flex-wrap items-center gap-2">
                 {trip.ages.map((a, i) => (
                   <span key={i} className="flex items-center gap-1">
-                    <span className="w-16"><Input aria-label={`Traveller ${i + 1} age`} inputMode="numeric" maxLength={2} className="text-center" value={a} onChange={(e) => setTrip({ ...trip, ages: trip.ages.map((x, j) => (j === i ? e.target.value.replace(/\D/g, '') : x)) })} /></span>
+                    <span className="w-16"><Input aria-label={tt('Traveller {0} age', i + 1)} inputMode="numeric" maxLength={2} className="text-center" value={a} onChange={(e) => setTrip({ ...trip, ages: trip.ages.map((x, j) => (j === i ? e.target.value.replace(/\D/g, '') : x)) })} /></span>
                     {trip.ages.length > 1 && (
-                      <button type="button" className="rounded p-1 text-ink-faint hover:bg-mist" aria-label={`Remove traveller ${i + 1}`} onClick={() => setTrip({ ...trip, ages: trip.ages.filter((_, j) => j !== i) })}>
+                      <button type="button" className="rounded p-1 text-ink-faint hover:bg-mist" aria-label={tt('Remove traveller {0}', i + 1)} onClick={() => setTrip({ ...trip, ages: trip.ages.filter((_, j) => j !== i) })}>
                         <X className="h-4 w-4" />
                       </button>
                     )}
@@ -249,14 +250,14 @@ export function InsuranceBooking() {
                 ))}
                 {trip.ages.length < MAX_INSURED_TRAVELLERS && (
                   <Btn type="button" variant="secondary" size="sm" onClick={() => setTrip({ ...trip, ages: [...trip.ages, ''] })}>
-                    Add traveller
+                    {tt('Add traveller')}
                   </Btn>
                 )}
               </div>
             </fieldset>
             <div className="mt-4 flex justify-end">
               <Btn type="submit" loading={busy}>
-                Get a quote <ArrowRight className="h-4 w-4" aria-hidden />
+                {tt('Get a quote')} <ArrowRight className="h-4 w-4" aria-hidden />
               </Btn>
             </div>
           </Section>
@@ -264,11 +265,11 @@ export function InsuranceBooking() {
       )}
 
       {step === 1 && result && (
-        <Section title={`${result.zoneLabel} · ${result.days} days · ${query.ages.length} traveller${query.ages.length === 1 ? '' : 's'}`} aside={<Btn variant="secondary" size="sm" onClick={() => setStep(0)}>Change trip</Btn>}>
-          {result.plans.some((p) => p.testInventory) && <Note tone="warning">Test insurer: buying works end to end, but no real policy is issued.</Note>}
+        <Section title={tt('{0} · {1} days · {2} traveller{3}', result.zoneLabel, result.days, query.ages.length, query.ages.length === 1 ? '' : 's')} aside={<Btn variant="secondary" size="sm" onClick={() => setStep(0)}>{tt('Change trip')}</Btn>}>
+          {result.plans.some((p) => p.testInventory) && <Note tone="warning">{tt('Test insurer: buying works end to end, but no real policy is issued.')}</Note>}
           {!!result.notOffered.length && <Note tone="warning">{result.notOffered.map((n) => `${n.planName}: ${n.reason}`).join(' ')}</Note>}
           {!result.plans.length ? (
-            <Note>No plan covers this trip.</Note>
+            <Note>{tt('No plan covers this trip.')}</Note>
           ) : (
             <ul className="mt-3 grid gap-3 md:grid-cols-3">
               {result.plans.map((p) => {
@@ -280,14 +281,14 @@ export function InsuranceBooking() {
                     <p className="text-xs text-ink-faint">{p.insurerName}</p>
                     <p className="mt-2 text-sm text-ink-soft">{p.summary}</p>
                     <dl className="mt-2 space-y-0.5 text-xs text-ink-soft">
-                      {med && <div>Medical: {limit(med.limit, med.currency)}</div>}
-                      {evac && <div>Evacuation: {limit(evac.limit, evac.currency)}</div>}
-                      <div>Excess: {p.excess ? `${p.excess.currency} ${p.excess.amount.toLocaleString('en-IN')}` : 'None'}</div>
+                      {med && <div>{tx('Medical: {0}', limit(med.limit, med.currency))}</div>}
+                      {evac && <div>{tx('Evacuation: {0}', limit(evac.limit, evac.currency))}</div>}
+                      <div>{tx('Excess: {0}', p.excess ? tt('{0} {1}', p.excess.currency, p.excess.amount.toLocaleString('en-IN')) : tt('None'))}</div>
                     </dl>
                     <div className="mt-auto pt-3">
                       <MoneyBreakdown compact money={money(p.price, p.agencyCommission)} />
                       <Btn className="mt-2 w-full" onClick={() => choose(p)}>
-                        Choose
+                        {tt('Choose')}
                       </Btn>
                     </div>
                   </li>
@@ -301,7 +302,7 @@ export function InsuranceBooking() {
       {step === 2 && plan && (
         <form className="space-y-5" onSubmit={review}>
           {!!plan.options.length && (
-            <Section title="Extra cover" aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>Other plans</Btn>}>
+            <Section title={tt('Extra cover')} aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>{tt('Other plans')}</Btn>}>
               <div className="space-y-2">
                 {plan.options.map((o) => (
                   <label key={o.code} className="flex items-start gap-2 text-sm">
@@ -315,18 +316,18 @@ export function InsuranceBooking() {
               </div>
             </Section>
           )}
-          <Section title="Travellers">
-            <p className="mb-3 text-sm text-ink-soft">{abroad ? 'Names and passports exactly as printed.' : 'Names as on each traveller’s ID.'}</p>
+          <Section title={tt('Travellers')}>
+            <p className="mb-3 text-sm text-ink-soft">{abroad ? tt('Names and passports exactly as printed.') : tt('Names as on each traveller’s ID.')}</p>
             <div className="space-y-4">
               {travellers.map((t, i) => {
                 const upd = (v: Partial<Traveller>) => setTravellers((list) => list.map((x, j) => (j === i ? { ...x, ...v } : x)));
                 return (
                   <div key={i} className="space-y-3">
                     <p className="text-xs font-bold uppercase tracking-wider text-ink-faint">
-                      Traveller {i + 1} · aged {query.ages[i]}
+                      {tx('Traveller {0} · aged {1}', i + 1, query.ages[i])}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-[7rem_1fr_1fr_10rem]">
-                      <Field label="Title" filter>
+                      <Field label={tt('Title')} filter>
                         {(p) => (
                           <Select {...p} value={t.title} onChange={(e) => upd({ title: e.target.value })}>
                             {titlesFor(query.ages[i]).map((x) => (
@@ -335,25 +336,25 @@ export function InsuranceBooking() {
                           </Select>
                         )}
                       </Field>
-                      <Field label="First name" required error={issues[`travellers.${i}.firstName`]}>
+                      <Field label={tt('First name')} required error={issues[`travellers.${i}.firstName`]}>
                         {(p) => <Input {...p} autoComplete="off" required value={t.firstName} onChange={(e) => upd({ firstName: e.target.value })} />}
                       </Field>
-                      <Field label="Last name" required error={issues[`travellers.${i}.lastName`]}>
+                      <Field label={tt('Last name')} required error={issues[`travellers.${i}.lastName`]}>
                         {(p) => <Input {...p} autoComplete="off" required value={t.lastName} onChange={(e) => upd({ lastName: e.target.value })} />}
                       </Field>
-                      <Field label="Date of birth" required error={issues[`travellers.${i}.dateOfBirth`]}>
+                      <Field label={tt('Date of birth')} required error={issues[`travellers.${i}.dateOfBirth`]}>
                         {(p) => <Input {...p} type="date" required max={today()} value={t.dateOfBirth} onChange={(e) => upd({ dateOfBirth: e.target.value })} />}
                       </Field>
                     </div>
                     {abroad && (
                       <div className="grid gap-3 sm:grid-cols-[1fr_7rem_10rem]">
-                        <Field label="Passport number" required error={issues[`travellers.${i}.document.number`]}>
+                        <Field label={tt('Passport number')} required error={issues[`travellers.${i}.document.number`]}>
                           {(p) => <Input {...p} autoComplete="off" required className="uppercase" value={t.number} onChange={(e) => upd({ number: e.target.value })} />}
                         </Field>
-                        <Field label="Issued by" required error={issues[`travellers.${i}.document.country`]}>
+                        <Field label={tt('Issued by')} required error={issues[`travellers.${i}.document.country`]}>
                           {(p) => <Input {...p} maxLength={2} required className="uppercase" value={t.country} onChange={(e) => upd({ country: e.target.value })} />}
                         </Field>
-                        <Field label="Expiry" required error={issues[`travellers.${i}.document.expiry`] ?? issues[`travellers.${i}.document`]}>
+                        <Field label={tt('Expiry')} required error={issues[`travellers.${i}.document.expiry`] ?? issues[`travellers.${i}.document`]}>
                           {(p) => <Input {...p} type="date" required min={query.endDate} value={t.expiry} onChange={(e) => upd({ expiry: e.target.value })} />}
                         </Field>
                       </div>
@@ -363,19 +364,18 @@ export function InsuranceBooking() {
               })}
             </div>
           </Section>
-          <Section title="Your customer" aside={<span className="text-xs text-ink-faint">The policy goes to the customer’s email</span>}>
+          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('The policy goes to the customer’s email')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <label className="flex items-start gap-2 text-sm text-ink">
             <input type="checkbox" className="mt-1" checked={declared} onChange={(e) => setDeclared(e.target.checked)} />
             <span>
-              My customer confirms every traveller lives in Nepal and is fit to travel, and understands that pre-existing medical conditions are not covered.
-              {issues.declaration && <span className="block font-semibold text-rhodo-600">{issues.declaration}</span>}
+              {tx('My customer confirms every traveller lives in Nepal and is fit to travel, and understands that pre-existing medical conditions are not covered.{0}', issues.declaration && <span className="block font-semibold text-rhodo-600">{issues.declaration}</span>)}
             </span>
           </label>
           <div className="flex justify-end">
             <Btn type="submit">
-              Review <ArrowRight className="h-4 w-4" aria-hidden />
+              {tt('Review')} <ArrowRight className="h-4 w-4" aria-hidden />
             </Btn>
           </div>
         </form>
@@ -384,18 +384,18 @@ export function InsuranceBooking() {
       {step === 3 && plan && result && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-5">
-            <Section title="Policy" aside={<Btn variant="ghost" size="sm" onClick={() => setStep(2)}>Edit</Btn>}>
+            <Section title={tt('Policy')} aside={<Btn variant="ghost" size="sm" onClick={() => setStep(2)}>{tt('Edit')}</Btn>}>
               <p className="text-sm font-semibold text-ink">
-                {plan.name} · {plan.insurerName} {plan.testInventory && <Tag tone="warning">Test insurer</Tag>}
+                {plan.name} · {plan.insurerName} {plan.testInventory && <Tag tone="warning">{tt('Test insurer')}</Tag>}
               </p>
               <p className="text-sm text-ink-soft">
-                {result.zoneLabel}: {result.countries.map((c) => c.name).join(', ')} · {day(query.startDate)} to {day(query.endDate)} ({result.days} days)
+                {tx('{0}: {1} · {2} to {3} ({4} days)', result.zoneLabel, result.countries.map((c) => c.name).join(', '), day(query.startDate), day(query.endDate), result.days)}
               </p>
-              {!!options.length && <p className="text-sm text-ink-soft">Extra cover: {plan.options.filter((o) => options.includes(o.code)).map((o) => o.label).join(', ')}</p>}
+              {!!options.length && <p className="text-sm text-ink-soft">{tx('Extra cover: {0}', plan.options.filter((o) => options.includes(o.code)).map((o) => o.label).join(', '))}</p>}
               <ul className="mt-2 text-sm text-ink-soft">
                 {travellers.map((t, i) => (
                   <li key={i}>
-                    {t.title} {t.firstName} {t.lastName} · born {day(t.dateOfBirth)}
+                    {tx('{0} {1} {2} · born {3}', t.title, t.firstName, t.lastName, day(t.dateOfBirth))}
                   </li>
                 ))}
               </ul>
@@ -403,17 +403,17 @@ export function InsuranceBooking() {
                 {contact.name} · {contact.email} · {contact.phone}
               </p>
             </Section>
-            <Section title="Cancellation">
-              <p className="text-sm text-ink-soft">Within {plan.freeLookDays} days of issue and before the trip starts: full premium refunded, our service fee kept. After that the policy can’t be cancelled.</p>
+            <Section title={tt('Cancellation')}>
+              <p className="text-sm text-ink-soft">{tx('Within {0} days of issue and before the trip starts: full premium refunded, our service fee kept. After that the policy can’t be cancelled.', plan.freeLookDays)}</p>
             </Section>
-            <Note tone="info">You pay from your wallet; the insurer issues the policy straight after.</Note>
+            <Note tone="info">{tt('You pay from your wallet; the insurer issues the policy straight after.')}</Note>
           </div>
           <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-            <Section title="Price">
+            <Section title={tt('Price')}>
               <MoneyBreakdown money={money(total, commission)} />
             </Section>
             <Btn className={cx('h-11 w-full')} loading={busy} onClick={() => void book()}>
-              Continue to payment
+              {tt('Continue to payment')}
             </Btn>
           </aside>
         </div>

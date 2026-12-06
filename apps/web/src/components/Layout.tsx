@@ -10,7 +10,39 @@ import { isDemo } from '../lib/mode';
 import { useContact, useSite } from '../lib/cms';
 import { AnnouncementBar, CmsImg, CmsLink, PreviewModeBar } from './CmsBlocks';
 
+import { currentLocale, languages, pathInLocale, tt, tx } from '../lib/i18n';
 export { Logo };
+
+/**
+ * The site's languages (7.1), each a link to this page in that language (a full load: the catalogue and content
+ * are read for the language at start). Hidden when the site offers one language.
+ */
+function LanguageSwitcher({ className, tone = 'dark' }: { className?: string; tone?: 'dark' | 'light' }) {
+  const loc = useLocation();
+  if (languages.length < 2) return null;
+  return (
+    <nav aria-label={tt('Language')} className={cx('flex items-center gap-1 text-sm', className)}>
+      {languages.map(({ code, name }) => {
+        const active = code === currentLocale();
+        return (
+          <a
+            key={code}
+            href={pathInLocale(code, { pathname: window.location.pathname, search: loc.search, hash: loc.hash })}
+            hrefLang={code}
+            lang={code}
+            aria-current={active ? 'true' : undefined}
+            className={cx(
+              'rounded-lg px-2 py-1 font-semibold',
+              tone === 'light' ? (active ? 'bg-white/15 text-white' : 'text-brand-200 hover:text-white') : active ? 'bg-mist text-ink' : 'text-ink-soft hover:bg-mist hover:text-ink',
+            )}
+          >
+            {name}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
 
 const isExternal = (h: string) => /^https?:/i.test(h);
 
@@ -83,10 +115,10 @@ function UserMenu() {
     return (
       <div className="flex items-center gap-1">
         <NavLink to="/login" className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:text-ink">
-          Log in
+          {tt('Log in')}
         </NavLink>
         <NavLink to="/register" className="whitespace-nowrap rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">
-          Register
+          {tt('Register')}
         </NavLink>
       </div>
     );
@@ -109,10 +141,10 @@ function UserMenu() {
             <p className="truncate text-xs text-ink-faint">{user.email}</p>
           </div>
           <Link to="/account" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-mist">
-            <CircleUserRound className="h-4 w-4 text-brand-600" /> My profile & trips
+            <CircleUserRound className="h-4 w-4 text-brand-600" /> {tt('My profile & trips')}
           </Link>
           <button onClick={() => (setOpen(false), void logout())} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-ink-soft hover:bg-mist">
-            <LogOut className="h-4 w-4" /> Sign out
+            <LogOut className="h-4 w-4" /> {tt('Sign out')}
           </button>
         </div>
       )}
@@ -138,22 +170,22 @@ export function Layout({ children }: { children: ReactNode }) {
       <AnnouncementBar />
       {demo ? (
         <div className="no-print flex items-center justify-center gap-2 bg-fuchsia-50 px-4 py-1.5 text-center text-xs font-medium text-fuchsia-800">
-          <span className="hidden sm:inline"><DemoTag /></span> Design preview — flights, fares, PNRs and tickets are invented. Nothing is booked or charged.
+          {tx('{0} Design preview — flights, fares, PNRs and tickets are invented. Nothing is booked or charged.', <span className="hidden sm:inline"><DemoTag /></span>)}
         </div>
       ) : (
         meta?.nonProduction && (
           <div className="no-print bg-marigold-100 px-4 py-1.5 text-center text-xs font-medium text-marigold-700">
-            Test environment{meta.airlines.some((a) => a.environment === 'stub') ? ' — airline data is from a local stub, not real flights' : ''}. No real tickets are issued.
+            {tx('Test environment{0}. No real tickets are issued.', meta.airlines.some((a) => a.environment === 'stub') ? tt(' — airline data is from a local stub, not real flights') : '')}
           </div>
         )
       )}
 
       <header className={cx('no-print sticky top-[var(--pv-offset,0px)] z-40 border-b transition-colors', home ? 'border-transparent bg-white/85 backdrop-blur-md' : 'border-line bg-white/95 backdrop-blur')}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
-          <Link to="/" aria-label="YatraHyve home" className="shrink-0">
+          <Link to="/" aria-label={tt('YatraHyve home')} className="shrink-0">
             <Logo />
           </Link>
-          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
+          <nav className="hidden items-center gap-0.5 lg:flex" aria-label={tt('Main')}>
             {nav.map((n) => (
               <DesktopNavItem key={n.id} item={n} />
             ))}
@@ -165,27 +197,28 @@ export function Layout({ children }: { children: ReactNode }) {
                   <Phone className="h-4 w-4" />
                 </span>
                 <span className="leading-tight">
-                  <span className="block text-[11px] text-ink-faint">{contact.hours ? `${contact.hours} support` : 'Support'}</span>
+                  <span className="block text-[11px] text-ink-faint">{contact.hours ? tt('{0} support', contact.hours) : tt('Support')}</span>
                   <span className="font-bold text-ink">{contact.phoneDisplay}</span>
                 </span>
               </a>
             )}
+            <LanguageSwitcher />
             <span className="hidden h-6 w-px bg-line xl:block" />
             <UserMenu />
           </div>
-          <button className="rounded-xl p-2 text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open}>
+          <button className="rounded-xl p-2 text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? tt('Close menu') : tt('Open menu')} aria-expanded={open}>
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
       </header>
 
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label="Menu">
-          <button className="absolute inset-0 animate-fade-in bg-ink/40" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <nav className="absolute inset-y-0 right-0 flex w-[min(340px,88vw)] animate-slide-up flex-col bg-white p-5 shadow-2xl" aria-label="Mobile">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label={tt('Menu')}>
+          <button className="absolute inset-0 animate-fade-in bg-ink/40" aria-label={tt('Close menu')} onClick={() => setOpen(false)} />
+          <nav className="absolute inset-y-0 right-0 flex w-[min(340px,88vw)] animate-slide-up flex-col bg-white p-5 shadow-2xl" aria-label={tt('Mobile')}>
             <div className="mb-6 flex items-center justify-between">
               <Logo />
-              <button onClick={() => setOpen(false)} className="rounded-xl p-2" aria-label="Close menu">
+              <button onClick={() => setOpen(false)} className="rounded-xl p-2" aria-label={tt('Close menu')}>
                 <X className="h-6 w-6" />
               </button>
             </div>
@@ -194,16 +227,16 @@ export function Layout({ children }: { children: ReactNode }) {
                 <CircleUserRound className="h-9 w-9 text-brand-700" />
                 <span>
                   <span className="block font-bold text-ink">{user.fullName}</span>
-                  <span className="text-xs text-ink-soft">View profile & trips</span>
+                  <span className="text-xs text-ink-soft">{tt('View profile & trips')}</span>
                 </span>
               </Link>
             ) : (
               <div className="mb-4 grid grid-cols-2 gap-2">
                 <Link to="/login" className="rounded-xl py-3 text-center font-semibold text-ink ring-1 ring-line">
-                  Log in
+                  {tt('Log in')}
                 </Link>
                 <Link to="/register" className="rounded-xl bg-brand-700 py-3 text-center font-semibold text-white">
-                  Register
+                  {tt('Register')}
                 </Link>
               </div>
             )}
@@ -228,14 +261,15 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </div>
             <div className="mt-auto space-y-3 border-t border-line pt-4 text-sm">
+              <LanguageSwitcher className="-ml-2" />
               {contact.phoneDisplay && (
                 <a href={contact.phoneHref || undefined} className="flex items-center gap-2 font-semibold text-ink">
-                  <Phone className="h-4 w-4 text-brand-600" /> {contact.phoneDisplay}{contact.hours ? ` (${contact.hours})` : ''}
+                  <Phone className="h-4 w-4 text-brand-600" /> {contact.phoneDisplay}{contact.hours ? tt(' ({0})', contact.hours) : ''}
                 </a>
               )}
               {user && (
                 <button onClick={() => void logout()} className="flex items-center gap-2 font-semibold text-ink-soft">
-                  <LogOut className="h-4 w-4" /> Sign out
+                  <LogOut className="h-4 w-4" /> {tt('Sign out')}
                 </button>
               )}
             </div>
@@ -279,7 +313,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <FooterCol key={c.title} title={c.title} links={c.links.map((l) => [l.href, l.label] as [string, string])} />
           ))}
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-brand-300">Airline partners</p>
+            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-brand-300">{tt('Airline partners')}</p>
             <ul className="space-y-1 text-sm">
               {(meta?.airlines ?? [{ code: 'buddha-air', name: 'Buddha Air' }]).map((a) => (
                 <li key={a.code} className="flex items-center gap-2">
@@ -291,6 +325,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-brand-300 sm:px-6">
+            <LanguageSwitcher tone="light" className="order-last" />
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span>{(footer?.copyright || '© {year} YatraHyve').replace('{year}', String(new Date().getFullYear()))}</span>
               {(footer?.legalLinks ?? []).map((l) => (

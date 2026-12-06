@@ -7,6 +7,7 @@ import { npr } from '../lib/format';
 import { pendingPromo, setPendingPromo } from '../lib/promo';
 import { Button, Input, cx } from './ui';
 
+import { tt, tx } from '../lib/i18n';
 type Trip = { flight: { outboundOfferId: string; inboundOfferId?: string | null } } | { bus: { tripId: string; seatNumbers: string[] } } | { esim: { packageId: string; quantity: number } } | { intl: { offerId: string } } | { hotel: { offerId: string } } | { tour: { departureId: string; adults: number; children: number; guide: boolean } } | { insurance: { offerId: string; options: string[] } } | { rental: { offerId: string } };
 
 /**
@@ -32,7 +33,7 @@ export function PromoCodeBox({ trip, email, applied, onChange, className }: { tr
       setOpen(false);
       setCode('');
     } catch (e) {
-      setError(e instanceof ApiError ? (e.status === 429 ? 'Too many tries. Wait a few minutes and try again.' : e.message) : 'We couldn’t check this code. Try again.');
+      setError(e instanceof ApiError ? (e.status === 429 ? tt('Too many tries. Wait a few minutes and try again.') : e.message) : tt('We couldn’t check this code. Try again.'));
       setOpen(true);
       setCode(c);
     } finally {
@@ -63,12 +64,11 @@ export function PromoCodeBox({ trip, email, applied, onChange, className }: { tr
         <span className="flex min-w-0 items-center gap-2 text-emerald-800">
           <TicketPercent className="h-4 w-4 shrink-0" aria-hidden />
           <span className="min-w-0">
-            <code className="font-mono font-bold">{applied.code}</code> applied · <b>−{npr(applied.discount)}</b>
-            <span className="block truncate text-xs text-emerald-700">{applied.name}</span>
+            {tx('{0} applied · {1}{2}', <code className="font-mono font-bold">{applied.code}</code>, <b>−{npr(applied.discount)}</b>, <span className="block truncate text-xs text-emerald-700">{applied.name}</span>)}
           </span>
         </span>
-        <button type="button" onClick={() => onChange(null)} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100" aria-label={`Remove code ${applied.code}`}>
-          <X className="h-3.5 w-3.5" /> Remove
+        <button type="button" onClick={() => onChange(null)} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100" aria-label={tt('Remove code {0}', applied.code)}>
+          <X className="h-3.5 w-3.5" /> {tt('Remove')}
         </button>
       </div>
     );
@@ -76,7 +76,7 @@ export function PromoCodeBox({ trip, email, applied, onChange, className }: { tr
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className={cx('inline-flex items-center gap-2 text-sm font-bold text-brand-700 hover:underline', className)}>
-        <TicketPercent className="h-4 w-4" aria-hidden /> Have a promo code?
+        <TicketPercent className="h-4 w-4" aria-hidden /> {tt('Have a promo code?')}
       </button>
     );
 
@@ -85,11 +85,11 @@ export function PromoCodeBox({ trip, email, applied, onChange, className }: { tr
       {/* Not a <form>: the checkout page is already one. */}
       <div className="flex gap-2" onKeyDown={(e) => e.key === 'Enter' && submit(e as unknown as FormEvent)}>
         <label htmlFor="promo-code" className="sr-only">
-          Promo code
+          {tt('Promo code')}
         </label>
-        <Input id="promo-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Promo code" autoComplete="off" autoFocus className="font-mono uppercase" invalid={!!error} aria-describedby={error ? 'promo-error' : undefined} />
+        <Input id="promo-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder={tt('Promo code')} autoComplete="off" autoFocus className="font-mono uppercase" invalid={!!error} aria-describedby={error ? 'promo-error' : undefined} />
         <Button type="button" variant="secondary" loading={busy} onClick={() => apply(code)} disabled={!code.trim()}>
-          Apply
+          {tt('Apply')}
         </Button>
       </div>
       {error && (
@@ -98,7 +98,7 @@ export function PromoCodeBox({ trip, email, applied, onChange, className }: { tr
         </p>
       )}
       <Link to="/offers" className="mt-1.5 inline-block text-xs font-semibold text-brand-700 hover:underline">
-        See current offers
+        {tt('See current offers')}
       </Link>
     </div>
   );

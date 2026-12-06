@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, Mail, MessageSquare, Pause, Play, RefreshCw, RotateCcw, Send, Smartphone, XCircle } from 'lucide-react';
 import {
   JOB_STATUSES,
+  LOCALE_NAMES,
   NOTIFICATION_CHANNEL_LABELS,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_EVENTS,
   OUTBOX_STATUSES,
   type JobStatus,
   type JobView,
+  type Locale,
   type NotificationChannel,
   type NotificationChannelStatus,
   type NotificationEvent,
@@ -33,6 +35,9 @@ interface Overview {
 const CHANNEL_ICON: Record<NotificationChannel, typeof Mail> = { EMAIL: Mail, SMS: MessageSquare, PUSH: Smartphone, WHATSAPP: MessageSquare };
 const OUTBOX_LABEL: Record<OutboxStatus, string> = { PENDING: 'Queued', SENT: 'Sent', FAILED: 'Retrying', DEAD: 'Failed', SKIPPED: 'Skipped', CANCELLED: 'Cancelled' };
 const input = 'w-full rounded-lg border border-line-strong px-3 text-sm';
+
+/** One SMS part: 160 characters, or 70 when the text needs Unicode (Nepali, curly quotes). */
+const smsLimit = (text: string) => (/[^\x00-\x7f]/.test(text) ? 70 : 160);
 
 function Notice({ msg }: { msg: string | null }) {
   return msg ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{msg}</div> : null;
@@ -286,7 +291,7 @@ function TemplateList({ o, onSaved }: { o: Overview; onSaved: () => void }) {
             render: (e) => (
               <div className="flex flex-wrap gap-1">
                 {o.templates
-                  .filter((t) => t.event === e.event)
+                  .filter((t) => t.event === e.event && t.locale === 'en')
                   .map((t) => (
                     <Tag key={t.id} tone={t.enabled ? (configured.has(t.channel) ? 'success' : 'warning') : 'neutral'}>
                       {NOTIFICATION_CHANNEL_LABELS[t.channel]}
@@ -319,7 +324,12 @@ function TemplateDrawer({ event, templates, channels, onClose, onSaved }: { even
   const { can } = useAdmin();
   const canManage = can('notification.manage');
   const [channel, setChannel] = useState<NotificationChannel>(templates[0]?.channel ?? 'EMAIL');
-  const t = templates.find((x) => x.channel === channel)!;
+  // 7.1: each message has an English template and translations. English switches the message on or off; a
+  // translation that is off (or missing) means the message goes out in English.
+  const [locale, setLocale] = useState('en');
+  const channelTemplates = templates.filter((x) => x.channel === channel);
+  const english = channelTemplates.find((x) => x.locale === 'en')!;
+  const t = channelTemplates.find((x) => x.locale === locale) ?? english;
   const [subject, setSubject] = useState(t.subject ?? '');
   const [body, setBody] = useState(t.body);
   const [enabled, setEnabled] = useState(t.enabled);
@@ -401,8 +411,12 @@ function TemplateDrawer({ event, templates, channels, onClose, onSaved }: { even
       <div className="space-y-4">
         <p className="text-sm text-ink-soft">{event.trigger}.</p>
         {templates.length > 1 && (
-          <Tabs value={channel} onChange={setChannel} tabs={templates.map((x) => ({ value: x.channel, label: `${NOTIFICATION_CHANNEL_LABELS[x.channel]}${x.enabled ? '' : ' (off)'}` }))} />
+          <Tabs value={channel} onChange={setChannel} tabs={templates.filter((x) => x.locale === 'en').map((x) => ({ value: x.channel, label: `${NOTIFICATION_CHANNEL_LABELS[x.channel]}${x.enabled ? '' : ' (off)'}` }))} />
         )}
+        {channelTemplates.length > 1 && (
+          <Tabs value={t.locale} onChange={setLocale} tabs={channelTemplates.map((x) => ({ value: x.locale, label: `${LOCALE_NAMES[x.locale as Locale] ?? x.locale}${x.locale !== 'en' && !x.enabled ? ' (off: sent in English)' : ''}` }))} />
+        )}
+        {t.locale !== 'en' && !english.enabled && <p className="rounded-lg bg-mist px-3 py-2 text-xs text-ink-soft">The English template is switched off, so this message isn’t sent in any language.</p>}
         {status && !status.configured && (
           <p className="flex gap-2 rounded-lg bg-marigold-50 px-3 py-2 text-xs text-marigold-800">
             <AlertTriangle className="h-4 w-4 shrink-0" /> {status.note}
@@ -412,7 +426,8 @@ function TemplateDrawer({ event, templates, channels, onClose, onSaved }: { even
         <ErrorNote msg={err} />
         <Notice msg={note} />
         <label className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <input type="checkbox" checked={enabled} disabled={!canManage} onChange={(e) => setEnabled(e.target.checked)} /> Send this {NOTIFICATION_CHANNEL_LABELS[channel].toLowerCase()}
+          <input type="checkbox" checked={enabled} disabled={!canManage} onChange={(e) => setEnabled(e.target.checked)} />{' '}
+          {t.locale === 'en' ? `Send this ${NOTIFICATION_CHANNEL_LABELS[channel].toLowerCase()}` : `Use this translation (otherwise the English one is sent)`}
         </label>
         {isEmail && (
           <label className="block text-sm">
@@ -424,7 +439,7 @@ function TemplateDrawer({ event, templates, channels, onClose, onSaved }: { even
           <span className="font-semibold text-ink">{isEmail ? 'Message' : 'Text'}</span>
           <textarea ref={bodyRef} className={cx(input, 'mt-1 py-2 font-mono text-[13px] leading-relaxed')} rows={isEmail ? 12 : 4} value={body} readOnly={!canManage} onChange={(e) => setBody(e.target.value)} />
           <span className="mt-1 block text-xs text-ink-faint">
-            Plain text. Blank lines start a new paragraph; links become clickable.{!isEmail && ` ${body.length} characters${body.length > 160 ? ' (more than one SMS)' : ''}.`}
+            Plain text. Blank lines start a new paragraph; links become clickable.{!isEmail && ` ${body.length} characters${body.length > smsLimit(body) ? ' (more than one SMS)' : ''}.`}
           </span>
         </label>
         <div>

@@ -20,6 +20,7 @@ import { api, day, dt, fileSize, fileUrl, get, goToGateway, message, nepalToday,
 import { useBusiness } from '../context';
 import { Btn, cx, ErrorNote, Field, Input, Loading, Note, Panel, Select, Tag, Textarea } from '../ui';
 
+import { tt, tx } from '../i18n';
 const STATUS_TONE: Record<TopupStatus, 'neutral' | 'success' | 'warning' | 'danger' | 'info'> = {
   PENDING: 'warning',
   APPROVED: 'success',
@@ -56,9 +57,9 @@ export function WalletPage() {
     const t = v.topups.find((x) => x.reference === ref);
     const done = (topup: TopupView | undefined) => {
       const s = topup?.status;
-      if (s === 'APPROVED') setNotice({ tone: 'success', text: `${npr(topup!.amount)} was added to your wallet (${ref}).` });
-      else if (s === 'FAILED') setNotice({ tone: 'danger', text: `The payment for ${ref} didn’t go through, so nothing was charged to your wallet. You can try again.` });
-      else setNotice({ tone: 'info', text: `We’re waiting for the gateway to confirm ${ref}. It’s added to your wallet as soon as it does; use “Check payment” to ask again.` });
+      if (s === 'APPROVED') setNotice({ tone: 'success', text: tt('{0} was added to your wallet ({1}).', npr(topup!.amount), ref) });
+      else if (s === 'FAILED') setNotice({ tone: 'danger', text: tt('The payment for {0} didn’t go through, so nothing was charged to your wallet. You can try again.', ref) });
+      else setNotice({ tone: 'info', text: tt('We’re waiting for the gateway to confirm {0}. It’s added to your wallet as soon as it does; use “Check payment” to ask again.', ref) });
       setParams({}, { replace: true });
     };
     if (t && t.status === 'UNPAID' && canPay && result !== 'error') {
@@ -83,17 +84,17 @@ export function WalletPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Wallet</h1>
-          <p className="mt-1 max-w-3xl text-sm text-ink-soft">Bookings are paid from here. Top up online or by bank deposit; your commission is added when a ticket is issued.</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tt('Wallet')}</h1>
+          <p className="mt-1 max-w-3xl text-sm text-ink-soft">{tt('Bookings are paid from here. Top up online or by bank deposit; your commission is added when a ticket is issued.')}</p>
         </div>
         {canPay && (
           <div className="flex flex-wrap gap-2">
             {w.outstanding > 0 && (
               <Btn variant="secondary" onClick={() => setForm('REPAYMENT')}>
-                Repay credit
+                {tt('Repay credit')}
               </Btn>
             )}
-            <Btn onClick={() => setForm('TOPUP')}>Top up</Btn>
+            <Btn onClick={() => setForm('TOPUP')}>{tt('Top up')}</Btn>
           </div>
         )}
       </div>
@@ -102,28 +103,28 @@ export function WalletPage() {
       <ErrorNote msg={err} />
       {v.alerts.map((a) => (
         <Note key={a.kind} tone="warning" icon={<AlertTriangle className="h-4 w-4" aria-hidden />} title={a.message}>
-          {a.kind === 'LOW_BALANCE' ? 'Top up so bookings can be paid from your wallet.' : 'Repay credit to free up your limit.'}
+          {a.kind === 'LOW_BALANCE' ? tt('Top up so bookings can be paid from your wallet.') : tt('Repay credit to free up your limit.')}
         </Note>
       ))}
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Available to spend" value={npr(w.available)} hint="Balance plus credit limit" strong />
-        <Tile label="Balance" value={npr(w.balance)} hint={w.balance < 0 ? 'Below zero: using credit' : 'Money held for you'} />
-        <Tile label="Credit limit" value={npr(w.creditLimit)} hint={w.creditLimit ? 'Set by YatraHyve' : 'No credit agreed'} />
+        <Tile label={tt('Available to spend')} value={npr(w.available)} hint={tt('Balance plus credit limit')} strong />
+        <Tile label={tt('Balance')} value={npr(w.balance)} hint={w.balance < 0 ? tt('Below zero: using credit') : tt('Money held for you')} />
+        <Tile label={tt('Credit limit')} value={npr(w.creditLimit)} hint={w.creditLimit ? tt('Set by YatraHyve') : tt('No credit agreed')} />
         <div className="rounded-xl border border-line bg-white p-4">
-          <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Credit in use</dt>
+          <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Credit in use')}</dt>
           <dd className="mt-1 text-xl font-extrabold tabular-nums text-ink">{npr(w.outstanding)}</dd>
           {v.creditUsedPercent != null ? (
             <>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-mist" role="img" aria-label={`${v.creditUsedPercent}% of your credit limit in use`}>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-mist" role="img" aria-label={tt('{0}% of your credit limit in use', v.creditUsedPercent)}>
                 <div className={cx('h-full rounded-full', v.creditUsedPercent >= 80 ? 'bg-rhodo-500' : 'bg-brand-600')} style={{ width: `${v.creditUsedPercent}%` }} />
               </div>
-              <p className="mt-1 text-xs text-ink-faint">{v.creditUsedPercent}% of your limit</p>
+              <p className="mt-1 text-xs text-ink-faint">{tx('{0}% of your limit', v.creditUsedPercent)}</p>
             </>
           ) : (
-            <p className="text-xs text-ink-faint">What you owe YatraHyve</p>
+            <p className="text-xs text-ink-faint">{tt('What you owe YatraHyve')}</p>
           )}
-          {w.subAgentCredit > 0 && <p className="mt-1 text-xs text-ink-soft">Your sub-agents are using {npr(w.subAgentCredit)} of your limit too.</p>}
+          {w.subAgentCredit > 0 && <p className="mt-1 text-xs text-ink-soft">{tx('Your sub-agents are using {0} of your limit too.', npr(w.subAgentCredit))}</p>}
         </div>
       </dl>
 
@@ -211,23 +212,23 @@ function TopupForm({ view, purpose, onClose, onDone }: { view: AgencyWalletView;
   };
 
   return (
-    <Panel title={title} actions={<Btn variant="ghost" size="sm" onClick={onClose}>Cancel</Btn>}>
+    <Panel title={title} actions={<Btn variant="ghost" size="sm" onClick={onClose}>{tt('Cancel')}</Btn>}>
       <form className="space-y-4" onSubmit={submit} noValidate>
-        {purpose === 'REPAYMENT' && <p className="text-sm text-ink-soft">You’re using {npr(view.wallet.outstanding)} of credit. A repayment is added to your wallet like a top-up and shows as a repayment in your records.</p>}
+        {purpose === 'REPAYMENT' && <p className="text-sm text-ink-soft">{tx('You’re using {0} of credit. A repayment is added to your wallet like a top-up and shows as a repayment in your records.', npr(view.wallet.outstanding))}</p>}
         <fieldset>
-          <legend className="text-sm font-semibold text-ink">How you’ll pay</legend>
+          <legend className="text-sm font-semibold text-ink">{tt('How you’ll pay')}</legend>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-            <Choice checked={how === 'online'} disabled={!online} onChange={() => setHow('online')} icon={<Smartphone className="h-5 w-5" aria-hidden />} title="Pay online" detail={online ? `${view.gateways.map((x) => x.name).join(' or ')}: added as soon as it’s paid` : 'Not available yet'} />
-            <Choice checked={how === 'deposit'} onChange={() => setHow('deposit')} icon={<Landmark className="h-5 w-5" aria-hidden />} title="Bank deposit" detail="Checked by YatraHyve Finance, usually within a working day" />
+            <Choice checked={how === 'online'} disabled={!online} onChange={() => setHow('online')} icon={<Smartphone className="h-5 w-5" aria-hidden />} title={tt('Pay online')} detail={online ? tt('{0}: added as soon as it’s paid', view.gateways.map((x) => x.name).join(' or ')) : tt('Not available yet')} />
+            <Choice checked={how === 'deposit'} onChange={() => setHow('deposit')} icon={<Landmark className="h-5 w-5" aria-hidden />} title={tt('Bank deposit')} detail={tt('Checked by YatraHyve Finance, usually within a working day')} />
           </div>
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Amount (NPR)" required error={errors.amount}>
+          <Field label={tt('Amount (NPR)')} required error={errors.amount}>
             {(p) => <Input {...p} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />}
           </Field>
           {how === 'online' ? (
-            <Field label="Pay with" required>
+            <Field label={tt('Pay with')} required>
               {(p) => (
                 <Select {...p} value={gateway} onChange={(e) => setGateway(e.target.value)}>
                   {view.gateways.map((x) => (
@@ -239,7 +240,7 @@ function TopupForm({ view, purpose, onClose, onDone }: { view: AgencyWalletView;
               )}
             </Field>
           ) : (
-            <Field label="Paid by" required>
+            <Field label={tt('Paid by')} required>
               {(p) => (
                 <Select {...p} value={method} onChange={(e) => setMethod(e.target.value as ManualTopupMethod)}>
                   {DEPOSIT_METHODS.map((m) => (
@@ -256,24 +257,24 @@ function TopupForm({ view, purpose, onClose, onDone }: { view: AgencyWalletView;
         {how === 'deposit' && (
           <>
             {view.bankInstructions ? (
-              <Note title="Deposit to YatraHyve">
+              <Note title={tt('Deposit to YatraHyve')}>
                 <p className="whitespace-pre-line">{view.bankInstructions}</p>
               </Note>
             ) : (
-              <Note tone="warning">Ask YatraHyve for the bank account to deposit to before you pay.</Note>
+              <Note tone="warning">{tt('Ask YatraHyve for the bank account to deposit to before you pay.')}</Note>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Reference on the slip" required error={errors.reference} hint="The bank’s transaction or voucher number">
+              <Field label={tt('Reference on the slip')} required error={errors.reference} hint={tt('The bank’s transaction or voucher number')}>
                 {(p) => <Input {...p} value={reference} maxLength={80} onChange={(e) => setReference(e.target.value)} />}
               </Field>
-              <Field label="Deposited on" required>
+              <Field label={tt('Deposited on')} required>
                 {(p) => <Input {...p} type="date" value={depositedAt} max={nepalToday()} onChange={(e) => setDepositedAt(e.target.value)} />}
               </Field>
             </div>
-            <Field label="Deposit slip" required error={errors.slip} hint="A photo or scan: PDF, JPEG or PNG">
+            <Field label={tt('Deposit slip')} required error={errors.slip} hint={tt('A photo or scan: PDF, JPEG or PNG')}>
               {(p) => <Input {...p} type="file" accept="application/pdf,image/jpeg,image/png" className="h-auto py-2" onChange={(e) => setSlip(e.target.files?.[0] ?? null)} />}
             </Field>
-            <Field label="Note for Finance">
+            <Field label={tt('Note for Finance')}>
               {(p) => <Textarea {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
             </Field>
           </>
@@ -281,10 +282,10 @@ function TopupForm({ view, purpose, onClose, onDone }: { view: AgencyWalletView;
         <ErrorNote msg={err} />
         <div className="flex flex-wrap gap-2">
           <Btn type="submit" loading={busy}>
-            {how === 'online' ? `Pay ${n > 0 ? npr(n) : ''} with ${g?.name ?? 'the gateway'}` : 'Send to Finance'}
+            {how === 'online' ? tt('Pay {0} with {1}', n > 0 ? npr(n) : '', g?.name ?? 'the gateway') : tt('Send to Finance')}
           </Btn>
           <Btn type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tt('Cancel')}
           </Btn>
         </div>
       </form>
@@ -333,28 +334,28 @@ function Topups({ view, canPay, onChange }: { view: AgencyWalletView; canPay: bo
     input.click();
   };
   return (
-    <Panel title="Top-ups and repayments" flush>
+    <Panel title={tt('Top-ups and repayments')} flush>
       <ErrorNote msg={err} />
       {view.topups.length === 0 ? (
-        <p className="p-4 text-sm text-ink-soft">None yet.</p>
+        <p className="p-4 text-sm text-ink-soft">{tt('None yet.')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {view.topups.map((t) => (
             <li key={t.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="font-mono text-sm font-semibold text-ink">
-                  {t.reference} {t.purpose === 'REPAYMENT' && <span className="ml-1 font-sans text-xs font-semibold text-ink-soft">Repayment</span>}
+                  {t.reference} {t.purpose === 'REPAYMENT' && <span className="ml-1 font-sans text-xs font-semibold text-ink-soft">{tt('Repayment')}</span>}
                 </p>
                 <p className="text-sm text-ink-soft">
-                  {t.method === 'GATEWAY' ? `Online, ${t.gateway === 'dev' ? 'test gateway' : t.gateway}` : `${TOPUP_METHOD_LABELS[t.method]} · ${t.bankReference}`} · {dt(t.createdAt)}
+                  {t.method === 'GATEWAY' ? tt('Online, {0}', t.gateway === 'dev' ? 'test gateway' : t.gateway) : tt('{0} · {1}', TOPUP_METHOD_LABELS[t.method], t.bankReference)} · {dt(t.createdAt)}
                 </p>
                 {t.slip && (
                   <a className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline" href={fileUrl(`/wallet/topups/${t.id}/slip`)} target="_blank" rel="noreferrer">
-                    Slip: {t.slip.fileName} ({fileSize(t.slip.size)})
+                    {tx('Slip: {0} ({1})', t.slip.fileName, fileSize(t.slip.size))}
                   </a>
                 )}
                 {t.decisionNote && (t.status === 'REJECTED' || t.status === 'FAILED' || t.status === 'APPROVED') && <p className="mt-0.5 text-xs text-ink-soft">{t.decisionNote}</p>}
-                {t.journalReference && <p className="text-xs text-ink-faint">Credited as {t.journalReference}</p>}
+                {t.journalReference && <p className="text-xs text-ink-faint">{tx('Credited as {0}', t.journalReference)}</p>}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <p className="font-bold tabular-nums">{npr(t.amount)}</p>
@@ -362,16 +363,16 @@ function Topups({ view, canPay, onChange }: { view: AgencyWalletView; canPay: bo
                 {canPay && t.status === 'PENDING' && (
                   <div className="flex gap-1.5">
                     <Btn size="sm" variant="secondary" loading={busy === `${t.id}:slip`} onClick={() => addSlip(t)}>
-                      <FileUp className="h-3.5 w-3.5" aria-hidden /> {t.slip ? 'Replace slip' : 'Add slip'}
+                      <FileUp className="h-3.5 w-3.5" aria-hidden /> {t.slip ? tt('Replace slip') : tt('Add slip')}
                     </Btn>
                     <Btn size="sm" variant="ghost" loading={busy === `${t.id}:cancel`} onClick={() => act(`${t.id}:cancel`, () => post(`/wallet/topups/${t.id}/cancel`))}>
-                      Withdraw
+                      {tt('Withdraw')}
                     </Btn>
                   </div>
                 )}
                 {canPay && t.status === 'UNPAID' && (
                   <Btn size="sm" variant="secondary" loading={busy === `${t.id}:verify`} onClick={() => act(`${t.id}:verify`, () => post(`/wallet/topups/${t.id}/verify`))}>
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Check payment
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden /> {tt('Check payment')}
                   </Btn>
                 )}
               </div>
@@ -403,25 +404,25 @@ function Statement() {
   const q = `from=${from}&to=${to}`;
   return (
     <Panel
-      title="Statement"
-      subtitle="Every movement on your wallet, with its reference and the balance after it (Nepal time)."
+      title={tt('Statement')}
+      subtitle={tt('Every movement on your wallet, with its reference and the balance after it (Nepal time).')}
       flush
       actions={
         <div className="flex gap-2">
           <a href={fileUrl(`/wallet/statement?${q}&format=csv`)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink ring-1 ring-inset ring-line-strong hover:bg-mist">
-            <Download className="h-3.5 w-3.5" aria-hidden /> CSV
+            <Download className="h-3.5 w-3.5" aria-hidden /> {tt('CSV')}
           </a>
           <a href={fileUrl(`/wallet/statement?${q}&format=pdf`)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink ring-1 ring-inset ring-line-strong hover:bg-mist">
-            <Download className="h-3.5 w-3.5" aria-hidden /> PDF
+            <Download className="h-3.5 w-3.5" aria-hidden /> {tt('PDF')}
           </a>
         </div>
       }
     >
       <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:max-w-xl">
-        <Field filter label="From">
+        <Field filter label={tt('From')}>
           {(p) => <Input {...p} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />}
         </Field>
-        <Field filter label="To">
+        <Field filter label={tt('To')}>
           {(p) => <Input {...p} type="date" value={to} min={from} max={nepalToday()} onChange={(e) => setTo(e.target.value)} />}
         </Field>
       </div>
@@ -447,7 +448,7 @@ function Statement() {
           </dl>
           {s.lines.length === 0 ? (
             <p className="border-t border-line p-4 text-sm text-ink-soft">
-              Nothing between {day(from)} and {day(to)}.
+              {tx('Nothing between {0} and {1}.', day(from), day(to))}
             </p>
           ) : (
             <>
@@ -466,7 +467,7 @@ function Statement() {
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className={cx('font-semibold tabular-nums', l.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{l.amount > 0 ? `+${npr(l.amount)}` : `− ${npr(-l.amount)}`}</p>
+                      <p className={cx('font-semibold tabular-nums', l.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{l.amount > 0 ? tt('+{0}', npr(l.amount)) : tt('− {0}', npr(-l.amount))}</p>
                       <p className="text-xs tabular-nums text-ink-faint">{npr(l.balance)}</p>
                     </div>
                   </li>
@@ -476,12 +477,12 @@ function Statement() {
                 <table className="w-full text-sm">
                   <thead className="border-b border-line bg-mist/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                     <tr>
-                      <th scope="col" className="px-4 py-2.5">Date</th>
-                      <th scope="col" className="px-4 py-2.5">Reference</th>
-                      <th scope="col" className="px-4 py-2.5">Description</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">In</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Out</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Balance</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Date')}</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Reference')}</th>
+                      <th scope="col" className="px-4 py-2.5">{tt('Description')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('In')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Out')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{tt('Balance')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -537,12 +538,12 @@ function AlertSettings({ view, onSaved }: { view: AgencyWalletView; onSaved: () 
     }
   };
   return (
-    <Panel title="Alerts" subtitle="Emailed to your agency’s address. Leave a box empty to switch that alert off.">
+    <Panel title={tt('Alerts')} subtitle={tt('Emailed to your agency’s address. Leave a box empty to switch that alert off.')}>
       <form className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={save} noValidate>
-        <Field label="Available funds below (NPR)">{(p) => <Input {...p} inputMode="decimal" value={low} placeholder="Off" onChange={(e) => setLow(e.target.value.replace(/[^\d.]/g, ''))} />}</Field>
-        <Field label="Credit in use reaches (%)">{(p) => <Input {...p} inputMode="numeric" value={pct} placeholder="Off" onChange={(e) => setPct(e.target.value.replace(/\D/g, '').slice(0, 3))} />}</Field>
+        <Field label={tt('Available funds below (NPR)')}>{(p) => <Input {...p} inputMode="decimal" value={low} placeholder={tt('Off')} onChange={(e) => setLow(e.target.value.replace(/[^\d.]/g, ''))} />}</Field>
+        <Field label={tt('Credit in use reaches (%)')}>{(p) => <Input {...p} inputMode="numeric" value={pct} placeholder={tt('Off')} onChange={(e) => setPct(e.target.value.replace(/\D/g, '').slice(0, 3))} />}</Field>
         <Btn type="submit" loading={busy} className="h-11">
-          Save alerts
+          {tt('Save alerts')}
         </Btn>
       </form>
       <div className="mt-3 space-y-2">

@@ -1,12 +1,14 @@
 import { and, asc, eq, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { ArticleFormat, CmsImage, CmsType, FaqCategory, FooterData, HomeSectionKey, HomepageData, NavItem, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicSite } from '@yatrahyve/shared';
-import { FAQ_CATEGORIES, HOME_SECTION_KEYS, articleFormat, articlePath } from '@yatrahyve/shared';
+import { FAQ_CATEGORIES, HOME_SECTION_KEYS, articleFormat, articlePath, pathInLocale, type Locale } from '@yatrahyve/shared';
+import { siteLanguages } from '../../core/locale';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { getSeoSettings, getSiteSettings, type EntryRow } from './cms-entries.service';
 import { loadImages } from './cms-media';
 import { collectImageIds } from './cms-schemas';
 import { liveOffers, toPublicOffer } from './cms-coupons';
+import { localised } from './cms-translations';
 
 /**
  * Read side of the CMS for the customer app. Without preview only the published
@@ -27,12 +29,10 @@ function visible(type: CmsType, preview: boolean, now: Date): SQL {
   return and(...base)!;
 }
 
+/** The version a reader sees (published, or the working copy in preview), in the current content language (7.1). */
 function view(e: EntryRow, preview: boolean) {
-  return {
-    data: (preview ? e.data : e.publishedData) as Record<string, any>,
-    title: preview ? e.title : e.publishedTitle ?? e.title,
-    slug: preview ? e.slug : e.publishedSlug,
-  };
+  const { title, data } = localised(preview ? e.title : e.publishedTitle ?? e.title, (preview ? e.data : e.publishedData) as Record<string, any>, preview ? e.translations : e.publishedTranslations);
+  return { data: data as Record<string, any>, title, slug: preview ? e.slug : e.publishedSlug };
 }
 
 /** Replace every `xImageId` with a resolved `xImage` (deep). */
@@ -330,7 +330,12 @@ export async function sitemapXml(baseUrl: string): Promise<string> {
     for (const p of pages) if (listable(p, `/${p.slug}`, base)) urls.push({ loc: `${base}/${p.slug}`, lastmod: day(p), priority: '0.5', images: imagesOf(base, p.data.image) });
     for (const a of articles) if (listable(a, articlePath(a), base)) urls.push({ loc: `${base}${articlePath(a)}`, lastmod: day(a), priority: '0.7', images: imagesOf(base, a.data.image) });
   }
-  const entry = (u: SitemapUrl) =>
-    `  <url><loc>${xml(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><priority>${u.priority}</priority>${(u.images ?? []).slice(0, 20).map((i) => `<image:image><image:loc>${xml(i)}</image:loc></image:image>`).join('')}</url>`;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.map(entry).join('\n')}\n</urlset>\n`;
+  // 7.1: every page in each language the site offers, each listing the others (hreflang), English as x-default.
+  const langs = siteLanguages();
+  const at = (loc: string, l: Locale) => (loc.startsWith(`${base}/`) ? `${base}${pathInLocale(loc.slice(base.length), l)}` : loc);
+  const alternates = (u: SitemapUrl) =>
+    langs.length > 1 ? [...langs.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${xml(at(u.loc, l))}"/>`), `<xhtml:link rel="alternate" hreflang="x-default" href="${xml(u.loc)}"/>`].join('') : '';
+  const entry = (u: SitemapUrl, l: Locale) =>
+    `  <url><loc>${xml(at(u.loc, l))}</loc><lastmod>${u.lastmod}</lastmod><priority>${u.priority}</priority>${alternates(u)}${(u.images ?? []).slice(0, 20).map((i) => `<image:image><image:loc>${xml(i)}</image:loc></image:image>`).join('')}</url>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"${langs.length > 1 ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : ''}>\n${urls.flatMap((u) => langs.map((l) => entry(u, l))).join('\n')}\n</urlset>\n`;
 }

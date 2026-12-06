@@ -1,4 +1,5 @@
 import type { CmsImage, FooterData, PublicEntry, SeoFields, SeoSettings } from '@yatrahyve/shared';
+import { DEFAULT_LOCALE, pathInLocale, splitLocalePath, type Locale } from '@yatrahyve/shared';
 import { DEFAULT_SEO_SETTINGS, RESERVED_PAGE_SLUGS, ROBOTS_LINE, STATIC_PAGE_SEO, PRIVATE_PAGE_PREFIXES, articleFormat, articlePath, fullTitle, isPrivatePath } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { env } from '../../config/env';
@@ -9,6 +10,8 @@ export { getSeoSettings };
 import { loadImages } from './cms-media';
 import { publicArticle, publicDestination, publicFaqs, publicList, publicPage } from './cms-public';
 import { cached } from './cms-cache';
+import { inContentLocale } from './cms-translations';
+import { siteLanguages } from '../../core/locale';
 
 /**
  * SEO management (4.4): site SEO settings, robots.txt, structured data (JSON-LD) and the meta tags the web server
@@ -33,10 +36,10 @@ export async function siteBaseUrl() {
 
 // ------------------------------------------------------------------ robots.txt
 
-export function robotsTxt(base: string, s: SeoSettings): string {
+export function robotsTxt(base: string, s: SeoSettings, langs: Locale[] = siteLanguages()): string {
   const lines = ['# Managed in the CMS: SEO management → Site SEO', 'User-agent: *'];
   if (!s.allowIndexing) lines.push('Disallow: /');
-  else for (const p of PRIVATE_PAGE_PREFIXES) lines.push(`Disallow: ${p}`);
+  else for (const l of langs) for (const p of PRIVATE_PAGE_PREFIXES) lines.push(`Disallow: ${pathInLocale(p, l)}`);
   const extra = s.robotsExtra.trim();
   if (s.allowIndexing && extra) lines.push('', extra);
   lines.push('', `Sitemap: ${base}/sitemap.xml`);
@@ -120,6 +123,8 @@ export interface PageMeta {
   robots: string | null;
   twitterSite: string | null;
   jsonLd: Ld[];
+  /** 7.1: the page in each language the site offers (hreflang), with `x-default` for English. Empty for pages that aren't indexed. */
+  alternates?: { hreflang: string; href: string }[];
   /** The path resolved to nothing (or to unpublished content): the app shows its not-found page. */
   notFound?: boolean;
 }
@@ -274,12 +279,29 @@ async function resolve(ctx: Ctx, path: string): Promise<PageMeta> {
   return notFound(ctx, path);
 }
 
+/**
+ * 7.1: a page's metadata in a language. Content is read in that language; the canonical URL is the page's own
+ * language version (each language is indexed separately), and `alternates` lists every language's version.
+ */
+function inLanguage(ctx: Ctx, m: PageMeta, locale: Locale): PageMeta {
+  const local = (url: string) => (url.startsWith(`${ctx.base}/`) ? `${ctx.base}${pathInLocale(url.slice(ctx.base.length), locale)}` : url);
+  const canonicalPath = m.canonical.startsWith(`${ctx.base}/`) ? m.canonical.slice(ctx.base.length) : null;
+  const langs = siteLanguages();
+  const alternates =
+    canonicalPath && !m.notFound && !m.robots?.includes('noindex') && langs.length > 1
+      ? [...langs.map((l) => ({ hreflang: l, href: `${ctx.base}${pathInLocale(canonicalPath, l)}` })), { hreflang: 'x-default', href: `${ctx.base}${canonicalPath}` }]
+      : [];
+  return { ...m, canonical: local(m.canonical), alternates };
+}
+
 /** Metadata for a customer-site path. Pages that exist are cached until content changes. */
 export async function pageMeta(rawPath: string): Promise<PageMeta> {
   const path = normalisePath(rawPath);
   const ctx = await context();
   if (!path) return notFound(ctx, '/');
-  return resolve(ctx, path);
+  const { locale, rest } = splitLocalePath(path);
+  if (locale !== DEFAULT_LOCALE && !siteLanguages().includes(locale)) return notFound(ctx, path);
+  return inLanguage(ctx, await inContentLocale(locale, () => resolve(ctx, rest)), locale);
 }
 
 /** Cached until content changes. Misses (unknown paths) aren't stored, so random URLs can't fill the cache. */
@@ -302,6 +324,7 @@ export function renderHead(m: PageMeta): string {
   meta('name', 'description', m.description);
   if (m.robots) meta('name', 'robots', m.robots);
   tags.push(`<link rel="canonical" href="${esc(m.canonical)}" />`);
+  for (const a of m.alternates ?? []) tags.push(`<link rel="alternate" hreflang="${esc(a.hreflang)}" href="${esc(a.href)}" data-seo-alt />`);
   meta('property', 'og:title', m.ogTitle);
   meta('property', 'og:description', m.ogDescription);
   meta('property', 'og:type', m.ogType);

@@ -6,7 +6,8 @@ import { cx } from '@yatrahyve/ui';
 import { cms, staticSeo, useCms, useSeo } from '../lib/cms';
 import { setPendingPromo } from '../lib/promo';
 
-const until = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+import { dateLocale, tt } from '../lib/i18n';
+const until = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The conditions a customer needs before typing the code, in plain words. */
 function conditions(o: PublicOffer): string[] {
@@ -55,19 +56,19 @@ function OfferCard({ o }: { o: PublicOffer }) {
       <div className="mt-auto pt-5">
         <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50 px-4 py-2.5">
           <code className="font-mono text-lg font-extrabold tracking-wider text-brand-800">{o.code}</code>
-          <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-brand-700 hover:bg-brand-100" aria-label={`Copy code ${o.code}`}>
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy'}
+          <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-brand-700 hover:bg-brand-100" aria-label={tt('Copy code {0}', o.code)}>
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? tt('Copied') : tt('Copy')}
           </button>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {flights && (
             <button type="button" onClick={() => use('/')} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-sm font-bold text-white hover:bg-brand-800">
-              <Plane className="h-4 w-4" aria-hidden /> Use on flights
+              <Plane className="h-4 w-4" aria-hidden /> {tt('Use on flights')}
             </button>
           )}
           {buses && (
             <button type="button" onClick={() => use('/bus')} className={cx('inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold', flights ? 'bg-white text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50' : 'bg-brand-700 text-white hover:bg-brand-800')}>
-              <Bus className="h-4 w-4" aria-hidden /> Use on buses
+              <Bus className="h-4 w-4" aria-hidden /> {tt('Use on buses')}
             </button>
           )}
         </div>
@@ -83,21 +84,21 @@ export function OffersPage() {
   const offers = data?.offers ?? [];
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Offers</p>
-      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Promo codes</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">Enter a code at checkout to see what it takes off your trip before you book. One code per booking. Codes come off our service charges, so the airline’s or operator’s fare is never reduced.</p>
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">{tt('Offers')}</p>
+      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">{tt('Promo codes')}</h1>
+      <p className="mt-2 max-w-2xl text-ink-soft">{tt('Enter a code at checkout to see what it takes off your trip before you book. One code per booking. Codes come off our service charges, so the airline’s or operator’s fare is never reduced.')}</p>
       {loading ? (
         <div className="flex justify-center py-24">
-          <Loader2 className="h-7 w-7 animate-spin text-brand-600" aria-label="Loading" />
+          <Loader2 className="h-7 w-7 animate-spin text-brand-600" aria-label={tt('Loading')} />
         </div>
       ) : error ? (
-        <p className="mt-10 text-ink-soft">We couldn’t load offers right now. Please try again shortly.</p>
+        <p className="mt-10 text-ink-soft">{tt('We couldn’t load offers right now. Please try again shortly.')}</p>
       ) : offers.length === 0 ? (
         <div className="mt-10 rounded-3xl bg-cloud p-8 text-center ring-1 ring-line">
-          <p className="font-bold text-ink">No offers right now.</p>
-          <p className="mt-1 text-sm text-ink-soft">Check back soon, or follow us for new codes.</p>
+          <p className="font-bold text-ink">{tt('No offers right now.')}</p>
+          <p className="mt-1 text-sm text-ink-soft">{tt('Check back soon, or follow us for new codes.')}</p>
           <Link to="/" className="mt-4 inline-block text-sm font-bold text-brand-700 underline">
-            Search flights
+            {tt('Search flights')}
           </Link>
         </div>
       ) : (

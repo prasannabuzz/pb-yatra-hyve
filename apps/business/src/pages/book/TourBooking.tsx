@@ -9,6 +9,7 @@ import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '..
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
 import { CustomerSection, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
 
+import { tt, tx } from '../../i18n';
 const STEPS = ['Choose a tour', 'Date and party', 'Travellers', 'Review and pay'];
 const TITLES = { ADULT: ['Mr', 'Mrs', 'Ms', 'Miss', 'Dr'], CHILD: ['Mstr', 'Miss'] } as const;
 type Traveller = { type: 'ADULT' | 'CHILD'; title: string; firstName: string; lastName: string; age: string };
@@ -124,7 +125,7 @@ export function TourBooking() {
         (!tours ? (
           <Loading rows={3} />
         ) : tours.length === 0 ? (
-          <Note>No tours are on sale right now.</Note>
+          <Note>{tt('No tours are on sale right now.')}</Note>
         ) : (
           <ul className="space-y-2">
             {tours.map((t) => (
@@ -139,15 +140,15 @@ export function TourBooking() {
                         {t.destination} · {t.categoryLabel} · {t.durationLabel} · {t.operatorName}
                       </p>
                       <p className="mt-1 flex flex-wrap gap-1.5">
-                        {t.nextDeparture ? <Tag>Next {day(t.nextDeparture)}</Tag> : <Tag tone="warning">No dates open</Tag>}
-                        {t.sample && <Tag tone="warning">Sample tour</Tag>}
+                        {t.nextDeparture ? <Tag>{tx('Next {0}', day(t.nextDeparture))}</Tag> : <Tag tone="warning">{tt('No dates open')}</Tag>}
+                        {t.sample && <Tag tone="warning">{tt('Sample tour')}</Tag>}
                       </p>
                     </div>
                     {t.fromPrice !== null && (
                       <div className="text-right">
-                        <p className="text-xs text-ink-faint">from, per adult</p>
+                        <p className="text-xs text-ink-faint">{tt('from, per adult')}</p>
                         <p className="text-lg font-extrabold tabular-nums text-ink">{npr(t.fromPrice)}</p>
-                        {(t.agencyCommissionFrom ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{npr(t.agencyCommissionFrom!)} commission</p>}
+                        {(t.agencyCommissionFrom ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(t.agencyCommissionFrom!))}</p>}
                       </div>
                     )}
                   </div>
@@ -160,19 +161,19 @@ export function TourBooking() {
       {step === 1 && tour && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-5">
-            <Section title={tour.title} aside={<Btn variant="secondary" size="sm" onClick={() => setStep(0)}>Other tours</Btn>}>
+            <Section title={tour.title} aside={<Btn variant="secondary" size="sm" onClick={() => setStep(0)}>{tt('Other tours')}</Btn>}>
               <p className="text-sm text-ink-soft">
-                {tour.categoryLabel} · {tour.destination} · {tour.durationLabel} · run by {tour.operatorName} · meet at {tour.meetingPoint}
+                {tx('{0} · {1} · {2} · run by {3} · meet at {4}', tour.categoryLabel, tour.destination, tour.durationLabel, tour.operatorName, tour.meetingPoint)}
               </p>
               <p className="mt-2 text-sm text-ink-soft">{tour.summary}</p>
-              {tour.sample && <Note tone="warning">Sample tour: test inventory, not a real trip.</Note>}
-              <p className="mt-3 text-xs text-ink-faint">Included: {tour.inclusions.join(' · ')}</p>
+              {tour.sample && <Note tone="warning">{tt('Sample tour: test inventory, not a real trip.')}</Note>}
+              <p className="mt-3 text-xs text-ink-faint">{tx('Included: {0}', tour.inclusions.join(' · '))}</p>
             </Section>
-            <Section title="Date">
+            <Section title={tt('Date')}>
               {!tour.departureList.length ? (
-                <Note>No departures are open.</Note>
+                <Note>{tt('No departures are open.')}</Note>
               ) : (
-                <ul role="radiogroup" aria-label="Departures" className="grid gap-2 sm:grid-cols-2">
+                <ul role="radiogroup" aria-label={tt('Departures')} className="grid gap-2 sm:grid-cols-2">
                   {tour.departureList.map((d) => (
                     <li key={d.id}>
                       <button
@@ -186,12 +187,12 @@ export function TourBooking() {
                         <span>
                           <span className="block font-bold text-ink">{day(d.date)}</span>
                           <span className="text-xs text-ink-faint">
-                            {d.startTime} · {d.status !== 'OPEN' ? 'Closed' : d.placesLeft === 0 ? 'Full' : `${d.placesLeft} places left`}
+                            {d.startTime} · {d.status !== 'OPEN' ? tt('Closed') : d.placesLeft === 0 ? tt('Full') : tt('{0} places left', d.placesLeft)}
                           </span>
                         </span>
                         <span className="text-right">
                           <span className="block font-bold tabular-nums text-ink">{npr(d.adultPrice)}</span>
-                          {(d.agencyCommissionPerAdult ?? 0) > 0 && <span className="text-xs text-emerald-700">{npr(d.agencyCommissionPerAdult!)} comm.</span>}
+                          {(d.agencyCommissionPerAdult ?? 0) > 0 && <span className="text-xs text-emerald-700">{tx('{0} comm.', npr(d.agencyCommissionPerAdult!))}</span>}
                         </span>
                       </button>
                     </li>
@@ -200,9 +201,9 @@ export function TourBooking() {
               )}
             </Section>
             {dep && (
-              <Section title="Party">
+              <Section title={tt('Party')}>
                 <div className="flex flex-wrap items-end gap-4">
-                  <Field label="Adults" filter>
+                  <Field label={tt('Adults')} filter>
                     {(p) => (
                       <Select {...p} className="w-20" value={party.adults} onChange={(e) => setParty({ ...party, adults: Number(e.target.value), children: Math.min(party.children, max - Number(e.target.value)) })}>
                         {count(max, 1).map((n) => (
@@ -212,7 +213,7 @@ export function TourBooking() {
                     )}
                   </Field>
                   {dep.childPrice !== null && (
-                    <Field label={`Children (under ${TOUR_CHILD_UNDER_AGE})`} filter>
+                    <Field label={tt('Children (under {0})', TOUR_CHILD_UNDER_AGE)} filter>
                       {(p) => (
                         <Select {...p} className="w-20" value={party.children} onChange={(e) => setParty({ ...party, children: Number(e.target.value) })}>
                           {count(max - party.adults, 0).map((n) => (
@@ -224,20 +225,20 @@ export function TourBooking() {
                   )}
                   {tour.guide.available && (
                     <label className="flex items-center gap-2 pb-2.5 text-sm text-ink">
-                      <input type="checkbox" checked={party.guide} onChange={(e) => setParty({ ...party, guide: e.target.checked })} /> Private guide (+{npr(tour.guide.price ?? 0)})
+                      <input type="checkbox" checked={party.guide} onChange={(e) => setParty({ ...party, guide: e.target.checked })} /> {tx('Private guide (+{0})', npr(tour.guide.price ?? 0))}
                     </label>
                   )}
                 </div>
                 {dep.groupMinSize && dep.groupAdultPrice !== null && (
                   <p className="mt-3 text-xs text-ink-faint">
-                    Groups of {dep.groupMinSize} or more pay {npr(dep.groupAdultPrice)} per adult.
+                    {tx('Groups of {0} or more pay {1} per adult.', dep.groupMinSize, npr(dep.groupAdultPrice))}
                   </p>
                 )}
               </Section>
             )}
           </div>
           <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-            <Section title="Price">
+            <Section title={tt('Price')}>
               {!quote ? (
                 <Loading rows={2} />
               ) : (
@@ -257,7 +258,7 @@ export function TourBooking() {
               )}
             </Section>
             <Btn className="h-11 w-full" disabled={!quote} onClick={toTravellers}>
-              Travellers <ArrowRight className="h-4 w-4" aria-hidden />
+              {tt('Travellers')} <ArrowRight className="h-4 w-4" aria-hidden />
             </Btn>
           </aside>
         </div>
@@ -271,15 +272,15 @@ export function TourBooking() {
             setStep(3);
           }}
         >
-          <Section title="Travellers" aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>Date and party</Btn>}>
-            <p className="mb-3 text-sm text-ink-soft">Names as on each traveller’s photo ID: the operator checks them at the meeting point.</p>
+          <Section title={tt('Travellers')} aside={<Btn type="button" variant="secondary" size="sm" onClick={() => setStep(1)}>{tt('Date and party')}</Btn>}>
+            <p className="mb-3 text-sm text-ink-soft">{tt('Names as on each traveller’s photo ID: the operator checks them at the meeting point.')}</p>
             <div className="space-y-3">
               {travellers.map((t, i) => {
                 const upd = (v: Partial<Traveller>) => setTravellers((list) => list.map((x, j) => (j === i ? { ...x, ...v } : x)));
                 return (
                   <div key={i} className="grid gap-3 sm:grid-cols-[5rem_7rem_1fr_1fr_5rem] sm:items-end">
-                    <span className="pb-2.5 text-sm font-bold text-ink">{t.type === 'ADULT' ? 'Adult' : 'Child'}</span>
-                    <Field label="Title" filter>
+                    <span className="pb-2.5 text-sm font-bold text-ink">{t.type === 'ADULT' ? tt('Adult') : tt('Child')}</span>
+                    <Field label={tt('Title')} filter>
                       {(p) => (
                         <Select {...p} value={t.title} onChange={(e) => upd({ title: e.target.value })}>
                           {TITLES[t.type].map((x) => (
@@ -288,14 +289,14 @@ export function TourBooking() {
                         </Select>
                       )}
                     </Field>
-                    <Field label="First name" required error={issues[`travellers.${i}.firstName`]}>
+                    <Field label={tt('First name')} required error={issues[`travellers.${i}.firstName`]}>
                       {(p) => <Input {...p} autoComplete="off" required value={t.firstName} onChange={(e) => upd({ firstName: e.target.value })} />}
                     </Field>
-                    <Field label="Last name" required error={issues[`travellers.${i}.lastName`]}>
+                    <Field label={tt('Last name')} required error={issues[`travellers.${i}.lastName`]}>
                       {(p) => <Input {...p} autoComplete="off" required value={t.lastName} onChange={(e) => upd({ lastName: e.target.value })} />}
                     </Field>
                     {t.type === 'CHILD' ? (
-                      <Field label="Age" required error={issues[`travellers.${i}.age`]}>
+                      <Field label={tt('Age')} required error={issues[`travellers.${i}.age`]}>
                         {(p) => <Input {...p} inputMode="numeric" maxLength={2} required value={t.age} onChange={(e) => upd({ age: e.target.value.replace(/\D/g, '') })} />}
                       </Field>
                     ) : (
@@ -306,12 +307,12 @@ export function TourBooking() {
               })}
             </div>
           </Section>
-          <Section title="Your customer" aside={<span className="text-xs text-ink-faint">The voucher goes to the customer’s email</span>}>
+          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('The voucher goes to the customer’s email')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex justify-end">
             <Btn type="submit">
-              Review <ArrowRight className="h-4 w-4" aria-hidden />
+              {tt('Review')} <ArrowRight className="h-4 w-4" aria-hidden />
             </Btn>
           </div>
         </form>
@@ -320,17 +321,16 @@ export function TourBooking() {
       {step === 3 && tour && dep && quote && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-5">
-            <Section title="Tour" aside={<Btn variant="ghost" size="sm" onClick={() => setStep(2)}>Edit</Btn>}>
+            <Section title={tt('Tour')} aside={<Btn variant="ghost" size="sm" onClick={() => setStep(2)}>{tt('Edit')}</Btn>}>
               <p className="text-sm font-semibold text-ink">{tour.title}</p>
               <p className="text-sm text-ink-soft">
-                {day(dep.date)} at {dep.startTime} · {tour.durationLabel} · meet at {tour.meetingPoint}
-                {party.guide ? ' · private guide' : ''}
+                {tx('{0} at {1} · {2} · meet at {3}{4}', day(dep.date), dep.startTime, tour.durationLabel, tour.meetingPoint, party.guide ? tt(' · private guide') : '')}
               </p>
               <ul className="mt-2 text-sm text-ink-soft">
                 {travellers.map((t, i) => (
                   <li key={i}>
                     {t.title} {t.firstName} {t.lastName}
-                    {t.type === 'CHILD' ? ` (child, ${t.age})` : ''}
+                    {t.type === 'CHILD' ? tt(' (child, {0})', t.age) : ''}
                   </li>
                 ))}
               </ul>
@@ -338,21 +338,21 @@ export function TourBooking() {
                 {contact.name} · {contact.email} · {contact.phone}
               </p>
             </Section>
-            <Section title="Cancellation">
+            <Section title={tt('Cancellation')}>
               <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
                 {tour.cancellation.summary.map((l) => (
                   <li key={l}>{l}</li>
                 ))}
               </ul>
             </Section>
-            <Note tone="info">The places are held while you pay from your wallet, then confirmed straight after.</Note>
+            <Note tone="info">{tt('The places are held while you pay from your wallet, then confirmed straight after.')}</Note>
           </div>
           <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-            <Section title="Price">
+            <Section title={tt('Price')}>
               <MoneyBreakdown money={quoteMoney(quote)} />
             </Section>
             <Btn className="h-11 w-full" loading={busy} onClick={() => void book()}>
-              Hold places and continue to payment
+              {tt('Hold places and continue to payment')}
             </Btn>
           </aside>
         </div>

@@ -20,6 +20,7 @@ import { listBusCities } from '../buses/bus.service';
 import { assertCanEdit, hasArea, hasCap, type CmsActor } from './cms-auth';
 import { entryMetaSchema, pageSlugSchema, slugSchema, TYPE_SCHEMAS } from './cms-schemas';
 import { bustCmsCache } from './cms-cache';
+import { cleanTranslations } from './cms-translations';
 import { assertCouponApprover, assertCouponPublishable, assertPromotionClaims, checkCouponEntry, syncCouponEntry } from './cms-coupons';
 import { assertCampaignEditable, assertCampaignSendable, cancelCampaign, queueCampaign } from '../marketing/campaigns.service';
 
@@ -144,7 +145,7 @@ async function assertPublishable(ctx: AppContext, e: EntryRow) {
 }
 
 async function addVersion(tx: Tx, e: EntryRow, action: Action, actorId: string | null, note?: string | null) {
-  await tx.insert(schema.cmsEntryVersions).values({ entryId: e.id, version: e.version, action, status: e.status, title: e.title, slug: e.slug, data: e.data, note: note ?? null, actorId });
+  await tx.insert(schema.cmsEntryVersions).values({ entryId: e.id, version: e.version, action, status: e.status, title: e.title, slug: e.slug, data: e.data, translations: e.translations, note: note ?? null, actorId });
 }
 
 export async function getEntry(id: string): Promise<EntryRow> {
@@ -190,6 +191,8 @@ export function toAdminEntry(e: EntryRow, users?: Map<string, string>) {
     data: e.data,
     publishedData: e.publishedData,
     publishedTitle: e.publishedTitle,
+    translations: e.translations,
+    publishedTranslations: e.publishedTranslations,
     publishedSlug: e.publishedSlug,
     publishedAt: e.publishedAt,
     scheduledAt: e.scheduledAt,
@@ -208,7 +211,9 @@ export function toAdminEntry(e: EntryRow, users?: Map<string, string>) {
     createdAt: e.createdAt,
     updatedAt: e.updatedAt,
     liveState: liveState(e),
-    hasUnpublishedChanges: !!e.publishedData && (JSON.stringify(e.publishedData) !== JSON.stringify(e.data) || e.publishedTitle !== e.title || e.publishedSlug !== e.slug),
+    hasUnpublishedChanges:
+      !!e.publishedData &&
+      (JSON.stringify(e.publishedData) !== JSON.stringify(e.data) || e.publishedTitle !== e.title || e.publishedSlug !== e.slug || JSON.stringify(e.publishedTranslations ?? {}) !== JSON.stringify(e.translations ?? {})),
   };
 }
 
@@ -301,6 +306,8 @@ export async function updateEntry(req: Request, id: string, body: Record<string,
     await validateAirports(req.ctx, type, data);
     await validateTypeRules(type, data, e.id);
   }
+  // 7.1: translations are checked against the English being saved and cleaned the same way.
+  const translations = body.translations !== undefined ? cleanTranslations(body.translations, data, (d) => validateData(type, d)) : e.translations;
   const title = meta.title ?? e.title;
   const slug = meta.slug !== undefined || meta.title !== undefined ? await validateSlug(type, meta.slug ?? e.slug, title, e.id) : e.slug;
   const startsAt = meta.startsAt !== undefined ? (meta.startsAt ? new Date(meta.startsAt) : null) : e.startsAt;
@@ -308,7 +315,7 @@ export async function updateEntry(req: Request, id: string, body: Record<string,
   checkWindow(startsAt?.toISOString(), endsAt?.toISOString());
   if (meta.assignedTo !== undefined && meta.assignedTo !== e.assignedTo && !hasCap(actor, 'approve') && actor.policy.ownOnly) throw new AppError('FORBIDDEN', 'Only reviewers can reassign content');
 
-  const contentChanged = JSON.stringify(data) !== JSON.stringify(e.data) || title !== e.title || slug !== e.slug;
+  const contentChanged = JSON.stringify(data) !== JSON.stringify(e.data) || title !== e.title || slug !== e.slug || JSON.stringify(translations) !== JSON.stringify(e.translations);
   let status = e.status as CmsStatus;
   let scheduledAt = e.scheduledAt;
   if (contentChanged && status !== 'DRAFT') {
@@ -322,6 +329,7 @@ export async function updateEntry(req: Request, id: string, body: Record<string,
         title,
         slug,
         data,
+        translations,
         status,
         scheduledAt,
         startsAt,
@@ -418,7 +426,7 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
         set = { status: 'SCHEDULED', scheduledAt: at, data };
         versionAction = 'SCHEDULE';
       } else {
-        set = { status: 'PUBLISHED', data, publishedData: data, publishedTitle: e.title, publishedSlug: e.slug, publishedAt: now, publishedBy: actor.sub, scheduledAt: null, reviewNote: null };
+        set = { status: 'PUBLISHED', data, publishedData: data, publishedTitle: e.title, publishedSlug: e.slug, publishedTranslations: e.translations, publishedAt: now, publishedBy: actor.sub, scheduledAt: null, reviewNote: null };
         versionAction = 'PUBLISH';
       }
       break;
@@ -427,13 +435,13 @@ export async function transitionEntry(req: Request, id: string, action: Transiti
       if (!hasCap(actor, 'publish')) throw new AppError('FORBIDDEN', 'You do not have permission to unpublish content');
       if (!e.publishedData && status !== 'SCHEDULED') throw new AppError('INVALID_STATE_TRANSITION', 'This content is not live');
       if (CMS_SINGLETONS.includes(e.type as CmsType)) throw new AppError('INVALID_STATE_TRANSITION', 'The homepage layout, navigation and footer are always live — edit and republish instead');
-      set = { status: status === 'SCHEDULED' ? 'APPROVED' : 'DRAFT', publishedData: null, publishedTitle: null, publishedSlug: null, publishedAt: null, scheduledAt: null };
+      set = { status: status === 'SCHEDULED' ? 'APPROVED' : 'DRAFT', publishedData: null, publishedTitle: null, publishedSlug: null, publishedTranslations: null, publishedAt: null, scheduledAt: null };
       versionAction = 'UNPUBLISH';
       break;
     case 'archive':
       if (CMS_SINGLETONS.includes(e.type as CmsType)) throw new AppError('INVALID_STATE_TRANSITION', 'This item cannot be archived');
       if (e.publishedData || status === 'SCHEDULED' ? !hasCap(actor, 'publish') : !canEditSafe(actor, e)) throw new AppError('FORBIDDEN', 'You do not have permission to archive this content');
-      set = { status: 'ARCHIVED', publishedData: null, publishedTitle: null, publishedSlug: null, publishedAt: null, scheduledAt: null };
+      set = { status: 'ARCHIVED', publishedData: null, publishedTitle: null, publishedSlug: null, publishedTranslations: null, publishedAt: null, scheduledAt: null };
       versionAction = 'ARCHIVE';
       break;
   }
@@ -476,6 +484,7 @@ export async function restoreEntry(req: Request, id: string, versionId?: string)
   let title = e.title;
   let slug = e.slug;
   let data = e.data;
+  let translations = e.translations;
   if (versionId) {
     const [v] = await db()
       .select()
@@ -486,11 +495,12 @@ export async function restoreEntry(req: Request, id: string, versionId?: string)
     data = validateData(e.type as CmsType, v.data);
     await validateTypeRules(e.type as CmsType, data as Record<string, any>, e.id);
     slug = await validateSlug(e.type as CmsType, v.slug, v.title, e.id);
+    translations = cleanTranslations(v.translations ?? {}, data as Record<string, unknown>, (d) => validateData(e.type as CmsType, d));
   } else if (e.status !== 'ARCHIVED') throw new AppError('INVALID_STATE_TRANSITION', 'Only archived content can be restored');
   const updated = await db().transaction(async (tx) => {
     const [row] = await tx
       .update(schema.cmsEntries)
-      .set({ title, slug, data, status: 'DRAFT', scheduledAt: null, updatedBy: actor.sub, updatedAt: new Date(), version: e.version + 1 })
+      .set({ title, slug, data, translations, status: 'DRAFT', scheduledAt: null, updatedBy: actor.sub, updatedAt: new Date(), version: e.version + 1 })
       .where(and(eq(schema.cmsEntries.id, id), eq(schema.cmsEntries.version, e.version)))
       .returning();
     if (!row) throw new AppError('CONFLICT', 'This content changed while you were working. Reload and try again.');
@@ -510,7 +520,7 @@ export async function softDeleteEntry(req: Request, id: string) {
   await db().transaction(async (tx) => {
     const [row] = await tx
       .update(schema.cmsEntries)
-      .set({ deletedAt: new Date(), publishedData: null, publishedSlug: null, publishedTitle: null, scheduledAt: null, updatedBy: actor.sub, updatedAt: new Date() })
+      .set({ deletedAt: new Date(), publishedData: null, publishedSlug: null, publishedTitle: null, publishedTranslations: null, scheduledAt: null, updatedBy: actor.sub, updatedAt: new Date() })
       .where(eq(schema.cmsEntries.id, id))
       .returning();
     if (row.type === 'coupon') await syncCouponEntry(tx, row, actor.sub);
@@ -540,7 +550,7 @@ export async function promoteScheduled(now = new Date()): Promise<number> {
     const ok = await db().transaction(async (tx) => {
       const [row] = await tx
         .update(schema.cmsEntries)
-        .set({ status: 'PUBLISHED', publishedData: e.data, publishedTitle: e.title, publishedSlug: e.slug, publishedAt: e.scheduledAt ?? now, publishedBy: e.updatedBy, scheduledAt: null, version: e.version + 1, updatedAt: now })
+        .set({ status: 'PUBLISHED', publishedData: e.data, publishedTitle: e.title, publishedSlug: e.slug, publishedTranslations: e.translations, publishedAt: e.scheduledAt ?? now, publishedBy: e.updatedBy, scheduledAt: null, version: e.version + 1, updatedAt: now })
         .where(and(eq(schema.cmsEntries.id, e.id), eq(schema.cmsEntries.status, 'SCHEDULED'), eq(schema.cmsEntries.version, e.version)))
         .returning();
       if (row) await addVersion(tx, row, 'PUBLISH', null, 'Published on schedule');

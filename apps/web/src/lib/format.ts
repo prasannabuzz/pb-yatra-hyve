@@ -1,7 +1,8 @@
-export const npr = (n: number) => `NPR ${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+import { dateLocale } from './i18n';export const npr = (n: number) => `NPR ${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 export function fmtDate(d: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
-  return new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', opts);
+  return new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale(), opts);
 }
 
 export function fmtDuration(min: number | null) {

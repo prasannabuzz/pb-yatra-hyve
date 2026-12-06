@@ -1,0 +1,43 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { NextFunction, Request, Response } from 'express';
+import { DEFAULT_LOCALE, isLocale, type Locale } from '@yatrahyve/shared';
+import { env } from '../config/env';
+
+/**
+ * Languages (7.1): the language of a request. The consumer site and the Business portal send the language the
+ * page is in (`X-YatraHyve-Lang`); anything else (Operations, the CMS, gateways) is English, whatever the
+ * browser prefers: Operations stays in English. Bookings remember it, and their emails and texts are written in it.
+ */
+export const LOCALE_HEADER = 'X-YatraHyve-Lang';
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    locale: Locale;
+  }
+}
+
+const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean }>();
+
+export function requestLocale(req: Request, _res: Response, next: NextFunction) {
+  const sent = req.get(LOCALE_HEADER)?.trim().toLowerCase();
+  const chosen = isLocale(sent);
+  req.locale = chosen ? sent : DEFAULT_LOCALE;
+  store.run({ locale: req.locale, chosen }, next);
+}
+
+/** The language of the request being served (jobs and scripts get English). */
+export const currentLocale = (): Locale => store.getStore()?.locale ?? 'en';
+/** The language a site page asked for, or null (Operations, gateways, jobs: they don't choose one). */
+export const chosenLocale = (): Locale | null => (store.getStore()?.chosen ? store.getStore()!.locale : null);
+
+/**
+ * The languages the consumer site offers (`SITE_LANGUAGES`, e.g. `en,ne`): its hreflang links and sitemap list
+ * these. English is always one. Unset: English only in production (until a reviewed catalogue is ready), every
+ * supported language elsewhere.
+ */
+export function siteLanguages(): Locale[] {
+  const e = env();
+  const raw = e.SITE_LANGUAGES ?? (e.NODE_ENV === 'production' ? DEFAULT_LOCALE : 'en,ne');
+  const list = raw.split(',').map((x) => x.trim().toLowerCase()).filter(isLocale);
+  return [DEFAULT_LOCALE, ...new Set(list.filter((l) => l !== DEFAULT_LOCALE))];
+}

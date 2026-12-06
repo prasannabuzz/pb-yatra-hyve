@@ -1,5 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { NOTIFICATION_EVENT_INFO, type NotificationChannel, type NotificationEvent } from '@yatrahyve/shared';
+import { NOTIFICATION_EVENT_INFO, isLocale, pathInLocale, type NotificationChannel, type NotificationEvent } from '@yatrahyve/shared';
+import { env } from '../../config/env';
 import type { AppContext } from '../../context';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { logger } from '../../core/logger';
@@ -7,8 +8,10 @@ import { AppError } from '../../core/errors';
 import { maskValue } from '../../core/mask';
 import { senderFor, type OutgoingMessage } from '../../integrations/notifications/channels';
 import { enqueueJob, kickJobs, registerJobHandler } from '../jobs/jobs.service';
-import { DEFAULT_TEMPLATES, render } from './templates';
+import { DEFAULT_TEMPLATES, nepaliTemplate, render } from './templates';
 
+import { chosenLocale } from '../../core/locale';
+import { st } from '../../core/i18n';
 /**
  * Centralised notifications (milestone 1.6).
  *
@@ -23,21 +26,48 @@ import { DEFAULT_TEMPLATES, render } from './templates';
 export async function syncNotificationTemplates(d: Db = db()) {
   let created = 0;
   for (const t of DEFAULT_TEMPLATES) {
-    const r = await d
-      .insert(schema.notificationTemplates)
-      .values({ event: t.event, channel: t.channel, locale: 'en', subject: t.subject ?? null, body: t.body, enabled: t.enabled ?? true })
-      .onConflictDoNothing()
-      .returning({ id: schema.notificationTemplates.id });
+    // 7.1: each default also in Nepali. Whether a message is sent at all is the English template's switch.
+    const ne = nepaliTemplate(t);
+    const rows = [
+      { event: t.event, channel: t.channel, locale: 'en', subject: t.subject ?? null, body: t.body, enabled: t.enabled ?? true },
+      ...(ne ? [{ event: t.event, channel: t.channel, locale: 'ne', subject: ne.subject ?? null, body: ne.body, enabled: true }] : []),
+    ];
+    const r = await d.insert(schema.notificationTemplates).values(rows).onConflictDoNothing().returning({ id: schema.notificationTemplates.id });
     created += r.length;
   }
   return created;
+}
+
+/**
+ * A variable whose text is written in code (a wallet movement, an alert) rather than taken from data: it is
+ * translated into the message's language when the message is delivered (7.1).
+ */
+export interface Translatable {
+  $t: string;
+  args?: (string | number)[];
+}
+export const translatable = (msg: string, ...args: (string | number)[]): Translatable => ({ $t: msg, ...(args.length ? { args } : {}) });
+const isTranslatable = (v: unknown): v is Translatable => !!v && typeof v === 'object' && typeof (v as Translatable).$t === 'string';
+/** A link to a customer-site page, made at delivery in the message's language (`/ne/support/…` for Nepali). */
+export interface SiteLink {
+  $site: string;
+}
+export const siteLink = (path: string): SiteLink => ({ $site: path });
+const isSiteLink = (v: unknown): v is SiteLink => !!v && typeof v === 'object' && typeof (v as SiteLink).$site === 'string';
+/** The variables with their translatable values and site links in a language. */
+export function localiseVars(vars: Record<string, unknown>, locale: string): Record<string, unknown> {
+  const web = env().PUBLIC_WEB_URL.replace(/\/$/, '');
+  const lang = isLocale(locale) ? locale : 'en';
+  return Object.fromEntries(
+    Object.entries(vars).map(([k, v]) => [k, isTranslatable(v) ? st(locale, v.$t, ...(v.args ?? [])) : isSiteLink(v) ? `${web}${pathInLocale(v.$site, lang)}` : v]),
+  );
 }
 
 export interface NotifyInput {
   event: NotificationEvent;
   /** Where to send, per channel kind. Channels without a recipient are skipped. */
   to: { email?: string | null; phone?: string | null };
-  vars: Record<string, string | number | null | undefined>;
+  vars: Record<string, string | number | null | undefined | Translatable | SiteLink>;
   /** Unique for this logical message, e.g. `booking:<id>:ticket`. One message per channel is derived from it. */
   dedupeKey: string;
   bookingId?: string | null;
@@ -51,6 +81,37 @@ export interface NotifyInput {
 const recipientFor = (channel: NotificationChannel, to: NotifyInput['to']) => (channel === 'EMAIL' ? to.email : to.phone)?.trim() || null;
 
 /**
+ * 7.1: the language of a message: the one asked for; else the language of the site page that caused it; else the
+ * booking's; else the customer's; else English. Staff actions and jobs (no page language) follow the booking or the customer.
+ */
+async function messageLocale(tx: Tx | Db, input: NotifyInput): Promise<string> {
+  if (input.locale) return input.locale;
+  const chosen = chosenLocale();
+  if (chosen) return chosen;
+  if (input.bookingId) {
+    const [b] = await tx.select({ locale: schema.bookings.locale }).from(schema.bookings).where(eq(schema.bookings.id, input.bookingId));
+    if (b) return b.locale;
+  }
+  if (input.userId) {
+    const [u] = await tx.select({ language: schema.users.language }).from(schema.users).where(eq(schema.users.id, input.userId));
+    if (u) return u.language;
+  }
+  if (input.agencyId) {
+    // Agency emails: the language of the user the email goes to, else of the agency's first user (its owner).
+    const users = await tx
+      .select({ email: schema.agencyUsers.email, language: schema.agencyUsers.language })
+      .from(schema.agencyUsers)
+      .where(eq(schema.agencyUsers.agencyId, input.agencyId))
+      .orderBy(schema.agencyUsers.createdAt)
+      .limit(50);
+    const email = input.to.email?.trim().toLowerCase();
+    const u = users.find((x) => x.email === email) ?? users[0];
+    if (u) return u.language;
+  }
+  return 'en';
+}
+
+/**
  * Record the message(s) for an event. Call inside the business transaction. Returns the outbox ids created
  * (none when no template is enabled, or this dedupe key was used before).
  */
@@ -60,6 +121,7 @@ export async function notify(tx: Tx | Db, input: NotifyInput): Promise<string[]>
     .from(schema.notificationTemplates)
     .where(and(eq(schema.notificationTemplates.event, input.event), eq(schema.notificationTemplates.locale, 'en'), eq(schema.notificationTemplates.enabled, true)));
   const sensitive = !!NOTIFICATION_EVENT_INFO[input.event].sensitive;
+  const locale = await messageLocale(tx, input);
   const ids: string[] = [];
   for (const { channel } of templates) {
     const recipient = recipientFor(channel as NotificationChannel, input.to);
@@ -69,7 +131,7 @@ export async function notify(tx: Tx | Db, input: NotifyInput): Promise<string[]>
       .values({
         event: input.event,
         channel,
-        locale: input.locale ?? 'en',
+        locale,
         recipient: recipient.slice(0, 254),
         payload: input.vars,
         sensitive,
@@ -138,8 +200,11 @@ export async function deliverOutbox(ctx: AppContext, outboxId: string, attempt =
     .select()
     .from(schema.notificationTemplates)
     .where(and(eq(schema.notificationTemplates.event, o.event), eq(schema.notificationTemplates.channel, o.channel), inArray(schema.notificationTemplates.locale, [o.locale, 'en'])));
-  const t = candidates.find((c) => c.locale === o.locale) ?? candidates[0];
-  if (!t || !t.enabled) {
+  // 7.1: the English template switches the message on or off for every language. A translation that is
+  // switched off (not yet reviewed, say) is skipped and the English one is sent instead.
+  const english = candidates.find((c) => c.locale === 'en');
+  const t = (o.locale !== 'en' && candidates.find((c) => c.locale === o.locale && c.enabled)) || english;
+  if (!t || !english?.enabled) {
     await finish(o, { status: 'SKIPPED', lastError: 'Template is switched off' });
     return { status: 'SKIPPED' };
   }
@@ -149,7 +214,7 @@ export async function deliverOutbox(ctx: AppContext, outboxId: string, attempt =
     await finish(o, { status: 'SKIPPED', lastError: skip });
     return { status: 'SKIPPED' };
   }
-  const msg = render(t, o.payload as Record<string, unknown>);
+  const msg = render(t, localiseVars(o.payload as Record<string, unknown>, t.locale), t.locale);
   const send = senderFor(ctx, o.channel as NotificationChannel);
   if (!send) {
     // Not a failure to retry: there is nothing to deliver through. Visible in Operations as SKIPPED.
