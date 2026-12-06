@@ -1,4 +1,5 @@
 import { AppError } from '../../core/errors';
+import { requestApiClient } from '../../core/locale';
 import type { SupplierAdapter } from './types';
 
 /**
@@ -43,13 +44,20 @@ export class SupplierRegistry<T extends SupplierAdapter> {
     return this.pauses.get(code)?.has(`${origin.toUpperCase()}-${destination.toUpperCase()}`) ?? false;
   }
 
+  /** A sandbox API key (7.3) only reaches test suppliers: test inventory or a supplier's own sandbox. */
+  protected hiddenFromSandbox(p: T): boolean {
+    return !!requestApiClient()?.sandbox && p.mode() === 'production';
+  }
+
   isEnabled(code: string): boolean {
-    return this.providers.has(code) && !this.disabled.has(code);
+    const p = this.providers.get(code);
+    return !!p && !this.disabled.has(code) && !this.hiddenFromSandbox(p);
   }
 
   get(code: string): T {
     const p = this.providers.get(code);
     if (!p) throw new AppError('PROVIDER_NOT_CONFIGURED', `${this.label} ${code} is not registered`);
+    if (this.hiddenFromSandbox(p)) throw new AppError('SANDBOX_LIVE_SUPPLIER', 'A sandbox key can only use test suppliers');
     return p;
   }
 
@@ -59,6 +67,6 @@ export class SupplierRegistry<T extends SupplierAdapter> {
 
   /** Suppliers open for new searches and bookings. */
   configured(): T[] {
-    return this.all().filter((p) => p.isConfigured() && !this.disabled.has(p.code));
+    return this.all().filter((p) => p.isConfigured() && !this.disabled.has(p.code) && !this.hiddenFromSandbox(p));
   }
 }

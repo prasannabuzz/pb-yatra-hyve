@@ -27,6 +27,7 @@ import { SystemPage } from './pages/Other';
 import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './pages/FinanceOps';
 import { ProductsPage } from './pages/Products';
 import { MarketsPage } from './pages/Markets';
+import { ApiClientsPage } from './pages/ApiClients';
 import { EsimPage } from './pages/Esim';
 import { TourPackagePage, ToursPage } from './pages/Tours';
 import { RentalsPage } from './pages/Rentals';
@@ -140,6 +141,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/customers/:id" element={<CustomerDetailPage />} />
           <Route path="/agencies" element={<AgenciesPage />} />
           <Route path="/agencies/:id" element={<AgencyDetailPage />} />
+          <Route path="/api-clients" element={<ApiClientsPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/coupons" element={<CouponsPage />} />

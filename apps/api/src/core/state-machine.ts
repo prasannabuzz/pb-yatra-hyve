@@ -4,6 +4,7 @@ import { schema, type Tx } from '../db/client';
 import { AppError } from './errors';
 import { notifyBookingStatus } from '../modules/notifications/booking-events';
 import { couponOnTransition } from '../modules/pricing/coupons.service';
+import { webhookOnTransition } from '../modules/public-api/webhooks.service';
 
 export interface Actor {
   /** 'admin' is any staff member (kept for history compatibility); 'agency' is an agency user. */
@@ -59,6 +60,8 @@ export async function transition(
   await couponOnTransition(tx, bookingId, to);
   // Customer messages (booking confirmed, paid, ticketed, cancelled) go in the same transaction.
   await notifyBookingStatus(tx, bookingId, cur, to);
+  // Booking events for the API client that made it (7.3), queued with the change.
+  await webhookOnTransition(tx, bookingId, cur, to);
   return { from: cur };
 }
 

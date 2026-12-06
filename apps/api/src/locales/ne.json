@@ -226,5 +226,16 @@
   "paid": "भुक्तानी गरियो",
   "vehicle {0}": "गाडी {0}",
   "{0} {1} (Nepal time)": "{0} {1} (नेपाली समय)",
-  "{0}, vehicle {1}": "{0}, गाडी {1}"
+  "{0}, vehicle {1}": "{0}, गाडी {1}",
+  "API client not found": "API क्लाइन्ट भेटिएन",
+  "This API client has been revoked": "यो API क्लाइन्ट रद्द गरिएको छ",
+  "Key not found": "की भेटिएन",
+  "Webhook not found": "वेबहुक भेटिएन",
+  "Switch the webhook on first": "पहिले वेबहुक खोल्नुहोस्",
+  "Delivery not found": "पठाइ भेटिएन",
+  "This delivery is still being tried": "यो पठाइ अझै प्रयास भइरहेको छ",
+  "Enter a full web address, like https://example.com/yatrahyve/webhooks": "पूरा वेब ठेगाना लेख्नुहोस्, जस्तै https://example.com/yatrahyve/webhooks",
+  "The webhook address must start with https://": "वेबहुक ठेगाना https:// बाट सुरु हुनुपर्छ",
+  "The webhook address can’t contain a user name or password": "वेबहुक ठेगानामा प्रयोगकर्ता नाम वा पासवर्ड राख्न मिल्दैन",
+  "The webhook address must be reachable on the internet": "वेबहुक ठेगाना इन्टरनेटबाट पुग्न सकिने हुनुपर्छ"
 }

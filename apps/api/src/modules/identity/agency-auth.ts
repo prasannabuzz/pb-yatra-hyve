@@ -115,6 +115,18 @@ function guard(approvedOnly: boolean, perms: Permission[]) {
   };
 }
 
+/**
+ * The agency user an API client acts as (7.3), checked like a session: the user and the agency must still be
+ * allowed to do business, and the agency must be approved.
+ */
+export async function agencyActorFor(userId: string): Promise<AgencyActor> {
+  const l = await load(userId);
+  if (!l) throw new AppError('UNAUTHORIZED', 'This API client’s user no longer exists. Create a new client.');
+  assertSession(l);
+  if (l.actor.agency.status !== 'APPROVED') throw new AppError('FORBIDDEN', 'Your agency is not approved yet.');
+  return l.actor;
+}
+
 /** Business features: the agency must be APPROVED. */
 export const requireAgency = (...perms: Permission[]) => guard(true, perms);
 /** Any signed-in agency user, approved or still applying (their application, their session). */

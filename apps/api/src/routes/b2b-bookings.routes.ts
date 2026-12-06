@@ -1,6 +1,7 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { B2B_BOOKING_FILTER_STAGES, MAX_ESIMS_PER_BOOKING, PRODUCT_TYPES } from '@yatrahyve/shared';
+import { B2B_BOOKING_FILTER_STAGES, MAX_ESIMS_PER_BOOKING, PRODUCT_TYPES, type Permission } from '@yatrahyve/shared';
+import { requestApiClient } from '../core/locale';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
@@ -97,6 +98,9 @@ async function bookingCustomer(req: Request, body: { customerId?: string | null;
   return resolveBookingCustomer(req.agencyUser!.agency.id, req.agencyUser!.id, body);
 }
 
+/** The request bodies, for the public API's OpenAPI document (7.3). */
+export const BOOKING_BODIES = { flightBooking, busBooking, esimBooking, intlBooking, hotelBooking, tourBooking, insuranceBooking, rentalBooking };
+
 /** Bus passengers give an age, not a date of birth. */
 const busPassengers = (ps: { title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; nationality: string }[]) =>
   ps.map(({ title, firstName, lastName, gender, nationality }) => ({ title, firstName, lastName, gender, nationality }));
@@ -115,16 +119,41 @@ const listQuery = z.object({
 /** Nepal-time calendar day → the UTC instant it starts. */
 const nepalDayStart = (d: string) => new Date(new Date(`${d}T00:00:00Z`).getTime() - 5.75 * 3600_000);
 
-export function b2bBookingRoutes(): Router {
+/** What a route needs: the portal checks the user's permission, the public API (7.3) its client's scope as well. */
+export type BookingNeed = 'catalog' | 'search' | 'book' | 'pay' | 'read' | 'cancel';
+export const NEED_PERMISSION: Record<BookingNeed, Permission | null> = {
+  catalog: null,
+  search: 'b2b.booking.create',
+  book: 'b2b.booking.create',
+  pay: 'b2b.booking.create',
+  read: 'b2b.booking.view',
+  cancel: 'b2b.booking.cancel',
+};
+
+export interface BookingRouteOptions {
+  guard: (need: BookingNeed) => RequestHandler;
+  searchLimiter: RequestHandler;
+  bookingLimiter: RequestHandler;
+}
+
+const portalOptions = (): BookingRouteOptions => ({
+  guard: (need) => (NEED_PERMISSION[need] ? requireAgency(NEED_PERMISSION[need]) : requireAgency()),
+  searchLimiter: limiter(60_000, 30),
+  bookingLimiter: limiter(60_000, 20),
+});
+
+/**
+ * The booking engine's routes. The Business portal mounts them under /api/b2b (signed-in agency users); the
+ * public API mounts the same routes under /api/v1 with an API key (7.3), so both channels share one contract.
+ */
+export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): Router {
   const r = Router();
-  const searchLimiter = limiter(60_000, 30);
-  const bookingLimiter = limiter(60_000, 20);
-  const book = requireAgency('b2b.booking.create');
-  const view = requireAgency('b2b.booking.view');
+  const { searchLimiter, bookingLimiter } = opts;
+  const g = opts.guard;
 
   r.get(
     '/catalog',
-    requireAgency(),
+    g('catalog'),
     asyncHandler(async (req, res) => {
       res.json({ products: await catalog(req.ctx, 'B2B') });
     }),
@@ -133,7 +162,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- flights
   r.get(
     '/airports',
-    book,
+    g('search'),
     asyncHandler(async (req, res) => {
       const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 40) : undefined;
       res.json({ airports: await listAirports(req.ctx, q) });
@@ -141,7 +170,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/flights/search',
-    book,
+    g('search'),
     requireOffering('FLIGHT_DOMESTIC', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -152,7 +181,7 @@ export function b2bBookingRoutes(): Router {
   /** The agency's price for a chosen flight (or pair): total, commission and net, from the same rules booking uses. */
   r.post(
     '/flights/quote',
-    book,
+    g('search'),
     requireOffering('FLIGHT_DOMESTIC', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -163,7 +192,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/flights/bookings',
-    book,
+    g('book'),
     requireOffering('FLIGHT_DOMESTIC', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -193,14 +222,14 @@ export function b2bBookingRoutes(): Router {
   // ---------------- buses
   r.get(
     '/bus/cities',
-    book,
+    g('search'),
     asyncHandler(async (req, res) => {
       res.json({ cities: await listBusCities(req.ctx) });
     }),
   );
   r.get(
     '/bus/search',
-    book,
+    g('search'),
     requireOffering('BUS', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -209,7 +238,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/bus/trips/:tripId/seats',
-    book,
+    g('search'),
     searchLimiter,
     asyncHandler(async (req, res) => {
       res.json(await getSeatLayout(req.ctx, String(req.params.tripId), owner(req)));
@@ -217,7 +246,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/bus/quote',
-    book,
+    g('search'),
     requireOffering('BUS', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -228,7 +257,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/bus/bookings',
-    book,
+    g('book'),
     requireOffering('BUS', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -245,7 +274,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- eSIM (6.2)
   r.get(
     '/esim/destinations',
-    book,
+    g('search'),
     requireOffering('ESIM', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -254,7 +283,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/esim/packages',
-    book,
+    g('search'),
     requireOffering('ESIM', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -263,7 +292,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/esim/packages/:id',
-    book,
+    g('search'),
     requireOffering('ESIM', 'B2B'),
     asyncHandler(async (req, res) => {
       res.json({ package: await getEsimPackage(req.ctx, String(req.params.id), sale(req)) });
@@ -271,7 +300,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/esim/quote',
-    book,
+    g('search'),
     requireOffering('ESIM', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -282,7 +311,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/esim/bookings',
-    book,
+    g('book'),
     requireOffering('ESIM', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -299,7 +328,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- international flights (6.3)
   r.get(
     '/intl-flights/places',
-    book,
+    g('search'),
     requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
     asyncHandler(async (req, res) => {
       res.json({ airports: await intlPlaces(req.ctx) });
@@ -307,7 +336,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/intl-flights/search',
-    book,
+    g('search'),
     requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -317,7 +346,7 @@ export function b2bBookingRoutes(): Router {
   /** The price check before booking; the offer comes back with the agency's commission and markup. */
   r.post(
     '/intl-flights/offers/:id/price',
-    book,
+    g('search'),
     requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -326,7 +355,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/intl-flights/bookings',
-    book,
+    g('book'),
     requireOffering('FLIGHT_INTERNATIONAL', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -355,7 +384,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- hotels (6.4)
   r.get(
     '/hotels/destinations',
-    book,
+    g('search'),
     requireOffering('HOTEL', 'B2B'),
     asyncHandler(async (req, res) => {
       res.json({ destinations: await hotelDestinations(req.ctx) });
@@ -363,7 +392,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/hotels/search',
-    book,
+    g('search'),
     requireOffering('HOTEL', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -372,7 +401,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/hotels/:hotelId/rates',
-    book,
+    g('search'),
     requireOffering('HOTEL', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -382,7 +411,7 @@ export function b2bBookingRoutes(): Router {
   /** The rate check before booking; the rate comes back with the agency's commission and markup. */
   r.post(
     '/hotels/rates/:id/check',
-    book,
+    g('search'),
     requireOffering('HOTEL', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -391,7 +420,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/hotels/bookings',
-    book,
+    g('book'),
     requireOffering('HOTEL', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -408,7 +437,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- tours and activities (6.5)
   r.get(
     '/tours',
-    book,
+    g('search'),
     requireOffering('TOUR', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -417,7 +446,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/tours/:slug',
-    book,
+    g('search'),
     requireOffering('TOUR', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -427,7 +456,7 @@ export function b2bBookingRoutes(): Router {
   /** A party's price with the agency's commission and markup. */
   r.post(
     '/tours/quote',
-    book,
+    g('search'),
     requireOffering('TOUR', 'B2B'),
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -436,7 +465,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/tours/bookings',
-    book,
+    g('book'),
     requireOffering('TOUR', 'B2B'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -454,7 +483,7 @@ export function b2bBookingRoutes(): Router {
   const insurance = requireOffering('INSURANCE', 'B2B');
   r.get(
     '/insurance/countries',
-    book,
+    g('search'),
     insurance,
     asyncHandler(async (_req, res) => {
       res.json({ countries: insuranceCountries() });
@@ -462,7 +491,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/insurance/quote',
-    book,
+    g('search'),
     insurance,
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -471,7 +500,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/insurance/offers/:id',
-    book,
+    g('search'),
     insurance,
     asyncHandler(async (req, res) => {
       res.json(await insuranceOffer(String(req.params.id), sale(req)));
@@ -480,7 +509,7 @@ export function b2bBookingRoutes(): Router {
   /** A plan's price with options, with the agency's commission. */
   r.post(
     '/insurance/offers/:id/price',
-    book,
+    g('search'),
     insurance,
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -490,7 +519,7 @@ export function b2bBookingRoutes(): Router {
   /** The trip to insure from one of the agency's flight or tour bookings. */
   r.get(
     '/insurance/trip/:ref',
-    book,
+    g('book'),
     insurance,
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
@@ -499,7 +528,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/insurance/bookings',
-    book,
+    g('book'),
     insurance,
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -518,7 +547,7 @@ export function b2bBookingRoutes(): Router {
   const rental = requireOffering('RENTAL', 'B2B');
   r.get(
     '/rentals/places',
-    book,
+    g('search'),
     rental,
     asyncHandler(async (_req, res) => {
       res.json({ places: rentalPlaces() });
@@ -526,7 +555,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/rentals/search',
-    book,
+    g('search'),
     rental,
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -535,7 +564,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/rentals/offers/:id',
-    book,
+    g('search'),
     rental,
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -545,7 +574,7 @@ export function b2bBookingRoutes(): Router {
   /** The offer check before booking; the offer comes back with the agency's commission and markup. */
   r.post(
     '/rentals/offers/:id/check',
-    book,
+    g('search'),
     rental,
     searchLimiter,
     asyncHandler(async (req, res) => {
@@ -554,7 +583,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/rentals/bookings',
-    book,
+    g('book'),
     rental,
     bookingLimiter,
     asyncHandler(async (req, res) => {
@@ -571,7 +600,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- the agency's bookings
   r.get(
     '/bookings',
-    view,
+    g('read'),
     asyncHandler(async (req, res) => {
       const f = parse(listQuery, req.query);
       if (f.from && f.to && f.to < f.from) throw new AppError('VALIDATION_ERROR', 'The end date is before the start date');
@@ -593,7 +622,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/bookings/:ref',
-    view,
+    g('read'),
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       res.json(await agencyBookingDetail(req.ctx, b));
@@ -602,7 +631,7 @@ export function b2bBookingRoutes(): Router {
   /** Hold again after a fare change or a failed hold (accepts the new fare). */
   r.post(
     '/bookings/:ref/reserve',
-    book,
+    g('book'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
@@ -615,7 +644,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- paying: wallet (balance plus credit limit) or a gateway enabled for the B2B channel
   r.get(
     '/bookings/:ref/payment-methods',
-    view,
+    g('read'),
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       res.json({ methods: await methodsForBooking(req.ctx, b) });
@@ -623,11 +652,13 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/bookings/:ref/pay',
-    book,
+    g('pay'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       const { method } = parse(z.object({ method: z.string().trim().min(2).max(20) }), req.body);
+      // The public API pays from the wallet only: a gateway payment needs a person at a payment page.
+      if (requestApiClient() && method !== 'wallet') throw new AppError('VALIDATION_ERROR', 'Through the API, bookings are paid from the wallet (method "wallet")');
       if (method === 'wallet') {
         const p = await payFromWallet(req.ctx, b.reference, { agencyId: b.agencyId!, agencyUserId: req.agencyUser!.id });
         await audit(req, 'b2b.booking.pay', { type: 'booking', id: b.id }, { method, amount: p.amount });
@@ -647,7 +678,7 @@ export function b2bBookingRoutes(): Router {
   /** Ask the server to re-check a pending gateway payment (never trusts the browser). */
   r.post(
     '/bookings/:ref/payments/verify',
-    view,
+    g('pay'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
@@ -659,7 +690,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- cancelling, under the supplier's rules
   r.get(
     '/bookings/:ref/cancellation',
-    requireAgency('b2b.booking.cancel'),
+    g('cancel'),
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       res.json({ quote: await quoteCancellation(req.ctx, b) });
@@ -667,7 +698,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.post(
     '/bookings/:ref/cancel',
-    requireAgency('b2b.booking.cancel'),
+    g('cancel'),
     bookingLimiter,
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
@@ -681,7 +712,7 @@ export function b2bBookingRoutes(): Router {
   // ---------------- documents
   r.get(
     '/bookings/:ref/eticket.pdf',
-    view,
+    g('read'),
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       // The e-ticket the agency gives its customer: the customer price, the agency's markup in the service fee (5.4).
@@ -695,7 +726,7 @@ export function b2bBookingRoutes(): Router {
   );
   r.get(
     '/bookings/:ref/invoices/:id/pdf',
-    view,
+    g('read'),
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       const id = parse(z.string().uuid(), req.params.id);

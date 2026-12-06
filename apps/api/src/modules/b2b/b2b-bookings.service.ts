@@ -1,3 +1,4 @@
+import { requestApiClient } from '../../core/locale';
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
 import {
   bookingStage,
@@ -41,11 +42,16 @@ export function b2bMoney(b: Pick<BookingRow, 'totalAmount' | 'agencyCommissionTo
 }
 
 /** The agency's own booking, or 404 (never reveals another agency's booking). */
+const sandboxClientIds = async (agencyId: string) =>
+  (await db().select({ id: schema.apiClients.id }).from(schema.apiClients).where(and(eq(schema.apiClients.agencyId, agencyId), eq(schema.apiClients.environment, 'SANDBOX')))).map((r) => r.id);
+
 export async function agencyBooking(agencyId: string, reference: string): Promise<BookingRow> {
   const ref = reference.trim().toUpperCase();
   if (!/^(EY|YH)[A-Z0-9]{6}$/.test(ref)) throw new AppError('NOT_FOUND', 'Booking not found');
   const b = await getBookingByRef(ref).catch(() => null);
   if (!b || b.channel !== 'B2B' || b.agencyId !== agencyId) throw new AppError('NOT_FOUND', 'Booking not found');
+  // 7.3: a sandbox key sees only bookings made with sandbox keys.
+  if (requestApiClient()?.sandbox && !(b.apiClientId && (await sandboxClientIds(agencyId)).includes(b.apiClientId))) throw new AppError('NOT_FOUND', 'Booking not found');
   return b;
 }
 
@@ -108,6 +114,7 @@ export interface AgencyBookingFilter {
 
 export async function listAgencyBookings(f: AgencyBookingFilter) {
   const where: SQL[] = [eq(schema.bookings.channel, 'B2B'), eq(schema.bookings.agencyId, f.agencyId)];
+  if (requestApiClient()?.sandbox) where.push(inArray(schema.bookings.apiClientId, [...(await sandboxClientIds(f.agencyId)), '00000000-0000-0000-0000-000000000000']));
   if (f.product) where.push(eq(schema.bookings.productType, f.product));
   if (f.bookedBy) where.push(eq(schema.bookings.agencyUserId, f.bookedBy));
   if (f.customerId) where.push(eq(schema.bookings.agencyCustomerId, f.customerId));

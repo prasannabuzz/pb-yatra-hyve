@@ -78,7 +78,7 @@ export async function audit(
         action,
         entityType: entity?.type ?? null,
         entityId: entity?.id ?? null,
-        metadata: req.staff ? { ...(metadata ?? {}), actorName: req.staff.fullName } : (metadata ?? null),
+        metadata: req.staff ? { ...(metadata ?? {}), actorName: req.staff.fullName } : req.apiClient ? { ...(metadata ?? {}), apiClientId: req.apiClient.id } : (metadata ?? null),
         ip: req.ip ?? null,
       });
   } catch (e) {

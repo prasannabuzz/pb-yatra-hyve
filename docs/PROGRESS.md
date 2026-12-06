@@ -54,8 +54,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | **Step 7 — Platform expansion** | In progress |
 | 7.1 — Languages | ✅ Done |
 | 7.2 — Markets and currencies | ✅ Done |
-| 7.3 — Public booking API | ⏭ Next |
-| 7.4 — Supplier distribution | Planned |
+| 7.3 — Public booking API | ✅ Done |
+| 7.4 — Supplier distribution | ⏭ Next |
 | 7.5 — Advanced agency hierarchies | Planned |
 | 7.6 — White-label portals | Planned |
 | 7.7 — Corporate travel management | Planned |
@@ -4681,3 +4681,111 @@ Decision applied: **display only, with charges in rupees.** Charging in a foreig
 NRB approval.
 
 **Next:** 7.3 — Public booking API.
+
+## 7.3 — Public booking API
+
+Decision applied: **agencies first, paying from their own wallet and credit.** Details:
+[public-api.md](public-api.md).
+
+**Completed**
+- **`/api/v1` for all eight products** (flights in Nepal, international flights, hotels, buses, car with driver,
+  eSIM, tours, insurance). It covers search, offer check or quote, booking, holding a flight again, paying from
+  the wallet, retrieving and listing, e-ticket/voucher/policy and invoice PDFs, cancellation quotes and
+  cancelling. The routes are the portal's own: `b2bBookingRoutes` is now a factory, so the portal and v1 share
+  every handler, price, markup and rule. Only the guard and the limiters differ.
+- **API clients:**
+  - a client belongs to an agency and acts as the agency user who created it, narrowed to its scopes (search,
+    book, pay, read, cancel);
+  - live or sandbox;
+  - an IP allowlist (addresses and CIDR ranges, IPv4 and IPv6);
+  - its own rate limit per minute, with `RateLimit-*` headers;
+  - up to 10 active clients per agency.
+- **Keys:** `yh_live_…` / `yh_test_…`, shown once and stored as a SHA-256 hash, compared in constant time. Two
+  active keys per client allow rotation without downtime.
+- **Idempotency keys** are required on bookings, holds, payments and cancellations. A retry gets the first
+  answer replayed. The same key with a different request is refused, and so is a retry while the first is
+  running. Keys are scoped to the client.
+- **Call log:** method, route, status, time, IP, error code, idempotency key and booking reference; no bodies.
+  Refusals are logged once the key is known.
+- **Payment and audit:** the API pays from the wallet only, and the audit trail records the API client on every
+  action.
+- **Sandbox:** sandbox keys reach only non-production suppliers. The supplier registry hides production
+  suppliers, the booking service checks again on insert, and sandbox and live bookings are kept apart.
+- **Webhooks:** booking.confirmed, failed, cancelled and refunded are raised in the booking state machine for
+  API-made bookings.
+  - Each delivery is signed (`YatraHyve-Signature: t=…,v1=HMAC-SHA256`) and sent by the job queue with a 10 s
+    timeout, no redirects and up to 8 attempts.
+  - Endpoints get a test ping and redelivery.
+  - Signing secrets are encrypted at rest.
+  - In production, URLs must be https and public (checked on save and at delivery).
+- **OpenAPI 3.1** at `/api/v1/openapi.json` (48 paths), with bodies and queries generated from the routes' own
+  Zod schemas.
+- **Portal → Developers** (`b2b.api.manage`, Agency admins):
+  - clients (create, edit, revoke);
+  - keys (make, revoke);
+  - webhooks (add, edit, rotate the secret, test, delete; deliveries with retry);
+  - the call log, with a failed-only filter.
+- **Operations → API clients** (`agency.view`): every client with calls in the last 24 h, details and recent
+  calls. Suspend (with a reason the agency sees) and reinstate need `agency.manage` and are audited.
+- **Housekeeping job** every 6 hours: call logs and delivered webhooks are kept 90 days, idempotency records 7
+  days.
+- **Fixed along the way:** the Operations app's dev proxy matched every path starting with `/api`, so loading
+  `/api-clients` directly went to the API. It now proxies `/api/` only.
+- **Translations:** 77 Business portal messages and 11 API messages, with Nepali drafts.
+
+**Database changes** — migration `0039_public_api`:
+- new tables `api_clients`, `api_keys`, `api_call_logs`, `api_idempotency_keys` (unique per client and key),
+  `webhook_endpoints` and `webhook_deliveries`;
+- `bookings.api_client_id`.
+
+**API changes**
+- `/api/v1/*`: the routes above, plus `GET /api/v1/openapi.json`.
+- `/api/b2b/developers/clients…`: clients, keys, calls, webhooks and deliveries (`b2b.api.manage`). Every change
+  is audited.
+- `/api/admin/api-clients`: the list and `:id/calls` (`agency.view`), and `:id/suspend` and `:id/reinstate`
+  (`agency.manage`).
+- New error codes: `SANDBOX_LIVE_SUPPLIER` (403), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS`
+  (409).
+- New permission: `b2b.api.manage`.
+
+**Tests** — full suite **701 tests in 69 files** (15 new). In the full run, 700 passed and 1 failed: a new
+call-log assertion that caught a wrong logged path. After the fix, that file and the unit file passed (15/15).
+- `test/unit/public-api.test.ts` (4):
+  - keys: format, hash, live and sandbox;
+  - IP allowlists;
+  - which status raises which event;
+  - the signature.
+- `test/integration/public-api.test.ts` (11):
+  - portal clients and keys, including rotation and the limits;
+  - OpenAPI coverage: every documented route exists;
+  - key authentication;
+  - book, pay from the wallet, retrieve, PDF, and the call log, including refusals' paths;
+  - **all eight products booked and paid through v1**;
+  - idempotency: replay, reuse and scoping across clients;
+  - scopes, IP allowlist and rate limit;
+  - the sandbox;
+  - webhooks: signature, retry after a 500, redeliver, ping, and nothing for portal bookings;
+  - Operations suspend and reinstate.
+- Still passing: `route-coverage.test.ts` (6).
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database:
+  - Developers: create a client, the key shown once, live calls from the page (catalogue, 401 on a bad key, the
+    OpenAPI document), the call log, and adding a webhook with its secret and test delivery;
+  - Operations → API clients: the list and details, suspend, reinstate.
+
+**Outstanding / notes**
+- **Rate limits are per API instance** (in memory). A shared limit needs a store such as Redis.
+- **The API pays from the wallet only.** Gateway or card payment through the API isn't built.
+- **Sandbox limits:** tours and own rentals have no test supplier. In production the sandbox reaches only
+  suppliers in their own sandbox mode. Sandbox payments are real wallet entries on that deployment.
+- IP allowlists depend on the real client address. Check `TRUST_PROXY` if a load balancer sits in front of
+  nginx (see [deployment.md](deployment.md)).
+- No hosted developer site or SDK: agencies get the OpenAPI document and [public-api.md](public-api.md).
+- Refusal messages that include values are in English only. The new Nepali texts are drafts for the same review
+  as 7.1.
+
+**External dependencies:** none. Agencies need an HTTPS endpoint to receive webhooks in production.
+
+**Next:** 7.4 — Supplier distribution.

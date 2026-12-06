@@ -14,6 +14,7 @@ import { staffAccessRoutes } from './staff-access.routes';
 import { supplierRoutes } from './suppliers.routes';
 import { adminProductRoutes } from './products.routes';
 import { adminMarketRoutes } from './markets.routes';
+import { adminApiClientRoutes } from './public-api.routes';
 import { adminTourRoutes } from './tours.routes';
 import { adminRentalRoutes } from './rentals.routes';
 import { adminEsimRoutes } from './esim.routes';
@@ -131,6 +132,7 @@ export function adminRoutes(): Router {
   r.use('/finance', financeRoutes());
   r.use(adminProductRoutes());
   r.use(adminMarketRoutes());
+  r.use(adminApiClientRoutes());
   r.use(adminTourRoutes());
   r.use(adminRentalRoutes());
   r.use(adminEsimRoutes());

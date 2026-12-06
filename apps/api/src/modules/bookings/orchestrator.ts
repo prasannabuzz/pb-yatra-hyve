@@ -6,7 +6,8 @@ import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { recordCreated, transition, type Actor } from '../../core/state-machine';
 
-import { currentLocale } from '../../core/locale';
+import { currentLocale, requestApiClient } from '../../core/locale';
+import { supplierMode } from '../suppliers/supplier-manager';
 import { bookingMarket, marketOrDefault } from '../markets/markets.service';
 
 const bookingMarketDefault = async (tx: Tx) => (await marketOrDefault(null, tx)).code;
@@ -70,12 +71,19 @@ export async function insertBookingHeader(
   const { owner, ...rest } = input;
   if (!PRODUCT_TYPES.includes(rest.productType)) throw new AppError('VALIDATION_ERROR', `Unknown product ${rest.productType}`);
   if (owner.channel === 'B2B') await assertAgencyCanBook(owner.agencyId, owner.agencyUserId, tx);
+  // 7.3: a booking made through the public API records its client; a sandbox key books with test suppliers only.
+  const api = requestApiClient();
+  const apiClientId = api && owner.channel === 'B2B' && api.agencyId === owner.agencyId ? api.id : null;
+  if (api?.sandbox && (!rest.provider || (supplierMode(rest.provider) ?? 'production') === 'production')) {
+    throw new AppError('SANDBOX_LIVE_SUPPLIER', 'A sandbox key can only use test suppliers');
+  }
   const life = PRODUCT_LIFECYCLES[rest.productType];
   const [b] = await tx
     .insert(schema.bookings)
     .values({
       ...rest,
       ...ownerColumns(owner),
+      apiClientId,
       // 7.1: the language it was booked in; its emails and texts are written in it.
       locale: currentLocale(),
       // 7.2: the customer's market (its payment methods apply); agency bookings get the default market.

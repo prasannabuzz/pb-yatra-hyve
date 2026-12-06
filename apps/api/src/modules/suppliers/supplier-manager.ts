@@ -65,6 +65,10 @@ interface Loaded {
  * Runtime view of all suppliers: builds adapters from deployment config + stored credentials,
  * keeps the airline registry and the HTTP guards in step with what Operations configured.
  */
+/** Each loaded supplier's mode (production, sandbox, mock), for checks made away from the registries (7.3). */
+const loadedModes = new Map<string, string>();
+export const supplierMode = (code: string): string | null => loadedModes.get(code) ?? null;
+
 export class SupplierManager {
   readonly box: SecretBox;
   private loaded = new Map<string, Loaded>();
@@ -135,6 +139,8 @@ export class SupplierManager {
       });
     }
     this.loaded = next;
+    loadedModes.clear();
+    for (const [code, l] of next) loadedModes.set(code, l.adapter.mode());
     const of = (p: string) => [...next.values()].filter((l) => l.def.productType === p && !l.def.contract);
     this.airlines.replace(of('FLIGHT').map((l) => ({ provider: l.adapter as IAirlineProvider, enabled: l.enabled })));
     this.intlFlights.replace([...next.values()].filter((l) => l.def.contract === 'intl-flight').map((l) => ({ provider: l.adapter as IIntlFlightSupplier, enabled: l.enabled })));

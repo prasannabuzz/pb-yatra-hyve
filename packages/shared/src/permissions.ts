@@ -137,6 +137,7 @@ export const PERMISSIONS = [
   { code: 'b2b.users.manage', audience: 'AGENCY', group: 'Business portal', label: 'Manage agency staff accounts' },
   { code: 'b2b.subagent.manage', audience: 'AGENCY', group: 'Business portal', label: 'Manage sub-agents' },
   { code: 'b2b.report.view', audience: 'AGENCY', group: 'Business portal', label: 'View agency reports' },
+  { code: 'b2b.api.manage', audience: 'AGENCY', group: 'Business portal', label: 'Manage API clients, keys and webhooks' },
 ] as const satisfies readonly PermissionDef[];
 
 export type Permission = (typeof PERMISSIONS)[number]['code'];

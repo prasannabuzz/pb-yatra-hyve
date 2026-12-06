@@ -33,6 +33,7 @@ import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
 import { publicProductRoutes } from './routes/products.routes';
 import { publicMarketRoutes } from './routes/markets.routes';
+import { apiV1Routes, developerRoutes } from './routes/public-api.routes';
 
 import { LOCALE_HEADER, requestLocale } from './core/locale';
 export function createApp(ctx: AppContext) {
@@ -67,6 +68,8 @@ export function createApp(ctx: AppContext) {
     next();
   });
   app.use(requestLocale);
+  // The public booking API (7.3): API keys, not cookies; its own rate limits and errors. Before the site middleware.
+  app.use('/api/v1', apiV1Routes());
   app.use('/api', limiter(60_000, 300));
   app.use('/api', requireAppHeader([/^\/payments\/dev\//, /^\/marketing\/unsubscribe$/]));
   app.use('/api', optionalCustomer);
@@ -78,6 +81,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/b2b', agencyWalletRoutes());
   app.use('/api/b2b', subAgentRoutes());
   app.use('/api/b2b', agencyReportRoutes());
+  app.use('/api/b2b', developerRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());

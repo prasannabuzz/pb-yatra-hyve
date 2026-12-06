@@ -648,6 +648,8 @@ export const bookings = pgTable(
     agencyMarkupTotal: money('agency_markup_total').notNull().default(0),
     /** The agency customer the booking is for (5.3); cleared if the agency deletes the customer. */
     agencyCustomerId: uuid('agency_customer_id').references(() => agencyCustomers.id, { onDelete: 'set null' }),
+    /** 7.3: the API client that made the booking through the public API (its webhooks follow the booking). */
+    apiClientId: uuid('api_client_id').references((): AnyPgColumn => apiClients.id),
     /** Coupon (4.1): the code used and its part of `discountTotal`. */
     couponCode: varchar('coupon_code', { length: 24 }),
     couponDiscountTotal: money('coupon_discount_total').notNull().default(0),
@@ -3088,4 +3090,149 @@ export const campaignRecipients = pgTable(
     index('campaign_recipients_pending_idx').on(t.campaignId, t.status),
     check('campaign_recipients_status_chk', sql`${t.status} in ('PENDING','QUEUED','SKIPPED')`),
   ],
+);
+
+/* ------------------------------------------------------------------ public booking API (7.3) */
+
+/**
+ * An agency's API client: a program that books through `/api/v1` with the agency's prices, wallet and credit.
+ * Calls act as the agency user who created it (its permissions, narrowed to the client's scopes), so the client
+ * stops working when that user loses access. A SANDBOX client only reaches test suppliers.
+ */
+export const apiClients = pgTable(
+  'api_clients',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    name: varchar('name', { length: 80 }).notNull(),
+    /** LIVE or SANDBOX. */
+    environment: varchar('environment', { length: 8 }).notNull(),
+    /** The agency user the client acts as (whoever created it, unless reassigned). */
+    actingUserId: uuid('acting_user_id')
+      .notNull()
+      .references(() => agencyUsers.id),
+    scopes: jsonb('scopes').$type<string[]>().notNull(),
+    /** IPv4/IPv6 addresses or CIDR ranges; empty = any address. */
+    ipAllowlist: jsonb('ip_allowlist').$type<string[]>().notNull().default([]),
+    rateLimitPerMinute: integer('rate_limit_per_minute').notNull().default(60),
+    /** ACTIVE, SUSPENDED (by YatraHyve) or REVOKED (by the agency, final). */
+    status: varchar('status', { length: 12 }).notNull().default('ACTIVE'),
+    suspendedReason: varchar('suspended_reason', { length: 500 }),
+    suspendedBy: uuid('suspended_by').references(() => staffUsers.id),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => agencyUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('api_clients_agency_idx').on(t.agencyId)],
+);
+
+/** A client's secret keys. Only a SHA-256 hash of the secret is kept; the key is shown once. Two at a time for rotation. */
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: id(),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => apiClients.id),
+    /** The public part of the key, e.g. `yh_live_3f9a1c2b` (unique; used to find the key). */
+    prefix: varchar('prefix', { length: 24 }).notNull().unique(),
+    secretHash: varchar('secret_hash', { length: 64 }).notNull(),
+    last4: varchar('last4', { length: 4 }).notNull(),
+    createdBy: uuid('created_by').references(() => agencyUsers.id),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [index('api_keys_client_idx').on(t.clientId)],
+);
+
+/** Every call to the public API: what, by whom, the answer. No bodies (they hold personal data). Kept 90 days. */
+export const apiCallLogs = pgTable(
+  'api_call_logs',
+  {
+    id: id(),
+    clientId: uuid('client_id').references(() => apiClients.id),
+    keyId: uuid('key_id').references(() => apiKeys.id),
+    method: varchar('method', { length: 8 }).notNull(),
+    path: varchar('path', { length: 200 }).notNull(),
+    status: integer('status').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    ip: varchar('ip', { length: 64 }),
+    errorCode: varchar('error_code', { length: 60 }),
+    idempotencyKey: varchar('idempotency_key', { length: 80 }),
+    bookingReference: varchar('booking_reference', { length: 12 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('api_call_logs_client_idx').on(t.clientId, t.createdAt)],
+);
+
+/**
+ * Idempotency for the public API's writes: the first answer to a key is stored and replayed for a retry with the
+ * same request; the same key with a different request is refused. Kept 7 days.
+ */
+export const apiIdempotencyKeys = pgTable(
+  'api_idempotency_keys',
+  {
+    id: id(),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => apiClients.id),
+    key: varchar('key', { length: 80 }).notNull(),
+    requestHash: varchar('request_hash', { length: 64 }).notNull(),
+    /** Null while the first request is still running. */
+    status: integer('status'),
+    response: jsonb('response'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('api_idempotency_client_key').on(t.clientId, t.key)],
+);
+
+/** Where a client wants booking events sent. The signing secret is encrypted (SecretBox). */
+export const webhookEndpoints = pgTable(
+  'webhook_endpoints',
+  {
+    id: id(),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => apiClients.id),
+    url: varchar('url', { length: 500 }).notNull(),
+    events: jsonb('events').$type<string[]>().notNull(),
+    secretEncrypted: text('secret_encrypted').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => agencyUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('webhook_endpoints_client_idx').on(t.clientId)],
+);
+
+/** One event for one endpoint, delivered by the job queue with retries. */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: id(),
+    endpointId: uuid('endpoint_id')
+      .notNull()
+      .references(() => webhookEndpoints.id),
+    /** The event's id (the same for every endpoint it goes to); receivers use it to ignore repeats. */
+    eventId: uuid('event_id').notNull(),
+    eventType: varchar('event_type', { length: 40 }).notNull(),
+    bookingId: uuid('booking_id').references(() => bookings.id),
+    payload: jsonb('payload').notNull(),
+    /** PENDING, DELIVERED or FAILED (every attempt used). */
+    status: varchar('status', { length: 12 }).notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    lastStatusCode: integer('last_status_code'),
+    lastError: varchar('last_error', { length: 500 }),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('webhook_deliveries_endpoint_idx').on(t.endpointId, t.createdAt)],
 );

@@ -16,7 +16,14 @@ declare module 'express-serve-static-core' {
   }
 }
 
-const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean; market: string | null }>();
+/** 7.3: the API client serving the request, when it came through the public API. */
+export interface RequestApiClient {
+  id: string;
+  agencyId: string;
+  sandbox: boolean;
+}
+
+const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean; market: string | null; apiClient: RequestApiClient | null }>();
 
 export function requestLocale(req: Request, _res: Response, next: NextFunction) {
   const sent = req.get(LOCALE_HEADER)?.trim().toLowerCase();
@@ -24,7 +31,7 @@ export function requestLocale(req: Request, _res: Response, next: NextFunction) 
   req.locale = chosen ? sent : DEFAULT_LOCALE;
   // 7.2: the market the consumer site says the visitor is in (checked against the active markets where it matters).
   const market = req.get(MARKET_HEADER)?.trim().toUpperCase();
-  store.run({ locale: req.locale, chosen, market: market && /^[A-Z]{2}$/.test(market) ? market : null }, next);
+  store.run({ locale: req.locale, chosen, market: market && /^[A-Z]{2}$/.test(market) ? market : null, apiClient: null }, next);
 }
 
 /** The language of the request being served (jobs and scripts get English). */
@@ -34,6 +41,17 @@ export const chosenLocale = (): Locale | null => (store.getStore()?.chosen ? sto
 
 /** The market code the request named (not yet checked to be an active market), or null. */
 export const requestedMarket = (): string | null => store.getStore()?.market ?? null;
+
+/** The public-API client of this request (7.3), or null for the sites, Operations and jobs. */
+export const requestApiClient = (): RequestApiClient | null => store.getStore()?.apiClient ?? null;
+/** Set by the API key check, for the rest of the request. */
+export function setRequestApiClient(c: RequestApiClient) {
+  const s = store.getStore();
+  if (!s) throw new Error('No request context');
+  s.apiClient = c;
+}
+/** Run code as an API client outside a request (tests). */
+export const runAsApiClient = <T>(c: RequestApiClient, fn: () => T): T => store.run({ locale: 'en', chosen: false, market: null, apiClient: c }, fn);
 
 /**
  * The languages the consumer site offers (`SITE_LANGUAGES`, e.g. `en,ne`): its hreflang links and sitemap list
