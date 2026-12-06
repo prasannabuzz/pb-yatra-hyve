@@ -36,11 +36,14 @@ An offering is **available** on a channel (consumer site B2C, Business portal B2
 
 Today domestic flights use the configured airlines, buses the configured bus operators, eSIMs the eSIM
 suppliers, international flights the international flight suppliers (6.3), hotels the hotel suppliers (6.4,
-[hotels.md](hotels.md)) and tours YatraHyve's own-inventory supplier (6.5, [tours.md](tours.md)), which is
-real inventory rather than a test supplier. Each later milestone adds its own supplier lookup.
+[hotels.md](hotels.md)) tours YatraHyve's own-inventory supplier (6.5, [tours.md](tours.md)), which is
+real inventory rather than a test supplier, and insurance the insurers (6.6, [insurance.md](insurance.md)). Each later milestone adds its own supplier lookup.
 
 **Switches** (Operations → **Products**, `product.manage`, Operations Manager by default):
-- one switch per offering and channel; no row means on for both;
+- one switch per offering and channel; no row means the offering's default, which is on for both except for
+  offerings that are **off by default** (`defaultOn: false`: travel insurance, 6.6);
+- switching such an offering on needs a note of at least 10 characters naming the authorisation to sell it
+  (`switchOnNote`, shown in the drawer); the product list says "Never changed: off by default";
 - switching off needs a reason, shown in Operations and recorded in the audit trail (`product.switch`);
 - the last change (who, when, reason) is shown in the drawer.
 

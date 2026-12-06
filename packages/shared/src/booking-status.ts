@@ -248,6 +248,7 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
     'INSURANCE',
     CONFIRM_ON_PAYMENT_TRANSITIONS,
     {
+      PASSENGER_DETAILS_SUBMITTED: 'Awaiting payment',
       PAYMENT_SUCCESS: 'Paid — issuing your policy',
       TICKET_ISSUANCE_PENDING: 'Paid — policy being issued',
       TICKETED: 'Policy issued',

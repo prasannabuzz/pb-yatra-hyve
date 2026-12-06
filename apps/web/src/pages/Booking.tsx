@@ -4,12 +4,13 @@ import { Armchair, BedDouble, Building2, Bus, MapPin, Mountain, Navigation, Chec
 import { paymentMethodName, type BookingSummary, type CancellationQuote, type PaymentMethodOption } from '@yatrahyve/shared';
 import { AirlineMonogram, StatusPill, cx } from '@yatrahyve/ui';
 import { FareTable } from '../components/FlightCard';
-import { Alert, BUS_BOOKING_STEPS, ESIM_BOOKING_STEPS, HOTEL_BOOKING_STEPS, TOUR_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, onRadioGroupKeys, Spinner, Stepper } from '../components/ui';
+import { Alert, BUS_BOOKING_STEPS, ESIM_BOOKING_STEPS, HOTEL_BOOKING_STEPS, INSURANCE_BOOKING_STEPS, TOUR_BOOKING_STEPS, Button, ButtonLink, Card, Field, Input, onRadioGroupKeys, Spinner, Stepper } from '../components/ui';
 import { busQueryString } from '../lib/bus-store';
 import { EsimBookingPanel } from './Esim';
 import { IntlBookingPanel, intlSearchAgain } from './International';
 import { HOTEL_SEARCH_AGAIN, HotelBookingPanel } from './Hotels';
 import { TourBookingPanel, tourSearchAgain } from './Tours';
+import { InsuranceAddOn, InsuranceBookingPanel, insuranceSearchAgain } from './Insurance';
 import { useSeo } from '../lib/cms';
 import { BookingHelp, RefundTracker } from '../components/RefundTracker';
 import { useApp } from '../lib/app-context';
@@ -55,15 +56,23 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const esim = b.productType === 'ESIM' ? b.esim : null;
   const hotel = b.productType === 'HOTEL' ? b.hotel : null;
   const tour = b.productType === 'TOUR' ? (b.tour ?? null) : null;
+  const insurance = b.productType === 'INSURANCE' ? (b.insurance ?? null) : null;
   const supplier = bus ? 'operator' : 'airline';
   // A bus hold has no PNR: the operator gives one only when the ticket is confirmed.
   const reservation: StepState = (b.pnr || bus) && !['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING', 'FAILED'].includes(s) ? 'done' : s === 'FAILED' ? 'failed' : 'active';
   // An agency booking (5.4): the agency pays YatraHyve; the traveller settles with the agency.
   const viaAgency = !!b.bookedThrough && ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'TICKETED', 'CANCELLATION_REQUESTED', 'TICKETING_FAILED'].includes(s);
-  const payment: StepState = paid || viaAgency ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) || ((esim || hotel) && s === 'PASSENGER_DETAILS_SUBMITTED') ? 'active' : 'pending';
+  const payment: StepState = paid || viaAgency ? 'done' : s === 'PAYMENT_FAILED' ? 'failed' : ['RESERVED', 'PAYMENT_PENDING'].includes(s) || ((esim || hotel || insurance) && s === 'PASSENGER_DETAILS_SUBMITTED') ? 'active' : 'pending';
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
   const tourDone = !!tour?.confirmedAt && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s);
-  const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = tour
+  const policyDone = !!insurance?.policyNumber && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s);
+  const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = insurance
+    ? [
+        { title: 'Plan', state: ['CANCELLED', 'EXPIRED'].includes(s) && !insurance.policyNumber ? 'failed' : 'done', Icon: ShieldCheck, detail: `${insurance.planName}, ${insurance.travellers.length} traveller${insurance.travellers.length === 1 ? '' : 's'}, ${insurance.days} day${insurance.days === 1 ? '' : 's'}` },
+        { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : viaAgency ? `Paid through ${b.bookedThrough!.name}` : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After you choose a plan' },
+        { title: 'Policy', state: policyDone ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending', Icon: Ticket, detail: policyDone ? `Issued · ${insurance.policyNumber}` : s === 'TICKETING_FAILED' ? 'Needs attention — payment safe' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'The insurer is issuing your policy…' : insurance.cancelledAt ? 'Policy cancelled' : ['REFUND_PENDING', 'REFUNDED'].includes(s) ? 'Not issued — refunded' : 'After payment' },
+      ]
+    : tour
     ? [
         { title: 'Places', state: ['CANCELLED', 'EXPIRED', 'FAILED'].includes(s) && !tour.confirmedAt ? 'failed' : ['PASSENGER_DETAILS_SUBMITTED', 'RESERVATION_PENDING'].includes(s) ? 'active' : 'done', Icon: Mountain, detail: `${tour.travellers.length} place${tour.travellers.length === 1 ? '' : 's'} on ${fmtDate(tour.departureDate)}${['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(s) ? ' · on hold' : ''}` },
         { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paymentMethodName(paid.gateway)} · verified</> : viaAgency ? `Paid through ${b.bookedThrough!.name}` : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? (bankPending ? 'Waiting for your bank transfer' : 'Confirming with provider…') : 'Awaiting payment') : 'After your places are held' },
@@ -333,13 +342,14 @@ export function BookingPage() {
   const supplier = bus ? 'operator' : 'airline';
   const intl = b.intlFlight ?? null;
   const tour = b.productType === 'TOUR' ? (b.tour ?? null) : null;
-  const supplierName = bus ? bus.operatorName : intl ? intl.validatingCarrierName : b.productType === 'HOTEL' ? b.hotel?.hotelName : tour ? tour.operatorName : b.segments[0]?.airlineName;
-  const searchAgain = intl ? intlSearchAgain(intl, b) : bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : b.productType === 'ESIM' ? '/esim' : b.productType === 'HOTEL' ? HOTEL_SEARCH_AGAIN : tour ? tourSearchAgain(tour) : '/';
+  const supplierName = bus ? bus.operatorName : intl ? intl.validatingCarrierName : b.productType === 'HOTEL' ? b.hotel?.hotelName : tour ? tour.operatorName : b.productType === 'INSURANCE' ? b.insurance?.insurerName : b.segments[0]?.airlineName;
+  const searchAgain = intl ? intlSearchAgain(intl, b) : bus ? `/bus?${busQueryString({ origin: bus.origin, destination: bus.destination, date: bus.departureDate })}` : b.productType === 'ESIM' ? '/esim' : b.productType === 'HOTEL' ? HOTEL_SEARCH_AGAIN : tour ? tourSearchAgain(tour) : b.productType === 'INSURANCE' ? insuranceSearchAgain(b.insurance) : '/';
   const esim = b.productType === 'ESIM' ? b.esim : null;
   const hotel = b.productType === 'HOTEL' ? (b.hotel ?? null) : null;
-  // eSIMs and hotels are paid straight away; nothing is held with the supplier first.
-  const prepaid = !!esim || !!hotel;
-  const seatWord = esim || hotel ? 'price' : tour ? 'places' : bus ? (bus.seats.length > 1 ? 'seats' : 'seat') : paxCount > 1 ? 'seats' : 'seat';
+  const insurance = b.productType === 'INSURANCE' ? (b.insurance ?? null) : null;
+  // eSIMs, hotels and insurance are paid straight away; nothing is held with the supplier first.
+  const prepaid = !!esim || !!hotel || !!insurance;
+  const seatWord = esim || hotel || insurance ? 'price' : tour ? 'places' : bus ? (bus.seats.length > 1 ? 'seats' : 'seat') : paxCount > 1 ? 'seats' : 'seat';
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -351,7 +361,7 @@ export function BookingPage() {
             <StatusPill status={b.status} label={b.statusLabel} />
           </div>
         </div>
-        <Stepper current={stepIndex as 3 | 4} steps={esim ? ESIM_BOOKING_STEPS : hotel ? HOTEL_BOOKING_STEPS : tour ? TOUR_BOOKING_STEPS : bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
+        <Stepper current={stepIndex as 3 | 4} steps={esim ? ESIM_BOOKING_STEPS : hotel ? HOTEL_BOOKING_STEPS : insurance ? INSURANCE_BOOKING_STEPS : tour ? TOUR_BOOKING_STEPS : bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
@@ -416,14 +426,14 @@ export function BookingPage() {
             <Card as="section" className="no-print overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-cloud px-5 py-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">{esim ? 'Pay now · your eSIM is delivered straight after' : hotel ? 'Pay now · we confirm the room with the hotel straight after' : tour ? 'Places on hold · confirmed straight after payment' : 'Reservation confirmed · not yet ticketed'}</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">{esim ? 'Pay now · your eSIM is delivered straight after' : insurance ? 'Pay now · the insurer issues your policy straight after' : hotel ? 'Pay now · we confirm the room with the hotel straight after' : tour ? 'Places on hold · confirmed straight after payment' : 'Reservation confirmed · not yet ticketed'}</p>
                   <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink">
                     <Wallet className="h-5 w-5 text-brand-600" /> Complete payment · {npr(b.totalAmount)}
                   </h2>
                 </div>
                 {countdown && (
                   <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold tabular', countdown.urgent ? 'bg-rhodo-50 text-rhodo-700' : 'bg-marigold-50 text-marigold-700')} aria-live="polite">
-                    <Clock className="h-4 w-4" aria-hidden /> {esim || hotel ? 'Price' : tour ? 'Places' : bus || paxCount > 1 ? 'Seats' : 'Seat'} held for {countdown.label}
+                    <Clock className="h-4 w-4" aria-hidden /> {esim || hotel || insurance ? 'Price' : tour ? 'Places' : bus || paxCount > 1 ? 'Seats' : 'Seat'} held for {countdown.label}
                   </span>
                 )}
               </div>
@@ -470,8 +480,8 @@ export function BookingPage() {
                       <p className="flex items-start gap-2 text-xs text-ink-faint">
                         <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
                         {chosen?.kind === 'bank_transfer'
-                          ? `We’ll show the account to pay into. Your ${b.productType === 'ESIM' ? 'eSIM is sent' : hotel ? 'room is confirmed' : tour ? 'places are confirmed' : 'ticket is issued'} once our finance team sees the money arrive.`
-                          : `You’ll be redirected to the provider. Your ${b.productType === 'ESIM' ? 'eSIM is sent' : hotel ? 'room is confirmed' : tour ? 'places are confirmed' : 'ticket is issued'} only after we verify the payment with them directly.`}
+                          ? `We’ll show the account to pay into. Your ${b.productType === 'ESIM' ? 'eSIM is sent' : hotel ? 'room is confirmed' : tour ? 'places are confirmed' : insurance ? 'policy is issued' : 'ticket is issued'} once our finance team sees the money arrive.`
+                          : `You’ll be redirected to the provider. Your ${b.productType === 'ESIM' ? 'eSIM is sent' : hotel ? 'room is confirmed' : tour ? 'places are confirmed' : insurance ? 'policy is issued' : 'ticket is issued'} only after we verify the payment with them directly.`}
                       </p>
                       <Button
                         variant="accent"
@@ -497,12 +507,12 @@ export function BookingPage() {
 
           {countdown?.expired && ['RESERVED', 'PAYMENT_FAILED', ...(prepaid ? ['PASSENGER_DETAILS_SUBMITTED'] : [])].includes(b.status) && (
             <Alert tone="error" title={`Your ${seatWord} hold has expired`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
-              {esim ? 'Choose the plan again to see today’s price.' : hotel ? 'Choose the room again to see today’s price.' : `The ${supplier} released the ${seatWord}.`} No payment was taken.
+              {esim || insurance ? 'Choose the plan again to see today’s price.' : hotel ? 'Choose the room again to see today’s price.' : `The ${supplier} released the ${seatWord}.`} No payment was taken.
             </Alert>
           )}
           {b.status === 'EXPIRED' && (
             <Alert tone="error" title={`Your ${seatWord} hold has expired`} action={<Link to={searchAgain} className="font-semibold underline">Search again</Link>}>
-              {b.payments.some((p) => p.status === 'SUCCESS') ? 'A payment was received after expiry — our team will refund it.' : esim ? 'No payment was taken. Choose the plan again to book.' : hotel ? 'No payment was taken. Choose the room again to book.' : `The ${supplier} released the ${seatWord}. No payment was taken.`}
+              {b.payments.some((p) => p.status === 'SUCCESS') ? 'A payment was received after expiry — our team will refund it.' : esim || insurance ? 'No payment was taken. Choose the plan again to book.' : hotel ? 'No payment was taken. Choose the room again to book.' : `The ${supplier} released the ${seatWord}. No payment was taken.`}
             </Alert>
           )}
 
@@ -513,9 +523,9 @@ export function BookingPage() {
               </span>
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Payment confirmed</p>
-                <p className="text-lg font-bold text-ink">{esim ? 'Getting your eSIM…' : hotel ? 'Confirming your room…' : tour ? 'Confirming your places…' : 'Issuing your e-ticket…'}</p>
+                <p className="text-lg font-bold text-ink">{esim ? 'Getting your eSIM…' : insurance ? 'Issuing your policy…' : hotel ? 'Confirming your room…' : tour ? 'Confirming your places…' : 'Issuing your e-ticket…'}</p>
                 <p className="mt-0.5 text-sm text-ink-soft">
-                  {tour ? 'This usually takes a few seconds; we email you the voucher as soon as your places are confirmed.' : hotel ? 'We’re booking it with the hotel. This usually takes under a minute; if the hotel is slow we keep checking and email you the voucher as soon as it’s confirmed.' : esim ? 'We’re ordering it from the eSIM supplier. This usually takes under a minute; if the supplier is slow we keep trying and email you the QR code as soon as it’s ready.' : `We’re waiting for ${supplierName} to confirm. This usually takes under a minute.`} You can safely close this page and find it later under Manage booking.
+                  {tour ? 'This usually takes a few seconds; we email you the voucher as soon as your places are confirmed.' : insurance ? 'The insurer usually issues it within a minute; if it is slow we keep checking and email you the policy as soon as it’s issued.' : hotel ? 'We’re booking it with the hotel. This usually takes under a minute; if the hotel is slow we keep checking and email you the voucher as soon as it’s confirmed.' : esim ? 'We’re ordering it from the eSIM supplier. This usually takes under a minute; if the supplier is slow we keep trying and email you the QR code as soon as it’s ready.' : `We’re waiting for ${supplierName} to confirm. This usually takes under a minute.`} You can safely close this page and find it later under Manage booking.
                 </p>
               </div>
             </Card>
@@ -535,7 +545,12 @@ export function BookingPage() {
               We couldn’t confirm your places automatically. Our operations team is on it; if they can’t be confirmed, you get a full refund. Reference: {b.reference}.
             </Alert>
           )}
-          {b.status === 'TICKETING_FAILED' && !esim && !hotel && !tour && (
+          {b.status === 'TICKETING_FAILED' && insurance && (
+            <Alert tone="error" title="Your payment is safe — the policy isn’t issued yet">
+              The insurer didn’t issue your policy automatically. Our operations team is on it; if it can’t be issued, you get a full refund. You are not covered until it is issued. Reference: {b.reference}.
+            </Alert>
+          )}
+          {b.status === 'TICKETING_FAILED' && !esim && !hotel && !tour && !insurance && (
             <Alert tone="error" title="Your payment is safe — ticketing needs attention">
               The {supplier} didn’t confirm your ticket automatically. Our operations team has been alerted and will either issue it or refund you in full. Reference: {b.reference}.
             </Alert>
@@ -598,7 +613,30 @@ export function BookingPage() {
               </div>
             </section>
           )}
-          {ticketed && !esim && !hotel && !tour && (
+          {ticketed && insurance && (
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] bg-brand-900 p-6 text-white shadow-[var(--shadow-float)]">
+              <div className="flex items-center gap-3">
+                <CheckCircle2 className="h-10 w-10 shrink-0 text-emerald-300" aria-hidden />
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">Policy issued</p>
+                  <p className="text-xl font-extrabold">You’re insured from {fmtDate(insurance.startDate)} to {fmtDate(insurance.endDate)}. Safe travels!</p>
+                  <p className="text-sm text-brand-200">{b.ticketEmailSent ? `Policy schedule emailed to ${b.contact.email}` : 'Download the policy schedule and keep it with you when you travel.'}</p>
+                </div>
+              </div>
+              <div className="no-print flex flex-wrap items-center gap-2">
+                {insurance.policyNumber && (
+                  <div className="rounded-2xl bg-white/10 px-5 py-3 text-right ring-1 ring-white/15">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-brand-200">Policy number</p>
+                    <p className="font-mono text-xl font-extrabold tracking-wider">{insurance.policyNumber}</p>
+                  </div>
+                )}
+                <ButtonLink href={eticketUrl(b.reference)} variant="accent">
+                  <Download className="h-4 w-4" /> Download policy
+                </ButtonLink>
+              </div>
+            </section>
+          )}
+          {ticketed && !esim && !hotel && !tour && !insurance && (
             <section className="overflow-hidden rounded-[28px] bg-brand-900 text-white shadow-[var(--shadow-float)]">
               <div className="flex flex-wrap items-center justify-between gap-4 p-6">
                 <div className="flex items-center gap-3">
@@ -652,7 +690,9 @@ export function BookingPage() {
           {intl && <IntlBookingPanel b={b} f={intl} />}
           {hotel && <HotelBookingPanel b={b} h={hotel} />}
           {tour && <TourBookingPanel b={b} t={tour} />}
-          {!esim && !intl && !hotel && !tour && (
+          {insurance && <InsuranceBookingPanel b={b} p={insurance} />}
+          {!agency && (tour || intl) && <InsuranceAddOn b={b} />}
+          {!esim && !intl && !hotel && !tour && !insurance && (
           <Card as="section" className="p-5 sm:p-6">
             <h2 className="mb-4 flex items-center gap-2 font-bold text-ink">
               {bus ? <Bus className="h-5 w-5 text-brand-600" /> : <Plane className="h-5 w-5 text-brand-600" />} Itinerary
@@ -699,11 +739,11 @@ export function BookingPage() {
             <div className="no-print">
               {!cancelOpen ? (
                 <button onClick={() => setCancelOpen(true)} className="inline-flex min-h-10 items-center text-sm font-semibold text-ink-soft underline hover:text-rhodo-600">
-                  {b.status === 'TICKETED' ? (bus ? 'Cancel this ticket' : b.productType === 'HOTEL' ? 'Cancel this stay' : tour ? 'Cancel this tour' : 'Request cancellation') : 'Cancel this booking'}
+                  {b.status === 'TICKETED' ? (bus ? 'Cancel this ticket' : b.productType === 'HOTEL' ? 'Cancel this stay' : tour ? 'Cancel this tour' : insurance ? 'Cancel this policy' : 'Request cancellation') : 'Cancel this booking'}
                 </button>
               ) : (
                 <Card className="p-5">
-                  <p className="font-bold text-ink">{b.status !== 'TICKETED' ? 'Cancel booking?' : quote?.mode === 'INSTANT' ? (b.productType === 'HOTEL' ? 'Cancel this stay?' : tour ? 'Cancel this tour?' : 'Cancel this ticket?') : 'Request cancellation'}</p>
+                  <p className="font-bold text-ink">{b.status !== 'TICKETED' ? 'Cancel booking?' : quote?.mode === 'INSTANT' ? (b.productType === 'HOTEL' ? 'Cancel this stay?' : tour ? 'Cancel this tour?' : insurance ? 'Cancel this policy?' : 'Cancel this ticket?') : 'Request cancellation'}</p>
                   <CancelQuoteText b={b} quote={quote} supplierName={supplierName} />
                   <label htmlFor="reason" className="mt-3 block text-sm font-medium text-ink-soft">
                     Reason (optional)
@@ -726,7 +766,7 @@ export function BookingPage() {
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">
-              Fare breakdown <span className="text-sm font-normal text-ink-faint">· {hotel ? roomsCount(hotel) : esim ? esim.quantity : tour ? tour.travellers.length : paxCount} {hotel ? 'room' : esim ? 'eSIM' : bus ? 'seat' : 'traveller'}{(hotel ? roomsCount(hotel) : esim ? esim.quantity : tour ? tour.travellers.length : paxCount) > 1 ? 's' : ''}</span>
+              {insurance ? 'Price' : 'Fare'} breakdown <span className="text-sm font-normal text-ink-faint">· {hotel ? roomsCount(hotel) : esim ? esim.quantity : tour ? tour.travellers.length : insurance ? insurance.travellers.length : paxCount} {hotel ? 'room' : esim ? 'eSIM' : bus ? 'seat' : 'traveller'}{(hotel ? roomsCount(hotel) : esim ? esim.quantity : tour ? tour.travellers.length : insurance ? insurance.travellers.length : paxCount) > 1 ? 's' : ''}</span>
             </h2>
             <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} product={b.productType} coupon={b.coupon} agencyBooking={!!agency} international={!!b.intlFlight} />
           </Card>
@@ -775,7 +815,7 @@ export function BookingPage() {
 const roomsCount = (h: NonNullable<BookingSummary['hotel']>) => h.rooms.length;
 
 /** eSIMs and hotels are paid straight after choosing; other products after the hold. */
-const payStatuses = (b: BookingSummary) => (b.productType === 'ESIM' || b.productType === 'HOTEL' ? ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'] : ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING']);
+const payStatuses = (b: BookingSummary) => (b.productType === 'ESIM' || b.productType === 'HOTEL' || b.productType === 'INSURANCE' ? ['PASSENGER_DETAILS_SUBMITTED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'] : ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING']);
 
 function busPaxNote(bus: NonNullable<BookingSummary['bus']>, passengerId: string, gender: string) {
   const seat = bus.seats.find((x) => x.passengerId === passengerId);
@@ -851,7 +891,7 @@ function CancelQuoteText({ b, quote, supplierName }: { b: BookingSummary; quote:
           <dd className="tabular">{npr(b.totalAmount)}</dd>
         </div>
         <div className="flex justify-between">
-          <dt>{b.productType === 'HOTEL' ? 'Hotel charge' : b.productType === 'BUS' || b.productType === 'TOUR' ? 'Operator charge' : 'Airline charge'}{quote.chargePercent != null ? ` (${quote.chargePercent}%)` : ''}</dt>
+          <dt>{b.productType === 'HOTEL' ? 'Hotel charge' : b.productType === 'INSURANCE' ? 'Insurer charge' : b.productType === 'BUS' || b.productType === 'TOUR' ? 'Operator charge' : 'Airline charge'}{quote.chargePercent != null ? ` (${quote.chargePercent}%)` : ''}</dt>
           <dd className="tabular">−{npr(quote.operatorCharge)}</dd>
         </div>
         {quote.serviceFee > 0 && (

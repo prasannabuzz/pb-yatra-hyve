@@ -1,5 +1,5 @@
 import type {
-  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput, TourCard, TourPackageView, TourQuote, TourCategory, TourTravellerInput } from '@yatrahyve/shared';
+  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput, TourCard, TourPackageView, TourQuote, TourCategory, TourTravellerInput, InsuranceQuoteRequest, InsuranceQuoteResponse, InsurancePlanView, InsurancePriceView, InsuranceTripPrefill, InsuranceZone } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 export class ApiError extends Error {
@@ -88,6 +88,32 @@ export interface HotelBookingRequest {
   couponCode?: string | null;
 }
 
+export interface InsuranceTravellerInput {
+  title: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  nationality: string;
+  document?: { type: 'PASSPORT'; number: string; country: string; expiry: string } | null;
+}
+export interface InsuranceBookingRequest {
+  offerId: string;
+  options: string[];
+  travellers: InsuranceTravellerInput[];
+  declaration: true;
+  contact: { name: string; email: string; phone: string };
+  couponCode?: string | null;
+  linkedReference?: string | null;
+}
+export interface InsuranceOfferResponse {
+  plan: InsurancePlanView;
+  query: InsuranceQuoteRequest;
+  zone: InsuranceZone;
+  zoneLabel: string;
+  days: number;
+  countries: { code: string; name: string }[];
+}
+
 export interface TourBookingRequest {
   departureId: string;
   travellers: TourTravellerInput[];
@@ -142,7 +168,7 @@ export const api = {
     request<BusSearchResponse>('GET', `/bus/search?${new URLSearchParams({ origin: p.origin, destination: p.destination, date: p.date })}`),
   busSeats: (tripId: string) => request<BusSeatLayout>('GET', `/bus/trips/${encodeURIComponent(tripId)}/seats`),
   /** Checks a promo code against the trip about to be booked (4.1/4.2). Holds nothing. */
-  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] }; esim?: { packageId: string; quantity: number }; intl?: { offerId: string }; hotel?: { offerId: string }; tour?: { departureId: string; adults: number; children: number; guide: boolean } }) =>
+  checkCoupon: (body: { code: string; email?: string; flight?: { outboundOfferId: string; inboundOfferId?: string | null }; bus?: { tripId: string; seatNumbers: string[] }; esim?: { packageId: string; quantity: number }; intl?: { offerId: string }; hotel?: { offerId: string }; tour?: { departureId: string; adults: number; children: number; guide: boolean }; insurance?: { offerId: string; options: string[] } }) =>
     request<{ coupon: CouponCheck }>('POST', '/coupons/check', body),
   createBusBooking: (body: BusBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/bus/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   // Travel eSIM (6.2).
@@ -164,6 +190,13 @@ export const api = {
   tour: (slug: string) => request<{ tour: TourPackageView }>('GET', `/tours/${encodeURIComponent(slug)}`),
   tourQuote: (q: { departureId: string; adults: number; children: number; guide: boolean }) => request<{ quote: TourQuote }>('POST', '/tours/quote', q),
   createTourBooking: (body: TourBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/tours/bookings', body, { 'Idempotency-Key': idempotencyKey }),
+  // Travel insurance (6.6).
+  insuranceCountries: () => request<{ countries: { code: string; name: string }[] }>('GET', '/insurance/countries'),
+  insuranceQuote: (q: InsuranceQuoteRequest) => request<InsuranceQuoteResponse>('POST', '/insurance/quote', q),
+  insuranceOffer: (offerId: string) => request<InsuranceOfferResponse>('GET', `/insurance/offers/${encodeURIComponent(offerId)}`),
+  insurancePrice: (offerId: string, options: string[]) => request<{ price: InsurancePriceView }>('POST', `/insurance/offers/${encodeURIComponent(offerId)}/price`, { options }),
+  insuranceTrip: (ref: string) => request<{ trip: InsuranceTripPrefill | null }>('GET', `/insurance/trip/${encodeURIComponent(ref)}`),
+  createInsuranceBooking: (body: InsuranceBookingRequest, idempotencyKey: string) => request<{ booking: BookingSummary }>('POST', '/insurance/bookings', body, { 'Idempotency-Key': idempotencyKey }),
   intlPlaces: () => request<{ airports: Airport[] }>('GET', '/intl-flights/places'),
   intlSearch: (q: IntlSearchRequest) => request<IntlSearchResponse>('POST', '/intl-flights/search', q),
   intlPrice: (offerId: string) => request<IntlPriceCheck>('POST', `/intl-flights/offers/${encodeURIComponent(offerId)}/price`, {}),

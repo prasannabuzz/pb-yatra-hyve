@@ -56,6 +56,8 @@ export interface TravelLine {
   stay?: { hotel: string; city: string; nights: number } | null;
   /** Tours (6.5): the package instead of a route (`departureDate` is the departure). */
   tour?: { title: string; destination: string; travellers: number } | null;
+  /** Insurance (6.6): the policy instead of a route (`departureDate` is the start of cover). */
+  insurance?: { plan: string; zone: string; travellers: number; endDate: string } | null;
 }
 
 export const CANCELLATION_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED'] as const;

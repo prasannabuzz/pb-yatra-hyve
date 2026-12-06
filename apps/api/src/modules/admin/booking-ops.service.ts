@@ -18,7 +18,7 @@ import {
   dedupeTimeline,
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
-import { travelOf } from './admin-queries';
+import { policyLites, travelOf } from './admin-queries';
 import { outboundDepartureSql } from '../bookings/route-label';
 
 type Row<T extends { $inferSelect: unknown }> = T['$inferSelect'];
@@ -161,7 +161,8 @@ export async function cancellationQueue(opts: { status: CancellationStatus; prod
     ${outboundDepartureSql('bookings.id')},
     (select bt.departure_date::text || ' ' || bt.departure_time from ${schema.bookingBusTrips} bt where bt.booking_id = ${B.id}),
     (select bh.check_in::text || ' ' || bh.check_in_from from ${schema.bookingHotels} bh where bh.booking_id = ${B.id}),
-    (select bto.departure_date::text || ' ' || bto.start_time from ${schema.bookingTours} bto where bto.booking_id = ${B.id})
+    (select bto.departure_date::text || ' ' || bto.start_time from ${schema.bookingTours} bto where bto.booking_id = ${B.id}),
+    (select bi.start_date::text || ' 00:00' from booking_insurance bi where bi.booking_id = bookings.id)
   )`;
   const [{ total }] = await db().select({ total: sql<number>`count(*)::int` }).from(C).innerJoin(B, eq(B.id, C.bookingId)).where(cond);
   const rows = await db()
@@ -177,11 +178,12 @@ export async function cancellationQueue(opts: { status: CancellationStatus; prod
     .limit(opts.pageSize)
     .offset((opts.page - 1) * opts.pageSize);
   const ids = rows.map((r) => r.b.id);
-  const [segs, trips, stays, tours, names] = await Promise.all([
+  const [segs, trips, stays, tours, policies, names] = await Promise.all([
     ids.length ? db().select().from(schema.bookingSegments).where(inArray(schema.bookingSegments.bookingId, ids)) : [],
     ids.length ? db().select().from(schema.bookingBusTrips).where(inArray(schema.bookingBusTrips.bookingId, ids)) : [],
     ids.length ? db().select().from(schema.bookingHotels).where(inArray(schema.bookingHotels.bookingId, ids)) : [],
     ids.length ? db().select().from(schema.bookingTours).where(inArray(schema.bookingTours.bookingId, ids)) : [],
+    policyLites(ids),
     staffNames(rows.map((r) => r.c.resolvedBy)),
   ]);
   const chips = await ticketChips(ids);
@@ -192,7 +194,7 @@ export async function cancellationQueue(opts: { status: CancellationStatus; prod
     .where(opts.product ? eq(B.productType, opts.product) : undefined)
     .groupBy(C.status);
   const cancellations: CancellationQueueRow[] = rows.map(({ c, b }) => {
-    const travel = travelOf(segs.filter((s) => s.bookingId === b.id), trips.find((t) => t.bookingId === b.id), stays.find((t) => t.bookingId === b.id), tours.find((t) => t.bookingId === b.id));
+    const travel = travelOf(segs.filter((s) => s.bookingId === b.id), trips.find((t) => t.bookingId === b.id), stays.find((t) => t.bookingId === b.id), tours.find((t) => t.bookingId === b.id), policies.find((t) => t.bookingId === b.id));
     return {
       id: c.id,
       status: c.status as CancellationStatus,

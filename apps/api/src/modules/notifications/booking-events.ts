@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { BOARD_LABELS, type BoardType, type BookingStatus } from '@yatrahyve/shared';
+import { BOARD_LABELS, INSURANCE_ZONE_LABELS, type BoardType, type BookingStatus, type InsuranceZone } from '@yatrahyve/shared';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { env } from '../../config/env';
 import { notify } from './notification.service';
@@ -25,6 +25,8 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
   const [esim] = b.productType === 'ESIM' ? await tx.select().from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, bookingId)) : [];
   const [tour] = b.productType === 'TOUR' ? await tx.select().from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, bookingId)) : [];
   const [hotel] = b.productType === 'HOTEL' ? await tx.select().from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, bookingId)) : [];
+  const [policy] = b.productType === 'INSURANCE' ? await tx.select().from(schema.bookingInsurance).where(eq(schema.bookingInsurance.bookingId, bookingId)) : [];
+  const insured = policy ? (await tx.select({ n: schema.bookingPassengers.id }).from(schema.bookingPassengers).where(eq(schema.bookingPassengers.bookingId, bookingId))).length : 0;
   const busSeats = bus ? await tx.select({ n: schema.bookingBusSeats.seatNumber }).from(schema.bookingBusSeats).where(eq(schema.bookingBusSeats.bookingId, bookingId)) : [];
   const itinerary = [
     ...segs.map((s) => `${s.airlineName} ${s.flightNumber}: ${s.origin} → ${s.destination}, ${s.departureDate}${s.departureTime ? ` ${s.departureTime}` : ''}`),
@@ -41,6 +43,9 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
       ? [
           `${hotel.hotelName}, ${hotel.city}: ${hotel.checkIn} to ${hotel.checkOut} (${hotel.nights} night${hotel.nights === 1 ? '' : 's'}), ${hotel.roomName}, ${BOARD_LABELS[hotel.board as BoardType] ?? hotel.board}, ${(hotel.rooms as unknown[]).length} room${(hotel.rooms as unknown[]).length === 1 ? '' : 's'}`,
         ]
+      : []),
+    ...(policy
+      ? [`${policy.planName} travel insurance (${policy.insurerName}): ${policy.startDate} to ${policy.endDate} (${policy.days} day${policy.days === 1 ? '' : 's'}), ${INSURANCE_ZONE_LABELS[policy.zone as InsuranceZone] ?? policy.zone}, ${insured} traveller${insured === 1 ? '' : 's'}`]
       : []),
   ].join('\n');
   /** First departure, flight or bus (for travel reminders). */
@@ -84,10 +89,14 @@ const tourEvent = (from: BookingStatus, to: BookingStatus) =>
         ? ('BOOKING_CANCELLED' as const)
         : null;
 
+/** Insurance (6.6): the policy issued (with the schedule), cancelled after payment. Payment needs no message: issue follows at once. */
+const insuranceEvent = (from: BookingStatus, to: BookingStatus) =>
+  to === 'TICKETED' && from !== 'CANCELLATION_REQUESTED' ? ('POLICY_ISSUED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' && from !== 'PAYMENT_FAILED' ? ('BOOKING_CANCELLED' as const) : null;
+
 /** Booking status changes that customers hear about. */
 export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus, productType?: string) {
   const product = productType ?? (await tx.select({ p: schema.bookings.productType }).from(schema.bookings).where(eq(schema.bookings.id, bookingId)))[0]?.p;
-  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : product === 'TOUR' ? tourEvent(from, to) : to === 'RESERVED'
+  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : product === 'TOUR' ? tourEvent(from, to) : product === 'INSURANCE' ? insuranceEvent(from, to) : to === 'RESERVED'
       ? ('BOOKING_CONFIRMED' as const)
       : to === 'PAYMENT_SUCCESS'
         ? ('PAYMENT_CONFIRMED' as const)

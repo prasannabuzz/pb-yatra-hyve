@@ -6,6 +6,7 @@ import { BookingPage } from './pages/Booking';
 import { EsimCheckoutPage, EsimPage } from './pages/Esim';
 import { IntlCheckoutPage, IntlResultsPage } from './pages/International';
 import { TourCheckoutPage, TourPage, ToursPage } from './pages/Tours';
+import { InsuranceCheckoutPage, InsurancePage } from './pages/Insurance';
 import { HotelCheckoutPage, HotelPage, HotelResultsPage } from './pages/Hotels';
 import { CheckoutPage } from './pages/Checkout';
 import { HomePage } from './pages/Home';
@@ -52,6 +53,8 @@ export function CustomerApp() {
           <Route path="/hotels" element={<HotelResultsPage />} />
           <Route path="/hotels/checkout" element={<HotelCheckoutPage />} />
           <Route path="/hotels/:hotelId" element={<HotelPage />} />
+          <Route path="/insurance" element={<InsurancePage />} />
+          <Route path="/insurance/checkout" element={<InsuranceCheckoutPage />} />
           <Route path="/tours" element={<ToursPage />} />
           <Route path="/tours/checkout" element={<TourCheckoutPage />} />
           <Route path="/tours/:slug" element={<TourPage />} />

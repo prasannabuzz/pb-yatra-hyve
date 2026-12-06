@@ -48,8 +48,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.3 — International flights | ✅ Done |
 | 6.4 — Hotels | ✅ Done |
 | 6.5 — Tours and activities | ✅ Done |
-| 6.6 — Travel insurance | ⏭ Next |
-| 6.7 — Vehicle rentals | Pending |
+| 6.6 — Travel insurance | ✅ Done |
+| 6.7 — Vehicle rentals | ⏭ Next |
 | 6.8 — Step 6 acceptance | Pending |
 | Step 7 — Platform expansion | Later (plan first) |
 
@@ -3971,3 +3971,148 @@ credit).
 external API is needed.
 
 **Next:** 6.6 — Travel insurance.
+
+---
+
+## 6.6 — Travel insurance
+
+**Completed** (see [insurance.md](insurance.md))
+- **Insurer contract:** `IInsuranceSupplier` (quote, recheck, issue, policy lookup by number or by our
+  reference, cancellation quote and cancel), `InsuranceRegistry` wired through `SupplierManager`
+  (`of('INSURANCE')`). INSURANCE is built.
+- **Test insurer** `mock-insurance` ("Test Insurer (not a real insurer)", never in production):
+  - three plans (Essential, Standard, Premium) with age limits;
+  - zones from the countries;
+  - covers in USD (NPR within Nepal);
+  - adventure and helicopter-rescue options;
+  - `TP-` policy numbers, a 15-day free look;
+  - injectable faults for tests.
+- **Switched off until authorised:** offerings can now be **off by default** (`defaultOn: false`); insurance is.
+  - **Switching on:** Operations → Products asks for a note of at least 10 characters naming the authorisation
+    (`switchOnNote`), recorded in the audit trail.
+  - **API changes:** `ProductSwitchView` carries `switchOnNote`, and the switch service treats a missing row as
+    the offering's default.
+- **Flow (pay → issue):**
+  - **Quote and price:** quote by countries, dates and ages, with offers stored in `insurance_offers`; options
+    priced live.
+  - **Booking checks:** the age on the start date must match the quote; a passport is needed outside Nepal; the
+    declaration is required; a duplicate for the same contact and dates is refused; the premium is rechecked
+    (`FARE_CHANGED`).
+  - **Payment and issue:** **Awaiting payment** for `INSURANCE_PAYMENT_MINUTES`, then pay. Issued policies
+    become **TICKETED** ("Policy issued") with the policy number as PNR.
+  - **When issue is unclear:** a timeout looks the policy up by our reference first; a referral waits for
+    reconciliation; a refusal goes to TICKETING_FAILED.
+- **Cancellation:**
+  - **Free look** (15 days from issue, and only until the day before cover starts): full premium refunded, our
+    fee kept.
+  - **After that,** or once cover has started, it can't be cancelled.
+  - **An insurer refusal** leaves the policy in force (422).
+- **Add-on:**
+  - shown on international flight and tour bookings (consumer and portal), prefilled from the trip
+    (`GET /insurance/trip/:ref`: countries, dates, travellers, existing policies);
+  - a separate policy linked back through `linkedReference`;
+  - the portal only links the agency's own bookings.
+- **Pricing:** each traveller's premium and options go through the pricing rules (INSURANCE, zone as the
+  destination). No agency markup on insurance; agencies earn commission (capped at our margin). Coupons for
+  insurance.
+- **Documents and notifications:**
+  - the policy schedule PDF on the shared voucher layout (`YatraHyve-Insurance-<ref>.pdf`);
+  - the **POLICY_ISSUED** email with it attached (SMS template off);
+  - the booking events, support tickets, B2B lists and Operations lists describe the policy.
+- **Consumer site:**
+  - the Insurance tab on the homepage;
+  - `/insurance`: trip form, plans side by side, test-insurer note;
+  - `/insurance/checkout`: options, travellers, contact, declaration, promo code;
+  - the booking page: Plan / Payment / Policy, "Policy issued" with the schedule, the policy panel, "Cancel
+    this policy" with "Insurer charge";
+  - My bookings;
+  - the add-on card.
+- **Business portal:** Book → Travel insurance (trip, plan with commission, options, travellers and customer,
+  declaration, review, wallet payment, `?for=REF` prefill); the booking detail's insurance panel and schedule;
+  "Add travel insurance for this trip" on flight and tour bookings.
+- **Operations:** the Travel insurance panel on the booking page, "Retry policy issue (lookup first)", list and
+  dashboard text, the Products drawer's switch-on authorisation.
+
+**Database changes** (migration `0035_insurance`)
+- New `insurance_offers` and `booking_insurance` (one per booking: plan snapshot, zone, countries, dates, quote
+  key, options, covers, excess, premiums, free look, linked booking, policy number unique per insurer,
+  certificate, issue, free-look end, cancellation and insurer refund). Checks on dates, days and amounts.
+
+**API changes**
+- **New (consumer):** `GET /api/insurance/countries`, `POST /api/insurance/quote`,
+  `GET /api/insurance/offers/:id`, `POST /api/insurance/offers/:id/price`, `GET /api/insurance/trip/:ref`,
+  `POST /api/insurance/bookings` (idempotent; audited `insurance.booking.create`).
+- **New (portal):** the same under `/api/b2b/insurance/…`; bookings take `customerId` / `saveCustomer` and no
+  coupon.
+- **Changed:**
+  - booking views add `insurance`;
+  - ticketing, reconciliation, the cancellation quote and cancel, payment expiry and `eticket.pdf` dispatch
+    insurance bookings;
+  - the coupon check accepts `insurance: { offerId, options }`;
+  - `TravelLine.insurance` appears in Operations lists;
+  - `ProductSwitchView.switchOnNote`;
+  - `PUT /api/admin/products/:code` requires the note when switching insurance on.
+- **Config:** `INSURANCE_MOCK_ENABLED` (true), `INSURANCE_PAYMENT_MINUTES` (30).
+
+**Tests:** 600 in 60 files (6.5 had 580). New: `insurance.test.ts` (15) and `test/unit/insurance.test.ts` (5).
+- **Integration (15):**
+  - **switch:** off by default; switching on needs the authorisation; switching off again stops sales;
+  - **quotes:** three Asia plans with covers and options; zones and age limits; bad trips and an insurer
+    outage;
+  - **booking and issue:** a family policy with an option, paid and issued, with schedule and email; shown in
+    Operations;
+  - **premium change:** `FARE_CHANGED`, then booking at the new price;
+  - **unclear issue answers:** a timeout found by reference; a referral waiting; a refusal failing;
+  - **payment window:** an unpaid cancel; expiry when the window ends;
+  - **cancellation:** free look with the fee kept; nothing once cover started; an insurer refusal;
+  - **other channels:** the tour add-on prefill and link; the portal with commission; a coupon; masking in the
+    insurer log.
+- **Unit (5):** days and ages, the free-look end, the terms in words, zones, the country list (each country
+  once, no retired codes).
+- **Updated:** built products; the product list (insurance switched off, rentals not built).
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business, shared); all builds pass; `npm test` 599/599, then the new
+  unit test (600).
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards), with insurance switched on in that database only, generated test names, and the test gateway:
+  - **Quote:** the Insurance tab on the homepage; a Thailand + India trip for two (34 and 8) quoted three Asia
+    plans with the test-insurer note.
+  - **Checkout:** it refused a date of birth that didn't match the quoted age and a missing declaration; the
+    adventure option repriced live.
+  - **Booking:** paid with the test gateway; "Policy issued" with a `TP-` number; schedule PDF
+    (`YatraHyve-Insurance-<ref>.pdf`); cancelled in the free look with a refund in progress.
+  - **Add-on:** a held sample tour showed "Add travel insurance for this trip". The quote was prefilled (Nepal,
+    the tour date, two travellers), and checkout was prefilled with their names and titles, with no passports
+    inside Nepal.
+- **Fixed from the check:**
+  - the country list repeated retired codes (Benin as DY, Burkina Faso as HV and others);
+  - the age boxes were full width;
+  - a duplicate key in the price summary left a stale row;
+  - the refund tracker said "Cancelled with the airline" for insurance, and for hotels and tours too; it now
+    names the insurer, hotel or operator;
+  - an unfounded "Most chosen" badge was removed.
+- **Not checked in the browser:**
+  - the portal insurance flow and the Operations panels and Products drawer; these need staff or agency sign-in
+    on the throwaway database. They typecheck and build, and the integration tests cover the portal and the
+    switch rule;
+  - the international-flight add-on; the API prefill is covered by the code path shared with tours.
+
+**Outstanding / notes**
+- **No live insurer and no authorisation yet,** so insurance stays switched off. A real insurer is a new
+  adapter on the contract.
+- **Separate payment:** the add-on is a separate payment. Bundling it into the trip's payment is not built.
+- **Scope:** single trip, residents of Nepal; no annual cover; claims go to the insurer; policy changes go
+  through support.
+- **Caching:** `GET /api/insurance/countries` is cached for an hour in browsers.
+- **Option wording:** the test insurer's helicopter-rescue description writes rupees with Western digit
+  grouping, unlike the cover limits.
+- **On the next start,** the dev database gets migration 0035; insurance stays off there until switched on in
+  Operations.
+
+**External dependencies:**
+- **Authorisation to sell insurance:** an insurer's agency agreement, or the Nepal Insurance Authority's
+  permission.
+- **An insurer's API or issue process,** its plans, wordings and commission terms.
+
+**Next:** 6.7 — Vehicle rentals.

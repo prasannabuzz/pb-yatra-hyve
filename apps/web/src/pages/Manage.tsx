@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BedDouble, Mountain, Bus, ChevronRight, Smartphone, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
+import { BedDouble, Mountain, ShieldCheck, Bus, ChevronRight, Smartphone, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
 import type { BookingSummary } from '@yatrahyve/shared';
 import { StatusPill } from '@yatrahyve/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Skeleton } from '../components/ui';
@@ -12,7 +12,7 @@ import { isDemo } from '../lib/mode';
 export function BookingRow({ b }: { b: BookingSummary }) {
   const s = b.segments[0];
   const bus = b.bus;
-  const date = bus?.departureDate ?? b.hotel?.checkIn ?? b.tour?.departureDate ?? s?.departureDate;
+  const date = bus?.departureDate ?? b.hotel?.checkIn ?? b.tour?.departureDate ?? b.insurance?.startDate ?? s?.departureDate;
   return (
     <Link to={`/booking/${b.reference}`} className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-4 transition-all hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
       <span className="hidden h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800 sm:flex">
@@ -51,6 +51,11 @@ export function BookingRow({ b }: { b: BookingSummary }) {
               <Mountain className="mr-1.5 inline h-4 w-4 align-[-2px] text-brand-600" aria-label="Tour" />
               {b.tour.title}
             </>
+          ) : b.insurance ? (
+            <>
+              <ShieldCheck className="mr-1.5 inline h-4 w-4 align-[-2px] text-brand-600" aria-label="Travel insurance" />
+              {b.insurance.planName} insurance · {b.insurance.zoneLabel}
+            </>
           ) : b.intlFlight ? (
             `${b.intlFlight.slices[0].origin} → ${b.intlFlight.slices[0].destination}`
           ) : s ? (
@@ -61,7 +66,7 @@ export function BookingRow({ b }: { b: BookingSummary }) {
           {(b.intlFlight ? b.intlFlight.slices.length > 1 : b.segments.length > 1) && <span className="ml-1 text-xs font-semibold text-ink-faint">· return</span>}
         </p>
         <p className="truncate text-sm text-ink-soft">
-          {bus ? `${bus.operatorName} · ${bus.departureTime} · ` : b.esim ? `${b.esim.quantity} × ${b.esim.dataLabel}, ${b.esim.validityDays} days · ` : b.hotel ? `${fmtDate(b.hotel.checkIn)} – ${fmtDate(b.hotel.checkOut)} · ` : b.tour ? `${b.tour.destination} · ${b.tour.startTime} · ` : s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
+          {bus ? `${bus.operatorName} · ${bus.departureTime} · ` : b.esim ? `${b.esim.quantity} × ${b.esim.dataLabel}, ${b.esim.validityDays} days · ` : b.hotel ? `${fmtDate(b.hotel.checkIn)} – ${fmtDate(b.hotel.checkOut)} · ` : b.tour ? `${b.tour.destination} · ${b.tour.startTime} · ` : b.insurance ? `${fmtDate(b.insurance.startDate)} – ${fmtDate(b.insurance.endDate)} · ` : s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
           {b.reference}
           {b.pnr ? ` · PNR ${b.pnr}` : ''} · {npr(b.totalAmount)}
         </p>

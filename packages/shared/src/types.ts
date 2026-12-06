@@ -176,6 +176,8 @@ export interface BookingSummary {
   hotel?: import('./hotels').HotelBookingDetails | null;
   /** Tours and activities (6.5). */
   tour?: import('./tours').TourBookingDetails | null;
+  /** Travel insurance (6.6). */
+  insurance?: import('./insurance').InsuranceBookingDetails | null;
   /** True only when the e-ticket email was actually delivered to the mail server. */
   ticketEmailSent: boolean;
 }

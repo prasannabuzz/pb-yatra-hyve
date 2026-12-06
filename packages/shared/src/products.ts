@@ -14,13 +14,36 @@ export const OFFERINGS = [
   { code: 'ESIM', productType: 'ESIM', label: 'Travel eSIM', built: true, milestone: null },
   { code: 'HOTEL', productType: 'HOTEL', label: 'Hotels', built: true, milestone: null },
   { code: 'TOUR', productType: 'TOUR', label: 'Tours and activities', built: true, milestone: null },
-  { code: 'INSURANCE', productType: 'INSURANCE', label: 'Travel insurance', built: false, milestone: '6.6' },
+  { code: 'INSURANCE', productType: 'INSURANCE', label: 'Travel insurance',
+    built: true,
+    milestone: null,
+    // Off until YatraHyve may sell insurance (an insurer's agency agreement or the regulator's permission).
+    defaultOn: false,
+    switchOnNote: 'Name the authorisation that allows YatraHyve to sell insurance (the insurer agency agreement or the regulator’s permission).',
+  },
   { code: 'RENTAL', productType: 'RENTAL', label: 'Vehicle rentals', built: false, milestone: '6.7' },
-] as const satisfies readonly { code: string; productType: ProductType; label: string; built: boolean; milestone: string | null }[];
+] as const satisfies readonly {
+  code: string;
+  productType: ProductType;
+  label: string;
+  built: boolean;
+  milestone: string | null;
+  /** Switched on when Operations has never set it (default true). */
+  defaultOn?: boolean;
+  /** Switching it on needs a note saying this (why it may be sold). */
+  switchOnNote?: string;
+}[];
 
 export type OfferingCode = (typeof OFFERINGS)[number]['code'];
 export const OFFERING_CODES = OFFERINGS.map((o) => o.code) as OfferingCode[];
 export const offeringOf = (code: OfferingCode) => OFFERINGS.find((o) => o.code === code)!;
+/** Whether an offering is on before Operations sets its switch. */
+export const offeringDefaultOn = (code: OfferingCode): boolean => {
+  const o = offeringOf(code) as { defaultOn?: boolean };
+  return o.defaultOn ?? true;
+};
+/** What a note must say to switch the offering on, when it needs one. */
+export const offeringSwitchOnNote = (code: OfferingCode): string | null => (offeringOf(code) as { switchOnNote?: string }).switchOnNote ?? null;
 
 /** Why an offering can't be sold on a channel right now (null = available). */
 export type OfferingUnavailableReason = 'NOT_BUILT' | 'SWITCHED_OFF' | 'NO_SUPPLIER';
@@ -47,6 +70,8 @@ export interface ProductSwitchView {
   label: string;
   built: boolean;
   milestone: string | null;
+  /** Switching it on needs a note saying this (null = no note needed). */
+  switchOnNote: string | null;
   /** Switched on for the consumer site and the Business portal. */
   enabled: Record<Channel, boolean>;
   /** Enabled suppliers that can serve it, and whether any is test inventory. */

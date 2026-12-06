@@ -1,8 +1,8 @@
 /** One agency booking: pay it, download its documents, follow it, and cancel it under the supplier's rules. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BedDouble, Mountain, Clock, Download, FileText, Smartphone, Wallet, XCircle } from 'lucide-react';
-import { CABIN_LABELS, type B2bBookingDetail, type CancellationQuote, type EsimBookingDetails, type HotelBookingDetails, type PaymentMethodOption, type TourBookingDetails } from '@yatrahyve/shared';
+import { ArrowLeft, BedDouble, Mountain, ShieldCheck, Clock, Download, FileText, Smartphone, Wallet, XCircle } from 'lucide-react';
+import { CABIN_LABELS, type B2bBookingDetail, type CancellationQuote, type EsimBookingDetails, type HotelBookingDetails, type InsuranceBookingDetails, type PaymentMethodOption, type TourBookingDetails } from '@yatrahyve/shared';
 import { SliceLine } from './book/IntlFlightBooking';
 import { StatusPill, npr } from '@yatrahyve/ui';
 import { day, dt, fileUrl, get, goToGateway, message, post, type PaymentInitiation } from '../api';
@@ -11,10 +11,10 @@ import { Btn, ErrorNote, KV, Loading, Note, Panel, Textarea, cx } from '../ui';
 import { MoneyBreakdown, minutesLeft } from './book/parts';
 
 const PAYABLE = ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'];
-/** eSIMs (6.2) and hotels (6.4) are paid straight after booking; other products after the hold. */
-const prepaid = (productType: string) => productType === 'ESIM' || productType === 'HOTEL';
+/** eSIMs (6.2), hotels (6.4) and insurance (6.6) are paid straight after booking; other products after the hold. */
+const prepaid = (productType: string) => productType === 'ESIM' || productType === 'HOTEL' || productType === 'INSURANCE';
 const payable = (b: { productType: string; status: string }) => PAYABLE.includes(b.status) || (prepaid(b.productType) && b.status === 'PASSENGER_DETAILS_SUBMITTED');
-const PRODUCT_LABEL: Record<string, string> = { BUS: 'Bus', FLIGHT: 'Flight', ESIM: 'eSIM', HOTEL: 'Hotel', TOUR: 'Tour' };
+const PRODUCT_LABEL: Record<string, string> = { BUS: 'Bus', FLIGHT: 'Flight', ESIM: 'eSIM', HOTEL: 'Hotel', TOUR: 'Tour', INSURANCE: 'Insurance' };
 
 /** The stay: hotel, dates, rooms and lead guests, references, cancellation terms. */
 function HotelPanel({ h, cancelled }: { h: HotelBookingDetails; cancelled: boolean }) {
@@ -72,6 +72,67 @@ function HotelPanel({ h, cancelled }: { h: HotelBookingDetails; cancelled: boole
           <div className="rounded-lg bg-mist p-3 text-xs text-ink-soft">
             <ul className="list-disc pl-4">
               {h.cancellation.summary.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** The policy: plan, insurer, period, travellers, covers and the free-look terms. */
+function InsurancePanel({ p, cancelled }: { p: InsuranceBookingDetails; cancelled: boolean }) {
+  const key = p.covers.filter((c) => ['MEDICAL', 'EVACUATION', 'TRIP_CANCELLATION', 'BAGGAGE_LOSS'].includes(c.code));
+  return (
+    <Panel title="Travel insurance" flush>
+      <div className="space-y-3 p-4 text-sm">
+        <div>
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> {p.planName} · {p.insurerName}
+          </p>
+          <p className="text-ink-soft">
+            {p.zoneLabel}: {p.countries.map((c) => c.name).join(', ')}
+            {p.testInventory ? ' · test insurer, not a real policy' : ''}
+          </p>
+        </div>
+        <p className="text-ink">
+          {day(p.startDate)} → {day(p.endDate)} ({p.days} days)
+          {p.policyNumber && !cancelled && (
+            <>
+              {' '}
+              · policy <span className="font-mono font-semibold">{p.policyNumber}</span>
+            </>
+          )}
+        </p>
+        {p.linkedBooking && (
+          <p className="text-ink-soft">
+            For{' '}
+            <Link to={`/bookings/${p.linkedBooking.reference}`} className="font-semibold text-brand-700 hover:underline">
+              {p.linkedBooking.label} ({p.linkedBooking.reference})
+            </Link>
+          </p>
+        )}
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {p.travellers.map((x, i) => (
+            <li key={i} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+              <span className="font-semibold text-ink">{x.name}</span>
+              <span className="text-ink-soft">
+                Aged {x.age}
+                {x.passportLast4 ? ` · passport ••••${x.passportLast4}` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-ink-soft">
+          {key.map((c) => `${c.label}: ${c.limit === null ? 'not covered' : `${c.currency} ${c.limit.toLocaleString('en-IN')}`}`).join(' · ')}
+          {p.options.length ? ` · extra: ${p.options.map((o) => o.label).join(', ')}` : ''}
+        </p>
+        {!cancelled && (
+          <div className="rounded-lg bg-mist p-3 text-xs text-ink-soft">
+            <ul className="list-disc pl-4">
+              {p.cancellation.map((l) => (
                 <li key={l}>{l}</li>
               ))}
             </ul>
@@ -443,17 +504,24 @@ export function BookingDetailPage() {
               Check payment status
             </Btn>
           )}
-          {(b.status === 'PAYMENT_SUCCESS' || b.status === 'TICKET_ISSUANCE_PENDING') && <Note tone="info">Paid. {b.productType === 'ESIM' ? 'The eSIM is being delivered' : b.productType === 'HOTEL' ? 'The hotel is confirming the room' : b.productType === 'TOUR' ? 'We’re confirming the places' : b.productType === 'BUS' ? 'The operator is confirming the seats' : 'The airline is issuing the ticket'}; this page updates by itself.</Note>}
-          {b.status === 'TICKETING_FAILED' && <Note tone="warning">{b.productType === 'ESIM' ? 'The eSIM couldn’t be delivered yet. YatraHyve’s team is on it; if it can’t be delivered, the full amount goes back to your wallet.' : b.productType === 'HOTEL' ? 'The hotel hasn’t confirmed the room yet. YatraHyve’s team is on it; if it can’t be confirmed, the full amount goes back to your wallet.' : b.productType === 'TOUR' ? 'The places couldn’t be confirmed yet. YatraHyve’s team is on it; if they can’t be confirmed, the full amount goes back to your wallet.' : 'The ticket couldn’t be issued automatically. YatraHyve’s team is on it and will contact you.'}</Note>}
+          {(b.status === 'PAYMENT_SUCCESS' || b.status === 'TICKET_ISSUANCE_PENDING') && <Note tone="info">Paid. {b.productType === 'ESIM' ? 'The eSIM is being delivered' : b.productType === 'HOTEL' ? 'The hotel is confirming the room' : b.productType === 'TOUR' ? 'We’re confirming the places' : b.productType === 'INSURANCE' ? 'The insurer is issuing the policy' : b.productType === 'BUS' ? 'The operator is confirming the seats' : 'The airline is issuing the ticket'}; this page updates by itself.</Note>}
+          {b.status === 'TICKETING_FAILED' && <Note tone="warning">{b.productType === 'ESIM' ? 'The eSIM couldn’t be delivered yet. YatraHyve’s team is on it; if it can’t be delivered, the full amount goes back to your wallet.' : b.productType === 'HOTEL' ? 'The hotel hasn’t confirmed the room yet. YatraHyve’s team is on it; if it can’t be confirmed, the full amount goes back to your wallet.' : b.productType === 'TOUR' ? 'The places couldn’t be confirmed yet. YatraHyve’s team is on it; if they can’t be confirmed, the full amount goes back to your wallet.' : b.productType === 'INSURANCE' ? 'The insurer hasn’t issued the policy yet, so the customer isn’t covered. YatraHyve’s team is on it; if it can’t be issued, the full amount goes back to your wallet.' : 'The ticket couldn’t be issued automatically. YatraHyve’s team is on it and will contact you.'}</Note>}
           {state.justBooked && b.productType === 'ESIM' && payable(b) && <Note tone="success">Booked. Pay below and the eSIM is delivered straight away.</Note>}
           {state.justBooked && b.productType === 'HOTEL' && payable(b) && <Note tone="success">Booked. Pay below and the room is confirmed with the hotel straight away.</Note>}
 
           {b.esim && <EsimPanel e={b.esim} />}
           {state.justBooked && b.productType === 'TOUR' && payable(b) && <Note tone="success">Places held. Pay below and they are confirmed straight away.</Note>}
           {b.tour && <TourPanel t={b.tour} confirmation={b.pnr} cancelled={!!b.tour.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status)} />}
+          {state.justBooked && b.productType === 'INSURANCE' && payable(b) && <Note tone="success">Booked. Pay below and the insurer issues the policy straight away.</Note>}
+          {b.insurance && <InsurancePanel p={b.insurance} cancelled={!!b.insurance.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status)} />}
+          {(b.tour || b.intlFlight) && ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'TICKETED'].includes(b.status) && can('b2b.booking.create') && (
+            <Link to={`/book/insurance?for=${b.reference}`} className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-brand-700 hover:border-brand-300">
+              <ShieldCheck className="h-4 w-4" aria-hidden /> Add travel insurance for this trip
+            </Link>
+          )}
           {b.hotel && <HotelPanel h={b.hotel} cancelled={!!b.hotel.cancelledAt || ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(b.status)} />}
 
-          {!b.esim && !b.hotel && !b.tour && (
+          {!b.esim && !b.hotel && !b.tour && !b.insurance && (
           <Panel title={b.productType === 'BUS' ? 'Trip' : 'Flights'} flush>
             <div className="p-4">
               {b.bus ? (
@@ -509,7 +577,7 @@ export function BookingDetailPage() {
           </Panel>
           )}
 
-          {b.passengers.length > 0 && !b.hotel && !b.tour && (
+          {b.passengers.length > 0 && !b.hotel && !b.tour && !b.insurance && (
           <Panel title="Passengers" flush>
             <ul className="divide-y divide-line text-sm">
               {b.passengers.map((p) => {
@@ -605,7 +673,7 @@ export function BookingDetailPage() {
               {DOCS.includes(b.status) ? (
                 <li>
                   <a href={fileUrl(`/bookings/${b.reference}/eticket.pdf`)} className="inline-flex items-center gap-2 font-semibold text-brand-700 hover:underline">
-                    {b.esim ? <Smartphone className="h-4 w-4" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} {b.esim ? 'eSIM details with QR codes (PDF)' : b.hotel ? 'Hotel voucher (PDF)' : b.tour ? 'Tour voucher (PDF)' : 'E-ticket (PDF)'}
+                    {b.esim ? <Smartphone className="h-4 w-4" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} {b.esim ? 'eSIM details with QR codes (PDF)' : b.hotel ? 'Hotel voucher (PDF)' : b.tour ? 'Tour voucher (PDF)' : b.insurance ? 'Policy schedule (PDF)' : 'E-ticket (PDF)'}
                   </a>
                 </li>
               ) : BEFORE_TICKET.includes(b.status) ? (

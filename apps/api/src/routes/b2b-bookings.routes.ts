@@ -26,6 +26,17 @@ import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelec
 import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlSearchSchema, reserveIntlBooking, searchIntlFlights } from '../modules/intl-flights/intl-flights.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
 import { createTourBooking, listTours, quoteTour, tourBookingSchema, tourBySlug, tourListSchema, tourQuoteSchema } from '../modules/tours/tours.service';
+import {
+  createInsuranceBooking,
+  insuranceBookingSchema,
+  insuranceCountries,
+  insuranceOffer,
+  insurancePriceSchema,
+  insuranceQuoteSchema,
+  insuranceTripPrefill,
+  priceInsurance,
+  quoteInsurance,
+} from '../modules/insurance/insurance.service';
 import { checkHotelRate, createHotelBooking, hotelBookingSchema, hotelDestinations, hotelRates, hotelSearchSchema, searchHotels } from '../modules/hotels/hotels.service';
 
 /**
@@ -71,6 +82,9 @@ const hotelBooking = hotelBookingSchema.omit({ couponCode: true }).extend({ cust
 
 /** Tours (6.5): travellers by name (children with their age); a saved customer is the contact. No consumer coupons. */
 const tourBooking = tourBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
+
+/** Insurance (6.6): travellers with dates of birth (and passports abroad); a saved customer is the contact. No consumer coupons. */
+const insuranceBooking = insuranceBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
 
 /** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
 async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
@@ -428,6 +442,70 @@ export function b2bBookingRoutes(): Router {
       const booking = await createTourBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'TOUR', travellers: body.travellers.length, customerId: customer?.id ?? null });
+      res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
+    }),
+  );
+
+  // ---------------- travel insurance (6.6)
+  const insurance = requireOffering('INSURANCE', 'B2B');
+  r.get(
+    '/insurance/countries',
+    book,
+    insurance,
+    asyncHandler(async (_req, res) => {
+      res.json({ countries: insuranceCountries() });
+    }),
+  );
+  r.post(
+    '/insurance/quote',
+    book,
+    insurance,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await quoteInsurance(req.ctx, parse(insuranceQuoteSchema, req.body), sale(req)));
+    }),
+  );
+  r.get(
+    '/insurance/offers/:id',
+    book,
+    insurance,
+    asyncHandler(async (req, res) => {
+      res.json(await insuranceOffer(String(req.params.id)));
+    }),
+  );
+  /** A plan's price with options, with the agency's commission. */
+  r.post(
+    '/insurance/offers/:id/price',
+    book,
+    insurance,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json({ price: await priceInsurance(String(req.params.id), parse(insurancePriceSchema, req.body).options, sale(req)) });
+    }),
+  );
+  /** The trip to insure from one of the agency's flight or tour bookings. */
+  r.get(
+    '/insurance/trip/:ref',
+    book,
+    insurance,
+    asyncHandler(async (req, res) => {
+      const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
+      res.json({ trip: await insuranceTripPrefill(req.ctx, b) });
+    }),
+  );
+  r.post(
+    '/insurance/bookings',
+    book,
+    insurance,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const { customerId, saveCustomer, linkedReference, declaration: _d, ...body } = parse(insuranceBooking, req.body);
+      const linkedBooking = linkedReference ? await agencyBooking(req.agencyUser!.agency.id, linkedReference) : null;
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createInsuranceBooking(req.ctx, { ...body, linkedBooking, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'INSURANCE', travellers: body.travellers.length, linked: linkedReference ?? null, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
     }),
   );

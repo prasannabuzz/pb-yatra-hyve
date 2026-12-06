@@ -5,6 +5,7 @@ import { EsimRegistry } from './integrations/esim/registry';
 import { IntlFlightRegistry } from './integrations/flights-intl/registry';
 import { HotelRegistry } from './integrations/hotels/registry';
 import { TourRegistry } from './integrations/tours/registry';
+import { InsuranceRegistry } from './integrations/insurance/registry';
 import { SmtpMailer, type IMailer } from './integrations/notifications/mailer';
 import type { IMessageSender } from './integrations/notifications/channels';
 import { buildPaymentRegistry, type PaymentRegistry } from './integrations/payments/registry';
@@ -23,6 +24,8 @@ export interface AppContext {
   hotels: HotelRegistry;
   /** Tour suppliers (6.5): YatraHyve's own inventory. */
   tours: TourRegistry;
+  /** Insurers (6.6). */
+  insurers: InsuranceRegistry;
   payments: PaymentRegistry;
   mailer: IMailer;
   /** SMS / push / WhatsApp providers. None is connected yet (1.6 ships the interface only). */
@@ -40,6 +43,7 @@ export function buildContext(env: Env, overrides: Partial<AppContext> = {}): App
   const intlFlights = overrides.intlFlights ?? new IntlFlightRegistry();
   const hotels = overrides.hotels ?? new HotelRegistry();
   const tours = overrides.tours ?? new TourRegistry();
+  const insurers = overrides.insurers ?? new InsuranceRegistry();
   return {
     env,
     airlines,
@@ -48,11 +52,12 @@ export function buildContext(env: Env, overrides: Partial<AppContext> = {}): App
     intlFlights,
     hotels,
     tours,
+    insurers,
     payments: overrides.payments ?? buildPaymentRegistry(env),
     mailer: overrides.mailer ?? new SmtpMailer(env),
     sms: overrides.sms,
     push: overrides.push,
     whatsapp: overrides.whatsapp,
-    suppliers: overrides.suppliers ?? new SupplierManager(env, airlines, buses, esims, intlFlights, hotels, tours),
+    suppliers: overrides.suppliers ?? new SupplierManager(env, airlines, buses, esims, intlFlights, hotels, tours, insurers),
   };
 }

@@ -6,6 +6,7 @@ import { MockEsimSupplier } from '../esim/mock/mock-esim.supplier';
 import { MockIntlFlightSupplier } from '../flights-intl/mock/mock-intl-flights.supplier';
 import { MockHotelSupplier } from '../hotels/mock/mock-hotels.supplier';
 import { OwnTourSupplier } from '../tours/own/yatrahyve-tours.supplier';
+import { MockInsuranceSupplier } from '../insurance/mock/mock-insurance.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -108,6 +109,17 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
     credentialFields: [],
     defaultEnabled: (env: Env) => env.TOURS_ENABLED,
     build: () => new OwnTourSupplier(),
+  },
+  {
+    // TEST INSURER: made-up plans until an insurer partnership is in place and YatraHyve may sell insurance
+    // (docs/insurance.md). Never on in production. The product itself is also switched off by default.
+    code: 'mock-insurance',
+    name: 'Test insurer (mock)',
+    productType: 'INSURANCE',
+    adapter: 'mock-insurance-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.INSURANCE_MOCK_ENABLED && env.NODE_ENV !== 'production',
+    build: () => new MockInsuranceSupplier(),
   },
 ];
 

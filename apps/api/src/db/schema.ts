@@ -1281,6 +1281,90 @@ export const bookingTours = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- travel insurance (6.6)
+
+/**
+ * Insurance plans quoted to a customer or an agency (6.6), one row per plan: what the browser books by id. The
+ * insurer's plan (with its quote key, covers, options and premiums), the trip asked about, and the rules and exchange
+ * rate its price came from, so booking charges exactly what was shown. Rows expire with the quote.
+ */
+export const insuranceOffers = pgTable(
+  'insurance_offers',
+  {
+    id: id(),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    channel: varchar('channel', { length: 3 }).notNull(),
+    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'cascade' }),
+    query: jsonb('query').notNull(),
+    zone: varchar('zone', { length: 20 }).notNull(),
+    plan: jsonb('plan').notNull(),
+    view: jsonb('view').notNull(),
+    pricing: jsonb('pricing').notNull(),
+    fx: jsonb('fx'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('insurance_offers_expires_idx').on(t.expiresAt), check('insurance_offers_channel_chk', sql`${t.channel} in ('B2C','B2B')`)],
+);
+
+/**
+ * The policy an insurance booking is for (one per booking), as booked: insurer and plan, the trip, covers and options
+ * chosen, premiums in the insurer's currency, and the policy once issued. Travellers are booking passengers (with date
+ * of birth and, for travel abroad, the passport). `linked_booking_id`: the flight or tour it was bought for.
+ */
+export const bookingInsurance = pgTable(
+  'booking_insurance',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    insurerName: varchar('insurer_name', { length: 120 }).notNull(),
+    planCode: varchar('plan_code', { length: 40 }).notNull(),
+    planName: varchar('plan_name', { length: 120 }).notNull(),
+    tier: varchar('tier', { length: 12 }).notNull(),
+    zone: varchar('zone', { length: 20 }).notNull(),
+    /** ISO codes of the countries visited. */
+    countries: jsonb('countries').notNull(),
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date').notNull(),
+    days: integer('days').notNull(),
+    /** The insurer's quote key; replaced when the quote check returns a new one. */
+    quoteKey: text('quote_key').notNull(),
+    /** [{ code, label, premium }] chosen, premiums in `supplier_currency` for every traveller. */
+    options: jsonb('options').notNull(),
+    covers: jsonb('covers').notNull(),
+    excess: jsonb('excess'),
+    /** Premium per traveller (base plan), in passenger order. */
+    premiums: jsonb('premiums').notNull(),
+    freeLookDays: integer('free_look_days').notNull(),
+    wordingUrl: text('wording_url'),
+    supplierCurrency: varchar('supplier_currency', { length: 3 }).notNull(),
+    supplierTotal: numeric('supplier_total', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    testInventory: boolean('test_inventory').notNull().default(false),
+    linkedBookingId: uuid('linked_booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    policyNumber: varchar('policy_number', { length: 60 }),
+    certificateUrl: text('certificate_url'),
+    issuedAt: timestamp('issued_at', { withTimezone: true }),
+    /** Last day of the free-look period (Nepal date), set at issue. */
+    freeLookUntil: date('free_look_until'),
+    cancellationReference: varchar('cancellation_reference', { length: 80 }),
+    supplierRefund: numeric('supplier_refund', { precision: 12, scale: 2, mode: 'number' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('booking_insurance_policy_uq').on(t.supplier, t.policyNumber),
+    index('booking_insurance_start_idx').on(t.startDate),
+    index('booking_insurance_linked_idx').on(t.linkedBookingId),
+    check('booking_insurance_zone_chk', sql`${t.zone} in ('NEPAL','ASIA','WORLDWIDE_EXCL_US','WORLDWIDE')`),
+    check('booking_insurance_tier_chk', sql`${t.tier} in ('ESSENTIAL','STANDARD','PREMIUM')`),
+    check('booking_insurance_dates_chk', sql`${t.endDate} >= ${t.startDate} and ${t.days} between 1 and 180`),
+    check('booking_insurance_total_chk', sql`${t.supplierTotal} > 0`),
+  ],
+);
+
 export const reservations = pgTable(
   'reservations',
   {

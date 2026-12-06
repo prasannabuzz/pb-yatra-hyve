@@ -56,6 +56,7 @@ export interface BookingRow {
 export function routeText(t: TravelLine, names = true): string {
   if (t.stay) return `${t.stay.hotel}, ${t.stay.city}`;
   if (t.tour) return `${t.tour.title}, ${t.tour.destination}`;
+  if (t.insurance) return `${t.insurance.plan} insurance, ${t.insurance.zone}`;
   return names ? `${t.originName ?? t.origin} → ${t.destinationName ?? t.destination}` : `${t.origin} ${t.roundTrip ? '⇄' : '→'} ${t.destination}`;
 }
 
@@ -259,14 +260,14 @@ export function DashboardPage() {
               {departing.map((b) => {
                 const seg = b.segments.find((x) => x.departureDate === (depDay === 'today' ? todayNPT() : addDaysISO(todayNPT(), 1)));
                 const t = travelOfRow(b);
-                const sg = seg ? { departureTime: seg.departureTime, flightNumber: seg.flightNumber, origin: seg.origin, destination: seg.destination } : { departureTime: t?.departureTime, flightNumber: b.productType === 'BUS' ? 'Bus' : t?.detail, origin: t?.originName ?? t?.origin, destination: t?.destinationName ?? t?.destination, stay: t?.stay ?? null, tour: t?.tour ?? null };
+                const sg = seg ? { departureTime: seg.departureTime, flightNumber: seg.flightNumber, origin: seg.origin, destination: seg.destination } : { departureTime: t?.departureTime, flightNumber: b.productType === 'BUS' ? 'Bus' : t?.detail, origin: t?.originName ?? t?.origin, destination: t?.destinationName ?? t?.destination, stay: t?.stay ?? null, tour: t?.tour ?? null, insurance: t?.insurance ?? null };
                 return (
                   <li key={b.reference}>
                     <Link to={`/bookings/${b.reference}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-cloud">
                       <span className="w-12 text-sm font-extrabold tabular text-ink">{sg?.departureTime ?? '—'}</span>
                       <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800">{sg?.flightNumber}</span>
                       <span className="flex-1 truncate text-sm text-ink">
-                        {'stay' in sg && sg.stay ? `${sg.stay.hotel}, ${sg.stay.city}` : 'tour' in sg && sg.tour ? `${sg.tour.title}, ${sg.tour.destination}` : `${sg?.origin} → ${sg?.destination}`} · {b.contactName}
+                        {'stay' in sg && sg.stay ? `${sg.stay.hotel}, ${sg.stay.city}` : 'tour' in sg && sg.tour ? `${sg.tour.title}, ${sg.tour.destination}` : 'insurance' in sg && sg.insurance ? `${sg.insurance.plan} insurance, ${sg.insurance.zone}` : `${sg?.origin} → ${sg?.destination}`} · {b.contactName}
                       </span>
                       <span className="text-xs text-ink-faint">{b.adults + b.children} pax</span>
                       <span className="hidden font-mono text-xs text-ink-faint sm:inline">{b.pnr}</span>

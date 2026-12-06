@@ -14,6 +14,7 @@ import { deliverEsimBooking, reconcileEsimDelivery } from '../esim/esim.service'
 import { isIntlBooking, issueIntlTickets, reconcileIntlIssuance } from '../intl-flights/intl-flights.service';
 import { confirmHotelBooking, reconcileHotelConfirmation } from '../hotels/hotels.service';
 import { confirmTourBooking, reconcileTourConfirmation } from '../tours/tours.service';
+import { issueInsurancePolicy, reconcileInsuranceIssue } from '../insurance/insurance.service';
 
 /**
  * Issue tickets for a paid booking. Safe to call concurrently / repeatedly:
@@ -25,6 +26,7 @@ export async function issueTickets(ctx: AppContext, bookingId: string, actor: Ac
   if (booking.productType === 'ESIM') return deliverEsimBooking(ctx, bookingId, actor);
   if (booking.productType === 'HOTEL') return confirmHotelBooking(ctx, bookingId, actor);
   if (booking.productType === 'TOUR') return confirmTourBooking(ctx, bookingId, actor);
+  if (booking.productType === 'INSURANCE') return issueInsurancePolicy(ctx, bookingId, actor);
   if (booking.productType !== 'FLIGHT') throw productNotSupported(booking.productType, 'Issuing');
   if (isIntlBooking(ctx, booking)) return issueIntlTickets(ctx, bookingId, actor);
   const provider = ctx.airlines.get(booking.provider);
@@ -137,6 +139,7 @@ export async function reconcileIssuance(ctx: AppContext, bookingId: string, acto
   if (booking.productType === 'ESIM') return reconcileEsimDelivery(ctx, bookingId, actor);
   if (booking.productType === 'HOTEL') return reconcileHotelConfirmation(ctx, bookingId, actor);
   if (booking.productType === 'TOUR') return reconcileTourConfirmation(ctx, bookingId, actor);
+  if (booking.productType === 'INSURANCE') return reconcileInsuranceIssue(ctx, bookingId, actor);
   if (booking.productType !== 'FLIGHT') throw productNotSupported(booking.productType, 'Reconciling issuance');
   if (isIntlBooking(ctx, booking)) return reconcileIntlIssuance(ctx, bookingId, actor);
   if (booking.status === 'PAYMENT_SUCCESS') {

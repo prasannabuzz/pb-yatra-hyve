@@ -3,7 +3,9 @@ import { eq, sql } from 'drizzle-orm';
 import {
   OFFERING_REASON_TEXT,
   OFFERINGS,
+  offeringDefaultOn,
   offeringOf,
+  offeringSwitchOnNote,
   type Channel,
   type OfferingCode,
   type OfferingUnavailableReason,
@@ -43,6 +45,8 @@ function suppliersFor(ctx: AppContext, code: OfferingCode): SupplierAdapter[] {
       return ctx.hotels.configured();
     case 'TOUR':
       return ctx.tours.configured();
+    case 'INSURANCE':
+      return ctx.insurers.configured();
     default:
       return [];
   }
@@ -55,7 +59,8 @@ async function loadSwitches(): Promise<Switches> {
 }
 const switchedOn = (sw: Switches, code: OfferingCode, channel: Channel) => {
   const r = sw.get(code);
-  return !r || (channel === 'B2C' ? r.b2c : r.b2b);
+  if (!r) return offeringDefaultOn(code);
+  return channel === 'B2C' ? r.b2c : r.b2b;
 };
 
 function reasonFor(ctx: AppContext, sw: Switches, code: OfferingCode, channel: Channel): OfferingUnavailableReason | null {
@@ -104,6 +109,7 @@ export async function productSwitchViews(ctx: AppContext): Promise<ProductSwitch
       label: o.label,
       built: o.built,
       milestone: o.milestone,
+      switchOnNote: offeringSwitchOnNote(o.code),
       enabled: { B2C: switchedOn(sw, o.code, 'B2C'), B2B: switchedOn(sw, o.code, 'B2B') },
       suppliers: suppliersFor(ctx, o.code).map((a) => ({ code: a.code, name: a.name, mode: a.mode() })),
       status: { B2C: { available: !b2c, reason: b2c }, B2B: { available: !b2b, reason: b2b } },
@@ -117,15 +123,21 @@ export async function productSwitchViews(ctx: AppContext): Promise<ProductSwitch
 /** Switch an offering on or off per channel. Existing bookings are unaffected: they are still serviced. */
 export async function setProductSwitch(req: Request, code: OfferingCode, input: { B2C?: boolean; B2B?: boolean; note: string | null }) {
   const [before] = await db().select().from(S).where(eq(S.offering, code));
-  const next = { b2cEnabled: input.B2C ?? before?.b2cEnabled ?? true, b2bEnabled: input.B2B ?? before?.b2bEnabled ?? true };
-  const turningOff = (before?.b2cEnabled ?? true) && !next.b2cEnabled ? true : (before?.b2bEnabled ?? true) && !next.b2bEnabled;
+  const def = offeringDefaultOn(code);
+  const was = { b2c: before?.b2cEnabled ?? def, b2b: before?.b2bEnabled ?? def };
+  const next = { b2cEnabled: input.B2C ?? was.b2c, b2bEnabled: input.B2B ?? was.b2b };
+  const turningOff = (was.b2c && !next.b2cEnabled) || (was.b2b && !next.b2bEnabled);
+  const turningOn = (!was.b2c && next.b2cEnabled) || (!was.b2b && next.b2bEnabled);
   if (turningOff && !input.note) throw new AppError('VALIDATION_ERROR', 'Say why you are switching it off (customers and agencies see that it is unavailable)');
+  // Insurance (6.6): switching it on records why YatraHyve may sell it.
+  const onNote = offeringSwitchOnNote(code);
+  if (turningOn && onNote && (input.note ?? '').trim().length < 10) throw new AppError('VALIDATION_ERROR', onNote);
   await db()
     .insert(S)
     .values({ offering: code, ...next, note: input.note, updatedBy: req.staff!.id })
     .onConflictDoUpdate({ target: S.offering, set: { ...next, note: input.note, updatedBy: req.staff!.id, updatedAt: new Date() } });
   await audit(req, 'product.switch', { type: 'offering', id: code }, {
-    before: { B2C: before?.b2cEnabled ?? true, B2B: before?.b2bEnabled ?? true },
+    before: { B2C: was.b2c, B2B: was.b2b },
     after: { B2C: next.b2cEnabled, B2B: next.b2bEnabled },
     note: input.note,
   });

@@ -61,7 +61,9 @@ async function travelDateOf(bookingId: string): Promise<string | null> {
   const [stay] = await db().select({ d: schema.bookingHotels.checkIn }).from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, bookingId));
   if (stay) return String(stay.d);
   const [tour] = await db().select({ d: schema.bookingTours.departureDate }).from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, bookingId));
-  return tour ? String(tour.d) : null;
+  if (tour) return String(tour.d);
+  const [policy] = await db().select({ d: schema.bookingInsurance.startDate }).from(schema.bookingInsurance).where(eq(schema.bookingInsurance.bookingId, bookingId));
+  return policy ? String(policy.d) : null;
 }
 
 /** Trips in the next two days, and money questions on cancelled bookings, go to the top of the queue. */
@@ -501,8 +503,9 @@ export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDeta
       const [esim] = leg ? [] : await db().select({ d: schema.bookingEsims.destinationName }).from(schema.bookingEsims).where(eq(schema.bookingEsims.bookingId, b.id));
       const [stay] = leg || esim ? [] : await db().select({ name: schema.bookingHotels.hotelName, city: schema.bookingHotels.city }).from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, b.id));
       const [tour] = leg || esim || stay ? [] : await db().select({ title: schema.bookingTours.title, dest: schema.bookingTours.destination }).from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, b.id));
+      const [policy] = leg || esim || stay || tour ? [] : await db().select({ plan: schema.bookingInsurance.planName }).from(schema.bookingInsurance).where(eq(schema.bookingInsurance.bookingId, b.id));
       const life = PRODUCT_LIFECYCLES[b.productType as ProductType];
-      booking = { reference: b.reference, status: b.status, statusLabel: life?.labels[b.status as BookingStatus] ?? STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : stay ? `${stay.name}, ${stay.city}` : tour ? `${tour.title}, ${tour.dest}` : null };
+      booking = { reference: b.reference, status: b.status, statusLabel: life?.labels[b.status as BookingStatus] ?? STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : stay ? `${stay.name}, ${stay.city}` : tour ? `${tour.title}, ${tour.dest}` : policy ? `Insurance · ${policy.plan}` : null };
     }
   }
   const links: SupportLinks = { cancellation: null, refund: null };

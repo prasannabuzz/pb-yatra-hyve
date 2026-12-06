@@ -115,6 +115,12 @@ const EnvSchema = z.object({
   /** Create sample packages (marked as samples) on an empty database. Ignored in production, where it never runs. */
   TOURS_SAMPLE_DATA: bool(true),
 
+  // ---------- Travel insurance (6.6) ----------
+  /** The test insurer (no real policies). Ignored in production, where it can never run. */
+  INSURANCE_MOCK_ENABLED: bool(true),
+  /** How long an unpaid insurance booking waits for payment (the quote is checked again before issue). */
+  INSURANCE_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

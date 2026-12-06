@@ -278,7 +278,7 @@ const cancellationColumns = (status: CancellationStatus, onMessage?: (r: Cancell
       r.travel ? (
         <span>
           <span className="font-semibold">
-            {r.travel.stay ? `${r.travel.stay.hotel}, ${r.travel.stay.city}` : r.travel.tour ? `${r.travel.tour.title}, ${r.travel.tour.destination}` : `${r.travel.originName ?? r.travel.origin} ${r.travel.roundTrip ? '⇄' : '→'} ${r.travel.destinationName ?? r.travel.destination}`}
+            {r.travel.stay ? `${r.travel.stay.hotel}, ${r.travel.stay.city}` : r.travel.tour ? `${r.travel.tour.title}, ${r.travel.tour.destination}` : r.travel.insurance ? `${r.travel.insurance.plan} insurance, ${r.travel.insurance.zone}` : `${r.travel.originName ?? r.travel.origin} ${r.travel.roundTrip ? '⇄' : '→'} ${r.travel.destinationName ?? r.travel.destination}`}
           </span>
           <span className="block text-xs text-ink-faint">{r.travel.carrier}</span>
         </span>

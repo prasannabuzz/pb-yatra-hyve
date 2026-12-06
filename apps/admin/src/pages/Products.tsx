@@ -124,6 +124,10 @@ function SwitchDrawer({ p, onClose, onSaved }: { p: ProductSwitchView; onClose: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const turningOff = CHANNELS.some((c) => p.enabled[c] && !on[c]);
+  // Some products (insurance, 6.6) are off until YatraHyve is allowed to sell them: switching on names that authority.
+  const turningOn = CHANNELS.some((c) => !p.enabled[c] && on[c]);
+  const needsOnNote = turningOn && !!p.switchOnNote;
+  const noteNeeded = needsOnNote ? 10 : turningOff ? 3 : 0;
   const changed = CHANNELS.some((c) => p.enabled[c] !== on[c]);
   const save = async () => {
     setBusy(true);
@@ -147,7 +151,7 @@ function SwitchDrawer({ p, onClose, onSaved }: { p: ProductSwitchView; onClose: 
           <Btn variant="secondary" onClick={onClose}>
             Cancel
           </Btn>
-          <Btn onClick={save} loading={busy} disabled={!changed || (turningOff && note.trim().length < 3)}>
+          <Btn onClick={save} loading={busy} disabled={!changed || note.trim().length < noteNeeded}>
             Save
           </Btn>
         </div>
@@ -155,7 +159,8 @@ function SwitchDrawer({ p, onClose, onSaved }: { p: ProductSwitchView; onClose: 
     >
       <div className="space-y-4">
         <ErrorNote msg={err} />
-        <p className="text-xs text-ink-soft">{p.updatedAt ? `Last changed ${dt(p.updatedAt)}${p.updatedByName ? ` by ${p.updatedByName}` : ''}${p.note ? `: ${p.note}` : ''}.` : 'Never changed: on for both by default.'}</p>
+        <p className="text-xs text-ink-soft">{p.updatedAt ? `Last changed ${dt(p.updatedAt)}${p.updatedByName ? ` by ${p.updatedByName}` : ''}${p.note ? `: ${p.note}` : ''}.` : (p.switchOnNote ? 'Never changed: off by default.' : 'Never changed: on for both by default.')}</p>
+        {p.switchOnNote && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">Off until YatraHyve may sell it. {p.switchOnNote}</p>}
         {!p.built && <p className="rounded-lg bg-mist px-3 py-2 text-sm text-ink">This product is being built ({p.milestone}). Switching it on now has no effect until it is ready.</p>}
         <fieldset className="space-y-3">
           <legend className="mb-1 text-sm font-semibold text-ink">Sell on</legend>
@@ -173,7 +178,7 @@ function SwitchDrawer({ p, onClose, onSaved }: { p: ProductSwitchView; onClose: 
           ))}
         </fieldset>
         <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-ink">Reason{turningOff ? '' : ' (optional)'}</span>
+          <span className="mb-1 block text-sm font-semibold text-ink">{needsOnNote ? 'Authorisation' : 'Reason'}{noteNeeded ? '' : ' (optional)'}</span>
           <input
             className="h-10 w-full rounded-lg border border-line-strong bg-white px-3 text-sm focus:border-brand-500 focus:outline-none"
             value={note}
@@ -182,7 +187,7 @@ function SwitchDrawer({ p, onClose, onSaved }: { p: ProductSwitchView; onClose: 
             aria-describedby="switch-note-help"
           />
           <span id="switch-note-help" className="mt-1 block text-xs text-ink-soft">
-            {turningOff ? 'Needed when switching off: it goes in the audit trail.' : 'Kept with the change in the audit trail.'} Customers and agencies only see that it is unavailable.
+            {needsOnNote ? 'Needed when switching on (at least 10 characters): it goes in the audit trail.' : turningOff ? 'Needed when switching off: it goes in the audit trail.' : 'Kept with the change in the audit trail.'} Customers and agencies only see that it is unavailable.
           </span>
         </label>
       </div>

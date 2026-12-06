@@ -20,6 +20,7 @@ export const NOTIFICATION_EVENTS = [
   'ESIM_DELIVERY_DELAYED',
   'HOTEL_CONFIRMED',
   'TOUR_CONFIRMED',
+  'POLICY_ISSUED',
   'BOOKING_CANCELLED',
   'REFUND_UPDATE',
   'TRAVEL_REMINDER',
@@ -91,6 +92,12 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'A paid tour or activity booking is confirmed on its departure. The tour voucher PDF is attached to emails.',
     audience: 'customer',
     variables: { ...BOOKING_VARS, pnr: 'TR-7Q4K2M', itinerary: 'Sarangkot Sunrise and Old Pokhara (Pokhara): 2026-12-18 at 05:00, 2 adults, 1 child' },
+  },
+  POLICY_ISSUED: {
+    label: 'Insurance policy issued',
+    trigger: 'The insurer issues a paid travel insurance policy. The policy schedule PDF is attached to emails.',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: 'TP-48213377', itinerary: 'Standard travel insurance (Insurer name): 2026-12-18 to 2026-12-31 (14 days), Asia, 2 travellers' },
   },
   BOOKING_CANCELLED: { label: 'Booking cancelled', trigger: 'A booking is cancelled', audience: 'customer', variables: BOOKING_VARS },
   REFUND_UPDATE: {

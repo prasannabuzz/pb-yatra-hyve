@@ -5,6 +5,7 @@ import { renderEsimPdf } from '../tickets/esim-pdf';
 import { renderIntlETicket } from '../tickets/intl-eticket-pdf';
 import { renderHotelVoucher } from '../tickets/hotel-voucher';
 import { renderTourVoucher } from '../tickets/tour-voucher';
+import { renderPolicySchedule } from '../tickets/insurance-policy';
 import { registerAttachments } from './notification.service';
 
 /** The e-ticket PDF goes with every TICKET_ISSUED email, rendered fresh at delivery time. */
@@ -43,4 +44,13 @@ registerAttachments('TOUR_CONFIRMED', async (ctx, o) => {
   if (row.productType !== 'TOUR') return undefined;
   const b = await toCustomerSummary(ctx, row);
   return [{ filename: `YatraHyve-Tour-${b.reference}.pdf`, content: await renderTourVoucher(b), contentType: 'application/pdf' }];
+});
+
+/** Insurance (6.6): the policy schedule goes with the "policy issued" email. */
+registerAttachments('POLICY_ISSUED', async (ctx, o) => {
+  if (!o.bookingId) return undefined;
+  const row = await getBookingById(o.bookingId);
+  if (row.productType !== 'INSURANCE') return undefined;
+  const b = await toCustomerSummary(ctx, row);
+  return [{ filename: `YatraHyve-Insurance-${b.reference}.pdf`, content: await renderPolicySchedule(b), contentType: 'application/pdf' }];
 });
