@@ -1,4 +1,5 @@
 /** Travel eSIM for an agency's customer (6.2): destination, plan, how many, customer, review, then pay from the wallet. */
+import { Approx } from '../../display-currency';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Minus, Plus, Smartphone } from 'lucide-react';
@@ -165,7 +166,7 @@ export function EsimBooking() {
                     <div className="text-right">
                       <p className="text-lg font-extrabold tabular-nums text-ink">{npr(p.price)}</p>
                       {(p.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(p.agencyCommission!))}</p>}
-                      {(p.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(p.price + p.agencyMarkup!))}</p>}
+                      {(p.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(p.price + p.agencyMarkup!))}<Approx npr={p.price + p.agencyMarkup!} /></p>}
                     </div>
                   </button>
                 </li>

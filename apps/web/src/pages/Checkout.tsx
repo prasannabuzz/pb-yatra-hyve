@@ -1,3 +1,4 @@
+import { PhoneInput } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Baby, Lock, Mail, Pencil, Phone, Plane, ShieldCheck, User, UserRound } from 'lucide-react';
@@ -333,7 +334,7 @@ export function CheckoutPage() {
                   <Input id="c-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors['c.email']} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
                 </Field>
                 <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                  <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} invalid={!!errors['c.phone']} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                  <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} invalid={!!errors['c.phone']} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
                 </Field>
               </div>
             </Card>

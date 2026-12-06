@@ -116,6 +116,8 @@ export interface BookingSummary {
   tripType: TripType;
   pnr: string | null;
   totalAmount: number;
+  /** 7.2: the market it was booked in (country code). */
+  market?: string;
   currency: string;
   /** A coupon used on the booking (4.1): its discount is already taken off `totalAmount`. */
   coupon: { code: string; discount: number } | null;

@@ -1,3 +1,4 @@
+import { MARKET_HEADER } from '@yatrahyve/shared';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -31,6 +32,7 @@ import { publicRoutes } from './routes/public.routes';
 import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
 import { publicProductRoutes } from './routes/products.routes';
+import { publicMarketRoutes } from './routes/markets.routes';
 
 import { LOCALE_HEADER, requestLocale } from './core/locale';
 export function createApp(ctx: AppContext) {
@@ -44,7 +46,7 @@ export function createApp(ctx: AppContext) {
     cors({
       origin: (origin, cb) => cb(null, !origin || origins.has(origin)),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'X-Requested-With', 'Idempotency-Key', 'X-File-Name', LOCALE_HEADER],
+      allowedHeaders: ['Content-Type', 'X-Requested-With', 'Idempotency-Key', 'X-File-Name', LOCALE_HEADER, MARKET_HEADER],
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
@@ -89,6 +91,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', couponRoutes());
   app.use('/api', supportRoutes());
   app.use('/api', publicProductRoutes());
+  app.use('/api', publicMarketRoutes());
   app.use('/api', publicRoutes());
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'Not found')));
   app.use(errorHandler);

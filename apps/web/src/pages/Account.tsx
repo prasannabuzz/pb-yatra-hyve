@@ -1,3 +1,4 @@
+import { PhoneInput } from '../components/Market';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { BadgeCheck, CreditCard, KeyRound, Mail, MailCheck, Pencil, Phone, Plane, Plus, Trash2, Undo2, UserRound, Users } from 'lucide-react';
@@ -440,7 +441,7 @@ function Profile() {
             <Input id="p-name" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} minLength={2} maxLength={120} required />
           </Field>
           <Field label={tt('Mobile number')} htmlFor="p-phone" hint={phone.trim() !== (user.phone ?? '') && user.phoneVerified ? tt('A new number needs verifying again') : undefined}>
-            <Input id="p-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <PhoneInput id="p-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
             <Button type="submit" loading={saving} disabled={!dirty || fullName.trim().length < 2}>

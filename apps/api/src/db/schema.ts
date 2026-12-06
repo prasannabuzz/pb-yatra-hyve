@@ -626,6 +626,8 @@ export const bookings = pgTable(
     contactPhone: varchar('contact_phone', { length: 20 }).notNull(),
     /** 7.1: the language the booking was made in; its emails and texts use it. */
     locale: varchar('locale', { length: 8 }).notNull().default('en'),
+    /** 7.2: the market the customer booked in (its payment methods apply). Agency bookings: the default market. */
+    market: varchar('market', { length: 2 }).notNull().default('NP'),
     currency: varchar('currency', { length: 3 }).notNull().default('NPR'),
     netFareTotal: money('net_fare_total').notNull(), // owed to airline
     /**
@@ -2006,6 +2008,31 @@ export const productSwitches = pgTable('product_switches', {
   updatedBy: uuid('updated_by').references(() => staffUsers.id),
   updatedAt: updatedAt(),
 });
+
+/* ------------------------------------------------------------------ markets (7.2) */
+
+/** A country the consumer site serves: language, display currencies, payment methods, phone format, legal pages. */
+export const markets = pgTable(
+  'markets',
+  {
+    code: varchar('code', { length: 2 }).primaryKey(),
+    name: varchar('name', { length: 80 }).notNull(),
+    active: boolean('active').notNull().default(false),
+    isDefault: boolean('is_default').notNull().default(false),
+    defaultLanguage: varchar('default_language', { length: 8 }).notNull().default('en'),
+    currencies: jsonb('currencies').$type<string[]>().notNull(),
+    /** Gateway codes offered to customers in this market; null = every live method. */
+    paymentMethods: jsonb('payment_methods').$type<string[] | null>(),
+    phoneCode: varchar('phone_code', { length: 6 }).notNull(),
+    phoneExample: varchar('phone_example', { length: 30 }).notNull(),
+    legal: jsonb('legal').$type<{ terms: string; privacy: string; refunds: string }>().notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('markets_one_default').on(t.isDefault).where(sql`${t.isDefault}`)],
+);
 
 /* ------------------------------------------------------------------ suppliers (1.3) */
 

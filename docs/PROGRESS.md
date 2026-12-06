@@ -53,8 +53,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.8 — Step 6 acceptance | ✅ Done |
 | **Step 7 — Platform expansion** | In progress |
 | 7.1 — Languages | ✅ Done |
-| 7.2 — Markets and currencies | ⏭ Next |
-| 7.3 — Public booking API | Planned |
+| 7.2 — Markets and currencies | ✅ Done |
+| 7.3 — Public booking API | ⏭ Next |
 | 7.4 — Supplier distribution | Planned |
 | 7.5 — Advanced agency hierarchies | Planned |
 | 7.6 — White-label portals | Planned |
@@ -4585,3 +4585,99 @@ own inventory until its supplier is activated.
 **External dependencies:** a Nepali reviewer, a person, for the translations.
 
 **Next:** 7.2 — Markets and currencies.
+
+## 7.2 — Markets and currencies
+
+Decision applied: **display only, with charges in rupees.** Charging in a foreign currency was not built.
+
+**Completed**
+- **Markets:** a market is a country with:
+  - its default language;
+  - its display currencies (the first is the default);
+  - its payment methods (all live methods, or a list of consumer gateways);
+  - its phone code and example;
+  - its legal pages (terms, privacy, refunds);
+  - an order.
+
+  Exactly one market is the default, and it is always active. Seeds: Nepal is active and the default, with NPR
+  and USD. India, the US, the UK, Australia and China are ready but off.
+- **Operations → Markets** (`market.manage`, Operations managers):
+  - a list with each market's status, currencies (with a "no rate" tag), language and payment methods;
+  - a form to create and edit;
+  - edits are checked against the copy they started from (409 if stale);
+  - creates and edits are audited with the fields that changed.
+- **Display currency on the consumer site:**
+  - a country and currency picker (globe button) in the header, the mobile menu and the footer, shown only when
+    there is a choice;
+  - "≈ USD 54.53" under headline prices (flights, international, hotels, tours, buses, rentals, eSIM,
+    insurance) and under "Complete payment";
+  - the payment page says the charge is in NPR, gives the rate's date, and warns that the bank may convert
+    differently;
+  - rates are Finance's rates in force **without the supplier buffer**, and a stale rate falls back to rupees;
+  - choosing a country switches to its default language when the site offers it.
+- **Business portal:** a display currency in the account menu. It adds an approximate amount beside
+  "Customer pays" in every booking flow.
+- **The market in the API:**
+  - the site sends `X-YatraHyve-Market`;
+  - a consumer booking records the active market (else the default), and an agency booking records the
+    default;
+  - payment methods offered for a booking, and accepted, follow its market, and so does the `/api/meta` list;
+  - Operations sees the market on a consumer booking.
+- **Phone format:** every consumer phone field's placeholder is the market's example (on ten pages).
+- **Legal pages:** footer and help-page links go to the market's own terms, privacy and refund pages.
+- **Fixed along the way:** the help page's legal link labels were missed in 7.1 and are now translated.
+- 22 new consumer-site and 5 Business portal messages, with Nepali drafts. Both sites are still 100% in the
+  extractor.
+
+**Database changes** — migration `0038_markets`:
+- new table `markets`, with jsonb currencies, payment methods and legal pages, and a unique partial index so
+  only one market can be the default;
+- `bookings.market`: `varchar(2)`, default `NP`.
+
+**API changes**
+- `GET /api/markets` (public): active markets, the default market and the display rates. Cached for 60 s.
+- `GET` and `POST /api/admin/markets`, `PUT /api/admin/markets/:code`, all with `market.manage`.
+- The `X-YatraHyve-Market` request header, allowed by CORS.
+- `GET /api/bookings/:ref/payment-methods`, the payment start and `/api/meta` follow the market.
+- The Operations booking view returns `market`.
+- New permission: `market.manage`.
+
+**Tests** — full suite **686 passed in 67 files** (11 new):
+- `test/unit/markets.test.ts` (4):
+  - conversion and rounding;
+  - market currencies;
+  - legal link rewrites;
+  - exactly one default seed.
+- `test/integration/markets.test.ts` (7):
+  - the seeds and what the public sees;
+  - display rates without the buffer, with stale rates left out;
+  - Operations edits: validation, permissions, audit and stale edits;
+  - one default, always on;
+  - creating a market once;
+  - the booking's market;
+  - the market's payment methods offered and enforced, the `/meta` filter and the Operations view.
+- Updated: `route-coverage.test.ts` (the new audited routes).
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database:
+  - the picker;
+  - USD and then INR approximations;
+  - the checkout's phone placeholder after switching to India;
+  - Operations → Markets and its form.
+
+**Outstanding / notes**
+- **Charging in a foreign currency is not built.** It needs an international card acquirer and Nepal Rastra
+  Bank's rules.
+- **Address formats are not built.** No consumer form collects a postal address.
+- Market and currency names are shown in English on the Nepali site.
+- The footer's payment logos are CMS images, so they aren't filtered by market. The method list from
+  `/api/meta` is.
+- The new Nepali texts are drafts for the same review as 7.1.
+- Before switching on another market, give each of its currencies a rate and create its legal pages (see
+  [markets.md](markets.md)).
+
+**External dependencies:** none for display currencies. Foreign-currency charging would need an acquirer and
+NRB approval.
+
+**Next:** 7.3 — Public booking API.

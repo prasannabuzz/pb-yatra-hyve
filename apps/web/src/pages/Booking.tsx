@@ -1,3 +1,4 @@
+import { Approx, ChargeNote } from '../components/Market';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Armchair, BedDouble, Building2, Bus, Car, MapPin, Mountain, Navigation, CheckCircle2, Circle, Clock, Copy, CreditCard, Smartphone, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
@@ -437,6 +438,7 @@ export function BookingPage() {
                   <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink">
                     <Wallet className="h-5 w-5 text-brand-600" /> {tx('Complete payment · {0}', npr(b.totalAmount))}
                   </h2>
+                  <Approx npr={b.totalAmount} />
                 </div>
                 {countdown && (
                   <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold tabular', countdown.urgent ? 'bg-rhodo-50 text-rhodo-700' : 'bg-marigold-50 text-marigold-700')} aria-live="polite">
@@ -506,6 +508,7 @@ export function BookingPage() {
                         {chosen?.kind === 'bank_transfer' ? tt('Show bank details') : tt('Pay {0}', npr(b.totalAmount))}
                       </Button>
                     </div>
+                    <ChargeNote className="mt-3" />
                   </>
                 )}
               </div>

@@ -1,3 +1,5 @@
+import { useMarket } from '../lib/market';
+import { PhoneInput } from '../components/Market';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BadgeCheck, MessageSquare, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
@@ -270,7 +272,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         )}
         {mode === 'register' && (
           <Field label={tt('Mobile (optional)')} htmlFor="a-phone" hint={tt('For flight-change alerts by SMS')}>
-            <Input id="a-phone" type="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <PhoneInput id="a-phone" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </Field>
         )}
         {mode === 'register' && (
@@ -410,6 +412,7 @@ export function ForgotPasswordPage() {
 /* ================================================================== help */
 
 export function HelpPage() {
+  const { legalHref } = useMarket();
   const c = useContact();
   // 4.3: FAQs are their own content type; the ones marked for the Help centre show here, the rest on /faqs.
   const { data } = useCms(() => cms.faqs({ help: true }), []);
@@ -462,12 +465,12 @@ export function HelpPage() {
       )}
       <div className="mt-10 grid gap-4 text-sm text-ink-soft sm:grid-cols-3">
         {[
-          ['/about-us', 'About YatraHyve', 'Who we are and how bookings work.'],
-          ['/terms-and-conditions', 'Terms and conditions', 'The terms that apply to bookings made on YatraHyve.'],
-          ['/privacy-policy', 'Privacy policy', 'How we use and protect your personal information.'],
-          ['/cancellation-policy', 'Cancellation policy', 'How to cancel a flight or bus booked on YatraHyve.'],
-          ['/refund-policy', 'Refund policy', 'How refunds are processed.'],
-          ['/contact-us', 'Contact us', 'Phone and email support.'],
+          ['/about-us', tt('About YatraHyve'), tt('Who we are and how bookings work.')],
+          [legalHref('/terms-and-conditions'), tt('Terms and conditions'), tt('The terms that apply to bookings made on YatraHyve.')],
+          [legalHref('/privacy-policy'), tt('Privacy policy'), tt('How we use and protect your personal information.')],
+          ['/cancellation-policy', tt('Cancellation policy'), tt('How to cancel a flight or bus booked on YatraHyve.')],
+          [legalHref('/refund-policy'), tt('Refund policy'), tt('How refunds are processed.')],
+          ['/contact-us', tt('Contact us'), tt('Phone and email support.')],
         ].map(([to, t, sub]) => (
           <Link key={to} to={to} className="rounded-2xl bg-white p-5 ring-1 ring-line hover:ring-brand-300">
             <p className="flex items-center gap-2 font-bold text-ink">

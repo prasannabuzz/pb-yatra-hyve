@@ -3,6 +3,7 @@ import type {
 import { customerBasename, isDemo } from './mode';
 
 import { currentLocale } from './i18n';
+import { currentMarketCode } from './market';
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -25,7 +26,7 @@ async function request<T>(method: string, url: string, body?: unknown, headers: 
     res = await fetch(`/api${url}`, {
       method,
       credentials: 'include',
-      headers: { 'X-Requested-With': 'yatrahyve', 'X-YatraHyve-Lang': currentLocale(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: { 'X-Requested-With': 'yatrahyve', 'X-YatraHyve-Lang': currentLocale(), 'X-YatraHyve-Market': currentMarketCode(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {

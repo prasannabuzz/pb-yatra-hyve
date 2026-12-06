@@ -1,3 +1,5 @@
+import { MarketPicker } from './Market';
+import { useMarket } from '../lib/market';
 import { LiveChat } from './LiveChat';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
@@ -158,6 +160,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const contact = useContact();
   const nav = site?.navigation ?? [];
   const footer = site?.footer ?? null;
+  // 7.2: the visitor's market may have its own legal pages.
+  const { legalHref } = useMarket();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const demo = isDemo();
@@ -203,6 +207,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </a>
             )}
             <LanguageSwitcher />
+            <MarketPicker />
             <span className="hidden h-6 w-px bg-line xl:block" />
             <UserMenu />
           </div>
@@ -261,7 +266,10 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </div>
             <div className="mt-auto space-y-3 border-t border-line pt-4 text-sm">
-              <LanguageSwitcher className="-ml-2" />
+              <div className="-ml-2 flex flex-wrap items-center gap-2">
+                <LanguageSwitcher />
+                <MarketPicker />
+              </div>
               {contact.phoneDisplay && (
                 <a href={contact.phoneHref || undefined} className="flex items-center gap-2 font-semibold text-ink">
                   <Phone className="h-4 w-4 text-brand-600" /> {contact.phoneDisplay}{contact.hours ? tt(' ({0})', contact.hours) : ''}
@@ -325,11 +333,14 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-brand-300 sm:px-6">
-            <LanguageSwitcher tone="light" className="order-last" />
+            <div className="order-last flex flex-wrap items-center gap-2">
+              <LanguageSwitcher tone="light" />
+              <MarketPicker tone="light" />
+            </div>
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span>{(footer?.copyright || '© {year} YatraHyve').replace('{year}', String(new Date().getFullYear()))}</span>
               {(footer?.legalLinks ?? []).map((l) => (
-                <CmsLink key={l.href} href={l.href} className="text-brand-200 hover:text-white">
+                <CmsLink key={l.href} href={legalHref(l.href)} className="text-brand-200 hover:text-white">
                   {l.label}
                 </CmsLink>
               ))}

@@ -1,4 +1,5 @@
 /** YatraHyve Business frame: navigation built from the signed-in user's permissions and the agency's status. */
+import { DisplayCurrencyChoice } from './display-currency';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon } from 'lucide-react';
@@ -141,6 +142,7 @@ function AccountMenu() {
             {tx('Signed in as {0}', <span className="font-semibold text-ink">{user.email}</span>)}
           </p>
           <LanguageChoice />
+          <DisplayCurrencyChoice />
           <button type="button" role="menuitem" onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-ink-soft hover:bg-mist hover:text-ink">
             <LogOut className="h-4 w-4" aria-hidden /> {tt('Sign out')}
           </button>

@@ -1,3 +1,4 @@
+import { methodOfferedIn } from '../markets/markets.service';
 import { and, eq } from 'drizzle-orm';
 import { PAYMENT_METHOD_INFO, TOPUP_GATEWAYS, type PaymentChannel, type PaymentMethodConfigView, type PaymentMethodKind, type PaymentMethodOption } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
@@ -177,6 +178,8 @@ export async function methodsForBooking(ctx: AppContext, b: BookingRow, now = ne
   const out: PaymentMethodOption[] = [];
   for (const c of await configRows(b.channel as PaymentChannel)) {
     if (!live(ctx, c)) continue;
+    // 7.2: a customer sees the methods offered in the market they booked in.
+    if (b.channel === 'B2C' && !(await methodOfferedIn(b.market, c.gateway))) continue;
     const reason = await blocker(c, b, now, db());
     out.push({ code: c.gateway, name: nameOf(c, c.gateway), kind: kindOf(c.gateway), environment: serverStatus(ctx, c.gateway).environment ?? 'unknown', available: !reason, reason });
   }
@@ -189,7 +192,7 @@ export async function assertMethodAllowed(ctx: AppContext, b: BookingRow, method
     .select()
     .from(schema.paymentGatewayConfigs)
     .where(and(eq(schema.paymentGatewayConfigs.gateway, method), eq(schema.paymentGatewayConfigs.channel, b.channel)));
-  if (!c || !live(ctx, c)) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `Payment method "${PAYMENT_METHOD_INFO[method]?.name ?? method}" is not available for this booking`);
+  if (!c || !live(ctx, c) || (b.channel === 'B2C' && !(await methodOfferedIn(b.market, method, d)))) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `Payment method "${PAYMENT_METHOD_INFO[method]?.name ?? method}" is not available for this booking`);
   const reason = await blocker(c, b, new Date(), d);
   if (reason) throw new AppError('VALIDATION_ERROR', reason);
   return c;

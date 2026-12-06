@@ -125,6 +125,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
     // PNR is shown, but stage/ticket status is driven by `status`, never by PNR presence.
     pnr: b.pnr,
     totalAmount: b.totalAmount,
+    market: b.market,
     currency: b.currency,
     coupon: b.couponCode && b.couponDiscountTotal > 0 ? { code: b.couponCode, discount: b.couponDiscountTotal } : null,
     holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,

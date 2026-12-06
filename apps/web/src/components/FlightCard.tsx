@@ -1,3 +1,4 @@
+import { Approx } from './Market';
 import { useState } from 'react';
 import { Armchair, Check, ChevronDown, Luggage, Plane, ShieldCheck, ShieldX } from 'lucide-react';
 import type { FareBreakdown, PricedOffer } from '@yatrahyve/shared';
@@ -77,7 +78,7 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agency
       )}
       <div className="flex items-baseline justify-between border-t border-line pt-3 text-ink">
         <span className="font-bold">{tt('Total payable')}</span>
-        <span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span>
+        <span className="text-right"><span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span><Approx npr={total} /></span>
       </div>
     </div>
   );
@@ -155,7 +156,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
         <div className="flex items-center justify-between gap-4 border-t border-line pt-4 sm:min-w-48 sm:flex-col sm:items-end sm:justify-center sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
           <div className="sm:text-right">
             {adult && paxCount > 1 && <p className="text-xs text-ink-faint">{tx('{0} / adult', npr(adult.totalPerPax))}</p>}
-            <p className="text-2xl font-extrabold tabular text-brand-800">{npr(offer.totalAmount)}</p>
+            <p className="text-2xl font-extrabold tabular text-brand-800">{npr(offer.totalAmount)}</p><Approx npr={offer.totalAmount} />
             <p className="text-[11px] text-ink-faint">
               {tx('{0}incl. {1} taxes', paxCount > 1 ? tt('Total for {0} · ', paxCount) : '', npr(taxes))}
             </p>

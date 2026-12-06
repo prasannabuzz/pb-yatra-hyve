@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bus, Lock, MapPin, Navigation, User } from 'lucide-react';
@@ -267,7 +268,7 @@ export function BusSeatsPage() {
             )}
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">{tt('Total')}</span>
-              <span className="text-xl font-extrabold text-ink">{npr(total)}</span>
+              <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(total)}</span><Approx npr={total} /></span>
             </div>
             <Button variant="accent" size="lg" className="mt-4 w-full" disabled={!chosen.length || !boarding || !dropping} onClick={go}>
               {tt('Continue')} <ArrowRight className="h-4 w-4" />
@@ -498,7 +499,7 @@ export function BusCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors['c.email']} aria-invalid={!!errors['c.email'] || undefined} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
           </Card>
@@ -561,7 +562,7 @@ export function BusCheckoutPage() {
             )}
             <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">{tt('Total')}</span>
-              <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+              <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
             </div>
             <p className="mt-1 text-xs text-ink-faint">{tt('Seat fares include the operator’s VAT and our service fee.')}</p>
             <PromoCodeBox className="mt-4" trip={{ bus: { tripId: t.tripId, seatNumbers: state.seats.map((s) => s.number) } }} email={contact.email} applied={coupon} onChange={setCoupon} />

@@ -26,6 +26,7 @@ import { JobsPage, NotificationsPage } from './pages/Notifications';
 import { SystemPage } from './pages/Other';
 import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './pages/FinanceOps';
 import { ProductsPage } from './pages/Products';
+import { MarketsPage } from './pages/Markets';
 import { EsimPage } from './pages/Esim';
 import { TourPackagePage, ToursPage } from './pages/Tours';
 import { RentalsPage } from './pages/Rentals';
@@ -125,6 +126,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/payables" element={<PayablesPage />} />
           <Route path="/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="/products" element={<ProductsPage />} />
+          <Route path="/markets" element={<MarketsPage />} />
           <Route path="/esim" element={<EsimPage />} />
           <Route path="/tours" element={<ToursPage />} />
           <Route path="/tours/:id" element={<TourPackagePage />} />

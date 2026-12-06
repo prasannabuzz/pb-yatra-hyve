@@ -1,4 +1,5 @@
 /** Cars and vans with a driver for an agency's customer (6.7): trip, vehicle, pickup details, review, then pay from the wallet. */
+import { Approx } from '../../display-currency';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Car } from 'lucide-react';
@@ -222,7 +223,7 @@ export function RentalBooking() {
                     <div className="text-right">
                       <p className="text-lg font-extrabold tabular-nums text-ink">{npr(o.price)}</p>
                       {(o.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(o.agencyCommission!))}</p>}
-                      {(o.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(o.customerPrice ?? o.price))}</p>}
+                      {(o.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(o.customerPrice ?? o.price))}<Approx npr={o.customerPrice ?? o.price} /></p>}
                     </div>
                     <Btn size="sm" loading={busy} onClick={() => void choose(o)}>
                       {tt('Choose')}

@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, FlaskConical, Lock, MapPin, Minus, Mountain, Phone, Plus, SearchX, ShieldCheck, UserRound, Users, X } from 'lucide-react';
@@ -454,7 +455,7 @@ export function TourPage() {
                     ))}
                     <div className="flex items-baseline justify-between border-t border-line pt-2">
                       <span className="font-bold text-ink">{tt('Total')}</span>
-                      <span className="text-xl font-extrabold text-ink tabular">{npr(quote.total)}</span>
+                      <span className="text-right"><span className="text-xl font-extrabold text-ink tabular">{npr(quote.total)}</span><Approx npr={quote.total} /></span>
                     </div>
                   </div>
                 )}
@@ -661,7 +662,7 @@ export function TourCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
           </Card>
@@ -713,7 +714,7 @@ export function TourCheckoutPage() {
               </div>
               <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
                 <span className="font-bold text-ink">{tt('Total')}</span>
-                <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+                <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
               </div>
               <PromoCodeBox className="mt-4" trip={{ tour: party }} email={contact.email} applied={coupon} onChange={setCoupon} />
             </div>

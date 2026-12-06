@@ -5,6 +5,7 @@ import { npr } from '@yatrahyve/ui';
 import { Field, Input, cx } from '../../ui';
 
 import { tt, tx } from '../../i18n';
+import { Approx } from '../../display-currency';
 /** The agency's price, its commission and net cost, and (5.4) its own markup and what its customer pays. */
 export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; compact?: boolean }) {
   if (compact) {
@@ -22,6 +23,9 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
           <p className="text-xs text-ink-soft">
             {tx('Customer pays {0}', <span className="font-semibold tabular-nums text-ink">{npr(money.customerPrice)}</span>)}
           </p>
+        )}
+        {(money.agencyMarkup > 0 ? money.customerPrice : money.total) > 0 && (
+          <Approx npr={money.agencyMarkup > 0 ? money.customerPrice : money.total} />
         )}
       </div>
     );
@@ -46,7 +50,10 @@ export function MoneyBreakdown({ money, compact = false }: { money: B2bMoney; co
       </div>
       <div className="flex justify-between gap-4">
         <dt className="font-bold text-ink">{tt('Your customer pays')}</dt>
-        <dd className="text-base font-extrabold tabular-nums text-ink">{npr(money.customerPrice)}</dd>
+        <dd className="text-right">
+          <span className="text-base font-extrabold tabular-nums text-ink">{npr(money.customerPrice)}</span>
+          <Approx npr={money.customerPrice} />
+        </dd>
       </div>
       <p className="text-xs text-ink-faint">
         {money.commissionReversed

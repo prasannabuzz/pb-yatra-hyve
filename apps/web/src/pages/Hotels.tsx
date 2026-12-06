@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BedDouble, Check, Clock, Coffee, Lock, MapPin, Phone, SearchX, ShieldCheck, Star, UserRound, X } from 'lucide-react';
@@ -74,7 +75,7 @@ function HotelCard({ h, onChoose }: { h: HotelSummaryView; onChoose: () => void 
           <div className="flex shrink-0 flex-row items-center justify-between gap-3 border-t border-line pt-3 sm:w-40 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
             <div className="sm:text-right">
               <p className="text-xs text-ink-faint">{tt('from')}</p>
-              <p className="text-2xl font-extrabold text-ink">{npr(h.priceFrom)}</p>
+              <p className="text-2xl font-extrabold text-ink">{npr(h.priceFrom)}</p><Approx npr={h.priceFrom} />
               <p className="text-xs text-ink-faint">{tx('{0} · taxes included', BOARD_LABELS[h.priceFromBoard])}</p>
             </div>
             <Button variant="accent" onClick={onChoose}>
@@ -221,7 +222,7 @@ function RateRow({ r, onChoose }: { r: HotelRateView; onChoose: () => void }) {
       </div>
       <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
         <div className="sm:text-right">
-          <p className="text-xl font-extrabold text-ink">{npr(r.price)}</p>
+          <p className="text-xl font-extrabold text-ink">{npr(r.price)}</p><Approx npr={r.price} />
           <p className="text-xs text-ink-faint">{tx('{0} a night · taxes included', npr(r.pricePerNight))}</p>
         </div>
         <Button variant="accent" onClick={onChoose}>
@@ -558,7 +559,7 @@ export function HotelCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
           </Card>
@@ -614,7 +615,7 @@ export function HotelCheckoutPage() {
               </div>
               <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
                 <span className="font-bold text-ink">{tt('Total')}</span>
-                <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+                <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
               </div>
               {r.payAtHotel && (
                 <p className="mt-2 text-xs text-ink-faint">

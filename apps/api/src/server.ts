@@ -1,3 +1,4 @@
+import { syncMarkets } from './modules/markets/markets.service';
 import { loadEnv, setEnv } from './config/env';
 import { buildContext } from './context';
 import { createDb, setDb } from './db/client';
@@ -31,6 +32,7 @@ async function main() {
   await syncPricing(env, handle.db);
   await syncNotificationTemplates(handle.db);
   await syncPaymentMethods(handle.db);
+  await syncMarkets(handle.db);
   // Agency customers' ID numbers: re-encrypt any still sealed with a previous AGENCY_DATA_KEY (5.3).
   await rotateAgencyTravellerDocuments();
   await rotatePassengerDocuments();

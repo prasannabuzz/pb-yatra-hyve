@@ -48,6 +48,8 @@ const AUDITED_IN_SERVICE: Record<string, [string, string]> = {
   'POST /api/cms/admin/auth/login': ['staffLogin', 'staff.login / staff.login_failed'],
   'POST /api/admin/pricing/rules': ['createRule', 'pricing.rule.create'],
   'PUT /api/admin/products/:code': ['setProductSwitch', 'product.switch'],
+  'POST /api/admin/markets': ['createMarket', 'market.create'],
+  'PUT /api/admin/markets/:code': ['updateMarket', 'market.update'],
   'PUT /api/admin/esim/packages/:id/visibility': ['setPackageHidden', 'esim.package.hide / esim.package.show'],
   'PUT /api/admin/pricing/rules/:id': ['updateRule', 'pricing.rule.update'],
   'DELETE /api/admin/pricing/rules/:id': ['deleteDraft', 'pricing.rule.delete'],

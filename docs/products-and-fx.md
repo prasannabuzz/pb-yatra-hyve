@@ -80,6 +80,9 @@ Customers and agencies always pay in rupees. A supplier that prices in another c
 Operations → **Exchange rates** lists currencies with a rate or a pending change (status, expiry), a form with
 a live preview of the applied rate, and each currency's history.
 
+The same rates, **without the buffer**, give the approximate prices shown in other currencies on the consumer
+site and the Business portal (7.2): see [markets.md](markets.md).
+
 ## Suppliers paid in foreign currency
 
 - **Settlement currency** on the supplier's settlement terms (`NPR` by default). It can be changed only while

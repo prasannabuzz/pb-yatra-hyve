@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Check, ExternalLink, FlaskConical, Globe2, Lock, Minus, Plus, Search, ShieldCheck, UserRound, Users, X } from 'lucide-react';
@@ -247,7 +248,7 @@ function PlanCard({ plan, travellers, onChoose }: { plan: InsurancePlanView; tra
         </p>
       )}
       <div className="mt-auto pt-4">
-        <p className="text-2xl font-extrabold text-ink">{npr(plan.price)}</p>
+        <p className="text-2xl font-extrabold text-ink">{npr(plan.price)}</p><Approx npr={plan.price} />
         <p className="text-xs text-ink-faint">
           {tx('{0} traveller{1}, whole trip · {2}-day free look', travellers, travellers === 1 ? '' : 's', plan.freeLookDays)}
         </p>
@@ -615,7 +616,7 @@ export function InsuranceCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
           </Card>
@@ -666,7 +667,7 @@ export function InsuranceCheckoutPage() {
             </div>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">{tt('Total')}</span>
-              <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+              <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
             </div>
             <PromoCodeBox className="mt-4" trip={{ insurance: { offerId, options } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>

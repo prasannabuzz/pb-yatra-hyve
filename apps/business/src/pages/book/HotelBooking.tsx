@@ -1,4 +1,5 @@
 /** Hotels for an agency's customer (6.4): search, choose a hotel and a room, lead guests, review, then pay from the wallet. */
+import { Approx } from '../../display-currency';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, BedDouble, Plus, Star, X } from 'lucide-react';
@@ -317,7 +318,7 @@ export function HotelBooking() {
                       <div className="text-right">
                         <p className="text-lg font-extrabold tabular-nums text-ink">{npr(r.price)}</p>
                         {(r.agencyCommission ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission', npr(r.agencyCommission!))}</p>}
-                        {(r.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(r.customerPrice ?? r.price))}</p>}
+                        {(r.agencyMarkup ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(r.customerPrice ?? r.price))}<Approx npr={r.customerPrice ?? r.price} /></p>}
                       </div>
                       <Btn size="sm" loading={busy} onClick={() => void chooseRate(r)}>
                         {tt('Choose')}

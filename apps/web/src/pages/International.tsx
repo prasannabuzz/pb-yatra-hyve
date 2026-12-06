@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Briefcase, Check, ChevronDown, Clock, Lock, Luggage, Plane, SearchX, ShieldCheck, UserRound, X } from 'lucide-react';
@@ -136,7 +137,7 @@ function OfferCard({ o, onChoose }: { o: IntlOfferView; onChoose: () => void }) 
         </div>
         <div className="flex w-full flex-row items-center justify-between gap-3 border-t border-line pt-3 sm:w-44 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
           <div className="sm:text-right">
-            <p className="text-2xl font-extrabold text-ink">{npr(o.price)}</p>
+            <p className="text-2xl font-extrabold text-ink">{npr(o.price)}</p><Approx npr={o.price} />
             <p className="text-xs text-ink-faint">{tx('{0}taxes included', o.breakdown.reduce((n, b) => n + b.count, 0) > 1 ? tt('{0} per adult · ', npr(o.pricePerAdult)) : '')}</p>
             {o.seatsLeft !== null && o.seatsLeft <= 4 && <p className="text-xs font-bold text-rhodo-600">{tx('{0} seats left at this price', o.seatsLeft)}</p>}
           </div>
@@ -475,7 +476,7 @@ export function IntlCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors['c.email']} aria-invalid={!!errors['c.email'] || undefined} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
           </Card>
@@ -531,7 +532,7 @@ export function IntlCheckoutPage() {
             </div>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">{tt('Total')}</span>
-              <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+              <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
             </div>
             <PromoCodeBox className="mt-4" trip={{ intl: { offerId: o.offerId } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>

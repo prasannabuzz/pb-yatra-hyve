@@ -83,6 +83,7 @@ export const PERMISSIONS = [
   { code: 'tour.manage', audience: 'STAFF', group: 'Suppliers', label: 'Create and edit tour packages, departures and prices' },
   { code: 'rental.manage', audience: 'STAFF', group: 'Suppliers', label: 'Manage rental partners, their fleets and driver assignments' },
   { code: 'product.manage', audience: 'STAFF', group: 'Suppliers', label: 'Switch products on or off for the consumer site and the Business portal' },
+  { code: 'market.manage', audience: 'STAFF', group: 'Suppliers', label: 'Set up markets: countries served, their currencies, payment methods and legal pages' },
 
   { code: 'finance.ledger.view', audience: 'STAFF', group: 'Finance', label: 'View ledgers, wallets and statements' },
   { code: 'finance.wallet.adjust', audience: 'STAFF', group: 'Finance', label: 'Manual wallet adjustment', sensitive: true },
@@ -172,7 +173,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage', 'tour.manage', 'rental.manage'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage', 'market.manage', 'tour.manage', 'rental.manage'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,

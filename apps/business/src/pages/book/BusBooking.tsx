@@ -1,4 +1,5 @@
 /** Buses for an agency's customer: search, pick seats and points, passengers, review, then hold and pay. */
+import { Approx } from '../../display-currency';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Bus, Snowflake } from 'lucide-react';
@@ -260,7 +261,7 @@ export function BusBooking() {
                       <p className="text-xs text-ink-faint">{tt('Seats from')}</p>
                       <p className="text-lg font-extrabold tabular-nums text-ink">{npr(t.fareFrom)}</p>
                       {(t.agencyCommissionFrom ?? 0) > 0 && <p className="text-xs font-semibold text-emerald-700">{tx('{0} commission a seat', npr(t.agencyCommissionFrom))}</p>}
-                      {(t.agencyMarkupFrom ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(t.fareFrom + (t.agencyMarkupFrom ?? 0)))}</p>}
+                      {(t.agencyMarkupFrom ?? 0) > 0 && <p className="text-xs text-ink-soft">{tx('Customer pays {0}', npr(t.fareFrom + (t.agencyMarkupFrom ?? 0)))}<Approx npr={t.fareFrom + (t.agencyMarkupFrom ?? 0)} /></p>}
                     </div>
                   </button>
                 </li>

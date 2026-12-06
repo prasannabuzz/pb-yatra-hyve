@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { NextFunction, Request, Response } from 'express';
-import { DEFAULT_LOCALE, isLocale, type Locale } from '@yatrahyve/shared';
+import { DEFAULT_LOCALE, MARKET_HEADER, isLocale, type Locale } from '@yatrahyve/shared';
 import { env } from '../config/env';
 
 /**
@@ -16,19 +16,24 @@ declare module 'express-serve-static-core' {
   }
 }
 
-const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean }>();
+const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean; market: string | null }>();
 
 export function requestLocale(req: Request, _res: Response, next: NextFunction) {
   const sent = req.get(LOCALE_HEADER)?.trim().toLowerCase();
   const chosen = isLocale(sent);
   req.locale = chosen ? sent : DEFAULT_LOCALE;
-  store.run({ locale: req.locale, chosen }, next);
+  // 7.2: the market the consumer site says the visitor is in (checked against the active markets where it matters).
+  const market = req.get(MARKET_HEADER)?.trim().toUpperCase();
+  store.run({ locale: req.locale, chosen, market: market && /^[A-Z]{2}$/.test(market) ? market : null }, next);
 }
 
 /** The language of the request being served (jobs and scripts get English). */
 export const currentLocale = (): Locale => store.getStore()?.locale ?? 'en';
 /** The language a site page asked for, or null (Operations, gateways, jobs: they don't choose one). */
 export const chosenLocale = (): Locale | null => (store.getStore()?.chosen ? store.getStore()!.locale : null);
+
+/** The market code the request named (not yet checked to be an active market), or null. */
+export const requestedMarket = (): string | null => store.getStore()?.market ?? null;
 
 /**
  * The languages the consumer site offers (`SITE_LANGUAGES`, e.g. `en,ne`): its hreflang links and sitemap list

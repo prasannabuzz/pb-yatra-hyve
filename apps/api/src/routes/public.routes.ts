@@ -1,3 +1,5 @@
+import { marketOrDefault } from '../modules/markets/markets.service';
+import { requestedMarket } from '../core/locale';
 import { Router, type Request } from 'express';
 import { handleTopupCallback, topupByMerchantReference } from '../modules/b2b/agency-wallet.service';
 import { and, desc, eq } from 'drizzle-orm';
@@ -89,6 +91,11 @@ async function bookingPageUrl(req: Request, reference: string, payment: string):
   return `${req.ctx.env.PUBLIC_WEB_URL.replace(/\/$/, '')}${pathInLocale(`/booking/${code}`, b && isLocale(b.locale) ? b.locale : 'en')}?payment=${payment}`;
 }
 
+async function liveMethodsInMarket(ctx: Parameters<typeof liveMethods>[0]) {
+  const m = await marketOrDefault(requestedMarket());
+  return (await liveMethods(ctx, 'B2C')).filter((x) => !m.paymentMethods || m.paymentMethods.includes(x.code));
+}
+
 export function publicRoutes(): Router {
   const r = Router();
   const searchLimiter = limiter(60_000, 20);
@@ -121,7 +128,8 @@ export function publicRoutes(): Router {
         capabilities: p.capabilities,
       })),
       // Methods offered to customers (enabled in Operations and configured on this server).
-      paymentMethods: await liveMethods(ctx, 'B2C'),
+      // 7.2: those offered in the visitor's market.
+      paymentMethods: await liveMethodsInMarket(ctx),
       // What the consumer site sells now (6.1): built, switched on in Operations, with a supplier open.
       products: await catalog(ctx, 'B2C'),
       nonProduction:

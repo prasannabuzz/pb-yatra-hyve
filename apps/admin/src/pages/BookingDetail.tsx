@@ -244,6 +244,12 @@ export function BookingDetailPage() {
               <br />
               {b.contact.email}
             </dd>
+            {b.channel === 'B2C' && b.market && (
+              <>
+                <dt className="text-ink-soft">Market</dt>
+                <dd>{b.market}</dd>
+              </>
+            )}
           </dl>
           <div className="mt-4 space-y-2 text-sm">
             {b.segments.map((s) => (

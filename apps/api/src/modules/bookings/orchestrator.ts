@@ -7,6 +7,9 @@ import { logger } from '../../core/logger';
 import { recordCreated, transition, type Actor } from '../../core/state-machine';
 
 import { currentLocale } from '../../core/locale';
+import { bookingMarket, marketOrDefault } from '../markets/markets.service';
+
+const bookingMarketDefault = async (tx: Tx) => (await marketOrDefault(null, tx)).code;
 /**
  * Product-agnostic booking orchestration: who a booking is for, creating the header idempotently,
  * expiring holds, and compensating refunds. Product modules (flights, buses; eSIM later) own their
@@ -75,6 +78,8 @@ export async function insertBookingHeader(
       ...ownerColumns(owner),
       // 7.1: the language it was booked in; its emails and texts are written in it.
       locale: currentLocale(),
+      // 7.2: the customer's market (its payment methods apply); agency bookings get the default market.
+      market: owner.channel === 'B2C' ? await bookingMarket(tx) : await bookingMarketDefault(tx),
       status: life.initial,
       reference: newReference(),
       providerTransactionId: randomUUID().replace(/-/g, '').slice(0, 24).toUpperCase(),

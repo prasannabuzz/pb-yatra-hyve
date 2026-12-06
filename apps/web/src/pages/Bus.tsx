@@ -1,3 +1,4 @@
+import { Approx } from '../components/Market';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Armchair, BedDouble, Bus, FlaskConical, Moon, Pencil, RefreshCw, SearchX, Snowflake, Sun, Sunrise, Sunset, Wifi } from 'lucide-react';
@@ -91,7 +92,7 @@ export function BusTripCard({ t, onSelect }: { t: BusTrip; onSelect: () => void 
         <div className="flex items-center justify-between gap-4 border-t border-line pt-3 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
           <div className="sm:text-right">
             <p className="text-xs text-ink-faint">{tt('from')}</p>
-            <p className="text-xl font-extrabold text-ink">{npr(t.fareFrom)}</p>
+            <p className="text-xl font-extrabold text-ink">{npr(t.fareFrom)}</p><Approx npr={t.fareFrom} />
             <p className={cx('text-xs font-semibold', few ? 'text-rhodo-600' : 'text-emerald-700')}>{t.seatsAvailable === 0 ? tt('Sold out') : t.seatsAvailable !== null ? tt('{0} seat{1} left', t.seatsAvailable, t.seatsAvailable === 1 ? '' : 's') : tt('Seats available')}</p>
           </div>
           <Button variant="accent" onClick={onSelect} disabled={t.seatsAvailable === 0} aria-label={tt('Select seats on {0} at {1}', t.operatorName, t.departureTime)}>

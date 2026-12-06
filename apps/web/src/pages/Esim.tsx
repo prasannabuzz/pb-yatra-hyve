@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Download, FlaskConical, Globe2, Infinity as InfinityIcon, Lock, Minus, Plus, QrCode, SearchX, Signal, Smartphone, Wifi } from 'lucide-react';
@@ -49,7 +50,7 @@ function PackageCard({ p, onChoose, cheapest }: { p: EsimPackageView; onChoose: 
           <p className="text-sm text-ink-soft">{p.kind === 'LOCAL' ? p.destinationName : tt('{0} · {1} countries', p.destinationName, p.countries.length)}</p>
         </div>
         <div className="text-right">
-          <p className="text-xl font-extrabold text-ink">{npr(p.price)}</p>
+          <p className="text-xl font-extrabold text-ink">{npr(p.price)}</p><Approx npr={p.price} />
           <p className="text-xs text-ink-faint">{tx('{0} a day', npr(Math.round(perDay(p))))}</p>
         </div>
       </div>
@@ -338,7 +339,7 @@ export function EsimCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} invalid={!!errors['c.email']} aria-invalid={!!errors['c.email'] || undefined} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} invalid={!!errors['c.phone']} aria-invalid={!!errors['c.phone'] || undefined} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
           </Card>
@@ -384,7 +385,7 @@ export function EsimCheckoutPage() {
             </div>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">{tt('Total')}</span>
-              <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+              <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
             </div>
             <PromoCodeBox className="mt-4" trip={{ esim: { packageId: pkg.id, quantity } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>

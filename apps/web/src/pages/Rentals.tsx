@@ -1,3 +1,4 @@
+import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Briefcase, CalendarDays, Car, Check, Clock, FlaskConical, Lock, MapPin, Phone, Search, Snowflake, UserRound, Users, X } from 'lucide-react';
@@ -248,7 +249,7 @@ function OfferCard({ o, trip, onChoose }: { o: RentalOfferView; trip: RentalTrip
       </div>
       <div className="flex shrink-0 flex-col justify-between gap-2 sm:w-44 sm:text-right">
         <div>
-          <p className="text-2xl font-extrabold text-ink">{npr(o.price)}</p>
+          <p className="text-2xl font-extrabold text-ink">{npr(o.price)}</p><Approx npr={o.price} />
           <p className="text-xs text-ink-faint">{o.pricePerDay !== null ? tt('{0} a day · whole hire', npr(o.pricePerDay)) : tt('Whole trip, one vehicle')}</p>
         </div>
         <Button variant="secondary" onClick={onChoose} className="w-full">
@@ -525,7 +526,7 @@ export function RentalCheckoutPage() {
                 <Input id="c-email" type="email" autoComplete="email" value={contact.email} {...inv('c.email')} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               </Field>
               <Field label={tt('Mobile number')} htmlFor="c-phone" error={errors['c.phone']}>
-                <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <PhoneInput id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} {...inv('c.phone')} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
             </div>
             <div className="mt-5 flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -568,7 +569,7 @@ export function RentalCheckoutPage() {
             </div>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
               <span className="font-bold text-ink">{tt('Total')}</span>
-              <span className="text-xl font-extrabold text-ink">{npr(payable)}</span>
+              <span className="text-right"><span className="text-xl font-extrabold text-ink">{npr(payable)}</span><Approx npr={payable} /></span>
             </div>
             <PromoCodeBox className="mt-4" trip={{ rental: { offerId } }} email={contact.email} applied={coupon} onChange={setCoupon} />
           </Card>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, ArrowLeftRight, Boxes, Smartphone, FileText, UserCog, Users, X, Mountain, Car } from 'lucide-react';
+import { Briefcase, LifeBuoy, CalendarX2, Armchair, BarChart3, Building2, SlidersHorizontal, Bell, Mail, Timer, BookOpenCheck, Landmark, Wallet, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, KeyRound, ScrollText, Search, Settings, ShieldCheck, Tags, Ticket, TicketPercent, Undo2, Scale, HandCoins, ArrowLeftRight, Boxes, Smartphone, FileText, UserCog, Users, X, Mountain, Car, Globe2 } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@yatrahyve/ui';
 import type { Permission } from '@yatrahyve/shared';
 import { useAdmin, type Admin } from '../context';
@@ -120,6 +120,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       title: 'Platform',
       items: [
         { to: '/products', label: 'Products', Icon: Boxes, perm: ['supplier.view'] },
+        { to: '/markets', label: 'Markets', Icon: Globe2, perm: ['market.manage'] },
         { to: '/esim', label: 'Travel eSIM', Icon: Smartphone, perm: ['supplier.view', 'booking.view'] },
         { to: '/tours', label: 'Tours and activities', Icon: Mountain, perm: ['supplier.view', 'tour.manage'] },
         { to: '/rentals', label: 'Vehicle rentals', Icon: Car, perm: ['supplier.view', 'rental.manage'] },

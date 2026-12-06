@@ -1,3 +1,4 @@
+import { syncMarkets } from '../modules/markets/markets.service';
 import { loadEnv } from '../config/env';
 import { createDb, schema } from './client';
 import { ensureCmsSeed } from '../modules/cms/cms-seed';
@@ -22,6 +23,7 @@ await syncSuppliers(h.db);
 await syncPricing(env, h.db);
 await syncNotificationTemplates(h.db);
 await syncPaymentMethods(h.db);
+await syncMarkets(h.db);
 await ensureCmsSeed(h.db, env);
 const created = await ensureBootstrapStaff(h.db, env);
 console.log(created.length ? `Created staff: ${created.join(', ')}` : 'Bootstrap staff already exist (or ADMIN_BOOTSTRAP_* / CMS_BOOTSTRAP_* not set).');

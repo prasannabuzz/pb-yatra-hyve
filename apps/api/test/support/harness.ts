@@ -1,3 +1,4 @@
+import { syncMarkets } from '../../src/modules/markets/markets.service';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -53,6 +54,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   await syncPricing(env, handle.db);
   await syncNotificationTemplates(handle.db);
   await syncPaymentMethods(handle.db);
+  await syncMarkets(handle.db);
   await syncSchedules(handle.db);
   resetGuards();
   resetAirportCache();

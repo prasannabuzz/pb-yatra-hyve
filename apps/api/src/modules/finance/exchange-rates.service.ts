@@ -68,6 +68,15 @@ export const bookingFxColumns = (fx: FxSnapshot | null) => ({
   fxRateId: fx?.rateId ?? null,
 });
 
+/**
+ * 7.2: the rates prices may be *shown* at (display currencies): Finance's rate as entered, without the supplier
+ * buffer, for every currency whose rate is in force. A stale rate is left out, so the sites show rupees only.
+ */
+export async function displayRates(now = new Date(), d: Db | Tx = db()): Promise<{ currency: FxCurrency; nprPerUnit: number; asOf: string }[]> {
+  const rows = await d.selectDistinctOn([R.currency]).from(R).orderBy(R.currency, desc(R.effectiveFrom), desc(R.createdAt));
+  return rows.filter((r) => isFxCurrency(r.currency) && now < staleAt(r)).map((r) => ({ currency: r.currency as FxCurrency, nprPerUnit: r.rate, asOf: r.effectiveFrom.toISOString() }));
+}
+
 // ---------------------------------------------------------------- views
 
 // Outer columns written literally: Drizzle renders ${R.setBy} unqualified inside a raw subquery.
