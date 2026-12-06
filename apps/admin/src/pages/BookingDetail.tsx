@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { BedDouble, Bus, Mountain, ShieldCheck, Download, ScrollText, Smartphone } from 'lucide-react';
+import { BedDouble, Bus, Car, Mountain, ShieldCheck, Download, ScrollText, Smartphone } from 'lucide-react';
 import { CABIN_LABELS, formatDuration, NOTIFICATION_CHANNEL_LABELS, NOTIFICATION_EVENT_INFO, type BookingNote, type BookingSummary, type JournalView, type NotificationChannel, type NotificationEvent, type PriceQuoteView, type TimelineEvent, type EsimUsageView, type InvoiceView, REFUND_STATUS_LABELS, type RefundStatus } from '@yatrahyve/shared';
 import { useAdmin } from '../context';
 import { dt, get, npr, post } from '../api';
@@ -67,7 +67,7 @@ export function BookingDetailPage() {
   const paid = d.payments.find((p) => p.status === 'SUCCESS');
   const isBus = b.productType === 'BUS' && !!b.bus;
   const supplier = supplierWord(b.productType);
-  const route = b.insurance ? `${b.insurance.planName} insurance · ${b.insurance.zoneLabel} · ${b.insurance.startDate} → ${b.insurance.endDate} · ${b.insurance.travellers.length} traveller${b.insurance.travellers.length === 1 ? '' : 's'}` : b.tour ? `${b.tour.title} · ${b.tour.departureDate} ${b.tour.startTime} · ${b.tour.travellers.length} traveller${b.tour.travellers.length === 1 ? '' : 's'}` : b.hotel ? `${b.hotel.hotelName}, ${b.hotel.city} · ${b.hotel.checkIn} → ${b.hotel.checkOut} · ${b.hotel.rooms.length} room${b.hotel.rooms.length === 1 ? '' : 's'}` : b.esim ? `eSIM · ${b.esim.quantity} × ${b.esim.packageTitle} · ${b.esim.destinationName}` : isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
+  const route = b.rental ? `${b.rental.trip.pickup.name} → ${b.rental.trip.dropoff.name} · ${b.rental.trip.pickupDate} ${b.rental.trip.pickupTime}${b.rental.trip.kind === 'HIRE' ? ` → ${b.rental.trip.endDate}` : ''} · ${b.rental.categoryLabel} · ${b.rental.partnerName}` : b.insurance ? `${b.insurance.planName} insurance · ${b.insurance.zoneLabel} · ${b.insurance.startDate} → ${b.insurance.endDate} · ${b.insurance.travellers.length} traveller${b.insurance.travellers.length === 1 ? '' : 's'}` : b.tour ? `${b.tour.title} · ${b.tour.departureDate} ${b.tour.startTime} · ${b.tour.travellers.length} traveller${b.tour.travellers.length === 1 ? '' : 's'}` : b.hotel ? `${b.hotel.hotelName}, ${b.hotel.city} · ${b.hotel.checkIn} → ${b.hotel.checkOut} · ${b.hotel.rooms.length} room${b.hotel.rooms.length === 1 ? '' : 's'}` : b.esim ? `eSIM · ${b.esim.quantity} × ${b.esim.packageTitle} · ${b.esim.destinationName}` : isBus ? `${b.bus!.originName} → ${b.bus!.destinationName} · ${b.bus!.departureDate} ${b.bus!.departureTime} · ${b.bus!.operatorName}` : b.segments.map((s) => `${s.origin}→${s.destination}`).join(' · ');
 
   return (
     <div className="space-y-4">
@@ -103,12 +103,17 @@ export function BookingDetailPage() {
                 <ShieldCheck className="h-4 w-4" /> Insurance{b.insurance.testInventory ? ' · test' : ''}
               </span>
             )}
+            {b.rental && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700 ring-1 ring-sky-200">
+                <Car className="h-4 w-4" /> Rental{b.rental.testInventory ? ' · test' : b.rental.sample ? ' · sample' : ''}
+              </span>
+            )}
             {b.hotel && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700 ring-1 ring-sky-200">
                 <BedDouble className="h-4 w-4" /> Hotel{b.hotel.testInventory ? ' · test' : ''}
               </span>
             )}
-            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : b.hotel ? 'Hotel confirmation' : b.tour ? 'Tour confirmation' : b.insurance ? 'Policy' : b.esim ? 'Supplier order' : 'PNR'} {b.pnr}</span>}
+            {b.pnr && <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold ring-1 ring-line">{isBus ? 'Operator PNR' : b.hotel ? 'Hotel confirmation' : b.tour ? 'Tour confirmation' : b.insurance ? 'Policy' : b.rental ? 'Rental confirmation' : b.esim ? 'Supplier order' : 'PNR'} {b.pnr}</span>}
             {can('audit.view') && (
               <Link to={`/audit?entityType=booking&entityId=${d.internal.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-sm font-semibold text-ink hover:bg-mist">
                 <ScrollText className="h-4 w-4" /> Audit trail
@@ -149,7 +154,7 @@ export function BookingDetailPage() {
           )}
           {can('booking.ticketing.retry') && b.status === 'TICKETING_FAILED' && (
             <Btn loading={busy === 'Retry ticketing'} onClick={() => act('Retry ticketing', `/bookings/${b.reference}/retry-ticketing`)}>
-              {b.esim ? 'Retry eSIM delivery (lookup first)' : b.hotel ? 'Retry hotel confirmation (lookup first)' : b.tour ? 'Retry place confirmation (lookup first)' : b.insurance ? 'Retry policy issue (lookup first)' : 'Retry ticketing (lookup first)'}
+              {b.esim ? 'Retry eSIM delivery (lookup first)' : b.hotel ? 'Retry hotel confirmation (lookup first)' : b.tour ? 'Retry place confirmation (lookup first)' : b.insurance ? 'Retry policy issue (lookup first)' : b.rental ? 'Retry rental confirmation (lookup first)' : 'Retry ticketing (lookup first)'}
             </Btn>
           )}
           {can('refund.initiate') && paid && ['TICKETING_FAILED', 'CANCELLED', 'EXPIRED'].includes(b.status) && (
@@ -187,6 +192,7 @@ export function BookingDetailPage() {
       {b.hotel && <HotelOpsPanel h={b.hotel} />}
       {b.tour && <TourOpsPanel t={b.tour} />}
       {b.insurance && <InsuranceOpsPanel p={b.insurance} />}
+      {b.rental && <RentalOpsPanel r={b.rental} reference={b.reference} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Booking">
@@ -248,7 +254,7 @@ export function BookingDetailPage() {
           </div>
         </Panel>
         {b.passengers.length > 0 && (
-        <Panel title={b.hotel ? 'Lead guests' : b.tour || b.insurance ? 'Travellers' : 'Passengers & tickets'}>
+        <Panel title={b.hotel ? 'Lead guests' : b.rental ? 'Lead passenger' : b.tour || b.insurance ? 'Travellers' : 'Passengers & tickets'}>
           <Table head={['Name', 'Type', 'Gender', 'Nat.', 'Ticket(s)']}>
             {b.passengers.map((p) => (
               <tr key={p.id}>
@@ -582,6 +588,71 @@ function InsuranceOpsPanel({ p }: { p: NonNullable<BookingSummary['insurance']> 
         {p.covers.map((c) => `${c.label}: ${c.limit === null ? 'not covered' : `${c.currency} ${c.limit.toLocaleString('en-IN')}`}`).join(' · ')}
         {p.excess ? ` · excess ${p.excess.currency} ${p.excess.amount}` : ''}
       </p>
+    </Panel>
+  );
+}
+
+/** Rental (6.7): the vehicle, partner, trip, pickup details, the driver, and terms. Drivers are assigned in Vehicle rentals. */
+function RentalOpsPanel({ r, reference }: { r: NonNullable<BookingSummary['rental']>; reference: string }) {
+  const t = r.trip;
+  return (
+    <Panel
+      title="Car with driver"
+      subtitle="Paid first, then confirmed with the rental company. A retry looks the rental up by our reference first, so a vehicle is never booked twice. Partners without an API send their driver through Operations."
+      actions={
+        <Link to="/rentals" className="text-sm font-semibold text-brand-700 hover:underline">
+          Manifest and drivers
+        </Link>
+      }
+    >
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
+        <dt className="text-ink-soft">Kind</dt>
+        <dd>
+          {t.kindLabel}
+          {r.testInventory ? ' · test supplier' : r.sample ? ' · sample partner' : ''}
+        </dd>
+        <dt className="text-ink-soft">Partner</dt>
+        <dd>
+          {r.partnerName} <span className="font-mono text-xs text-ink-faint">{r.supplier}</span>
+          {r.partnerPhone ? ` · ${r.partnerPhone}` : ''}
+        </dd>
+        <dt className="text-ink-soft">Vehicle</dt>
+        <dd>
+          {r.categoryLabel} · {r.vehicle} · {r.seats} seats
+        </dd>
+        <dt className="text-ink-soft">Trip</dt>
+        <dd>
+          {t.pickup.name} → {t.dropoff.name} (~{t.distanceKm} km)
+        </dd>
+        <dt className="text-ink-soft">Pickup</dt>
+        <dd>
+          {t.pickupDate} {t.pickupTime}
+          {t.kind === 'HIRE' ? ` → ${t.endDate} (${t.days} days)` : ''}
+        </dd>
+        <dt className="text-ink-soft">Passengers</dt>
+        <dd>
+          {t.passengers} · {t.bags} bags
+        </dd>
+        <dt className="text-ink-soft">Pickup address</dt>
+        <dd>
+          {r.pickupAddress}
+          {r.flightNumber ? ` · flight ${r.flightNumber}` : ''}
+        </dd>
+        <dt className="text-ink-soft">Drop-off address</dt>
+        <dd>{r.dropoffAddress ?? '—'}</dd>
+        <dt className="text-ink-soft">Confirmation</dt>
+        <dd className="font-mono text-xs">{r.confirmation ?? '—'}</dd>
+        <dt className="text-ink-soft">Supplier reference</dt>
+        <dd className="font-mono text-xs">{r.supplierReference ?? '—'}</dd>
+        <dt className="text-ink-soft">Confirmed</dt>
+        <dd>{r.confirmedAt ? dt(r.confirmedAt) : '—'}</dd>
+        <dt className="text-ink-soft">Cancelled</dt>
+        <dd>{r.cancelledAt ? dt(r.cancelledAt) : '—'}</dd>
+        <dt className="text-ink-soft">Driver</dt>
+        <dd className="sm:col-span-3">{r.driver ? [r.driver.name, r.driver.phone, r.driver.vehicleNumber].filter(Boolean).join(' · ') : <span className="text-marigold-700">Not yet assigned ({reference})</span>}</dd>
+      </dl>
+      {r.notes && <p className="mt-3 rounded-lg bg-mist px-3 py-2 text-sm">Notes for the driver: {r.notes}</p>}
+      <p className="mt-3 text-xs text-ink-soft">{r.cancellation.summary.join(' ')}</p>
     </Panel>
   );
 }

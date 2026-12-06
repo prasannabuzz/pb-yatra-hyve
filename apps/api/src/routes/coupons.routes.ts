@@ -10,6 +10,7 @@ import { priceIntlSelection } from '../modules/intl-flights/intl-flights.service
 import { priceHotelSelection } from '../modules/hotels/hotels.service';
 import { priceTourSelection } from '../modules/tours/tours.service';
 import { priceInsuranceSelection } from '../modules/insurance/insurance.service';
+import { priceRentalSelection } from '../modules/rentals/rentals.service';
 import { previewCoupon } from '../modules/pricing/coupons.service';
 
 const CODE = z.string().trim().min(1, 'Enter a code').max(40);
@@ -29,8 +30,10 @@ const checkSchema = z
     tour: z.object({ departureId: z.string().uuid(), adults: z.coerce.number().int().min(1).max(12), children: z.coerce.number().int().min(0).max(12).default(0), guide: z.boolean().default(false) }).optional(),
     /** Travel insurance (6.6): the plan and its options. */
     insurance: z.object({ offerId: z.string().uuid(), options: z.array(z.string().trim().toUpperCase().max(30)).max(10).default([]) }).optional(),
+    /** Vehicle rentals (6.7): the vehicle offer. */
+    rental: z.object({ offerId: z.string().uuid() }).optional(),
   })
-  .refine((b) => [b.flight, b.bus, b.esim, b.intl, b.hotel, b.tour, b.insurance].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats, an eSIM, a hotel room, a tour or an insurance plan first', path: ['flight'] });
+  .refine((b) => [b.flight, b.bus, b.esim, b.intl, b.hotel, b.tour, b.insurance, b.rental].filter(Boolean).length === 1, { message: 'Choose a flight, bus seats, an eSIM, a hotel room, a tour, an insurance plan or a vehicle first', path: ['flight'] });
 
 /**
  * Checkout coupon check (4.1): what a code would take off the trip the customer is about to book. Holds
@@ -60,6 +63,8 @@ export function couponRoutes(): Router {
                 ? await priceTourSelection(req.ctx, body.tour, owner)
               : body.insurance
                 ? await priceInsuranceSelection(body.insurance.offerId, body.insurance.options, owner)
+              : body.rental
+                ? await priceRentalSelection(body.rental.offerId, owner)
             : await priceEsimSelection(req.ctx, body.esim!, owner);
       const check = await previewCoupon(body.code, sel.target, sel.priced, { userId: owner.userId, email: body.email ?? null }, sel.currency);
       res.json({ coupon: check });

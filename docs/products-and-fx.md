@@ -37,7 +37,10 @@ An offering is **available** on a channel (consumer site B2C, Business portal B2
 Today domestic flights use the configured airlines, buses the configured bus operators, eSIMs the eSIM
 suppliers, international flights the international flight suppliers (6.3), hotels the hotel suppliers (6.4,
 [hotels.md](hotels.md)) tours YatraHyve's own-inventory supplier (6.5, [tours.md](tours.md)), which is
-real inventory rather than a test supplier, and insurance the insurers (6.6, [insurance.md](insurance.md)). Each later milestone adds its own supplier lookup.
+real inventory rather than a test supplier, insurance the insurers (6.6, [insurance.md](insurance.md)), and
+rentals the rental suppliers (6.7, [rentals.md](rentals.md)): partners' fleets managed in Operations
+(`yatrahyve-rentals`, real inventory) and the test supplier `mock-rental`. Every offering is now built, so
+`NOT_BUILT` no longer occurs; it stays for future offerings.
 
 **Switches** (Operations → **Products**, `product.manage`, Operations Manager by default):
 - one switch per offering and channel; no row means the offering's default, which is on for both except for
@@ -108,8 +111,8 @@ Passengers can carry a travel document: type (passport), number, issuing country
 
 `renderVoucherPdf` produces a voucher for products without an e-ticket: reference, product, supplier
 reference, travellers, dates, inclusions, the supplier's instructions and contact. Bookings on test
-suppliers (or sample tour packages) carry a banner and a watermark saying they are not valid for travel.
-Hotels (6.4) and tours (6.5) use it; rentals will.
+suppliers (or sample tour packages and sample rental partners) carry a banner and a watermark saying they are not
+valid for travel. Hotels (6.4), tours (6.5), insurance (6.6, the policy schedule) and rentals (6.7) use it.
 
 ## API
 

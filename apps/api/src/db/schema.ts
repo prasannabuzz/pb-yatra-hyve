@@ -1365,6 +1365,205 @@ export const bookingInsurance = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- vehicle rentals (6.7)
+
+/**
+ * Rental partners without an API (6.7), managed in Operations: the companies whose vehicles and drivers YatraHyve
+ * books, where they pick up, their drivers' terms, what their price includes and their cancellation terms.
+ */
+export const rentalPartners = pgTable(
+  'rental_partners',
+  {
+    id: id(),
+    code: varchar('code', { length: 40 }).notNull(),
+    name: varchar('name', { length: 120 }).notNull(),
+    phone: varchar('phone', { length: 40 }),
+    email: varchar('email', { length: 120 }),
+    /** Place codes (RENTAL_PLACES) it picks up from. */
+    places: jsonb('places').notNull(),
+    driverHoursPerDay: integer('driver_hours_per_day').notNull().default(10),
+    driverNote: varchar('driver_note', { length: 300 }),
+    inclusions: jsonb('inclusions').notNull(),
+    exclusions: jsonb('exclusions').notNull(),
+    cancelFreeHours: integer('cancel_free_hours').notNull(),
+    cancelChargePercent: integer('cancel_charge_percent').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('ACTIVE'),
+    /** Sample partners are test inventory, never created in production. */
+    sample: boolean('sample').notNull().default(false),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('rental_partners_code_uq').on(t.code),
+    check('rental_partners_status_chk', sql`${t.status} in ('ACTIVE','INACTIVE')`),
+    check('rental_partners_cancel_chk', sql`${t.cancelFreeHours} between 0 and 720 and ${t.cancelChargePercent} between 0 and 100`),
+    check('rental_partners_hours_chk', sql`${t.driverHoursPerDay} between 4 and 16`),
+  ],
+);
+
+/** A partner's vehicles of one category: how many it can send on a day, and its rates in rupees. */
+export const rentalFleet = pgTable(
+  'rental_fleet',
+  {
+    id: id(),
+    partnerId: uuid('partner_id')
+      .notNull()
+      .references(() => rentalPartners.id, { onDelete: 'cascade' }),
+    category: varchar('category', { length: 10 }).notNull(),
+    vehicle: varchar('vehicle', { length: 120 }).notNull(),
+    seats: integer('seats').notNull(),
+    bags: integer('bags').notNull(),
+    airCon: boolean('air_con').notNull().default(true),
+    vehicles: integer('vehicles').notNull(),
+    dayRate: numeric('day_rate', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    kmPerDay: integer('km_per_day').notNull(),
+    extraKmRate: numeric('extra_km_rate', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    perKmRate: numeric('per_km_rate', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    minTransferFare: numeric('min_transfer_fare', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    nightAllowance: numeric('night_allowance', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('rental_fleet_partner_category_uq').on(t.partnerId, t.category),
+    check('rental_fleet_category_chk', sql`${t.category} in ('SEDAN','SUV','VAN','MINIBUS')`),
+    check('rental_fleet_size_chk', sql`${t.seats} between 1 and 50 and ${t.bags} between 0 and 60 and ${t.vehicles} between 0 and 200`),
+    check('rental_fleet_rates_chk', sql`${t.dayRate} > 0 and ${t.perKmRate} > 0 and ${t.minTransferFare} > 0 and ${t.extraKmRate} >= 0 and ${t.nightAllowance} >= 0 and ${t.kmPerDay} between 0 and 1000`),
+  ],
+);
+
+/**
+ * Vehicles booked from a partner's fleet, by the booking's reference (the own-fleet supplier's ledger). Confirmed
+ * allocations take one vehicle on every day from `start_date` to `end_date`; cancelled ones don't. The driver is
+ * assigned later, in Operations.
+ */
+export const rentalAllocations = pgTable(
+  'rental_allocations',
+  {
+    id: id(),
+    fleetId: uuid('fleet_id')
+      .notNull()
+      .references(() => rentalFleet.id, { onDelete: 'restrict' }),
+    reference: varchar('reference', { length: 40 }).notNull(),
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date').notNull(),
+    pickupAt: timestamp('pickup_at', { withTimezone: true }).notNull(),
+    total: numeric('total', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    cancelFreeHours: integer('cancel_free_hours').notNull(),
+    cancelChargePercent: integer('cancel_charge_percent').notNull(),
+    status: varchar('status', { length: 10 }).notNull(),
+    confirmation: varchar('confirmation', { length: 20 }).notNull(),
+    driverName: varchar('driver_name', { length: 120 }),
+    driverPhone: varchar('driver_phone', { length: 40 }),
+    vehicleNumber: varchar('vehicle_number', { length: 40 }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('rental_allocations_reference_uq').on(t.reference),
+    uniqueIndex('rental_allocations_confirmation_uq').on(t.confirmation),
+    index('rental_allocations_fleet_idx').on(t.fleetId, t.status, t.startDate),
+    check('rental_allocations_status_chk', sql`${t.status} in ('CONFIRMED','CANCELLED')`),
+    check('rental_allocations_dates_chk', sql`${t.endDate} >= ${t.startDate}`),
+  ],
+);
+
+/**
+ * Rental offers shown to a customer or an agency (6.7), one row per vehicle offer: what the browser books by id. The
+ * supplier's offer (with its key), the trip asked for, and the rules and exchange rate its price came from, so
+ * booking charges exactly what was shown. Rows expire with the offer.
+ */
+export const rentalOffers = pgTable(
+  'rental_offers',
+  {
+    id: id(),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    channel: varchar('channel', { length: 3 }).notNull(),
+    agencyId: uuid('agency_id').references(() => agencies.id, { onDelete: 'cascade' }),
+    query: jsonb('query').notNull(),
+    offer: jsonb('offer').notNull(),
+    view: jsonb('view').notNull(),
+    pricing: jsonb('pricing').notNull(),
+    fx: jsonb('fx'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('rental_offers_expires_idx').on(t.expiresAt), check('rental_offers_channel_chk', sql`${t.channel} in ('B2C','B2B')`)],
+);
+
+/**
+ * The rental a booking is for (one per booking), as booked: the trip, the partner and vehicle, what is included, the
+ * pickup details, the price in the supplier's currency and its cancellation charges, and the supplier's confirmation
+ * and driver once known. Passengers count from the search; the lead traveller is the first booking passenger.
+ */
+export const bookingRentals = pgTable(
+  'booking_rentals',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    supplier: varchar('supplier', { length: 40 }).notNull(),
+    offerKey: text('offer_key').notNull(),
+    kind: varchar('kind', { length: 10 }).notNull(),
+    pickup: varchar('pickup', { length: 20 }).notNull(),
+    dropoff: varchar('dropoff', { length: 20 }).notNull(),
+    pickupDate: date('pickup_date').notNull(),
+    pickupTime: varchar('pickup_time', { length: 5 }).notNull(),
+    endDate: date('end_date').notNull(),
+    days: integer('days').notNull(),
+    distanceKm: integer('distance_km').notNull(),
+    passengers: integer('passengers').notNull(),
+    bags: integer('bags').notNull(),
+    partnerName: varchar('partner_name', { length: 120 }).notNull(),
+    partnerPhone: varchar('partner_phone', { length: 40 }),
+    category: varchar('category', { length: 10 }).notNull(),
+    vehicle: varchar('vehicle', { length: 120 }).notNull(),
+    seats: integer('seats').notNull(),
+    vehicleBags: integer('vehicle_bags').notNull(),
+    airCon: boolean('air_con').notNull(),
+    inclusions: jsonb('inclusions').notNull(),
+    exclusions: jsonb('exclusions').notNull(),
+    driverTerms: jsonb('driver_terms').notNull(),
+    kmPerDay: integer('km_per_day'),
+    extraKmRate: numeric('extra_km_rate', { precision: 12, scale: 2, mode: 'number' }),
+    pickupAddress: varchar('pickup_address', { length: 300 }).notNull(),
+    dropoffAddress: varchar('dropoff_address', { length: 300 }),
+    flightNumber: varchar('flight_number', { length: 10 }),
+    notes: varchar('notes', { length: 500 }),
+    supplierCurrency: varchar('supplier_currency', { length: 3 }).notNull(),
+    supplierTotal: numeric('supplier_total', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+    /** [{ from, amount }] in `supplier_currency`: what cancelling costs from each moment on. */
+    cancellation: jsonb('cancellation').notNull(),
+    testInventory: boolean('test_inventory').notNull().default(false),
+    sample: boolean('sample').notNull().default(false),
+    supplierReference: varchar('supplier_reference', { length: 60 }),
+    confirmation: varchar('confirmation', { length: 40 }),
+    driverName: varchar('driver_name', { length: 120 }),
+    driverPhone: varchar('driver_phone', { length: 40 }),
+    vehicleNumber: varchar('vehicle_number', { length: 40 }),
+    driverAssignedAt: timestamp('driver_assigned_at', { withTimezone: true }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    supplierRefund: numeric('supplier_refund', { precision: 12, scale: 2, mode: 'number' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('booking_rentals_supplier_ref_uq').on(t.supplier, t.supplierReference),
+    index('booking_rentals_pickup_idx').on(t.pickupDate),
+    check('booking_rentals_kind_chk', sql`${t.kind} in ('TRANSFER','HIRE')`),
+    check('booking_rentals_category_chk', sql`${t.category} in ('SEDAN','SUV','VAN','MINIBUS')`),
+    check('booking_rentals_dates_chk', sql`${t.endDate} >= ${t.pickupDate} and ${t.days} between 1 and 30`),
+    check('booking_rentals_pax_chk', sql`${t.passengers} between 1 and 50`),
+    check('booking_rentals_total_chk', sql`${t.supplierTotal} > 0`),
+  ],
+);
+
 export const reservations = pgTable(
   'reservations',
   {

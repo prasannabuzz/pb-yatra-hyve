@@ -49,8 +49,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.4 — Hotels | ✅ Done |
 | 6.5 — Tours and activities | ✅ Done |
 | 6.6 — Travel insurance | ✅ Done |
-| 6.7 — Vehicle rentals | ⏭ Next |
-| 6.8 — Step 6 acceptance | Pending |
+| 6.7 — Vehicle rentals | ✅ Done |
+| 6.8 — Step 6 acceptance | ⏭ Next |
 | Step 7 — Platform expansion | Later (plan first) |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -4116,3 +4116,130 @@ external API is needed.
 - **An insurer's API or issue process,** its plans, wordings and commission terms.
 
 **Next:** 6.7 — Vehicle rentals.
+
+## 6.7 — Vehicle rentals
+
+**Completed** (see [rentals.md](rentals.md))
+- **Rental contract:** `IRentalSupplier` (search, offer check, book, lookup by id or by our reference,
+  cancellation quote and cancel), `RentalRegistry` wired through `SupplierManager` (`of('RENTAL')`). RENTAL is
+  built. Rentals always come with a driver (see Decisions): a **one-way transfer** or a **hire by the day**, in four
+  categories (car, SUV or jeep, van, minibus), between eleven pickup places (cities and airports) with estimated
+  road distances.
+- **Partners managed in Operations** (`yatrahyve-rentals`, real inventory, production mode):
+  - partners with places, the driver's hours and a note, inclusions, exclusions and cancellation terms;
+  - a fleet row per category: vehicle, seats, bags, AC, vehicles a day, day rate with km included and the
+    extra-km rate, per-km rate and minimum transfer fare, the driver's night allowance;
+  - availability from confirmed allocations overlapping the trip's days, counted under a row lock;
+  - two **sample partners** outside production ("Sample Valley Cabs", "Sample Lakeside Rides"), marked as samples.
+- **Test supplier** `mock-rental` ("Test Rentals (not a real company)", never in production): made-up rates,
+  `MR-` booking ids, a test driver named at confirmation, free until 24 h before pickup then 50%, injectable
+  faults.
+- **Pricing:** transfers by distance with a minimum fare; hires by the day plus the driver's nights away and, for
+  a one-way hire, the vehicle's return. Then the pricing rules (one unit per vehicle, pickup and drop-off as
+  origin and destination), coupons, and on the portal commission and the agency's own markup (product-wide,
+  built-in limit NPR 0–3,000).
+- **Flow (pay → confirm):**
+  - search (6 h lead time, up to 365 days ahead, hires up to 30 days); offers stored in `rental_offers`;
+  - checkout re-check (`FARE_CHANGED`, `ROOM_UNAVAILABLE`, `OFFER_EXPIRED`); a duplicate unpaid booking refused;
+  - **Awaiting payment** for `RENTAL_PAYMENT_MINUTES` (30), then confirmed with the supplier: **TICKETED**
+    ("Rental confirmed", the confirmation as PNR);
+  - a timeout is looked up by our reference; on request waits for reconciliation; a refusal goes to
+    TICKETING_FAILED.
+- **Driver:** Operations records the driver, phone and number plate from the manifest; the customer is told
+  (RENTAL_DRIVER_ASSIGNED, email and SMS) and the booking page and voucher show them.
+- **Cancellation:** free until the partner's deadline (our fee kept), then the partner's percentage, nothing after
+  pickup; a supplier refusal leaves the rental confirmed.
+- **Documents and notifications:** the voucher (`YatraHyve-Rental-<ref>.pdf`), RENTAL_CONFIRMED (email with the
+  voucher; SMS off), RENTAL_DRIVER_ASSIGNED; supplier logs mask names, contacts, addresses and notes.
+- **Consumer site:**
+  - the "Car with driver" tab on the homepage;
+  - `/rentals`: transfer or by the day, places, date, time, last day, passengers and bags; vehicle cards with
+    what's included and the terms; the test/sample note;
+  - `/rentals/checkout`: lead passenger, where to meet (airport meeting point and arriving flight), drop-off
+    address, notes for the driver, contact, promo code;
+  - the booking page: Vehicle / Payment / Rental confirmation, "Rental confirmed" with the voucher, the rental
+    panel with the driver once named, "Cancel this rental" with "Rental company charge";
+  - My bookings and the refund tracker ("the rental company").
+- **Business portal:** Book → Vehicle rentals (trip, vehicle with commission and markup, pickup details and
+  customer, review, wallet payment); the booking detail's "Car with driver" panel and rental voucher.
+- **Operations:**
+  - **Vehicle rentals:** the manifest of upcoming rentals with **Assign driver**; partners and fleets with an
+    editor and Stop/Start sales; fleet changes can't strand upcoming bookings;
+  - the booking page's "Car with driver" panel and "Retry rental confirmation (lookup first)";
+  - lists, dashboard, support and B2B lists describe the rental;
+  - the new permission `rental.manage` (Operations Manager, Supplier Manager).
+
+**Database changes** (migration `0036_rentals`)
+- New `rental_partners`, `rental_fleet` (unique per partner and category), `rental_allocations` (unique per
+  reference), `rental_offers` and `booking_rentals` (one per booking: trip, partner and vehicle snapshot, terms,
+  pickup details, supplier total, confirmation, driver, cancellation). Checks on kinds, categories, dates, days,
+  passengers and amounts.
+
+**API changes**
+- **New (consumer):** `GET /api/rentals/places`, `POST /api/rentals/search`, `GET /api/rentals/offers/:id`,
+  `POST /api/rentals/offers/:id/check`, `POST /api/rentals/bookings` (idempotent).
+- **New (portal):** the same under `/api/b2b/rentals/…`; bookings take `customerId` / `saveCustomer` and no
+  coupon; audited `b2b.booking.create`.
+- **New (Operations):** `GET/POST /api/admin/rentals/partners`, `GET/PUT /api/admin/rentals/partners/:id`,
+  `PUT /api/admin/rentals/partners/:id/status`, `GET /api/admin/rentals/manifest`,
+  `PUT /api/admin/rentals/bookings/:ref/driver`; audited `rental.partner.create`, `rental.partner.update`,
+  `rental.partner.status`, `rental.driver.assign`.
+- **Changed:**
+  - booking views add `rental`; `TravelLine.rental` in Operations lists;
+  - ticketing, reconciliation, the cancellation quote and cancel, payment expiry and `eticket.pdf` dispatch
+    rentals;
+  - the coupon check accepts `rental: { offerId }`;
+  - agency markups and limits include RENTAL (product-wide);
+  - notification events RENTAL_CONFIRMED and RENTAL_DRIVER_ASSIGNED.
+- **Config:** `RENTALS_ENABLED` (true), `RENTAL_MOCK_ENABLED` (true), `RENTAL_PAYMENT_MINUTES` (30),
+  `RENTAL_MIN_LEAD_HOURS` (6), `RENTALS_SAMPLE_DATA` (true).
+
+**Tests:** 625 in 62 files (6.6 had 600). New: `rentals.test.ts` (18) and `test/unit/rentals.test.ts` (7).
+- **Integration (18):**
+  - **search:** a transfer with test inventory, cheapest first; a hire with km terms; bad trips and a supplier
+    outage;
+  - **checkout:** offer check and reload; `FARE_CHANGED`, then booking at the new price;
+  - **booking and confirmation:** a transfer paid and confirmed, with voucher, email and driver; unclear answers
+    (timeout found by reference, on request, refusal); an unpaid cancel and expiry;
+  - **Operations:** a new partner priced from its rates and sold until booked up; a one-way hire's return;
+    sample partners; only `rental.manage` changes partners or assigns drivers;
+  - **cancellation:** free period (fee kept); the partner's half after it; a refusal;
+  - **other channels:** a coupon; the portal with commission and markup and a wallet booking; masking in the
+    supplier log; switched off.
+- **Unit (7):** distances, hire days, transfer and hire pricing, the cancellation schedule and its words, the
+  policy in rupees, a transfer's end date.
+- **Updated:** built products (RENTAL), the product list (rentals on sale), the portal catalogue, the agency
+  markup limits (RENTAL), and the product-type test (a rental-typed booking now goes to the rental path).
+
+**Checks**
+- typecheck clean (api, web, admin, cms, business, shared); all builds pass; `npm test` 625/625.
+- **In the browser pane on localhost**, against a throwaway database in the session scratchpad (deleted
+  afterwards, with a generated staff login for it only), generated test names, and the test gateway:
+  - **Search:** the "Car with driver" tab; KTM airport → Pokhara for two listed sample and test vehicles, each
+    marked, about 210 km.
+  - **Booking:** a sample car with an airport meeting point, flight and notes; Awaiting payment with the 30-minute
+    window; paid with the test gateway; "Rental confirmed" with an `RN-` code; voucher PDF
+    (`YatraHyve-Rental-<ref>.pdf`).
+  - **Operations:** the manifest listed it; a test driver assigned and shown on the customer's booking page;
+    the partner editor saved with an upcoming booking; the booking page's rental panel.
+  - **Cancel:** free period, full refund (no service fee in that database), refund in progress.
+- **Fixed from the check:** the test note on checkout spoke of "these vehicles" for one vehicle; the driving
+  hours a day were shown on transfers.
+- **Not checked in the browser:** the portal flow (it needs an agency sign-in on the throwaway database). It
+  typechecks and builds, and the integration tests cover the portal booking.
+
+**Outstanding / notes**
+- **No rental company API yet:** partners are run from Operations. A partner with its own system is a new adapter
+  on the contract.
+- **Scope:** with a driver only (no self-drive); fixed pickup places (no free addresses or map pins for pricing);
+  one vehicle per booking; extra kilometres on a hire are settled with the driver, not through us.
+- **Distances are estimates** (straight line × 1.45, with known roads fixed); partners agree to price on them.
+- **Drivers are entered by Operations;** partners have no portal of their own.
+- **On the next start,** the dev database gets migration 0036 and, outside production, the two sample partners.
+
+**External dependencies:**
+- **Partner agreements** with rental companies: fleets, rates, terms and how they name drivers.
+- **A rental company's API,** if one is chosen.
+- **SMS provider** (already outstanding) for the driver message.
+
+**Next:** 6.8 — Step 6 acceptance.

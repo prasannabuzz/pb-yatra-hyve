@@ -7,6 +7,8 @@ import { MockIntlFlightSupplier } from '../flights-intl/mock/mock-intl-flights.s
 import { MockHotelSupplier } from '../hotels/mock/mock-hotels.supplier';
 import { OwnTourSupplier } from '../tours/own/yatrahyve-tours.supplier';
 import { MockInsuranceSupplier } from '../insurance/mock/mock-insurance.supplier';
+import { MockRentalSupplier } from '../rentals/mock/mock-rental.supplier';
+import { OwnRentalSupplier } from '../rentals/own/yatrahyve-rentals.supplier';
 import type { SupplierDefinition } from './types';
 
 /**
@@ -120,6 +122,26 @@ export const SUPPLIER_DEFINITIONS: SupplierDefinition[] = [
     credentialFields: [],
     defaultEnabled: (env: Env) => env.INSURANCE_MOCK_ENABLED && env.NODE_ENV !== 'production',
     build: () => new MockInsuranceSupplier(),
+  },
+  {
+    // YatraHyve's rental partners without an API (6.7): their fleets are managed in Operations (docs/rentals.md).
+    code: 'yatrahyve-rentals',
+    name: 'YatraHyve rental partners (managed fleets)',
+    productType: 'RENTAL',
+    adapter: 'own-rentals-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.RENTALS_ENABLED,
+    build: () => new OwnRentalSupplier(),
+  },
+  {
+    // TEST RENTAL SUPPLIER: made-up vehicles from a made-up company (docs/rentals.md). Never on in production.
+    code: 'mock-rental',
+    name: 'Test rentals (mock)',
+    productType: 'RENTAL',
+    adapter: 'mock-rental-v1',
+    credentialFields: [],
+    defaultEnabled: (env: Env) => env.RENTAL_MOCK_ENABLED && env.NODE_ENV !== 'production',
+    build: () => new MockRentalSupplier(),
   },
 ];
 

@@ -178,6 +178,8 @@ export interface BookingSummary {
   tour?: import('./tours').TourBookingDetails | null;
   /** Travel insurance (6.6). */
   insurance?: import('./insurance').InsuranceBookingDetails | null;
+  /** Vehicle rentals with a driver (6.7). */
+  rental?: import('./rentals').RentalBookingDetails | null;
   /** True only when the e-ticket email was actually delivered to the mail server. */
   ticketEmailSent: boolean;
 }

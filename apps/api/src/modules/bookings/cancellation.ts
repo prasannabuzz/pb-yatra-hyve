@@ -6,6 +6,7 @@ import { isIntlBooking, quoteIntlCancellation } from '../intl-flights/intl-fligh
 import { cancelHotelBooking, quoteHotelCancellation } from '../hotels/hotels.service';
 import { cancelTourBooking, quoteTourCancellation } from '../tours/tours.service';
 import { cancelInsuranceBooking, quoteInsuranceCancellation } from '../insurance/insurance.service';
+import { cancelRentalBooking, quoteRentalCancellation } from '../rentals/rentals.service';
 import { cancelBooking } from './booking.service';
 import type { BookingRow } from './booking-view';
 import type { Actor } from '../../core/state-machine';
@@ -32,6 +33,8 @@ export async function quoteCancellation(ctx: AppContext, b: BookingRow): Promise
   if (b.productType === 'TOUR') return quoteTourCancellation(b);
   // Insurance (6.6): the insurer's free-look period.
   if (b.productType === 'INSURANCE') return quoteInsuranceCancellation(ctx, b);
+  // Rentals (6.7): the rental company's terms, free until some hours before pickup.
+  if (b.productType === 'RENTAL') return quoteRentalCancellation(ctx, b);
   // International flights (6.3): the supplier quotes the void or refund.
   if (isIntlBooking(ctx, b)) return quoteIntlCancellation(ctx, b);
   // Domestic flights: no airline cancellation API; Operations handles the request under the fare rules.
@@ -46,5 +49,6 @@ export async function cancelAnyBooking(ctx: AppContext, b: BookingRow, reason: s
   if (b.productType === 'HOTEL') return cancelHotelBooking(ctx, b.reference, reason, actor);
   if (b.productType === 'TOUR') return cancelTourBooking(ctx, b.reference, reason, actor);
   if (b.productType === 'INSURANCE') return cancelInsuranceBooking(ctx, b.reference, reason, actor);
+  if (b.productType === 'RENTAL') return cancelRentalBooking(ctx, b.reference, reason, actor);
   throw productNotSupported(b.productType, 'Cancelling online');
 }

@@ -21,7 +21,7 @@ export const OFFERINGS = [
     defaultOn: false,
     switchOnNote: 'Name the authorisation that allows YatraHyve to sell insurance (the insurer agency agreement or the regulator’s permission).',
   },
-  { code: 'RENTAL', productType: 'RENTAL', label: 'Vehicle rentals', built: false, milestone: '6.7' },
+  { code: 'RENTAL', productType: 'RENTAL', label: 'Vehicle rentals', built: true, milestone: null },
 ] as const satisfies readonly {
   code: string;
   productType: ProductType;

@@ -125,6 +125,7 @@ describe('agency markup and limits (5.4)', () => {
       { productType: 'ESIM', minAmount: 0, maxAmount: 1000, source: 'BUILT_IN' },
       { productType: 'HOTEL', minAmount: 0, maxAmount: 3000, source: 'BUILT_IN' },
       { productType: 'TOUR', minAmount: 0, maxAmount: 3000, source: 'BUILT_IN' },
+      { productType: 'RENTAL', minAmount: 0, maxAmount: 3000, source: 'BUILT_IN' },
     ]);
     // Its own commission rules, never another agency's.
     expect(o.commissions.map((c) => [c.productType, c.value, c.scope])).toEqual([

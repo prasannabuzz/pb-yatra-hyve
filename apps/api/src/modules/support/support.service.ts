@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   PRODUCT_LIFECYCLES,
+  RENTAL_CATEGORY_LABELS,
   STATUS_LABELS,
+  rentalPlace,
+  type RentalCategory,
   SUPPORT_CATEGORY_LABELS,
   SUPPORT_STATUS_LABELS,
   type BookingStatus,
@@ -63,7 +66,9 @@ async function travelDateOf(bookingId: string): Promise<string | null> {
   const [tour] = await db().select({ d: schema.bookingTours.departureDate }).from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, bookingId));
   if (tour) return String(tour.d);
   const [policy] = await db().select({ d: schema.bookingInsurance.startDate }).from(schema.bookingInsurance).where(eq(schema.bookingInsurance.bookingId, bookingId));
-  return policy ? String(policy.d) : null;
+  if (policy) return String(policy.d);
+  const [rental] = await db().select({ d: schema.bookingRentals.pickupDate }).from(schema.bookingRentals).where(eq(schema.bookingRentals.bookingId, bookingId));
+  return rental ? String(rental.d) : null;
 }
 
 /** Trips in the next two days, and money questions on cancelled bookings, go to the top of the queue. */
@@ -504,8 +509,9 @@ export async function staffTicketDetail(t: TicketRow): Promise<SupportTicketDeta
       const [stay] = leg || esim ? [] : await db().select({ name: schema.bookingHotels.hotelName, city: schema.bookingHotels.city }).from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, b.id));
       const [tour] = leg || esim || stay ? [] : await db().select({ title: schema.bookingTours.title, dest: schema.bookingTours.destination }).from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, b.id));
       const [policy] = leg || esim || stay || tour ? [] : await db().select({ plan: schema.bookingInsurance.planName }).from(schema.bookingInsurance).where(eq(schema.bookingInsurance.bookingId, b.id));
+      const [rental] = leg || esim || stay || tour || policy ? [] : await db().select({ category: schema.bookingRentals.category, p: schema.bookingRentals.pickup, d: schema.bookingRentals.dropoff }).from(schema.bookingRentals).where(eq(schema.bookingRentals.bookingId, b.id));
       const life = PRODUCT_LIFECYCLES[b.productType as ProductType];
-      booking = { reference: b.reference, status: b.status, statusLabel: life?.labels[b.status as BookingStatus] ?? STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : stay ? `${stay.name}, ${stay.city}` : tour ? `${tour.title}, ${tour.dest}` : policy ? `Insurance · ${policy.plan}` : null };
+      booking = { reference: b.reference, status: b.status, statusLabel: life?.labels[b.status as BookingStatus] ?? STATUS_LABELS[b.status as BookingStatus] ?? b.status, productType: b.productType, totalAmount: b.totalAmount, travelDate, route: leg ? `${leg.o} → ${leg.d}` : esim ? `eSIM · ${esim.d}` : stay ? `${stay.name}, ${stay.city}` : tour ? `${tour.title}, ${tour.dest}` : policy ? `Insurance · ${policy.plan}` : rental ? `${RENTAL_CATEGORY_LABELS[rental.category as RentalCategory] ?? rental.category}: ${rentalPlace(rental.p)?.name ?? rental.p} → ${rentalPlace(rental.d)?.name ?? rental.d}` : null };
     }
   }
   const links: SupportLinks = { cancellation: null, refund: null };

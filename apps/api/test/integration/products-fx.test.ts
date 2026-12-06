@@ -100,13 +100,16 @@ describe('product types', () => {
   });
 
   it('accepts the new types in the database and never sends them down the flight path', async () => {
+    // Every product is built now (6.7): a rental-typed booking goes to the rental path, which refuses it.
     const b = await unpaidFlight();
+    const flightCancels = h.stub.state.calls.length;
     const [row] = await db().update(schema.bookings).set({ productType: 'RENTAL' }).where(eq(schema.bookings.reference, b.reference)).returning();
     expect(row.productType).toBe('RENTAL');
     await expect(db().update(schema.bookings).set({ productType: 'CRUISE' }).where(eq(schema.bookings.id, row.id))).rejects.toThrow();
     const r = await getBookingByRef(b.reference);
-    await expect(cancelAnyBooking(h.ctx, r, null, { type: 'system' })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
-    await expect(issueTickets(h.ctx, row.id, { type: 'system' })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+    await expect(cancelAnyBooking(h.ctx, r, null, { type: 'system' })).rejects.toMatchObject({ code: 'INVALID_STATE_TRANSITION' });
+    await expect(issueTickets(h.ctx, row.id, { type: 'system' })).rejects.toThrow();
+    expect(h.stub.state.calls.length).toBe(flightCancels);
     expect((await h.get(`/api/bookings/${b.reference}/eticket.pdf`)).status).toBeGreaterThanOrEqual(400);
   });
 });
@@ -241,9 +244,9 @@ describe('product switches', () => {
     expect(p.find((x) => x.code === 'BUS')).toMatchObject({ available: true, reasonCode: null });
     expect(p.find((x) => x.code === 'HOTEL')).toMatchObject({ available: true, reasonCode: null });
     expect(p.find((x) => x.code === 'TOUR')).toMatchObject({ available: true, reasonCode: null });
-    // Insurance (6.6) is built but off until Operations switches it on; rentals are not built yet.
+    // Insurance (6.6) is built but off until Operations switches it on; rentals (6.7) are on sale.
     expect(p.find((x) => x.code === 'INSURANCE')).toMatchObject({ available: false, reasonCode: 'SWITCHED_OFF', reason: 'Not offered at the moment.' });
-    expect(p.find((x) => x.code === 'RENTAL')).toMatchObject({ available: false, reasonCode: 'NOT_BUILT', reason: 'Coming soon.' });
+    expect(p.find((x) => x.code === 'RENTAL')).toMatchObject({ available: true, reasonCode: null });
     const portalCat = (await portal.get('/api/b2b/catalog')).body.products as OfferingView[];
     expect(portalCat).toHaveLength(8);
     const views = (await ops.get('/api/admin/products')).body.products as ProductSwitchView[];

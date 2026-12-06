@@ -26,6 +26,8 @@ import { TourRegistry } from '../../integrations/tours/registry';
 import type { ITourSupplier } from '../../integrations/tours/types';
 import { InsuranceRegistry } from '../../integrations/insurance/registry';
 import type { IInsuranceSupplier } from '../../integrations/insurance/types';
+import { RentalRegistry } from '../../integrations/rentals/registry';
+import type { IRentalSupplier } from '../../integrations/rentals/types';
 import { SUPPLIER_DEFINITIONS, supplierDefinition } from '../../integrations/suppliers/definitions';
 import type { Credentials, SupplierAdapter, SupplierDefinition } from '../../integrations/suppliers/types';
 
@@ -77,6 +79,7 @@ export class SupplierManager {
     private readonly hotels: HotelRegistry = new HotelRegistry(),
     private readonly tours: TourRegistry = new TourRegistry(),
     private readonly insurers: InsuranceRegistry = new InsuranceRegistry(),
+    private readonly rentals: RentalRegistry = new RentalRegistry(),
   ) {
     this.box = new SecretBox(env.SUPPLIER_CREDENTIALS_KEY, env.SUPPLIER_CREDENTIALS_KEY_PREVIOUS);
   }
@@ -140,6 +143,7 @@ export class SupplierManager {
     this.hotels.replace(of('HOTEL').map((l) => ({ provider: l.adapter as IHotelSupplier, enabled: l.enabled })));
     this.tours.replace(of('TOUR').map((l) => ({ provider: l.adapter as ITourSupplier, enabled: l.enabled })));
     this.insurers.replace(of('INSURANCE').map((l) => ({ provider: l.adapter as IInsuranceSupplier, enabled: l.enabled })));
+    this.rentals.replace(of('RENTAL').map((l) => ({ provider: l.adapter as IRentalSupplier, enabled: l.enabled })));
     const pauses = await db()
       .select({ supplier: schema.suppliers.code, origin: schema.supplierRoutePauses.origin, destination: schema.supplierRoutePauses.destination })
       .from(schema.supplierRoutePauses)
@@ -316,7 +320,7 @@ export class SupplierManager {
         health: healthOf(l.enabled, configured, circuit.state, last, s),
         lastCheck: last ? { ok: last.ok, latencyMs: last.latencyMs, message: last.message, at: last.createdAt.toISOString() } : null,
         calls24h: s,
-        capabilities: 'capabilities' in l.adapter ? ((l.adapter as IAirlineProvider | IBusSupplier | IEsimSupplier | IHotelSupplier | ITourSupplier | IInsuranceSupplier).capabilities as unknown as Record<string, boolean | string>) : {},
+        capabilities: 'capabilities' in l.adapter ? ((l.adapter as IAirlineProvider | IBusSupplier | IEsimSupplier | IHotelSupplier | ITourSupplier | IInsuranceSupplier | IRentalSupplier).capabilities as unknown as Record<string, boolean | string>) : {},
       });
     }
     return out;

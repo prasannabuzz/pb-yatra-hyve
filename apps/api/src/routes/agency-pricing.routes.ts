@@ -33,10 +33,11 @@ const markupSchema = z
   .strict()
   .refine((m) => !m.origin || m.origin !== m.destination, { path: ['destination'], message: 'Origin and destination must differ' })
   // Flights and buses: 3-letter airport / city codes. eSIM (6.2): a destination only (a country or region code).
-  .refine((m) => m.productType === 'ESIM' || m.productType === 'HOTEL' || m.productType === 'TOUR' || [m.origin, m.destination].every((c) => !c || /^[A-Z]{3}$/.test(c)), { path: ['origin'], message: 'Use a 3-letter code' })
+  .refine((m) => m.productType === 'ESIM' || m.productType === 'HOTEL' || m.productType === 'TOUR' || m.productType === 'RENTAL' || [m.origin, m.destination].every((c) => !c || /^[A-Z]{3}$/.test(c)), { path: ['origin'], message: 'Use a 3-letter code' })
   .refine((m) => (m.productType !== 'ESIM' && m.productType !== 'HOTEL') || !m.origin, { path: ['origin'], message: 'An eSIM or hotel markup is set per destination only' })
   // Tours (6.5): one markup for every tour (per traveller).
-  .refine((m) => m.productType !== 'TOUR' || (!m.origin && !m.destination), { path: ['destination'], message: 'A tour markup applies to every tour' });
+  .refine((m) => m.productType !== 'TOUR' || (!m.origin && !m.destination), { path: ['destination'], message: 'A tour markup applies to every tour' })
+  .refine((m) => m.productType !== 'RENTAL' || (!m.origin && !m.destination), { path: ['destination'], message: 'A rental markup applies to every vehicle' });
 
 const checkSchema = z.discriminatedUnion('productType', [
   z.object({ productType: z.literal('FLIGHT'), origin: z.string(), destination: z.string(), date: z.string(), adults: z.coerce.number().default(1), children: z.coerce.number().default(0) }),

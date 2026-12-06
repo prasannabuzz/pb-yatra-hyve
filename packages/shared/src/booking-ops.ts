@@ -58,6 +58,8 @@ export interface TravelLine {
   tour?: { title: string; destination: string; travellers: number } | null;
   /** Insurance (6.6): the policy instead of a route (`departureDate` is the start of cover). */
   insurance?: { plan: string; zone: string; travellers: number; endDate: string } | null;
+  /** Rentals (6.7): the vehicle and route instead of a flight route (`departureDate` is the pickup day). */
+  rental?: { vehicle: string; kind: string; pickup: string; dropoff: string; endDate: string } | null;
 }
 
 export const CANCELLATION_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED'] as const;

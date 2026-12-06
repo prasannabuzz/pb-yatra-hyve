@@ -21,6 +21,8 @@ export const NOTIFICATION_EVENTS = [
   'HOTEL_CONFIRMED',
   'TOUR_CONFIRMED',
   'POLICY_ISSUED',
+  'RENTAL_CONFIRMED',
+  'RENTAL_DRIVER_ASSIGNED',
   'BOOKING_CANCELLED',
   'REFUND_UPDATE',
   'TRAVEL_REMINDER',
@@ -98,6 +100,18 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
     trigger: 'The insurer issues a paid travel insurance policy. The policy schedule PDF is attached to emails.',
     audience: 'customer',
     variables: { ...BOOKING_VARS, pnr: 'TP-48213377', itinerary: 'Standard travel insurance (Insurer name): 2026-12-18 to 2026-12-31 (14 days), Asia, 2 travellers' },
+  },
+  RENTAL_CONFIRMED: {
+    label: 'Rental confirmed',
+    trigger: 'The rental company confirms a paid vehicle rental. The rental voucher PDF is attached to emails.',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: 'RN-7Q4K2M', itinerary: 'SUV or jeep with driver (Mahindra Scorpio or similar): Kathmandu airport to Pokhara, 2026-12-18 at 09:00, 3 passengers', driver: 'Driver details will follow before pickup.' },
+  },
+  RENTAL_DRIVER_ASSIGNED: {
+    label: 'Rental driver assigned',
+    trigger: 'The rental company or Operations names the driver and vehicle for a confirmed rental',
+    audience: 'customer',
+    variables: { ...BOOKING_VARS, pnr: 'RN-7Q4K2M', itinerary: 'SUV or jeep with driver: Kathmandu airport to Pokhara, 2026-12-18 at 09:00', driver: 'Ram Thapa, +977 9800000000, vehicle Ba 2 Pa 1234' },
   },
   BOOKING_CANCELLED: { label: 'Booking cancelled', trigger: 'A booking is cancelled', audience: 'customer', variables: BOOKING_VARS },
   REFUND_UPDATE: {

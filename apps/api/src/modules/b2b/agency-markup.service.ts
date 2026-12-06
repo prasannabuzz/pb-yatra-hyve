@@ -195,7 +195,7 @@ async function checkAgainstLimits(agencyId: string, input: AgencyMarkupInput) {
   }
   const limit = (await effectiveLimits(agencyId)).find((l) => l.productType === input.productType)!;
   if (input.value < limit.minAmount || input.value > limit.maxAmount) {
-    const unit = input.productType === 'BUS' ? 'seat' : input.productType === 'ESIM' ? 'eSIM' : input.productType === 'HOTEL' ? 'room' : input.productType === 'TOUR' ? 'traveller' : 'passenger';
+    const unit = input.productType === 'BUS' ? 'seat' : input.productType === 'ESIM' ? 'eSIM' : input.productType === 'HOTEL' ? 'room' : input.productType === 'TOUR' ? 'traveller' : input.productType === 'RENTAL' ? 'vehicle' : 'passenger';
     throw new AppError('VALIDATION_ERROR', `Your markup must be between NPR ${limit.minAmount} and NPR ${limit.maxAmount} per ${unit}.`, { field: 'value', ...limit });
   }
 }

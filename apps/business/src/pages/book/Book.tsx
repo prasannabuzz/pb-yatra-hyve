@@ -12,6 +12,7 @@ import { IntlFlightBooking } from './IntlFlightBooking';
 import { HotelBooking } from './HotelBooking';
 import { TourBooking } from './TourBooking';
 import { InsuranceBooking } from './InsuranceBooking';
+import { RentalBooking } from './RentalBooking';
 
 const SLUG: Record<B2bProductCode, string> = {
   FLIGHT_DOMESTIC: 'flights',
@@ -104,6 +105,8 @@ export function BookPage() {
             <TourBooking key="tours" />
           ) : current.code === 'INSURANCE' ? (
             <InsuranceBooking key="insurance" />
+          ) : current.code === 'RENTAL' ? (
+            <RentalBooking key="rentals" />
           ) : current.code === 'FLIGHT_INTERNATIONAL' ? (
             <IntlFlightBooking key="international" />
           ) : (

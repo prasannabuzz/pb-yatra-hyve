@@ -5,7 +5,7 @@
 import { asc, desc, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { db, schema } from '../../db/client';
 import { outboundDepartureSql, outboundRoute } from '../bookings/route-label';
-import { INSURANCE_ZONE_LABELS, type InsuranceZone, type TravelLine } from '@yatrahyve/shared';
+import { INSURANCE_ZONE_LABELS, RENTAL_CATEGORY_LABELS, RENTAL_KIND_LABELS, rentalPlace, type InsuranceZone, type RentalCategory, type RentalKind, type TravelLine } from '@yatrahyve/shared';
 
 const DAY = 86_400_000;
 const NPT_OFFSET = 5.75 * 3600_000;
@@ -90,8 +90,26 @@ export async function policyLites(ids: string[]): Promise<(PolicyLite & { bookin
   return rows.map((r) => ({ ...r, travellers: Number(r.travellers) }));
 }
 
+type RentalLite = Pick<typeof schema.bookingRentals.$inferSelect, 'kind' | 'category' | 'vehicle' | 'partnerName' | 'pickup' | 'dropoff' | 'pickupDate' | 'pickupTime' | 'endDate' | 'passengers'>;
+
+/** Rentals for list rows (6.7). */
+export async function rentalLites(ids: string[]): Promise<(RentalLite & { bookingId: string })[]> {
+  if (!ids.length) return [];
+  const R = schema.bookingRentals;
+  return db()
+    .select({ bookingId: R.bookingId, kind: R.kind, category: R.category, vehicle: R.vehicle, partnerName: R.partnerName, pickup: R.pickup, dropoff: R.dropoff, pickupDate: R.pickupDate, pickupTime: R.pickupTime, endDate: R.endDate, passengers: R.passengers })
+    .from(R)
+    .where(inArray(R.bookingId, ids));
+}
+
 /** One product-neutral line for lists and queues: where, when and with whom (airline, bus operator or hotel). */
-export function travelOf(segs: SegLite[], bus?: TripLite, stay?: StayLite, tour?: TourLite, policy?: PolicyLite): TravelLine | null {
+export function travelOf(segs: SegLite[], bus?: TripLite, stay?: StayLite, tour?: TourLite, policy?: PolicyLite, rental?: RentalLite): TravelLine | null {
+  if (rental) {
+    const name = (c: string) => rentalPlace(c)?.name ?? c;
+    const vehicle = RENTAL_CATEGORY_LABELS[rental.category as RentalCategory] ?? rental.category;
+    const kind = RENTAL_KIND_LABELS[rental.kind as RentalKind] ?? rental.kind;
+    return { origin: rental.pickup, originName: name(rental.pickup), destination: rental.dropoff, destinationName: name(rental.dropoff), departureDate: rental.pickupDate, departureTime: rental.pickupTime, carrier: rental.partnerName, detail: `${vehicle}, ${rental.passengers} passenger${rental.passengers === 1 ? '' : 's'}`, roundTrip: false, rental: { vehicle: `${vehicle} (${rental.vehicle})`, kind, pickup: name(rental.pickup), dropoff: name(rental.dropoff), endDate: rental.endDate } };
+  }
   if (policy) {
     const zone = INSURANCE_ZONE_LABELS[policy.zone as InsuranceZone] ?? policy.zone;
     return { origin: policy.zone, originName: policy.planName, destination: policy.zone, destinationName: zone, departureDate: policy.startDate, departureTime: null, carrier: policy.insurerName, detail: `${policy.travellers} traveller${policy.travellers === 1 ? '' : 's'}`, roundTrip: false, insurance: { plan: policy.planName, zone, travellers: policy.travellers, endDate: policy.endDate } };
@@ -120,7 +138,8 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
     (select bt.departure_date::text || ' ' || bt.departure_time from ${schema.bookingBusTrips} bt where bt.booking_id = ${B.id}),
     (select bh.check_in::text || ' ' || bh.check_in_from from ${schema.bookingHotels} bh where bh.booking_id = ${B.id}),
     (select bto.departure_date::text || ' ' || bto.start_time from ${schema.bookingTours} bto where bto.booking_id = ${B.id}),
-    (select bi.start_date::text || ' 00:00' from booking_insurance bi where bi.booking_id = bookings.id)
+    (select bi.start_date::text || ' 00:00' from booking_insurance bi where bi.booking_id = bookings.id),
+    (select br.pickup_date::text || ' ' || br.pickup_time from booking_rentals br where br.booking_id = bookings.id)
   )`;
   const rows = await db()
     .select({
@@ -147,12 +166,13 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
     .offset(opts.offset);
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  const [segs, trips, stays, tours, policies, pays, tks] = await Promise.all([
+  const [segs, trips, stays, tours, policies, rentals, pays, tks] = await Promise.all([
     db().select().from(schema.bookingSegments).where(inArray(schema.bookingSegments.bookingId, ids)),
     db().select().from(schema.bookingBusTrips).where(inArray(schema.bookingBusTrips.bookingId, ids)),
     db().select().from(schema.bookingHotels).where(inArray(schema.bookingHotels.bookingId, ids)),
     db().select().from(schema.bookingTours).where(inArray(schema.bookingTours.bookingId, ids)),
     policyLites(ids),
+    rentalLites(ids),
     db()
       .select({ bookingId: schema.payments.bookingId, status: schema.payments.status, gateway: schema.payments.gateway, createdAt: schema.payments.createdAt })
       .from(schema.payments)
@@ -172,7 +192,7 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
       ...b,
       segments: s.map((x) => ({ flightNumber: x.flightNumber, origin: x.origin, destination: x.destination, departureDate: x.departureDate, departureTime: x.departureTime })),
       airline: s[0]?.airlineName ?? null,
-      travel: travelOf(s, bus, stays.find((x) => x.bookingId === b.id), tours.find((x) => x.bookingId === b.id), policies.find((x) => x.bookingId === b.id)),
+      travel: travelOf(s, bus, stays.find((x) => x.bookingId === b.id), tours.find((x) => x.bookingId === b.id), policies.find((x) => x.bookingId === b.id), rentals.find((x) => x.bookingId === b.id)),
       customerId: customerIdFor(b.contactEmail),
       paymentStatus: paymentStatusOf(p),
       ticketStatus: ticketStatusOf(b.status, t),

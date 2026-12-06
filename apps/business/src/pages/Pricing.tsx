@@ -24,12 +24,12 @@ interface Place {
   label: string;
 }
 
-const PRODUCT_LABEL: Record<string, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses', ESIM: 'Travel eSIM', HOTEL: 'Hotels', TOUR: 'Tours and activities' };
-const unit = (p: string) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : p === 'HOTEL' ? 'room' : p === 'TOUR' ? 'traveller' : 'passenger');
+const PRODUCT_LABEL: Record<string, string> = { FLIGHT: 'Domestic flights', BUS: 'Buses', ESIM: 'Travel eSIM', HOTEL: 'Hotels', TOUR: 'Tours and activities', RENTAL: 'Vehicle rentals' };
+const unit = (p: string) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : p === 'HOTEL' ? 'room' : p === 'TOUR' ? 'traveller' : p === 'RENTAL' ? 'vehicle' : 'passenger');
 /** Products priced by destination only (no origin). */
 const destinationOnly = (p: string) => p === 'ESIM' || p === 'HOTEL';
-/** Tours: one markup for the whole product, no places. */
-const productWide = (p: string) => p === 'TOUR';
+/** Tours and rentals: one markup for the whole product, no places. */
+const productWide = (p: string) => p === 'TOUR' || p === 'RENTAL';
 const route = (o: string | null, d: string | null) => (!o && !d ? 'Any route' : !o && d && !/^[A-Z]{3}$/.test(d) ? `Travelling to ${d}` : `${o ?? 'Anywhere'} → ${d ?? 'anywhere'}`);
 const amount = (calc: PricingCalc, value: number, p: string) => (calc === 'PERCENT' ? `${value}% of your price` : `${npr(value)} per ${unit(p)}`);
 
@@ -129,7 +129,7 @@ const blank: Form = { id: null, productType: 'FLIGHT', origin: '', destination: 
 
 /** Airports for flights, cities for buses, eSIM destinations: what a markup can be set on. */
 function usePlaces() {
-  const [places, setPlaces] = useState<Record<AgencyMarkupProduct, Place[]>>({ FLIGHT: [], BUS: [], ESIM: [], HOTEL: [], TOUR: [] });
+  const [places, setPlaces] = useState<Record<AgencyMarkupProduct, Place[]>>({ FLIGHT: [], BUS: [], ESIM: [], HOTEL: [], TOUR: [], RENTAL: [] });
   useEffect(() => {
     get<{ airports: { code: string; name: string; city?: string | null }[] }>('/airports')
       .then((r) => setPlaces((p) => ({ ...p, FLIGHT: r.airports.map((a) => ({ code: a.code, label: `${a.city ?? a.name} (${a.code})` })).sort((a, b) => a.label.localeCompare(b.label)) })))

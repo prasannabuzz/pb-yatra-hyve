@@ -18,6 +18,7 @@ import { invoicesForBooking } from '../finance/invoices.service';
 import { hotelLabels } from '../hotels/hotels.service';
 import { tourLabels } from '../tours/tours.service';
 import { insuranceLabels } from '../insurance/insurance.service';
+import { rentalLabels } from '../rentals/rentals.service';
 
 /**
  * YatraHyve Business booking engine (5.2). Searching, booking, paying and cancelling reuse the consumer
@@ -141,7 +142,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
   for (const r of byStatus) stages[bookingStage(r.status as BookingStatus)] += r.n;
 
   const ids = rows.map((r) => r.id);
-  const [segments, trips, passengers, names, esims, stays, tours, policies] = ids.length
+  const [segments, trips, passengers, names, esims, stays, tours, policies, rentals] = ids.length
     ? await Promise.all([
         db()
           .select({ bookingId: schema.bookingSegments.bookingId, origin: schema.bookingSegments.origin, destination: schema.bookingSegments.destination, date: schema.bookingSegments.departureDate, direction: schema.bookingSegments.direction, segmentIndex: schema.bookingSegments.segmentIndex })
@@ -161,8 +162,9 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
         hotelLabels(ids),
         tourLabels(ids),
         insuranceLabels(ids),
+        rentalLabels(ids),
       ])
-    : [[], [], [], new Map<string, string>(), [], new Map<string, { label: string; checkIn: string }>(), new Map<string, { label: string; date: string }>(), new Map<string, { label: string; startDate: string }>()];
+    : [[], [], [], new Map<string, string>(), [], new Map<string, { label: string; checkIn: string }>(), new Map<string, { label: string; date: string }>(), new Map<string, { label: string; startDate: string }>(), new Map<string, { label: string; pickupDate: string }>()];
   const items: B2bBookingListItem[] = rows.map((b) => {
     const product = b.productType as ProductType;
     const status = b.status as BookingStatus;
@@ -173,7 +175,8 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
     const stay = stays.get(b.id);
     const tour = tours.get(b.id);
     const policy = policies.get(b.id);
-    const route = policy ? `Insurance · ${policy.label}` : tour ? tour.label : stay ? stay.label : esim ? `eSIM · ${esim.destination}` : trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
+    const rental = rentals.get(b.id);
+    const route = rental ? rental.label : policy ? `Insurance · ${policy.label}` : tour ? tour.label : stay ? stay.label : esim ? `eSIM · ${esim.destination}` : trip ? `${trip.origin} → ${trip.destination}` : out ? `${out.origin} → ${out.destination}${b.tripType === 'ROUND_TRIP' ? ' (return)' : ''}` : '';
     return {
       reference: b.reference,
       productType: product,
@@ -182,7 +185,7 @@ export async function listAgencyBookings(f: AgencyBookingFilter) {
       stage: bookingStage(status),
       pnr: b.pnr,
       route,
-      travelDate: policy?.startDate ?? tour?.date ?? stay?.checkIn ?? trip?.date ?? out?.first.date ?? null,
+      travelDate: rental?.pickupDate ?? policy?.startDate ?? tour?.date ?? stay?.checkIn ?? trip?.date ?? out?.first.date ?? null,
       leadPassenger: pax[0] ? `${pax[0].firstName} ${pax[0].lastName}` : null,
       passengers: pax.length,
       customer: { name: b.contactName, email: b.contactEmail, phone: b.contactPhone },

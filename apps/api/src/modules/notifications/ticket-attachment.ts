@@ -6,6 +6,7 @@ import { renderIntlETicket } from '../tickets/intl-eticket-pdf';
 import { renderHotelVoucher } from '../tickets/hotel-voucher';
 import { renderTourVoucher } from '../tickets/tour-voucher';
 import { renderPolicySchedule } from '../tickets/insurance-policy';
+import { renderRentalVoucher } from '../tickets/rental-voucher';
 import { registerAttachments } from './notification.service';
 
 /** The e-ticket PDF goes with every TICKET_ISSUED email, rendered fresh at delivery time. */
@@ -54,3 +55,14 @@ registerAttachments('POLICY_ISSUED', async (ctx, o) => {
   const b = await toCustomerSummary(ctx, row);
   return [{ filename: `YatraHyve-Insurance-${b.reference}.pdf`, content: await renderPolicySchedule(b), contentType: 'application/pdf' }];
 });
+
+/** Rentals (6.7): the rental voucher goes with the "rental confirmed" email, and again when the driver is named. */
+for (const event of ['RENTAL_CONFIRMED', 'RENTAL_DRIVER_ASSIGNED'] as const) {
+  registerAttachments(event, async (ctx, o) => {
+    if (!o.bookingId) return undefined;
+    const row = await getBookingById(o.bookingId);
+    if (row.productType !== 'RENTAL') return undefined;
+    const b = await toCustomerSummary(ctx, row);
+    return [{ filename: `YatraHyve-Rental-${b.reference}.pdf`, content: await renderRentalVoucher(b), contentType: 'application/pdf' }];
+  });
+}

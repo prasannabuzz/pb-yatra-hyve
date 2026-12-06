@@ -24,13 +24,15 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agency
   const tour = product === 'TOUR';
   // Insurance (6.6) is priced per traveller, grouped by premium.
   const insurance = product === 'INSURANCE';
-  const unit = bus ? 'seat' : hotel ? 'room' : tour ? 'place' : insurance ? 'traveller' : null;
+  // Rentals (6.7) are priced per vehicle with its driver.
+  const rental = product === 'RENTAL';
+  const unit = bus ? 'seat' : hotel ? 'room' : tour ? 'place' : insurance ? 'traveller' : rental ? 'vehicle' : null;
   // Markup is shown with our service fee: to the traveller both are simply YatraHyve's fee.
   // Bookings made before pricing rules (1.4) have no markup/discount fields, hence `?? 0`.
   const rows: [string, (b: FareBreakdown) => number, 'minus' | 'plus'][] = [
-    [bus ? 'Seat fare' : hotel ? 'Room rate' : tour ? 'Tour price' : insurance ? 'Premium' : 'Base fare', (b) => b.fareCharge, 'plus'],
+    [bus ? 'Seat fare' : hotel ? 'Room rate' : tour ? 'Tour price' : insurance ? 'Premium' : rental ? 'Vehicle and driver' : 'Base fare', (b) => b.fareCharge, 'plus'],
     ['Fuel surcharge', (b) => b.surcharge, 'plus'],
-    [bus || tour ? 'Operator discount' : hotel ? 'Hotel discount' : insurance ? 'Insurer discount' : 'Airline discount', (b) => b.commission, 'minus'],
+    [bus || tour ? 'Operator discount' : hotel ? 'Hotel discount' : insurance ? 'Insurer discount' : rental ? 'Rental company discount' : 'Airline discount', (b) => b.commission, 'minus'],
     ['VAT (13%)', (b) => b.vat, 'plus'],
     ['GST', (b) => b.gst, 'plus'],
     [international ? 'Taxes and airport charges' : 'Passenger service charge', (b) => b.psc, 'plus'],
@@ -44,7 +46,7 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agency
         <div key={unit ? i : b.paxType}>
           <p className="mb-1.5 flex items-center justify-between font-bold text-ink">
             <span>
-              {unit ? (unit === 'seat' ? 'Seat' : unit === 'room' ? 'Room' : unit === 'traveller' ? 'Traveller' : 'Place') : b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
+              {unit ? (unit === 'seat' ? 'Seat' : unit === 'room' ? 'Room' : unit === 'traveller' ? 'Traveller' : unit === 'vehicle' ? 'Vehicle' : 'Place') : b.paxType === 'ADULT' ? 'Adult' : 'Child'} × {b.count}
             </span>
             <span className="text-xs font-semibold text-ink-faint">{unit ? `per ${unit}` : 'per traveller'}</span>
           </p>

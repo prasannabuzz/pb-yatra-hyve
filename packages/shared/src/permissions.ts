@@ -81,6 +81,7 @@ export const PERMISSIONS = [
   { code: 'supplier.view', audience: 'STAFF', group: 'Suppliers', label: 'View suppliers and integration health' },
   { code: 'supplier.manage', audience: 'STAFF', group: 'Suppliers', label: 'Configure suppliers and credentials' },
   { code: 'tour.manage', audience: 'STAFF', group: 'Suppliers', label: 'Create and edit tour packages, departures and prices' },
+  { code: 'rental.manage', audience: 'STAFF', group: 'Suppliers', label: 'Manage rental partners, their fleets and driver assignments' },
   { code: 'product.manage', audience: 'STAFF', group: 'Suppliers', label: 'Switch products on or off for the consumer site and the Business portal' },
 
   { code: 'finance.ledger.view', audience: 'STAFF', group: 'Finance', label: 'View ledgers, wallets and statements' },
@@ -171,7 +172,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'OPERATIONS_MANAGER', name: 'Operations Manager', audience: 'STAFF', system: true,
     description: 'Runs day-to-day operations across bookings, suppliers, agencies and support.',
-    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage', 'tour.manage'],
+    permissions: [...OPS_READ, 'booking.reconcile', 'booking.ticketing.retry', 'booking.cancellation.resolve', 'booking.note.add', 'payment.view', 'refund.initiate', 'customer.view', 'customer.manage', 'agency.view', 'supplier.view', 'pricing.view', 'report.view', 'support.ticket.view', 'support.ticket.manage', 'support.supervise', 'integration.logs.view', 'system.view', 'system.operate', 'notification.view', 'notification.manage', 'approval.decide', 'product.manage', 'tour.manage', 'rental.manage'],
   },
   {
     code: 'BOOKING_EXECUTIVE', name: 'Booking Executive', audience: 'STAFF', system: true,
@@ -201,7 +202,7 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
   {
     code: 'SUPPLIER_MANAGER', name: 'Supplier Manager', audience: 'STAFF', system: true,
     description: 'Manages suppliers, integrations and their health.',
-    permissions: [...OPS_READ, 'supplier.view', 'supplier.manage', 'tour.manage', 'integration.logs.view', 'system.view'],
+    permissions: [...OPS_READ, 'supplier.view', 'supplier.manage', 'tour.manage', 'rental.manage', 'integration.logs.view', 'system.view'],
   },
   {
     code: 'REPORTING_ANALYST', name: 'Reporting Analyst', audience: 'STAFF', system: true,

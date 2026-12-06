@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { BOARD_LABELS, INSURANCE_ZONE_LABELS, type BoardType, type BookingStatus, type InsuranceZone } from '@yatrahyve/shared';
+import { BOARD_LABELS, INSURANCE_ZONE_LABELS, RENTAL_CATEGORY_LABELS, rentalPlace, type BoardType, type BookingStatus, type InsuranceZone, type RentalCategory } from '@yatrahyve/shared';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { env } from '../../config/env';
 import { notify } from './notification.service';
@@ -12,6 +12,20 @@ export const nepalText = (d: Date) => {
   const t = new Date(d.getTime() + 345 * 60_000).toISOString();
   return `${t.slice(0, 10)} ${t.slice(11, 16)} (Nepal time)`;
 };
+
+type RentalRow = typeof schema.bookingRentals.$inferSelect;
+const placeName = (code: string) => rentalPlace(code)?.name ?? code;
+/** "SUV or jeep with driver (Mahindra Scorpio or similar): Kathmandu airport → Pokhara, 2026-12-18 at 09:00, 3 passengers. Pickup: …" */
+function rentalLine(r: RentalRow) {
+  const what = `${RENTAL_CATEGORY_LABELS[r.category as RentalCategory] ?? r.category} with driver (${r.vehicle}), ${r.partnerName}`;
+  const when = r.kind === 'HIRE' ? `${r.pickupDate} at ${r.pickupTime} to ${r.endDate} (${r.days} day${r.days === 1 ? '' : 's'})` : `${r.pickupDate} at ${r.pickupTime}`;
+  return `${what}: ${placeName(r.pickup)} → ${placeName(r.dropoff)}, ${when}, ${r.passengers} passenger${r.passengers === 1 ? '' : 's'}. Pickup: ${r.pickupAddress}${r.flightNumber ? ` (flight ${r.flightNumber})` : ''}`;
+}
+/** The driver, once the rental company has named one. */
+const driverText = (r: RentalRow) =>
+  r.driverName || r.driverPhone || r.vehicleNumber
+    ? [r.driverName, r.driverPhone, r.vehicleNumber ? `vehicle ${r.vehicleNumber}` : null].filter(Boolean).join(', ')
+    : 'Driver details will follow before pickup.';
 
 async function bookingVars(tx: Tx | Db, bookingId: string) {
   const [b] = await tx.select().from(schema.bookings).where(eq(schema.bookings.id, bookingId));
@@ -26,6 +40,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
   const [tour] = b.productType === 'TOUR' ? await tx.select().from(schema.bookingTours).where(eq(schema.bookingTours.bookingId, bookingId)) : [];
   const [hotel] = b.productType === 'HOTEL' ? await tx.select().from(schema.bookingHotels).where(eq(schema.bookingHotels.bookingId, bookingId)) : [];
   const [policy] = b.productType === 'INSURANCE' ? await tx.select().from(schema.bookingInsurance).where(eq(schema.bookingInsurance.bookingId, bookingId)) : [];
+  const [rental] = b.productType === 'RENTAL' ? await tx.select().from(schema.bookingRentals).where(eq(schema.bookingRentals.bookingId, bookingId)) : [];
   const insured = policy ? (await tx.select({ n: schema.bookingPassengers.id }).from(schema.bookingPassengers).where(eq(schema.bookingPassengers.bookingId, bookingId))).length : 0;
   const busSeats = bus ? await tx.select({ n: schema.bookingBusSeats.seatNumber }).from(schema.bookingBusSeats).where(eq(schema.bookingBusSeats.bookingId, bookingId)) : [];
   const itinerary = [
@@ -47,6 +62,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
     ...(policy
       ? [`${policy.planName} travel insurance (${policy.insurerName}): ${policy.startDate} to ${policy.endDate} (${policy.days} day${policy.days === 1 ? '' : 's'}), ${INSURANCE_ZONE_LABELS[policy.zone as InsuranceZone] ?? policy.zone}, ${insured} traveller${insured === 1 ? '' : 's'}`]
       : []),
+    ...(rental ? [rentalLine(rental)] : []),
   ].join('\n');
   /** First departure, flight or bus (for travel reminders). */
   const departure = segs[0]
@@ -67,6 +83,7 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
       // An agency booking's traveller sees the agency's customer price, its markup included (5.4).
       total: nprText(Math.round((b.totalAmount + b.agencyMarkupTotal) * 100) / 100),
       manageUrl: `${base}/manage?ref=${encodeURIComponent(b.reference)}`,
+      ...(rental ? { driver: driverText(rental) } : {}),
     },
   };
 }
@@ -93,10 +110,28 @@ const tourEvent = (from: BookingStatus, to: BookingStatus) =>
 const insuranceEvent = (from: BookingStatus, to: BookingStatus) =>
   to === 'TICKETED' && from !== 'CANCELLATION_REQUESTED' ? ('POLICY_ISSUED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' && from !== 'PAYMENT_FAILED' ? ('BOOKING_CANCELLED' as const) : null;
 
+/** Rentals (6.7): confirmed (with the voucher), cancelled after payment. Payment needs no message: confirmation follows at once. */
+const rentalEvent = (from: BookingStatus, to: BookingStatus) =>
+  to === 'TICKETED' && from !== 'CANCELLATION_REQUESTED' ? ('RENTAL_CONFIRMED' as const) : to === 'CANCELLED' && from !== 'PASSENGER_DETAILS_SUBMITTED' && from !== 'PAYMENT_FAILED' ? ('BOOKING_CANCELLED' as const) : null;
+
+/** Rentals (6.7): the driver and vehicle named (or changed) for a confirmed rental. One message per assignment. */
+export async function notifyRentalDriver(tx: Tx, bookingId: string, assignedAt: Date) {
+  const v = await bookingVars(tx, bookingId);
+  if (!v) return;
+  await notify(tx, {
+    event: 'RENTAL_DRIVER_ASSIGNED',
+    to: { email: v.booking.contactEmail, phone: v.booking.contactPhone },
+    vars: v.vars,
+    dedupeKey: `booking:${bookingId}:RENTAL_DRIVER_ASSIGNED:${assignedAt.getTime()}`,
+    bookingId,
+    agencyId: v.booking.agencyId,
+  });
+}
+
 /** Booking status changes that customers hear about. */
 export async function notifyBookingStatus(tx: Tx, bookingId: string, from: BookingStatus, to: BookingStatus, productType?: string) {
   const product = productType ?? (await tx.select({ p: schema.bookings.productType }).from(schema.bookings).where(eq(schema.bookings.id, bookingId)))[0]?.p;
-  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : product === 'TOUR' ? tourEvent(from, to) : product === 'INSURANCE' ? insuranceEvent(from, to) : to === 'RESERVED'
+  const event = product === 'ESIM' ? esimEvent(from, to) : product === 'HOTEL' ? hotelEvent(from, to) : product === 'TOUR' ? tourEvent(from, to) : product === 'INSURANCE' ? insuranceEvent(from, to) : product === 'RENTAL' ? rentalEvent(from, to) : to === 'RESERVED'
       ? ('BOOKING_CONFIRMED' as const)
       : to === 'PAYMENT_SUCCESS'
         ? ('PAYMENT_CONFIRMED' as const)

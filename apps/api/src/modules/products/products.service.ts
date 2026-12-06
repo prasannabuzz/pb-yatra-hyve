@@ -47,6 +47,8 @@ function suppliersFor(ctx: AppContext, code: OfferingCode): SupplierAdapter[] {
       return ctx.tours.configured();
     case 'INSURANCE':
       return ctx.insurers.configured();
+    case 'RENTAL':
+      return ctx.rentals.configured();
     default:
       return [];
   }

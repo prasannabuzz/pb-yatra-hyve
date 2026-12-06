@@ -121,6 +121,18 @@ const EnvSchema = z.object({
   /** How long an unpaid insurance booking waits for payment (the quote is checked again before issue). */
   INSURANCE_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
 
+  // ---------- Vehicle rentals (6.7) ----------
+  /** Rental partners' fleets managed in Operations (real inventory). */
+  RENTALS_ENABLED: bool(true),
+  /** The test rental supplier (never in production). */
+  RENTAL_MOCK_ENABLED: bool(true),
+  /** How long an unpaid rental waits for payment. */
+  RENTAL_PAYMENT_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
+  /** The earliest pickup, in hours from now: partners need time to send a vehicle. */
+  RENTAL_MIN_LEAD_HOURS: z.coerce.number().int().min(0).max(72).default(6),
+  /** Sample partners and fleets on an empty database outside production. */
+  RENTALS_SAMPLE_DATA: bool(true),
+
   // ---------- Buddha Air ----------
   BUDDHA_AIR_ENABLED: bool(true),
   BUDDHA_AIR_ENV: z.enum(['sandbox', 'production', 'stub']).default('sandbox'),

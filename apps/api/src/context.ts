@@ -6,6 +6,7 @@ import { IntlFlightRegistry } from './integrations/flights-intl/registry';
 import { HotelRegistry } from './integrations/hotels/registry';
 import { TourRegistry } from './integrations/tours/registry';
 import { InsuranceRegistry } from './integrations/insurance/registry';
+import { RentalRegistry } from './integrations/rentals/registry';
 import { SmtpMailer, type IMailer } from './integrations/notifications/mailer';
 import type { IMessageSender } from './integrations/notifications/channels';
 import { buildPaymentRegistry, type PaymentRegistry } from './integrations/payments/registry';
@@ -26,6 +27,8 @@ export interface AppContext {
   tours: TourRegistry;
   /** Insurers (6.6). */
   insurers: InsuranceRegistry;
+  /** Rental suppliers (6.7): partner fleets managed in Operations, and the test supplier. */
+  rentals: RentalRegistry;
   payments: PaymentRegistry;
   mailer: IMailer;
   /** SMS / push / WhatsApp providers. None is connected yet (1.6 ships the interface only). */
@@ -44,6 +47,7 @@ export function buildContext(env: Env, overrides: Partial<AppContext> = {}): App
   const hotels = overrides.hotels ?? new HotelRegistry();
   const tours = overrides.tours ?? new TourRegistry();
   const insurers = overrides.insurers ?? new InsuranceRegistry();
+  const rentals = overrides.rentals ?? new RentalRegistry();
   return {
     env,
     airlines,
@@ -53,11 +57,12 @@ export function buildContext(env: Env, overrides: Partial<AppContext> = {}): App
     hotels,
     tours,
     insurers,
+    rentals,
     payments: overrides.payments ?? buildPaymentRegistry(env),
     mailer: overrides.mailer ?? new SmtpMailer(env),
     sms: overrides.sms,
     push: overrides.push,
     whatsapp: overrides.whatsapp,
-    suppliers: overrides.suppliers ?? new SupplierManager(env, airlines, buses, esims, intlFlights, hotels, tours, insurers),
+    suppliers: overrides.suppliers ?? new SupplierManager(env, airlines, buses, esims, intlFlights, hotels, tours, insurers, rentals),
   };
 }

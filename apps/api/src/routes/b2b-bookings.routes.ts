@@ -25,6 +25,7 @@ import { esimBookingSchema, esimSearchSchema } from './esim.routes';
 import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelection, searchEsimPackages } from '../modules/esim/esim.service';
 import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlSearchSchema, reserveIntlBooking, searchIntlFlights } from '../modules/intl-flights/intl-flights.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
+import { checkRentalOffer, createRentalBooking, rentalBookingSchema, rentalOffer, rentalPlaces, rentalSearchSchema, searchRentals } from '../modules/rentals/rentals.service';
 import { createTourBooking, listTours, quoteTour, tourBookingSchema, tourBySlug, tourListSchema, tourQuoteSchema } from '../modules/tours/tours.service';
 import {
   createInsuranceBooking,
@@ -85,6 +86,9 @@ const tourBooking = tourBookingSchema.omit({ couponCode: true }).extend({ custom
 
 /** Insurance (6.6): travellers with dates of birth (and passports abroad); a saved customer is the contact. No consumer coupons. */
 const insuranceBooking = insuranceBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
+
+/** Rentals (6.7): the lead passenger and pickup details; a saved customer is the contact. No consumer coupons. */
+const rentalBooking = rentalBookingSchema.omit({ couponCode: true }).extend({ customerId: agencyCustomerFields.customerId, saveCustomer: agencyCustomerFields.saveCustomer }).strict();
 
 /** Choosing or saving a customer needs `b2b.customer.manage`; booking without one doesn't. */
 async function bookingCustomer(req: Request, body: { customerId?: string | null; saveCustomer?: boolean; contact: { name: string; email: string; phone: string } }) {
@@ -506,6 +510,60 @@ export function b2bBookingRoutes(): Router {
       const booking = await createInsuranceBooking(req.ctx, { ...body, linkedBooking, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'INSURANCE', travellers: body.travellers.length, linked: linkedReference ?? null, customerId: customer?.id ?? null });
+      res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
+    }),
+  );
+
+  // ---------------- vehicle rentals (6.7)
+  const rental = requireOffering('RENTAL', 'B2B');
+  r.get(
+    '/rentals/places',
+    book,
+    rental,
+    asyncHandler(async (_req, res) => {
+      res.json({ places: rentalPlaces() });
+    }),
+  );
+  r.post(
+    '/rentals/search',
+    book,
+    rental,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await searchRentals(req.ctx, parse(rentalSearchSchema, req.body), sale(req)));
+    }),
+  );
+  r.get(
+    '/rentals/offers/:id',
+    book,
+    rental,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await rentalOffer(String(req.params.id), sale(req)));
+    }),
+  );
+  /** The offer check before booking; the offer comes back with the agency's commission and markup. */
+  r.post(
+    '/rentals/offers/:id/check',
+    book,
+    rental,
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await checkRentalOffer(req.ctx, String(req.params.id), sale(req)));
+    }),
+  );
+  r.post(
+    '/rentals/bookings',
+    book,
+    rental,
+    bookingLimiter,
+    asyncHandler(async (req, res) => {
+      const key = idempotencyKey(req);
+      const { customerId, saveCustomer, ...body } = parse(rentalBooking, req.body);
+      const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
+      const booking = await createRentalBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
+      await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'RENTAL', customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
     }),
   );

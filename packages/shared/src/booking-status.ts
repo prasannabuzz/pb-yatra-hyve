@@ -262,6 +262,7 @@ export const PRODUCT_LIFECYCLES: Record<ProductType, ProductLifecycle> = {
     'RENTAL',
     CONFIRM_ON_PAYMENT_TRANSITIONS,
     {
+      PASSENGER_DETAILS_SUBMITTED: 'Awaiting payment',
       PAYMENT_SUCCESS: 'Paid — confirming the vehicle',
       TICKET_ISSUANCE_PENDING: 'Paid — awaiting rental confirmation',
       TICKETED: 'Rental confirmed',
