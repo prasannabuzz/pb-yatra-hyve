@@ -1,3 +1,4 @@
+import { pdfBrand } from './pdf-brand';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import type { BookingSummary } from '@yatrahyve/shared';
@@ -25,7 +26,7 @@ export async function renderEsimPdf(b: BookingSummary): Promise<Buffer> {
   if (!e || e.delivery !== 'DELIVERED' || !e.sims.length) throw new Error('eSIM not delivered');
   const qrs = await Promise.all(e.sims.map((s) => (s.qrCodeData ? QRCode.toBuffer(s.qrCodeData, { errorCorrectionLevel: 'M', margin: 1, width: 360 }) : null)));
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `YatraHyve eSIM ${b.reference}` } });
+    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `${b.storefront?.name ?? 'YatraHyve'} eSIM ${b.reference}` } });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -33,8 +34,10 @@ export async function renderEsimPdf(b: BookingSummary): Promise<Buffer> {
 
     e.sims.forEach((sim, i) => {
       if (i > 0) doc.addPage();
-      doc.rect(0, 0, doc.page.width, 92).fill(BRAND);
-      doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text('YatraHyve', 48, 30);
+      const brand = pdfBrand(b, BRAND);
+      doc.rect(0, 0, doc.page.width, 92).fill(brand.color);
+      doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text(brand.name, 48, 30, { width: 280, lineBreak: false });
+      if (brand.platform) doc.font('Helvetica').fontSize(8).text(brand.platform, 48, 76, { width: 280 });
       doc.font('Helvetica').fontSize(10).text('Travel eSIM', 48, 60);
       doc.font('Helvetica-Bold').fontSize(10).text(`Booking ${b.reference}`, 300, 34, { width: 247, align: 'right' });
       doc.font('Helvetica').fontSize(10).text(e.sims.length > 1 ? `eSIM ${i + 1} of ${e.sims.length}` : 'eSIM', 300, 52, { width: 247, align: 'right' });

@@ -1,3 +1,4 @@
+import { storefrontBrand } from '../storefronts/storefront-brand';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { paymentMethodName, statusLabel, type BookingStatus, type BookingSummary, type Channel, type FareBreakdown, type PaymentStatus, type ProductType } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
@@ -114,11 +115,14 @@ export async function toSummary(ctx: AppContext, b: BookingRow, opts: { revealEs
   const [agency] = b.agencyId
     ? await db().select({ code: schema.agencies.code, name: schema.agencies.legalName }).from(schema.agencies).where(eq(schema.agencies.id, b.agencyId))
     : [];
+  // 7.6: a storefront booking carries the storefront's brand for the customer's pages and documents.
+  const sf = b.storefrontId ? await storefrontBrand(b.storefrontId) : null;
   return {
     reference: b.reference,
     productType: product,
-    channel: b.channel as Channel,
+    channel: b.channel as BookingSummary['channel'],
     agency: agency ?? null,
+    storefront: sf ? { name: sf.brand.name, color: sf.brand.color, email: sf.email, phone: sf.phone, website: sf.origin } : null,
     status,
     statusLabel: statusLabel(status, product),
     tripType: b.tripType as BookingSummary['tripType'],

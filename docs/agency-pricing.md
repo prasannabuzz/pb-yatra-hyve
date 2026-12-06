@@ -143,6 +143,13 @@ audited `pricing.markup_limits.update`), `GET /agencies/:id/markups`, and `GET /
 Migration `0027_agency_pricing`: `agency_markups`, `agency_markup_limits` (agency null = default), and
 `bookings.agency_markup_total`.
 
+## On the agency's storefront (7.6)
+
+On an agency's white-label storefront the customer pays the agency's B2B price (the B2B rules that apply to it, with
+its commission) plus the agency's own markup, from the same markup rules and limits. The markup is folded into the
+price as a service charge, so the customer sees one price. The markup and the commission are credited to the
+agency's wallet when the booking is issued. See [storefronts.md](storefronts.md#pricing-and-money).
+
 ## Not built yet
 
 - **Collecting the markup through YatraHyve** (a payable to the agency).

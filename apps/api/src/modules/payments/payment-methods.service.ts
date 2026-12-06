@@ -173,13 +173,16 @@ export async function walletAvailable(agencyId: string, d: Tx | Db = db()) {
   return (await walletPosition(agencyId, d)).available;
 }
 
+/** Whose payment methods a booking uses: an agency's (B2B), or the consumer site's, storefronts included (7.6). */
+export const paymentChannelOf = (b: Pick<BookingRow, 'channel'>): PaymentChannel => (b.channel === 'B2B' ? 'B2B' : 'B2C');
+
 /** What the payer of this booking can choose from. */
 export async function methodsForBooking(ctx: AppContext, b: BookingRow, now = new Date()): Promise<PaymentMethodOption[]> {
   const out: PaymentMethodOption[] = [];
-  for (const c of await configRows(b.channel as PaymentChannel)) {
+  for (const c of await configRows(paymentChannelOf(b))) {
     if (!live(ctx, c)) continue;
     // 7.2: a customer sees the methods offered in the market they booked in.
-    if (b.channel === 'B2C' && !(await methodOfferedIn(b.market, c.gateway))) continue;
+    if (paymentChannelOf(b) === 'B2C' && !(await methodOfferedIn(b.market, c.gateway))) continue;
     const reason = await blocker(c, b, now, db());
     out.push({ code: c.gateway, name: nameOf(c, c.gateway), kind: kindOf(c.gateway), environment: serverStatus(ctx, c.gateway).environment ?? 'unknown', available: !reason, reason });
   }
@@ -191,8 +194,8 @@ export async function assertMethodAllowed(ctx: AppContext, b: BookingRow, method
   const [c] = await d
     .select()
     .from(schema.paymentGatewayConfigs)
-    .where(and(eq(schema.paymentGatewayConfigs.gateway, method), eq(schema.paymentGatewayConfigs.channel, b.channel)));
-  if (!c || !live(ctx, c) || (b.channel === 'B2C' && !(await methodOfferedIn(b.market, method, d)))) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `Payment method "${PAYMENT_METHOD_INFO[method]?.name ?? method}" is not available for this booking`);
+    .where(and(eq(schema.paymentGatewayConfigs.gateway, method), eq(schema.paymentGatewayConfigs.channel, paymentChannelOf(b))));
+  if (!c || !live(ctx, c) || (paymentChannelOf(b) === 'B2C' && !(await methodOfferedIn(b.market, method, d)))) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `Payment method "${PAYMENT_METHOD_INFO[method]?.name ?? method}" is not available for this booking`);
   const reason = await blocker(c, b, new Date(), d);
   if (reason) throw new AppError('VALIDATION_ERROR', reason);
   return c;

@@ -12,7 +12,7 @@ import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { maskValue } from '../../core/mask';
-import { hashPassword } from './auth';
+import { customerEmailIs, hashPassword } from './auth';
 import { notify } from '../notifications/notification.service';
 
 export const RESET_CODE_TTL_MIN = 15;
@@ -20,7 +20,7 @@ const MAX_ATTEMPTS = 5;
 const RESEND_AFTER_MS = 30_000;
 
 export async function requestPasswordReset(ctx: AppContext, email: string): Promise<void> {
-  const [u] = await db().select().from(schema.users).where(eq(schema.users.email, email));
+  const [u] = await db().select().from(schema.users).where(customerEmailIs(email));
   if (!u || !u.isActive) return;
   const [last] = await db()
     .select()
@@ -54,7 +54,7 @@ export async function requestPasswordReset(ctx: AppContext, email: string): Prom
 /** Checks the code; counts wrong attempts. Returns the reset row when valid. */
 async function checkCode(email: string, code: string) {
   const invalid = new AppError('VALIDATION_ERROR', 'That code is incorrect or has expired. Request a new one.');
-  const [u] = await db().select().from(schema.users).where(eq(schema.users.email, email));
+  const [u] = await db().select().from(schema.users).where(customerEmailIs(email));
   if (!u || !u.isActive) throw invalid;
   const [pr] = await db()
     .select()

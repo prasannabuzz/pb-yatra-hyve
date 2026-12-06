@@ -15,6 +15,8 @@ import { HotelSearchForm, useHotelAvailability } from '../components/HotelSearch
 import { onRadioGroupKeys, SectionTitle } from '../components/ui';
 import { CmsImg, CmsLink, CmsPicture, FeatureIcon, PromoCard } from '../components/CmsBlocks';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
+import { storefront } from '../lib/storefront';
+import { useApp } from '../lib/app-context';
 import { destinationOf, type DestinationInfo } from '../lib/destinations';
 import { addDays, fmtDuration, nepalToday } from '../lib/format';
 import { busQueryString } from '../lib/bus-store';
@@ -68,7 +70,12 @@ const DEFAULT_HERO = { heading: tt('Fly across Nepal,'), highlight: 'fares you c
 
 function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: string, d: string) => void; loading: boolean }) {
   // No live hero (or CMS unreachable) → the built-in headline. While loading, keep the space without flashing old copy.
-  const hero = hp?.hero?.data ?? DEFAULT_HERO;
+  // 7.6: an agency's storefront has its own name and tagline, and none of YatraHyve's campaign content.
+  const sf = storefront();
+  const hero = sf ? { heading: sf.brand.displayName, highlight: null, subheading: sf.brand.tagline ?? tt('Search, compare and book your trip in minutes.'), eyebrow: null } : (hp?.hero?.data ?? DEFAULT_HERO);
+  const { meta } = useApp();
+  // Domestic flights are the default tab; a storefront may not sell them.
+  const flightOpen = !sf || !!meta?.products?.find((p) => p.code === 'FLIGHT_DOMESTIC')?.available;
   const { available } = useBusAvailability();
   // Marketing can switch the Buses tab off; it only ever shows while a bus supplier is open.
   const busOpen = available && hp?.hero?.data.busSearch !== false;
@@ -78,8 +85,9 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
   const insuranceOpen = useInsuranceAvailability().available;
   const rentalOpen = useRentalAvailability().available;
   const [chosen, setMode] = useHomeProduct();
-  const fallback: Product = busOpen && hp?.hero?.data.defaultProduct === 'bus' ? 'bus' : 'flight';
-  const mode: Product = chosen === 'bus' ? (busOpen ? 'bus' : fallback) : chosen === 'esim' ? (esimOpen ? 'esim' : fallback) : chosen === 'intl' ? (intlOpen ? 'intl' : fallback) : chosen === 'hotel' ? (hotelOpen ? 'hotel' : fallback) : chosen === 'insurance' ? (insuranceOpen ? 'insurance' : fallback) : chosen === 'rental' ? (rentalOpen ? 'rental' : fallback) : (chosen ?? fallback);
+  const firstOpen: Product = flightOpen ? 'flight' : intlOpen ? 'intl' : hotelOpen ? 'hotel' : busOpen ? 'bus' : rentalOpen ? 'rental' : esimOpen ? 'esim' : insuranceOpen ? 'insurance' : 'flight';
+  const fallback: Product = busOpen && hp?.hero?.data.defaultProduct === 'bus' ? 'bus' : firstOpen;
+  const mode: Product = chosen === 'bus' ? (busOpen ? 'bus' : fallback) : chosen === 'esim' ? (esimOpen ? 'esim' : fallback) : chosen === 'intl' ? (intlOpen ? 'intl' : fallback) : chosen === 'hotel' ? (hotelOpen ? 'hotel' : fallback) : chosen === 'insurance' ? (insuranceOpen ? 'insurance' : fallback) : chosen === 'rental' ? (rentalOpen ? 'rental' : fallback) : chosen === 'flight' ? (flightOpen ? 'flight' : fallback) : (chosen ?? fallback);
   const busQuick = useBusQuickSearch();
   const busRoutes = useBusRoutes(hp?.routes);
   const flightRoutes = hp?.routes.filter((r) => !isBus(r)) ?? [];
@@ -122,7 +130,7 @@ function Hero({ hp, quick, loading }: { hp: PublicHomepage | null; quick: (o: st
         </div>
         {/* Search is part of the booking app, not CMS content. Buses appear only while a bus supplier is open. */}
         <div className="relative z-10 mt-8 sm:mt-10">
-          {(busOpen || esimOpen || intlOpen || hotelOpen || insuranceOpen || rentalOpen) && <ProductTabs value={mode} onChange={setMode} bus={busOpen} esim={esimOpen} intl={intlOpen} hotel={hotelOpen} insurance={insuranceOpen} rental={rentalOpen} />}
+          {(busOpen || esimOpen || intlOpen || hotelOpen || insuranceOpen || rentalOpen) && <ProductTabs value={mode} onChange={setMode} flight={flightOpen} bus={busOpen} esim={esimOpen} intl={intlOpen} hotel={hotelOpen} insurance={insuranceOpen} rental={rentalOpen} />}
           {mode === 'bus' ? <BusSearchForm /> : mode === 'esim' ? <EsimSearchForm /> : mode === 'intl' ? <IntlSearchForm /> : mode === 'hotel' ? <HotelSearchForm /> : mode === 'insurance' ? <InsuranceSearchForm /> : mode === 'rental' ? <RentalSearchForm /> : <SearchForm />}
         </div>
         {shortcuts && mode === 'bus' && !!busRoutes.length && (
@@ -159,7 +167,9 @@ function Trust() {
           { Icon: BadgeCheck, t: 'Live airline fares', s: 'Priced the moment you search' },
           { Icon: Receipt, t: 'No hidden charges', s: 'Fuel, VAT & PSC itemised' },
           { Icon: ShieldCheck, t: 'Verified payments', s: 'eSewa · Khalti · connectIPS' },
-          { Icon: Headset, t: `${contact.hours || '24/7'} support`, s: 'Real people, in Nepali & English' },
+          storefront()
+            ? { Icon: Headset, t: tt('Help from {0}', storefront()!.brand.displayName), s: storefront()!.contact.phone }
+            : { Icon: Headset, t: `${contact.hours || '24/7'} support`, s: 'Real people, in Nepali & English' },
         ].map(({ Icon, t, s }) => (
           <div key={t} className="flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
@@ -633,7 +643,10 @@ function Support({ s }: { s: HomeSection }) {
 
 export function HomePage() {
   const quick = useQuickSearch();
-  const { data: hp, error, loading } = useCms(() => cms.homepage(), []);
+  const { data: cmsHome, error, loading } = useCms(() => cms.homepage(), []);
+  // 7.6: a storefront's home page is its search and the trust strip, without YatraHyve's marketing sections.
+  const sf = storefront();
+  const hp = sf ? null : cmsHome;
   useSeo(hp ? seoOf('YatraHyve — Flights across Nepal', { seo: hp.layout.seo }) : { title: null });
 
   const render = (s: HomeSection): ReactNode => {
@@ -658,14 +671,15 @@ export function HomePage() {
 
   return (
     <>
-      <Hero hp={hp} quick={quick} loading={loading} />
+      <Hero hp={hp} quick={quick} loading={!sf && loading} />
       {/* If the CMS is unreachable the booking site still works: hero + search, trust strip and support. */}
-      {error && (
+      {error && !sf && (
         <>
           <Trust />
           <Support s={{ key: 'support', enabled: true, eyebrow: tt('Customer support'), title: tt('We’re here before, during and after your flight.') }} />
         </>
       )}
+      {sf && <Trust />}
       {hp?.layout.sections.map(render)}
     </>
   );
@@ -674,9 +688,9 @@ export function HomePage() {
 type Product = 'flight' | 'intl' | 'hotel' | 'bus' | 'esim' | 'insurance' | 'rental';
 const PRODUCT_KEY = 'yatrahyve.home-product';
 
-function ProductTabs({ value, onChange, bus, esim, intl, hotel, insurance, rental }: { value: Product; onChange: (v: Product) => void; bus: boolean; esim: boolean; intl: boolean; hotel: boolean; insurance: boolean; rental: boolean }) {
+function ProductTabs({ value, onChange, flight, bus, esim, intl, hotel, insurance, rental }: { value: Product; onChange: (v: Product) => void; flight: boolean; bus: boolean; esim: boolean; intl: boolean; hotel: boolean; insurance: boolean; rental: boolean }) {
   const tabs: { v: Product; label: string; Icon: typeof Plane }[] = [
-    { v: 'flight', label: intl ? tt('Flights in Nepal') : tt('Flights'), Icon: Plane },
+    ...(flight ? [{ v: 'flight' as const, label: intl ? tt('Flights in Nepal') : tt('Flights'), Icon: Plane }] : []),
     ...(intl ? [{ v: 'intl' as const, label: tt('International'), Icon: Globe2 }] : []),
     ...(hotel ? [{ v: 'hotel' as const, label: tt('Hotels'), Icon: BedDouble }] : []),
     ...(bus ? [{ v: 'bus' as const, label: tt('Buses'), Icon: Bus }] : []),

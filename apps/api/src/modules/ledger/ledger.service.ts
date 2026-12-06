@@ -515,12 +515,18 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     .from(schema.bookingStatusHistory)
     .where(and(eq(schema.bookingStatusHistory.bookingId, b.id), eq(schema.bookingStatusHistory.toStatus, 'TICKETED')))
     .limit(1);
-  const commissionP = b.channel === 'B2B' && b.agencyId ? paisa(b.agencyCommissionTotal) : 0;
+  // Who earns on the sale: the agency on its own (B2B) booking, or the storefront's agency (7.6), which also earns the
+  // markup its customer paid YatraHyve with the price. Both are credited to its wallet when the ticket is issued.
+  const storefrontAgency = b.channel === 'B2B2C' && b.storefrontId ? await storefrontAgencyOf(b.storefrontId) : null;
+  const earnerId = b.channel === 'B2B' && b.agencyId ? b.agencyId : storefrontAgency;
+  const commissionP = earnerId ? paisa(b.agencyCommissionTotal) : 0;
+  const markupP = storefrontAgency ? paisa(b.agencyMarkupTotal) : 0;
+  const earnedP = commissionP + markupP;
   if (ticketed) {
     const totalP = paisa(b.totalAmount);
     const netP = paisa(b.netFareTotal);
     const couponP = paisa(b.couponDiscountTotal);
-    const revenueP = totalP + couponP - netP - commissionP;
+    const revenueP = totalP + couponP - netP - earnedP;
     const lines: JournalLine[] = [
       { account: ACCOUNTS.customerFunds(), amount: npr(totalP), memo: b.reference },
       ...(couponP > 0 ? [{ account: ACCOUNTS.promotionalDiscounts(), amount: npr(couponP), memo: `Coupon ${b.couponCode ?? ''} ${b.reference}`.replace('  ', ' ') }] : []),
@@ -533,22 +539,23 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
       },
       { account: ACCOUNTS.platformRevenue(), amount: -npr(revenueP), memo: b.reference },
     ];
-    if (commissionP > 0) lines.push({ account: await walletSpec(db(), b.agencyId!), amount: -npr(commissionP), memo: `Commission ${b.reference}` });
+    if (earnedP > 0) lines.push({ account: await walletSpec(db(), earnerId!), amount: -npr(earnedP), memo: storefrontAgency ? `Storefront earnings ${b.reference}` : `Commission ${b.reference}` });
     // A sub-agent's parent takes its share of the commission in the same transaction (5.6), at the share in force
-    // when the ticket is issued. Never posted later for a ticket journal that already exists.
-    const share = commissionP > 0 ? await parentShareOf(b.agencyId!, commissionP) : null;
+    // when the ticket is issued. Never posted later for a ticket journal that already exists. (Not on storefront sales.)
+    const share = commissionP > 0 && !storefrontAgency ? await parentShareOf(b.agencyId!, commissionP) : null;
     const r = await db().transaction(async (tx) => {
       const t = await postJournal(tx, {
         idempotencyKey: `booking:${b.id}:ticketed`,
         kind: 'BOOKING_TICKETED',
         description: `Ticket issued for ${b.reference}`,
         bookingId: b.id,
-        agencyId: b.agencyId,
+        agencyId: earnerId ?? b.agencyId,
         actor: system,
         metadata: {
           netFare: npr(netP),
           revenue: npr(revenueP),
           agencyCommission: npr(commissionP),
+          ...(storefrontAgency ? { storefrontId: b.storefrontId, agencyMarkup: npr(markupP) } : {}),
           ...(couponP > 0 ? { coupon: b.couponCode, couponDiscount: npr(couponP) } : {}),
           ...(b.supplierCurrency ? { supplierCurrency: b.supplierCurrency, supplierAmount: b.supplierAmount, fxRate: b.fxRate } : {}),
         },
@@ -597,20 +604,20 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
     });
     // Refunding an issued agency ticket takes back the commission it earned, once per booking, whatever the
     // refund amount: a cancellation with charges still undoes the sale. Posted with the first approved refund.
-    if (fromTicket && commissionP > 0) {
+    if (fromTicket && earnedP > 0) {
       const rev = await db().transaction(async (tx) => {
         const c = await postJournal(tx, {
           idempotencyKey: `booking:${b.id}:commission-reversed`,
           kind: 'COMMISSION_REVERSED',
-          description: `Commission reversed for ${b.reference} (refunded)`,
+          description: storefrontAgency ? `Storefront earnings reversed for ${b.reference} (refunded)` : `Commission reversed for ${b.reference} (refunded)`,
           bookingId: b.id,
           refundId: r.id,
-          agencyId: b.agencyId,
+          agencyId: earnerId,
           actor: system,
-          metadata: { agencyCommission: npr(commissionP) },
+          metadata: { agencyCommission: npr(commissionP), ...(storefrontAgency ? { storefrontId: b.storefrontId, agencyMarkup: npr(markupP) } : {}) },
           lines: [
-            { account: await walletSpec(tx, b.agencyId!), amount: npr(commissionP), memo: `Commission reversed ${b.reference}` },
-            { account: ACCOUNTS.platformRevenue(), amount: -npr(commissionP), memo: b.reference },
+            { account: await walletSpec(tx, earnerId!), amount: npr(earnedP), memo: storefrontAgency ? `Storefront earnings reversed ${b.reference}` : `Commission reversed ${b.reference}` },
+            { account: ACCOUNTS.platformRevenue(), amount: -npr(earnedP), memo: b.reference },
           ],
         });
         // The parent gives back the share it took (5.6), so the sub-agent ends where it started.
@@ -659,6 +666,12 @@ export async function syncBookingLedger(bookingId: string): Promise<number> {
   return posted;
 }
 
+/** The agency a storefront belongs to (7.6). */
+async function storefrontAgencyOf(storefrontId: string): Promise<string | null> {
+  const [sf] = await db().select({ agencyId: schema.agencyStorefronts.agencyId }).from(schema.agencyStorefronts).where(eq(schema.agencyStorefronts.id, storefrontId));
+  return sf?.agencyId ?? null;
+}
+
 /** The parent's share of a sub-agent's commission (paisa), or null when there is none. */
 async function parentShareOf(agencyId: string, commissionP: number) {
   const [a] = await db()
@@ -704,7 +717,8 @@ async function bookingsMissingJournals(): Promise<string[]> {
                or (r.status = 'PROCESSED' and not exists (select 1 from ledger_journals j where j.idempotency_key = 'refund:' || r.id || ':paid')))
       union
       select b.id from bookings b
-        where b.channel = 'B2B' and b.agency_id is not null and b.agency_commission_total > 0
+        where ((b.channel = 'B2B' and b.agency_id is not null and b.agency_commission_total > 0)
+               or (b.channel = 'B2B2C' and b.agency_commission_total + b.agency_markup_total > 0))
           and exists (select 1 from ledger_journals j where j.idempotency_key = 'booking:' || b.id || ':ticketed')
           and exists (select 1 from ledger_journals j where j.kind = 'REFUND_QUEUED' and j.booking_id = b.id
                         and exists (select 1 from ledger_entries e join ledger_accounts a on a.id = e.account_id

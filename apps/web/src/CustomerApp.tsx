@@ -24,6 +24,7 @@ import { BusCheckoutPage, BusSeatsPage } from './pages/BusTrip';
 import { NewSupportPage, SupportHomePage, SupportTicketPage } from './pages/Support';
 import { DemoGatewayPage, TicketPrintPage } from './preview/DemoPages';
 import { isDemo } from './lib/mode';
+import { StorefrontPageRoute } from './components/Storefront';
 
 function ScrollTop() {
   const { pathname } = useLocation();
@@ -84,6 +85,8 @@ export function CustomerApp() {
           <Route path="/destinations" element={<DestinationsPage />} />
           <Route path="/destinations/:slug" element={<DestinationPage />} />
           <Route path="/cms-preview" element={<CmsPreviewEntry />} />
+          {/* 7.6: an agency storefront's own pages. */}
+          <Route path="/p/:slug" element={<StorefrontPageRoute />} />
           <Route path="*" element={<CmsPageRoute />} />
         </Routes>
       </Layout>

@@ -34,6 +34,8 @@ import { cmsPublicRoutes } from './routes/cms-public.routes';
 import { publicProductRoutes } from './routes/products.routes';
 import { publicMarketRoutes } from './routes/markets.routes';
 import { apiV1Routes, developerRoutes } from './routes/public-api.routes';
+import { b2bStorefrontRoutes, publicStorefrontRoutes } from './routes/storefronts.routes';
+import { storefrontHost } from './modules/storefronts/storefront-host';
 
 import { LOCALE_HEADER, requestLocale } from './core/locale';
 export function createApp(ctx: AppContext) {
@@ -58,8 +60,16 @@ export function createApp(ctx: AppContext) {
   const json = express.json({ limit: '100kb' });
   // Gateway settlement statements (3.5) arrive as CSV text inside JSON: allow up to 2 MB there only.
   const settlementJson = express.json({ limit: '2mb' });
+  // 7.6: a storefront logo arrives as base64 inside JSON (up to 300 KB of image).
+  const logoJson = express.json({ limit: '500kb' });
   app.use((req, res, next) =>
-    req.path.startsWith('/api/cms/admin') ? next() : req.method === 'POST' && req.path === '/api/admin/finance/settlements' ? settlementJson(req, res, next) : json(req, res, next),
+    req.path.startsWith('/api/cms/admin')
+      ? next()
+      : req.method === 'POST' && req.path === '/api/admin/finance/settlements'
+        ? settlementJson(req, res, next)
+        : req.method === 'PUT' && req.path === '/api/b2b/storefront/logo'
+          ? logoJson(req, res, next)
+          : json(req, res, next),
   );
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(cookieParser());
@@ -71,7 +81,9 @@ export function createApp(ctx: AppContext) {
   // The public booking API (7.3): API keys, not cookies; its own rate limits and errors. Before the site middleware.
   app.use('/api/v1', apiV1Routes());
   app.use('/api', limiter(60_000, 300));
-  app.use('/api', requireAppHeader([/^\/payments\/dev\//, /^\/marketing\/unsubscribe$/]));
+  app.use('/api', requireAppHeader([/^\/payments\/dev\//, /^\/marketing\/unsubscribe$/, /^\/storefronts\/domain-check$/, /^\/storefront\/logo\//]));
+  // 7.6: which agency storefront a consumer-site request is for (before the customer session, which is per site).
+  app.use('/api', storefrontHost);
   app.use('/api', optionalCustomer);
   app.use('/api/admin', adminRoutes());
   app.use('/api/b2b', b2bAuthRoutes());
@@ -82,6 +94,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/b2b', subAgentRoutes());
   app.use('/api/b2b', agencyReportRoutes());
   app.use('/api/b2b', developerRoutes());
+  app.use('/api/b2b', b2bStorefrontRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());
@@ -96,6 +109,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api', supportRoutes());
   app.use('/api', publicProductRoutes());
   app.use('/api', publicMarketRoutes());
+  app.use('/api', publicStorefrontRoutes());
   app.use('/api', publicRoutes());
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'Not found')));
   app.use(errorHandler);

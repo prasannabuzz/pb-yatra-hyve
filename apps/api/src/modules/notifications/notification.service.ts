@@ -10,7 +10,8 @@ import { senderFor, type OutgoingMessage } from '../../integrations/notification
 import { enqueueJob, kickJobs, registerJobHandler } from '../jobs/jobs.service';
 import { DEFAULT_TEMPLATES, nepaliTemplate, render } from './templates';
 
-import { chosenLocale } from '../../core/locale';
+import { chosenLocale, currentStorefront } from '../../core/locale';
+import { storefrontBrand } from '../storefronts/storefront-brand';
 import { st } from '../../core/i18n';
 /**
  * Centralised notifications (milestone 1.6).
@@ -55,8 +56,8 @@ export interface SiteLink {
 export const siteLink = (path: string): SiteLink => ({ $site: path });
 const isSiteLink = (v: unknown): v is SiteLink => !!v && typeof v === 'object' && typeof (v as SiteLink).$site === 'string';
 /** The variables with their translatable values and site links in a language. */
-export function localiseVars(vars: Record<string, unknown>, locale: string): Record<string, unknown> {
-  const web = env().PUBLIC_WEB_URL.replace(/\/$/, '');
+export function localiseVars(vars: Record<string, unknown>, locale: string, site = env().PUBLIC_WEB_URL): Record<string, unknown> {
+  const web = site.replace(/\/$/, '');
   const lang = isLocale(locale) ? locale : 'en';
   return Object.fromEntries(
     Object.entries(vars).map(([k, v]) => [k, isTranslatable(v) ? st(locale, v.$t, ...(v.args ?? [])) : isSiteLink(v) ? `${web}${pathInLocale(v.$site, lang)}` : v]),
@@ -76,6 +77,23 @@ export interface NotifyInput {
   /** Don't deliver after this (one-time codes). */
   expiresAt?: Date | null;
   locale?: string;
+  /** 7.6: the storefront the message is for; else the booking's, the customer's, or the request's. */
+  storefrontId?: string | null;
+}
+
+/** The storefront a message belongs to (7.6): its customers get the agency's brand. */
+async function messageStorefront(tx: Tx | Db, input: NotifyInput): Promise<string | null> {
+  if (input.storefrontId !== undefined) return input.storefrontId;
+  if (input.bookingId) {
+    const [b] = await tx.select({ sf: schema.bookings.storefrontId }).from(schema.bookings).where(eq(schema.bookings.id, input.bookingId));
+    if (b) return b.sf;
+  }
+  if (input.userId) {
+    const [u] = await tx.select({ sf: schema.users.storefrontId }).from(schema.users).where(eq(schema.users.id, input.userId));
+    if (u) return u.sf;
+  }
+  if (input.agencyId) return null;
+  return currentStorefront()?.id ?? null;
 }
 
 const recipientFor = (channel: NotificationChannel, to: NotifyInput['to']) => (channel === 'EMAIL' ? to.email : to.phone)?.trim() || null;
@@ -122,6 +140,7 @@ export async function notify(tx: Tx | Db, input: NotifyInput): Promise<string[]>
     .where(and(eq(schema.notificationTemplates.event, input.event), eq(schema.notificationTemplates.locale, 'en'), eq(schema.notificationTemplates.enabled, true)));
   const sensitive = !!NOTIFICATION_EVENT_INFO[input.event].sensitive;
   const locale = await messageLocale(tx, input);
+  const storefrontId = await messageStorefront(tx, input);
   const ids: string[] = [];
   for (const { channel } of templates) {
     const recipient = recipientFor(channel as NotificationChannel, input.to);
@@ -139,6 +158,7 @@ export async function notify(tx: Tx | Db, input: NotifyInput): Promise<string[]>
         bookingId: input.bookingId ?? null,
         agencyId: input.agencyId ?? null,
         userId: input.userId ?? null,
+        storefrontId,
         expiresAt: input.expiresAt ?? null,
       })
       .onConflictDoNothing({ target: schema.notificationOutbox.dedupeKey })
@@ -214,7 +234,9 @@ export async function deliverOutbox(ctx: AppContext, outboxId: string, attempt =
     await finish(o, { status: 'SKIPPED', lastError: skip });
     return { status: 'SKIPPED' };
   }
-  const msg = render(t, localiseVars(o.payload as Record<string, unknown>, t.locale), t.locale);
+  // 7.6: a storefront's customer gets the agency's brand, and links to the storefront.
+  const sf = o.storefrontId ? await storefrontBrand(o.storefrontId) : null;
+  const msg = render(t, localiseVars(o.payload as Record<string, unknown>, t.locale, sf?.origin), t.locale, sf?.brand);
   const send = senderFor(ctx, o.channel as NotificationChannel);
   if (!send) {
     // Not a failure to retry: there is nothing to deliver through. Visible in Operations as SKIPPED.

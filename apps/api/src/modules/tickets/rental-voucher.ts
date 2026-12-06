@@ -14,6 +14,7 @@ export function renderRentalVoucher(b: BookingSummary): Promise<Buffer> {
   const t = r.trip;
   const driver = r.driver ? [r.driver.name, r.driver.phone, r.driver.vehicleNumber ? `vehicle ${r.driver.vehicleNumber}` : null].filter(Boolean).join(', ') : 'Shared before pickup';
   return renderVoucherPdf({
+    storefront: b.storefront ?? null,
     productType: 'RENTAL',
     reference: b.reference,
     supplierReference: b.pnr,

@@ -16,6 +16,7 @@ import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
 import { audit } from '../../core/http';
+import { currentStorefront } from '../../core/locale';
 import type { SupplierAdapter } from '../../integrations/suppliers/types';
 
 /**
@@ -65,25 +66,39 @@ const switchedOn = (sw: Switches, code: OfferingCode, channel: Channel) => {
   return channel === 'B2C' ? r.b2c : r.b2b;
 };
 
-function reasonFor(ctx: AppContext, sw: Switches, code: OfferingCode, channel: Channel): OfferingUnavailableReason | null {
+function reasonFor(ctx: AppContext, sw: Switches, code: OfferingCode, channel: Channel, sold?: readonly string[] | null): OfferingUnavailableReason | null {
   if (!offeringOf(code).built) return 'NOT_BUILT';
   if (!switchedOn(sw, code, channel)) return 'SWITCHED_OFF';
+  if (sold && !sold.includes(code)) return 'SWITCHED_OFF';
   if (!suppliersFor(ctx, code).length) return 'NO_SUPPLIER';
   return null;
 }
 
+/**
+ * 7.6: on an agency's storefront the consumer site sells what the storefront sells, of what agencies may sell (the
+ * B2B switch: storefront sales are at the agency's B2B prices). Elsewhere: the channel as asked.
+ */
+async function siteChannel(channel: Channel): Promise<{ channel: Channel; sold: string[] | null }> {
+  const sf = channel === 'B2C' ? currentStorefront() : null;
+  if (!sf) return { channel, sold: null };
+  const [row] = await db().select({ products: schema.agencyStorefronts.products }).from(schema.agencyStorefronts).where(eq(schema.agencyStorefronts.id, sf.id));
+  return { channel: 'B2B', sold: row?.products ?? [] };
+}
+
 /** Every offering as a channel sees it. */
-export async function catalog(ctx: AppContext, channel: Channel): Promise<OfferingView[]> {
+export async function catalog(ctx: AppContext, asked: Channel): Promise<OfferingView[]> {
   const sw = await loadSwitches();
+  const { channel, sold } = await siteChannel(asked);
   return OFFERINGS.map((o) => {
-    const reasonCode = reasonFor(ctx, sw, o.code, channel);
+    const reasonCode = reasonFor(ctx, sw, o.code, channel, sold);
     return { code: o.code, productType: o.productType, label: o.label, available: !reasonCode, reasonCode, reason: reasonCode ? OFFERING_REASON_TEXT[reasonCode] : null };
   });
 }
 
 /** Refuse a search or booking for an offering that isn't sold on this channel right now. */
-export async function assertOffering(ctx: AppContext, code: OfferingCode, channel: Channel): Promise<void> {
-  const reasonCode = reasonFor(ctx, await loadSwitches(), code, channel);
+export async function assertOffering(ctx: AppContext, code: OfferingCode, asked: Channel): Promise<void> {
+  const { channel, sold } = await siteChannel(asked);
+  const reasonCode = reasonFor(ctx, await loadSwitches(), code, channel, sold);
   if (reasonCode === 'SWITCHED_OFF') throw new AppError('PRODUCT_UNAVAILABLE', `${offeringOf(code).label} are not offered at the moment.`);
   if (reasonCode === 'NOT_BUILT') throw new AppError('PRODUCT_UNAVAILABLE', `${offeringOf(code).label} are coming soon.`);
   // NO_SUPPLIER is left to the product module, which already explains it (PROVIDER_NOT_CONFIGURED).

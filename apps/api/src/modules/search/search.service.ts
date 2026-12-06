@@ -8,6 +8,7 @@ import type { FlightOffer, IAirlineProvider, SearchQuery } from '../../integrati
 import { priceFlightOffer, type PricedResult } from '../pricing/engine';
 import { loadRulesFor, type PricingBasis } from '../pricing/pricing.service';
 import { applyAgencyMarkup, markupSetFor } from '../b2b/agency-markup.service';
+import { consumerSale, type Sale } from '../bookings/orchestrator';
 
 export interface StoredOffer {
   priced: PricedOffer;
@@ -66,13 +67,13 @@ export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, of
 /** Who the prices are for: the consumer site (B2C) or an agency on YatraHyve Business (its own rules and commission). */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export type SearchChannel = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
+export type SearchChannel = Sale;
 
 export async function searchFlights(
   ctx: AppContext,
   q: SearchQuery & { infants?: number },
   userId?: string | null,
-  sale: SearchChannel = { channel: 'B2C', agencyId: null },
+  sale: SearchChannel = consumerSale(),
 ): Promise<SearchResponse> {
   const providers = ctx.airlines.configured();
   if (providers.length === 0) {

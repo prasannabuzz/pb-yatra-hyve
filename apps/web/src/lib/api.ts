@@ -1,5 +1,5 @@
 import type {
-  MarketingPreferences, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput, TourCard, TourPackageView, TourQuote, TourCategory, TourTravellerInput, InsuranceQuoteRequest, InsuranceQuoteResponse, InsurancePlanView, InsurancePriceView, InsuranceTripPrefill, InsuranceZone, RentalSearchRequest, RentalSearchResponse, RentalOfferView, RentalTripView } from '@yatrahyve/shared';
+  MarketingPreferences, StorefrontPageSlug, Airport, BookingSummary, CouponCheck, BusCity, BusSearchResponse, BusSeatLayout, BusCapabilities, OfferingView, CancellationQuote, CustomerPaymentRow, CustomerProfile, CustomerRefundRow, PaymentMethodOption, ProviderCapabilities, SavedTraveller, SavedTravellerInput, SearchResponse, LiveChatConfig, SupportCategory, SupportTicketListItem, SupportTicketView, EsimDestination, EsimPackageView, EsimSearchResponse, IntlPriceCheck, IntlSearchRequest, IntlSearchResponse, HotelDestination, HotelSearchRequest, HotelSearchResponse, HotelRatesResponse, HotelRateCheck, HotelGuestInput, TourCard, TourPackageView, TourQuote, TourCategory, TourTravellerInput, InsuranceQuoteRequest, InsuranceQuoteResponse, InsurancePlanView, InsurancePriceView, InsuranceTripPrefill, InsuranceZone, RentalSearchRequest, RentalSearchResponse, RentalOfferView, RentalTripView } from '@yatrahyve/shared';
 import { customerBasename, isDemo } from './mode';
 
 import { currentLocale } from './i18n';
@@ -165,6 +165,8 @@ export type PaymentInitiation =
 
 export const api = {
   meta: () => request<Meta>('GET', '/meta'),
+  /** 7.6: one of the storefront's own pages. */
+  storefrontPage: (slug: StorefrontPageSlug) => request<{ page: { slug: StorefrontPageSlug; title: string; body: string; updatedAt: string } }>('GET', `/storefront/pages/${slug}`),
   airports: () => request<{ airports: Airport[] }>('GET', '/airports'),
   search: (p: SearchParams) => request<SearchResponse>('POST', '/flights/search', p),
   flightStatus: (from: string, to: string) =>

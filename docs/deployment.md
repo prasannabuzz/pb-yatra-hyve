@@ -81,6 +81,7 @@ docker compose up -d --build
 * **Public booking API (7.3).** `/api/v1` is served wherever `/api` is proxied; give agencies `PUBLIC_API_URL`/api/v1 (the OpenAPI document is at `/api/v1/openapi.json`). Agencies' IP allowlists rely on the real client address: keep `TRUST_PROXY=true`, and if another load balancer sits in front of nginx, pass the client address through first. Webhook signing secrets are encrypted with `AGENCY_DATA_KEY`. See [public-api.md](public-api.md).
 * **Supplier distribution (7.4).** Nothing to configure. Agreements are set up in Operations → Distribution by people with `distribution.manage` (Operations and Agency managers), and need a second person to activate. See [distribution.md](distribution.md).
 * **Agency hierarchies (7.5).** `AGENCY_HIERARCHY_MAX_DEPTH` (default 1) is now only the depth for agencies outside any agency group. Deeper networks (up to 5 levels) are set per group in Operations → Agency groups (`agency.manage`). Migration 0041 changes nothing for existing agencies. See [agency-hierarchies.md](agency-hierarchies.md).
+* **White-label storefronts (7.6).** Agencies' storefronts are served by the customer host (`:8080`) for any host name. Set `STOREFRONT_BASE_DOMAIN`, add wildcard DNS and set up certificates on demand: see [White-label storefronts](#white-label-storefronts-76) below and [storefronts.md](storefronts.md).
 * Put TLS in front (load balancer, Caddy or certbot). Set `PUBLIC_WEB_URL`, `PUBLIC_ADMIN_URL` and `PUBLIC_API_URL` to the public HTTPS origins (`PUBLIC_API_URL` = customer origin, because `/api` is proxied there; eSewa/Khalti call back to it).
 * Restrict the admin host (`:8081`) by VPN or IP allow-list at the edge.
 * Create the first admin: set `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` and run
@@ -90,6 +91,37 @@ docker compose up -d --build
   then remove the bootstrap password from the env file.
 
 These Docker files were written but **not built in this environment** (no Docker daemon was running); build them once in CI before relying on them.
+
+### White-label storefronts (7.6)
+
+1. Choose the storefronts' base domain and set it in `apps/api/.env`, e.g. `STOREFRONT_BASE_DOMAIN=shops.yatrahyve.com`
+   (default `localhost`, for development). Storefront links in emails and payment returns use
+   `https://<name>.<base domain>`, with the scheme and port of `PUBLIC_WEB_URL`.
+2. DNS: a wildcard record `*.shops.yatrahyve.com` pointing at the customer host's TLS proxy.
+3. Certificates:
+   - Subdomains: a wildcard certificate for `*.shops.yatrahyve.com` (DNS-01 challenge).
+   - Agencies' own domains: issued on demand when the first visitor arrives. The proxy asks the API first, so
+     certificates are only issued for live storefronts. With Caddy:
+     ```
+     {
+       on_demand_tls {
+         ask http://api:4000/api/storefronts/domain-check
+       }
+     }
+     https:// {
+       tls {
+         on_demand
+       }
+       reverse_proxy web:8080
+     }
+     ```
+     The check answers 200 for a live storefront's subdomain or verified domain and 404 otherwise; it is rate-limited.
+4. Keep the original `Host` header through every proxy (nginx's customer server already passes `$host` to the
+   API). The API decides which storefront a request is for from it.
+5. Agencies point their domain at their subdomain with a CNAME, after verifying it with the TXT record the portal shows.
+
+Nothing else changes for YatraHyve's own hosts. A storefront address that isn't live shows *This site is not
+available*.
 
 ## 5. Database migrations
 

@@ -1,3 +1,4 @@
+import { consumerSale } from '../modules/bookings/orchestrator';
 import { Router } from 'express';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
@@ -7,7 +8,6 @@ import { checkHotelRate, createHotelBooking, hotelBookingSchema, hotelDestinatio
 import { requireOffering } from '../modules/products/products.service';
 import { idempotencyKeyOf } from './esim.routes';
 
-const B2C = { channel: 'B2C' as const, agencyId: null };
 
 /**
  * Hotels on the consumer site (6.4): destinations, search, a hotel's rooms and rates, the rate check, and booking.
@@ -33,7 +33,7 @@ export function hotelRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await searchHotels(req.ctx, parse(hotelSearchSchema, req.body), B2C));
+      res.json(await searchHotels(req.ctx, parse(hotelSearchSchema, req.body), consumerSale()));
     }),
   );
 
@@ -43,7 +43,7 @@ export function hotelRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await hotelRates(req.ctx, String(req.params.hotelId), parse(hotelSearchSchema, req.body), B2C));
+      res.json(await hotelRates(req.ctx, String(req.params.hotelId), parse(hotelSearchSchema, req.body), consumerSale()));
     }),
   );
 
@@ -52,7 +52,7 @@ export function hotelRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await checkHotelRate(req.ctx, String(req.params.id), B2C));
+      res.json(await checkHotelRate(req.ctx, String(req.params.id), consumerSale()));
     }),
   );
 

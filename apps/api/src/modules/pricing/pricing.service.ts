@@ -58,14 +58,21 @@ export async function loadRulesFor(ctx: Pick<PricingContext, 'productType' | 'ch
     .from(schema.pricingRules)
     .where(and(eq(schema.pricingRules.status, 'ACTIVE'), eq(schema.pricingRules.productType, ctx.productType)));
   const above = ctx.agencyId && rows.some((r) => r.includeBranch) ? (await agencyChain(ctx.agencyId, d)).slice(0, -1).map((a) => a.id) : [];
+  // 7.6: a sale on an agency's storefront is a consumer sale (B2C) at the agency's B2B price: the B2B rules for that
+  // agency, kept as consumer rules so the sale matches them, and never the consumer site's own rules.
+  const storefront = ctx.channel === 'B2C' && !!ctx.agencyId;
+  const ruleChannel = storefront ? 'B2B' : ctx.channel;
   return rows
     .filter(
       (r) =>
-        (!r.channel || r.channel === ctx.channel) &&
+        (!r.channel || r.channel === ruleChannel) &&
         (!r.agencyId || r.agencyId === ctx.agencyId || (r.includeBranch && above.includes(r.agencyId))) &&
         (!r.supplierCode || r.supplierCode === ctx.supplierCode),
     )
-    .map((r) => (r.agencyId && r.agencyId !== ctx.agencyId ? { ...toSnapshot(r), agencyId: ctx.agencyId, branchOf: r.agencyId } : toSnapshot(r)));
+    .map((r) => {
+      const snap = r.agencyId && r.agencyId !== ctx.agencyId ? { ...toSnapshot(r), agencyId: ctx.agencyId, branchOf: r.agencyId } : toSnapshot(r);
+      return storefront && snap.channel === 'B2B' ? { ...snap, channel: 'B2C' as const, storefrontSale: true } : snap;
+    });
 }
 
 /** What a stored offer / quote remembers so the same rules can price it again later. */

@@ -22,6 +22,7 @@ import { ReportsPage } from './pages/Reports';
 import { StaffPage } from './pages/Staff';
 import { DevelopersPage } from './pages/Developers';
 import { DistributionPage } from './pages/Distribution';
+import { StorefrontPage } from './pages/Storefront';
 import { ErrorNote } from './ui';
 import { adoptLocale } from './i18n';
 
@@ -44,6 +45,7 @@ function SignedIn() {
         {approved && can('b2b.wallet.view') && <Route path="/wallet" element={<WalletPage />} />}
         {approved && can('b2b.users.manage') && <Route path="/staff" element={<StaffPage />} />}
         {approved && can('b2b.api.manage') && <Route path="/developers" element={<DevelopersPage />} />}
+        {approved && !user.agency.parentAgencyId && can('b2b.storefront.manage') && <Route path="/storefront" element={<StorefrontPage />} />}
         {approved && user.distributor && can('b2b.booking.create') && <Route path="/distribution" element={<DistributionPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/subagents" element={<SubAgentsPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/subagents/:id" element={<SubAgentDetailPage />} />}

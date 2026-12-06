@@ -1,3 +1,4 @@
+import { consumerSale } from '../modules/bookings/orchestrator';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { MAX_ESIMS_PER_BOOKING } from '@yatrahyve/shared';
@@ -28,7 +29,6 @@ export const idempotencyKeyOf = (req: Request) => {
   return key;
 };
 
-const B2C = { channel: 'B2C' as const, agencyId: null };
 
 /**
  * Travel eSIM on the consumer site (6.2): destinations, packages for one, a package, and booking. The booking is
@@ -44,7 +44,7 @@ export function esimRoutes(): Router {
     requireOffering('ESIM', 'B2C'),
     asyncHandler(async (req, res) => {
       res.setHeader('Cache-Control', 'public, max-age=60');
-      res.json({ destinations: await listEsimDestinations(req.ctx, B2C) });
+      res.json({ destinations: await listEsimDestinations(req.ctx, consumerSale()) });
     }),
   );
 
@@ -53,7 +53,7 @@ export function esimRoutes(): Router {
     searchLimiter,
     requireOffering('ESIM', 'B2C'),
     asyncHandler(async (req, res) => {
-      res.json(await searchEsimPackages(req.ctx, parse(esimSearchSchema, req.query).destination, B2C));
+      res.json(await searchEsimPackages(req.ctx, parse(esimSearchSchema, req.query).destination, consumerSale()));
     }),
   );
 
@@ -62,7 +62,7 @@ export function esimRoutes(): Router {
     searchLimiter,
     requireOffering('ESIM', 'B2C'),
     asyncHandler(async (req, res) => {
-      res.json({ package: await getEsimPackage(req.ctx, String(req.params.id), B2C) });
+      res.json({ package: await getEsimPackage(req.ctx, String(req.params.id), consumerSale()) });
     }),
   );
 

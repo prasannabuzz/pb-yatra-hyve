@@ -20,6 +20,7 @@ export function renderHotelVoucher(b: BookingSummary): Promise<Buffer> {
   if (!h) throw new Error('Not a hotel booking');
   const guests = h.rooms.map((r) => r.adults + r.childAges.length);
   return renderVoucherPdf({
+    storefront: b.storefront ?? null,
     productType: 'HOTEL',
     reference: b.reference,
     supplierReference: h.hotelConfirmation ?? h.supplierReference,

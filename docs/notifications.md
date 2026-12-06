@@ -172,6 +172,13 @@ intervals: every instance needs its own.
 
 `GET /api/admin/bookings/:ref` now returns the booking's outbox messages under `notifications`.
 
+## Storefront branding (7.6)
+
+A message about a storefront booking or a storefront customer is queued with `storefront_id`. When delivered, the
+email is rendered with the agency's name in place of YatraHyve's, its colour, links to the storefront's address, and
+a footer with the agency's contact details and the line *Booked on YatraHyve, the booking platform … uses*. SMS end
+with *(via YatraHyve)*. The sending address stays YatraHyve's. See [storefronts.md](storefronts.md#branding-of-messages-and-documents).
+
 ## Not built yet
 
 * **SMS, push and WhatsApp providers:** choose a provider (and register sender IDs with NTA for SMS in Nepal),

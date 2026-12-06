@@ -1,3 +1,4 @@
+import { pdfBrand } from './pdf-brand';
 import PDFDocument from 'pdfkit';
 import { CABIN_LABELS, formatDuration, type BookingSummary } from '@yatrahyve/shared';
 
@@ -21,7 +22,7 @@ export function renderIntlETicket(b: BookingSummary): Promise<Buffer> {
   if (!f) return Promise.reject(new Error('Not an international booking'));
   if (b.status !== 'TICKETED' && b.status !== 'CANCELLATION_REQUESTED') return Promise.reject(new Error('E-ticket is only available for ticketed bookings'));
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `YatraHyve e-ticket ${b.reference}` } });
+    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `${b.storefront?.name ?? 'YatraHyve'} e-ticket ${b.reference}` } });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -37,8 +38,10 @@ export function renderIntlETicket(b: BookingSummary): Promise<Buffer> {
       if (f.testInventory) doc.save().rotate(-35, { origin: [300, 420] }).fill(WARN).opacity(0.08).font('Helvetica-Bold').fontSize(60).text('TEST — NOT VALID', 40, 400).restore();
     };
 
-    doc.rect(0, 0, doc.page.width, 92).fill(BRAND);
-    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text('YatraHyve', 48, 30);
+    const brand = pdfBrand(b, BRAND);
+    doc.rect(0, 0, doc.page.width, 92).fill(brand.color);
+    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text(brand.name, 48, 30, { width: 280, lineBreak: false });
+    if (brand.platform) doc.font('Helvetica').fontSize(8).text(brand.platform, 48, 76, { width: 280 });
     doc.font('Helvetica').fontSize(10).text('Electronic Ticket / Itinerary Receipt', 48, 60);
     doc.font('Helvetica-Bold').fontSize(10).text(`Booking ${b.reference}`, 300, 34, { width: 247, align: 'right' });
     doc.font('Helvetica-Bold').fontSize(16).text(`Airline ref ${b.pnr ?? '—'}`, 300, 50, { width: 247, align: 'right' });

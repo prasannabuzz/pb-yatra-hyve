@@ -21,7 +21,7 @@ import { AppError, isAppError, isUniqueViolation } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { BusConfirmResult, BusHoldResult, IBusSupplier, SupplierBusTrip } from '../../integrations/buses/types';
-import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
+import { consumerSale, findByIdempotencyKey, insertBookingHeader, queueRefund, saleOf, type BookingOwner, type Sale } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
 import { priceBusSeats, type PricedResult } from '../pricing/engine';
 import { loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
@@ -42,7 +42,7 @@ const NAME_RE = /^[A-Za-z][A-Za-z .'-]{0,59}$/;
 
 const isTest = (s: IBusSupplier | undefined) => s?.mode() === 'mock';
 
-async function rulesBasis(owner: { channel: 'B2C' | 'B2B'; agencyId: string | null }, supplierCode: string): Promise<PricingBasis> {
+async function rulesBasis(owner: Sale, supplierCode: string): Promise<PricingBasis> {
   return {
     channel: owner.channel,
     agencyId: owner.agencyId,
@@ -62,7 +62,7 @@ function priceSeats(fares: number[], basis: PricingBasis, supplier: string, trip
   const rule = set ? pickMarkupRule(set, trip.origin, trip.destination) : null;
   return {
     ...applyAgencyMarkup(priced, set, trip.origin, trip.destination),
-    markupPerSeat: set ? priced.perSeat.map((p) => markupPerUnit(set, rule, p)) : null,
+    markupPerSeat: set && !set.fold ? priced.perSeat.map((p) => markupPerUnit(set, rule, p)) : null,
   };
 }
 
@@ -123,7 +123,7 @@ function toBusTrip(row: TripRow, testInventory: boolean, basis: PricingBasis): B
 export async function searchBuses(
   ctx: AppContext,
   q: { origin: string; destination: string; date: string },
-  owner: { channel: 'B2C' | 'B2B'; agencyId: string | null } = { channel: 'B2C', agencyId: null },
+  owner: Sale = consumerSale(),
 ): Promise<BusSearchResponse> {
   const suppliers = ctx.buses.configured();
   if (!suppliers.length) throw new AppError('PROVIDER_NOT_CONFIGURED', 'No bus operator is connected yet. Bus search is unavailable.');
@@ -259,9 +259,9 @@ const busTarget = (owner: BookingOwner, supplierCode: string, trip: Pick<Supplie
 });
 
 function basisFor(row: TripRow, owner: BookingOwner): Promise<PricingBasis> | PricingBasis {
-  const agencyId = owner.channel === 'B2B' ? owner.agencyId : null;
+  const sale = saleOf(owner);
   const stored = row.pricing as PricingBasis;
-  return stored.channel === owner.channel && stored.agencyId === agencyId ? stored : rulesBasis({ channel: owner.channel, agencyId }, row.supplier);
+  return stored.channel === sale.channel && stored.agencyId === sale.agencyId ? stored : rulesBasis(sale, row.supplier);
 }
 
 /** The cheapest seat on a searched trip, priced for an owner: for the agency's price check (5.4). */

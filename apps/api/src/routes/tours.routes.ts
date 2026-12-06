@@ -1,3 +1,4 @@
+import { consumerSale } from '../modules/bookings/orchestrator';
 import { Router } from 'express';
 import { z } from 'zod';
 import { TOUR_DEPARTURE_STATUSES, TOUR_PACKAGE_STATUSES } from '@yatrahyve/shared';
@@ -23,7 +24,6 @@ import {
 import { createTourBooking, featuredTours, listTours, quoteTour, tourBookingSchema, tourBySlug, tourListSchema, tourQuoteSchema } from '../modules/tours/tours.service';
 import { idempotencyKeyOf } from './esim.routes';
 
-const B2C = { channel: 'B2C' as const, agencyId: null };
 
 /**
  * Tours and activities on the consumer site (6.5): browse, a package with its departures, a price for a party, and
@@ -39,7 +39,7 @@ export function tourRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await listTours(req.ctx, parse(tourListSchema, req.query), B2C));
+      res.json(await listTours(req.ctx, parse(tourListSchema, req.query), consumerSale()));
     }),
   );
 
@@ -62,7 +62,7 @@ export function tourRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json({ tour: await tourBySlug(req.ctx, String(req.params.slug), B2C) });
+      res.json({ tour: await tourBySlug(req.ctx, String(req.params.slug), consumerSale()) });
     }),
   );
 
@@ -71,7 +71,7 @@ export function tourRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json({ quote: await quoteTour(req.ctx, parse(tourQuoteSchema, req.body), B2C) });
+      res.json({ quote: await quoteTour(req.ctx, parse(tourQuoteSchema, req.body), consumerSale()) });
     }),
   );
 

@@ -25,7 +25,7 @@ import { personalDataBox } from '../../core/personal-data';
 import { transition, type Actor } from '../../core/state-machine';
 import type { EsimOrderResult, IEsimSupplier, SupplierEsimPackage } from '../../integrations/esim/types';
 import { applyAgencyMarkup, markupPerUnit, markupSetFor, pickMarkupRule } from '../b2b/agency-markup.service';
-import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
+import { findByIdempotencyKey, insertBookingHeader, queueRefund, saleOf, type BookingOwner, type Sale } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
 import { bookingFxColumns, quotingRate } from '../finance/exchange-rates.service';
 import { enqueueJob } from '../jobs/jobs.service';
@@ -45,11 +45,11 @@ import { claimIssuance } from '../tickets/issuance-claim';
 
 const P = schema.esimPackages;
 type PackageRow = typeof P.$inferSelect;
-type Owner = { channel: 'B2C' | 'B2B'; agencyId: string | null };
+type Owner = Sale;
 
 export const ESIM_DELIVER_JOB = 'esim.deliver';
 const isTest = (s: IEsimSupplier | undefined) => s?.mode() === 'mock';
-const ownerOf = (o: BookingOwner): Owner => ({ channel: o.channel, agencyId: o.channel === 'B2B' ? o.agencyId : null });
+const ownerOf = (o: BookingOwner): Owner => saleOf(o);
 
 // ---------------------------------------------------------------- catalogue sync
 

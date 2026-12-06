@@ -366,11 +366,12 @@ export function BookingPage() {
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <div className="no-print mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold text-ink-faint">{tt('YatraHyve booking reference')}</p>
+          <p className="text-sm font-semibold text-ink-faint">{b.storefront ? tt('{0} booking reference', b.storefront.name) : tt('YatraHyve booking reference')}</p>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-wider text-ink sm:text-3xl">{b.reference}</h1>
             <StatusPill status={b.status} label={b.statusLabel} />
           </div>
+          {b.storefront && <p className="mt-1 text-xs text-ink-faint">{tt('Booked with {0} on YatraHyve, the booking platform.', b.storefront.name)}</p>}
         </div>
         <Stepper current={stepIndex as 3 | 4} steps={esim ? ESIM_BOOKING_STEPS : hotel ? HOTEL_BOOKING_STEPS : insurance ? INSURANCE_BOOKING_STEPS : rental ? RENTAL_BOOKING_STEPS : tour ? TOUR_BOOKING_STEPS : bus ? BUS_BOOKING_STEPS : undefined} className="w-full sm:w-auto" />
       </div>

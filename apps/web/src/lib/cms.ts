@@ -1,6 +1,7 @@
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ArticleFormat, FaqCategory, FooterData, PublicDestinationPage, PublicEntry, PublicFaq, PublicHomepage, PublicOffer, PublicSite } from '@yatrahyve/shared';
 import { STATIC_PAGE_SEO, fullTitle } from '@yatrahyve/shared';
+import { siteTitle, storefront } from './storefront';
 import { isDemo } from './mode';
 
 import { currentLocale, languages, localePath, pathInLocale, tt } from './i18n';
@@ -100,6 +101,9 @@ export const useSite = () => useContext(SiteCtx);
 /** Contact details from the CMS footer, with the legacy constants as a last resort. */
 export function useContact(): Required<FooterData['contact']> {
   const { site } = useSite();
+  // 7.6: on an agency's storefront, the agency's own contact details.
+  const sf = storefront();
+  if (sf) return { phoneDisplay: sf.contact.phone, phoneHref: `tel:${sf.contact.phone.replace(/[^\d+]/g, '')}`, mobileDisplay: '', email: sf.contact.email, hours: '' };
   const c = site?.footer?.contact ?? {};
   return {
     phoneDisplay: c.phoneDisplay || '',
@@ -179,7 +183,7 @@ export function useSeo(seo: SeoInput | null) {
   useEffect(() => {
     if (!seo) return;
     const s = site?.settings;
-    const title = fullTitle(seo.title, s);
+    const title = siteTitle(fullTitle(seo.title, s));
     document.title = title;
     const desc = seo.description || s?.defaultDescription || null;
     // The canonical is this language's page; a CMS canonical path is put in the current language too.

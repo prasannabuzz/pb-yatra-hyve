@@ -31,6 +31,16 @@ const EnvSchema = z.object({
   /** YatraHyve Business (B2B portal). */
   PUBLIC_BUSINESS_URL: z.string().url().default('http://localhost:5176'),
   /**
+   * 7.6: agency storefronts live at `<subdomain>.<STOREFRONT_BASE_DOMAIN>` (served by the consumer app, with the
+   * scheme and port of PUBLIC_WEB_URL). `localhost` in development: http://everest.localhost:5173.
+   */
+  STOREFRONT_BASE_DOMAIN: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9.-]+$/)
+    .default('localhost'),
+  /**
    * How many levels of sub-agents may sit under a top-level agency (5.6). 1: agencies can have sub-agents, sub-agents
    * can't. Deeper hierarchies (up to 3) are possible; advanced hierarchies are Step 7.
    */

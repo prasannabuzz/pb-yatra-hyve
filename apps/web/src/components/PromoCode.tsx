@@ -5,6 +5,7 @@ import type { CouponCheck } from '@yatrahyve/shared';
 import { api, ApiError } from '../lib/api';
 import { npr } from '../lib/format';
 import { pendingPromo, setPendingPromo } from '../lib/promo';
+import { storefront } from '../lib/storefront';
 import { Button, Input, cx } from './ui';
 
 import { tt, tx } from '../lib/i18n';
@@ -14,7 +15,14 @@ type Trip = { flight: { outboundOfferId: string; inboundOfferId?: string | null 
  * Promo code at checkout (4.2). Applying checks the code against this trip and shows the new total; nothing is
  * held until the booking is made, which checks the code again.
  */
-export function PromoCodeBox({ trip, email, applied, onChange, className }: { trip: Trip; email: string; applied: CouponCheck | null; onChange: (c: CouponCheck | null) => void; className?: string }) {
+type BoxProps = { trip: Trip; email: string; applied: CouponCheck | null; onChange: (c: CouponCheck | null) => void; className?: string };
+
+/** 7.6: YatraHyve's promo codes aren't offered on an agency's storefront (the agency prices its own sales). */
+export function PromoCodeBox(props: BoxProps) {
+  return storefront() ? null : <PromoCodeField {...props} />;
+}
+
+function PromoCodeField({ trip, email, applied, onChange, className }: BoxProps) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);

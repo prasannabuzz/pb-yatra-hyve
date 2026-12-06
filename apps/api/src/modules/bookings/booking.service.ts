@@ -5,7 +5,7 @@ import { db, schema } from '../../db/client';
 import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
-import { findByIdempotencyKey, insertBookingHeader, type BookingOwner } from './orchestrator';
+import { findByIdempotencyKey, insertBookingHeader, saleOf, saleOfBooking, type BookingOwner } from './orchestrator';
 import type { FlightOffer, SearchQuery } from '../../integrations/airlines/types';
 import { getStoredOffer, priceWith, type StoredOffer } from '../search/search.service';
 import { combinePriced, type PricedResult } from '../pricing/engine';
@@ -52,14 +52,13 @@ const moneyColumns = (p: PricedResult) => ({
  * with, so the customer pays what they were shown; anything else uses the rules live right now.
  */
 async function basisForBooking(stored: StoredOffer, owner: BookingOwner, supplierCode: string): Promise<PricingBasis> {
-  const agencyId = owner.channel === 'B2B' ? owner.agencyId : null;
-  if (stored.pricing && stored.pricing.channel === owner.channel && stored.pricing.agencyId === agencyId) return stored.pricing;
+  const sale = saleOf(owner);
+  if (stored.pricing && stored.pricing.channel === sale.channel && stored.pricing.agencyId === sale.agencyId) return stored.pricing;
   return {
-    channel: owner.channel,
-    agencyId,
+    ...sale,
     pricedAt: new Date().toISOString(),
-    rules: await loadRulesFor({ productType: 'FLIGHT', channel: owner.channel, agencyId, supplierCode }),
-    agencyMarkup: await markupSetFor({ channel: owner.channel, agencyId }, 'FLIGHT'),
+    rules: await loadRulesFor({ productType: 'FLIGHT', ...sale, supplierCode }),
+    agencyMarkup: await markupSetFor(sale, 'FLIGHT'),
   };
 }
 
@@ -264,7 +263,10 @@ export async function reserveBooking(ctx: AppContext, bookingId: string, actor: 
   // made after the customer booked never shows up as a "fare change".
   const basis =
     (await currentQuoteBasis(bookingId)) ??
-    ({ channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null, pricedAt: new Date().toISOString(), rules: await loadRulesFor({ productType: 'FLIGHT', channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null, supplierCode: provider.code }), agencyMarkup: await markupSetFor({ channel: booking.channel as PricingBasis['channel'], agencyId: booking.agencyId ?? null }, 'FLIGHT') } satisfies PricingBasis);
+    (await (async () => {
+      const sale = await saleOfBooking(booking);
+      return { ...sale, pricedAt: new Date().toISOString(), rules: await loadRulesFor({ productType: 'FLIGHT', ...sale, supplierCode: provider.code }), agencyMarkup: await markupSetFor(sale, 'FLIGHT') } satisfies PricingBasis;
+    })());
   // A coupon stays on the terms it was booked with (4.1).
   const { priced: pricing } = await repriceCoupon(db(), bookingId, combinePricing(matched, q, ctx, basis), { write: false });
 

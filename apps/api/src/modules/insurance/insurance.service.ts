@@ -35,7 +35,7 @@ import { AppError, isAppError, isUniqueViolation } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { IInsuranceSupplier, SupplierInsurancePlan, SupplierPolicyResult } from '../../integrations/insurance/types';
-import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
+import { findByIdempotencyKey, insertBookingHeader, queueRefund, saleOf, type BookingOwner, type Sale } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
 import { TITLES, contactSchema } from '../bookings/passenger-validation';
 import { assertPassportValid, passengerDocumentColumns, passengerDocumentNumber, travelDocumentSchema } from '../bookings/travel-documents';
@@ -63,8 +63,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const I = schema.bookingInsurance;
 const isTest = (s: IInsuranceSupplier | undefined) => s?.mode() === 'mock';
 
-export type Owner = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
-const ownerOf = (o: BookingOwner): Owner => (o.channel === 'B2B' ? { channel: 'B2B', agencyId: o.agencyId } : { channel: 'B2C', agencyId: null });
+export type Owner = Sale;
+const ownerOf = (o: BookingOwner): Owner => saleOf(o);
 
 const nepalToday = () => new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10);
 const nepalDate = (d: Date) => new Date(d.getTime() + 5.75 * 3600_000).toISOString().slice(0, 10);

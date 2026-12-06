@@ -101,7 +101,8 @@ export interface ContactInput {
 export interface BookingSummary {
   reference: string;
   productType: ProductType;
-  channel: Channel;
+  /** 7.6: B2B2C for a booking made on an agency storefront. */
+  channel: Channel | 'B2B2C';
   /** Set for agency (B2B) bookings. */
   agency: { code: string; name: string } | null;
   /**
@@ -110,6 +111,11 @@ export interface BookingSummary {
    * customer price, and paying, changing or cancelling is done through the agency.
    */
   bookedThrough?: { name: string; phone: string | null; email: string } | null;
+  /**
+   * 7.6: booked on an agency's storefront: its brand for the customer's documents and pages. YatraHyve is shown as
+   * the booking platform; paying, changing and cancelling work on the storefront as on YatraHyve's own site.
+   */
+  storefront?: { name: string; color: string; email: string; phone: string; website: string } | null;
   status: BookingStatus;
   statusLabel: string;
   /** Flight bookings only (the summary shape is flight-specific until other products ship). */

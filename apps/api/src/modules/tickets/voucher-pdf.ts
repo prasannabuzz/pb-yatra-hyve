@@ -1,3 +1,4 @@
+import { pdfBrand } from './pdf-brand';
 import PDFDocument from 'pdfkit';
 import { PRODUCT_DOCUMENT_LABELS, type ProductType } from '@yatrahyve/shared';
 
@@ -29,6 +30,8 @@ export interface VoucherInput {
   terms: string[];
   contact: { name: string; phone: string; email: string };
   bookedThrough?: { name: string; phone: string | null; email: string | null } | null;
+  /** 7.6: a storefront booking's brand. */
+  storefront?: { name: string; color: string } | null;
   /** From a test supplier: marked across the page as not valid. */
   testInventory: boolean;
 }
@@ -36,14 +39,16 @@ export interface VoucherInput {
 export function renderVoucherPdf(v: VoucherInput): Promise<Buffer> {
   const label = PRODUCT_DOCUMENT_LABELS[v.productType];
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `YatraHyve ${label.toLowerCase()} ${v.reference}` } });
+    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `${v.storefront?.name ?? 'YatraHyve'} ${label.toLowerCase()} ${v.reference}` } });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    doc.rect(0, 0, doc.page.width, 92).fill(BRAND);
-    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text('YatraHyve', 48, 30);
+    const brand = pdfBrand(v, BRAND);
+    doc.rect(0, 0, doc.page.width, 92).fill(brand.color);
+    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text(brand.name, 48, 30, { width: 280, lineBreak: false });
+    if (brand.platform) doc.font('Helvetica').fontSize(8).text(brand.platform, 48, 76, { width: 280 });
     doc.font('Helvetica').fontSize(10).text(label, 48, 60);
     doc.font('Helvetica-Bold').fontSize(10).text(`Booking ${v.reference}`, 300, 34, { width: 247, align: 'right' });
     doc.font('Helvetica-Bold').fontSize(14).text(v.supplierReference ? `Ref ${v.supplierReference}` : 'Ref —', 300, 50, { width: 247, align: 'right' });

@@ -1403,5 +1403,18 @@
   "· now choose your return": "· अब फर्कने उडान रोज्नुहोस्",
   "· return": "· फर्कने",
   "· supplier reference {0}": "· आपूर्तिकर्ता सन्दर्भ {0}",
-  "· {0} days": "· {0} दिन"
+  "· {0} days": "· {0} दिन",
+  "{0} home": "{0} गृहपृष्ठ",
+  "Information": "जानकारी",
+  "Licence {0}": "इजाजतपत्र {0}",
+  "PAN/VAT {0}": "प्यान/भ्याट {0}",
+  "Booking platform: YatraHyve. Payments are collected by YatraHyve on behalf of {0}.": "बुकिङ प्लेटफर्म: YatraHyve। भुक्तानी {0} को तर्फबाट YatraHyve ले लिन्छ।",
+  "Back to the home page": "गृहपृष्ठमा फर्कनुहोस्",
+  "This site is not available": "यो साइट उपलब्ध छैन",
+  "This travel site is not open at the moment. If you have a booking made here, contact the agency you booked with.": "यो ट्राभल साइट अहिले खुला छैन। यहाँ बुकिङ गर्नुभएको छ भने, बुकिङ गरेको एजेन्सीलाई सम्पर्क गर्नुहोस्।",
+  "Booking platform: YatraHyve": "बुकिङ प्लेटफर्म: YatraHyve",
+  "{0} booking reference": "{0} बुकिङ सन्दर्भ",
+  "Booked with {0} on YatraHyve, the booking platform.": "बुकिङ प्लेटफर्म YatraHyve मा {0} मार्फत बुक गरिएको।",
+  "Search, compare and book your trip in minutes.": "केही मिनेटमै आफ्नो यात्रा खोज्नुहोस्, तुलना गर्नुहोस् र बुक गर्नुहोस्।",
+  "Help from {0}": "{0} बाट सहयोग"
 }

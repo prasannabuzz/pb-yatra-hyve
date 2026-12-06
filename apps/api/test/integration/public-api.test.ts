@@ -143,7 +143,8 @@ describe('API clients in the Business portal', () => {
     expect(key).toMatch(/^yh_live_[0-9a-f]{8}_[A-Za-z0-9_-]{43}$/);
     const [k] = await db().select().from(schema.apiKeys).where(eq(schema.apiKeys.clientId, id));
     expect(k.secretHash).toHaveLength(64);
-    expect(JSON.stringify(k)).not.toContain(key.split('_').pop()!);
+    // The secret is everything after the prefix (it can itself contain '_').
+    expect(JSON.stringify(k)).not.toContain(key.slice(k.prefix.length + 1));
 
     const list = (await admin.get('/api/b2b/developers/clients')).body;
     expect(list.docsUrl).toBe('http://api.test/api/v1/openapi.json');

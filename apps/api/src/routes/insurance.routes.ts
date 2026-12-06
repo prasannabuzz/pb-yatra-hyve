@@ -1,3 +1,4 @@
+import { consumerSale } from '../modules/bookings/orchestrator';
 import { Router } from 'express';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
@@ -18,7 +19,6 @@ import {
 import { requireOffering } from '../modules/products/products.service';
 import { idempotencyKeyOf } from './esim.routes';
 
-const B2C = { channel: 'B2C' as const, agencyId: null };
 
 /**
  * Travel insurance on the consumer site (6.6): countries, a quote for the trip, a plan's price with options, the trip
@@ -44,7 +44,7 @@ export function insuranceRoutes(): Router {
     quoteLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await quoteInsurance(req.ctx, parse(insuranceQuoteSchema, req.body), B2C));
+      res.json(await quoteInsurance(req.ctx, parse(insuranceQuoteSchema, req.body), consumerSale()));
     }),
   );
 
@@ -54,7 +54,7 @@ export function insuranceRoutes(): Router {
     quoteLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await insuranceOffer(String(req.params.id), B2C));
+      res.json(await insuranceOffer(String(req.params.id), consumerSale()));
     }),
   );
 
@@ -63,7 +63,7 @@ export function insuranceRoutes(): Router {
     quoteLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json({ price: await priceInsurance(String(req.params.id), parse(insurancePriceSchema, req.body).options, B2C) });
+      res.json({ price: await priceInsurance(String(req.params.id), parse(insurancePriceSchema, req.body).options, consumerSale()) });
     }),
   );
 

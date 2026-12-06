@@ -36,7 +36,7 @@ import { transition, type Actor } from '../../core/state-machine';
 import { rentalPickupAt } from '../../integrations/rentals/pricing';
 import type { IRentalSupplier, SupplierRentalOffer, SupplierRentalResult } from '../../integrations/rentals/types';
 import { applyAgencyMarkup, markupSetFor } from '../b2b/agency-markup.service';
-import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
+import { findByIdempotencyKey, insertBookingHeader, queueRefund, allotmentHolder, saleOf, type BookingOwner, type Sale } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
 import { TITLES, contactSchema } from '../bookings/passenger-validation';
 import { bookingFxColumns, quotingRate } from '../finance/exchange-rates.service';
@@ -61,8 +61,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const R = schema.bookingRentals;
 const isTest = (s: IRentalSupplier | undefined) => s?.mode() === 'mock';
 
-export type Owner = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
-const ownerOf = (o: BookingOwner): Owner => (o.channel === 'B2B' ? { channel: 'B2B', agencyId: o.agencyId } : { channel: 'B2C', agencyId: null });
+export type Owner = Sale;
+const ownerOf = (o: BookingOwner): Owner => saleOf(o);
 
 const nepalToday = () => new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10);
 const nprText = (n: number) => `NPR ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -221,7 +221,7 @@ export async function searchRentals(ctx: AppContext, q: RentalSearchRequest, own
     suppliers.map(async (s) => {
       try {
         const basis = await rulesBasis(owner, s.code);
-        const found = await s.search({ ...q, days: trip.days, distanceKm: trip.distanceKm, agencyId: owner.agencyId });
+        const found = await s.search({ ...q, days: trip.days, distanceKm: trip.distanceKm, agencyId: allotmentHolder(owner) });
         for (const o of found) {
           let fx: Rate;
           try {
@@ -305,7 +305,7 @@ export async function checkRentalOffer(ctx: AppContext, offerId: string, owner: 
 
 async function recheck(ctx: AppContext, s: IRentalSupplier, row: OfferRow, owner: Owner) {
   const old = row.offer as StoredOffer;
-  const now = await s.checkOffer(old.offerKey, owner.agencyId);
+  const now = await s.checkOffer(old.offerKey, allotmentHolder(owner));
   if (!now) throw new AppError('ROOM_UNAVAILABLE', 'This vehicle is no longer free for your trip. Please choose another.');
   if (now.currency !== old.currency || now.category !== old.category) throw new AppError('ROOM_UNAVAILABLE', 'The rental company changed this offer. Please search again.');
   const trip = tripOf(row);

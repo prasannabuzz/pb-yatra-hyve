@@ -1,3 +1,4 @@
+import { currentStorefront } from '../../core/locale';
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import {
   COUPON_CODE_RE,
@@ -79,7 +80,8 @@ export const marginOf = (p: PricedResult) =>
 
 /** The coupon's terms against the booking and its price: no database access. Returns the discount, NPR. */
 export function evaluateCoupon(terms: CouponTerms, status: string, target: CouponTarget, priced: PricedResult, at: Date): number {
-  if (status !== 'ACTIVE' || target.channel !== 'B2C') throw refuse('INACTIVE');
+  // 7.6: YatraHyve's coupons are for its own site, not for agencies' storefronts.
+  if (status !== 'ACTIVE' || target.channel !== 'B2C' || currentStorefront()) throw refuse('INACTIVE');
   if (terms.validFrom && new Date(terms.validFrom) > at) throw refuse('NOT_STARTED');
   if (terms.validTo && new Date(terms.validTo) <= at) throw refuse('ENDED');
   if (terms.products && !terms.products.includes(target.productType)) throw refuse('PRODUCT');

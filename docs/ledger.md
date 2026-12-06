@@ -76,6 +76,15 @@ transaction commits, `syncBookingLedger(bookingId)` reads the booking's current 
 journals are missing. Keys make it idempotent, so it can run any number of times. A ledger error never
 breaks a booking (`syncBookingLedgerSafe` logs it). The hourly check then finds the gap and posts it.
 
+### Storefront sales (7.6)
+
+A booking on an agency's storefront (channel `B2B2C`) is paid like a consumer booking (gateway → customer funds).
+When it is issued, the `BOOKING_TICKETED` journal credits the storefront agency's wallet with its markup plus its
+commission (*Storefront earnings*), and platform revenue is that much lower. No commission share goes to a parent
+agency. The first approved refund on the issued booking posts `COMMISSION_REVERSED` for the whole earnings (same
+idempotency key as agency commission), and the ledger check repairs a missing reversal. See
+[storefronts.md](storefronts.md).
+
 ## Database guarantees
 
 Enforced by triggers in migration `0008_ledger`, so they hold even for code that bypasses the service:

@@ -1,3 +1,4 @@
+import { consumerSale } from '../modules/bookings/orchestrator';
 import { Router } from 'express';
 import { z } from 'zod';
 import { AppError } from '../core/errors';
@@ -11,7 +12,6 @@ import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlS
 import { requireOffering } from '../modules/products/products.service';
 import { idempotencyKeyOf } from './esim.routes';
 
-const B2C = { channel: 'B2C' as const, agencyId: null };
 
 /**
  * International flights on the consumer site (6.3): airports, search, the price check, and booking (which checks the
@@ -37,7 +37,7 @@ export function intlFlightRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await searchIntlFlights(req.ctx, parse(intlSearchSchema, req.body), B2C, req.customer?.sub ?? null));
+      res.json(await searchIntlFlights(req.ctx, parse(intlSearchSchema, req.body), consumerSale(), req.customer?.sub ?? null));
     }),
   );
 
@@ -46,7 +46,7 @@ export function intlFlightRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await checkIntlOffer(req.ctx, String(req.params.id), B2C));
+      res.json(await checkIntlOffer(req.ctx, String(req.params.id), consumerSale()));
     }),
   );
 

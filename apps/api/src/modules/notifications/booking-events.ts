@@ -83,8 +83,9 @@ async function bookingVars(tx: Tx | Db, bookingId: string) {
       reference: b.reference,
       pnr: b.pnr ?? '',
       itinerary,
-      // An agency booking's traveller sees the agency's customer price, its markup included (5.4).
-      total: nprText(Math.round((b.totalAmount + b.agencyMarkupTotal) * 100) / 100),
+      // An agency booking's traveller sees the agency's customer price, its markup included (5.4). A storefront
+      // booking's total already includes it (7.6).
+      total: nprText(Math.round((b.totalAmount + (b.channel === 'B2B' ? b.agencyMarkupTotal : 0)) * 100) / 100),
       manageUrl: siteLink(`/manage?ref=${encodeURIComponent(b.reference)}`),
       ...(rental ? { driver: driverText(rental) } : {}),
     },

@@ -32,7 +32,7 @@ import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { ITourSupplier } from '../../integrations/tours/types';
 import { applyAgencyMarkup, markupSetFor } from '../b2b/agency-markup.service';
-import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
+import { findByIdempotencyKey, insertBookingHeader, queueRefund, allotmentHolder, consumerSale, saleOf, type BookingOwner, type Sale } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, type BookingRow } from '../bookings/booking-view';
 import { TITLES, contactSchema } from '../bookings/passenger-validation';
 import { publicList } from '../cms/cms-public';
@@ -56,8 +56,8 @@ const D = schema.tourDepartures;
 const T = schema.bookingTours;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export type Owner = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
-const ownerOf = (o: BookingOwner): Owner => (o.channel === 'B2B' ? { channel: 'B2B', agencyId: o.agencyId } : { channel: 'B2C', agencyId: null });
+export type Owner = Sale;
+const ownerOf = (o: BookingOwner): Owner => saleOf(o);
 
 /** Today in Nepal (YYYY-MM-DD). */
 export const nepalToday = () => new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10);
@@ -251,7 +251,7 @@ export async function listTours(ctx: AppContext, f: z.infer<typeof tourListSchem
   const s = supplierOf(ctx);
   const all = await publishedPackages();
   const [deps, content, basis] = await Promise.all([upcomingDepartures(all.map((p) => p.id)), contentByCode(), rulesBasis(owner, s.code)]);
-  const left = await s.placesLeft(deps.map((d) => d.id), owner.agencyId);
+  const left = await s.placesLeft(deps.map((d) => d.id), allotmentHolder(owner));
   const q = f.q?.toLowerCase();
   const cards = all
     .filter((p) => (!f.category || p.category === f.category) && (!f.destination || p.destination.toLowerCase() === f.destination.toLowerCase()))
@@ -275,7 +275,7 @@ export async function featuredTours(ctx: AppContext, limit = 6): Promise<TourCar
   const pkgs = await publishedPackages(inArray(P.code, codes));
   const deps = await upcomingDepartures(pkgs.map((p) => p.id));
   const left = await s.placesLeft(deps.map((d) => d.id));
-  const basis = await rulesBasis({ channel: 'B2C', agencyId: null }, s.code);
+  const basis = await rulesBasis(consumerSale(), s.code);
   return pkgs
     .map((p) => card(p, deps, left, content.get(p.code), basis, s.code))
     .filter((c) => c.fromPrice !== null)
@@ -290,7 +290,7 @@ export async function tourBySlug(ctx: AppContext, slug: string, owner: Owner): P
   if (!pkg) throw new AppError('NOT_FOUND', 'Tour not found');
   const [deps, content, basis] = await Promise.all([upcomingDepartures([pkg.id]), contentByCode(), rulesBasis(owner, s.code)]);
   const shown = deps.filter((d) => d.status !== 'CANCELLED');
-  const left = await s.placesLeft(shown.map((d) => d.id), owner.agencyId);
+  const left = await s.placesLeft(shown.map((d) => d.id), allotmentHolder(owner));
   const c = content.get(pkg.code) ?? null;
   return {
     ...card(pkg, shown, left, c ?? undefined, basis, s.code),
@@ -346,7 +346,7 @@ export async function quoteTour(ctx: AppContext, q: z.infer<typeof tourQuoteSche
     const i = u.units.findIndex((x) => x.kind === kind);
     return i < 0 ? null : priced.perSeat[i];
   };
-  const left = (await s.placesLeft([d.id], owner.agencyId)).get(d.id) ?? 0;
+  const left = (await s.placesLeft([d.id], allotmentHolder(owner))).get(d.id) ?? 0;
   const adult = each('ADULT')!;
   const child = each('CHILD');
   const guide = each('GUIDE');
@@ -458,7 +458,7 @@ export async function createTourBooking(ctx: AppContext, input: CreateTourBookin
   const party = { adults: input.travellers.filter((t) => t.type === 'ADULT').length, children: input.travellers.filter((t) => t.type === 'CHILD').length, guide: input.guide };
   checkParty(p, d, party);
   validateTravellers(input, p);
-  const left = (await s.placesLeft([d.id], ownerOf(input.owner).agencyId)).get(d.id) ?? 0;
+  const left = (await s.placesLeft([d.id], allotmentHolder(ownerOf(input.owner)))).get(d.id) ?? 0;
   const places = party.adults + party.children;
   if (left < places) throw new AppError('SEAT_UNAVAILABLE', left <= 0 ? 'This departure is full. Please choose another date.' : `Only ${left} place${left === 1 ? '' : 's'} left on this departure.`, { placesLeft: left });
 

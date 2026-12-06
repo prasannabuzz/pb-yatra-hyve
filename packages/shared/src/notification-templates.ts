@@ -222,20 +222,48 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const linkify = (escaped: string) => escaped.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#0f6b5c">${u}</a>`);
 
 /** Email HTML from the filled text: escaped, paragraphs on blank lines, links clickable, one layout. */
-export function emailHtml(text: string, subject: string, footer: string = EMAIL_FOOTERS.en.account, lang = 'en') {
+/**
+ * 7.6: a message for an agency storefront's customer carries the agency's brand: its name in the header and wherever
+ * the text says YatraHyve, its colour, and a footer naming YatraHyve as the booking platform.
+ */
+export interface EmailBrand {
+  name: string;
+  color: string;
+  /** Contact line: email and phone. */
+  contact: string;
+}
+
+const PLATFORM_LINE = {
+  en: (name: string) => `${name} sells travel through YatraHyve, the booking platform that issues your tickets, takes your payment and handles refunds.`,
+  ne: (name: string) => `${name} ले YatraHyve बुकिङ प्लेटफर्ममार्फत यात्रा बेच्छ। टिकट, भुक्तानी र फिर्ता YatraHyve ले सम्हाल्छ।`,
+};
+
+export function emailHtml(text: string, subject: string, footer: string = EMAIL_FOOTERS.en.account, lang = 'en', brand?: EmailBrand) {
   const paras = text
     .trim()
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 14px">${linkify(esc(p)).replace(/\n/g, '<br/>')}</p>`)
     .join('');
-  return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:#0f6b5c;margin-bottom:16px">YatraHyve</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">${esc(footer)}</div></div></body></html>`;
+  const colour = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? brand.color : '#0f6b5c';
+  return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(subject)}</title></head><body style="margin:0;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#1d2b28"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-size:20px;font-weight:700;color:${colour};margin-bottom:16px">${esc(brand?.name ?? 'YatraHyve')}</div><div style="background:#ffffff;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${paras}</div><div style="font-size:12px;color:#6b7a76;margin-top:16px">${esc(footer)}</div></div></body></html>`;
 }
 
+/** The brand's name in place of YatraHyve's in a message's own text (links and references are left alone). */
+const rebrand = (s: string, brand: EmailBrand) => s.replace(/\bYatraHyve\b(?![.\w/-]*\.(?:com|np|net|org)\b)/g, brand.name);
+
 /** Render a template. `locale` picks the email footer's language (7.1); the template itself is already in it. */
-export function render(t: { channel: string; subject: string | null; body: string; event?: string }, vars: Record<string, unknown>, locale = 'en') {
-  const subject = t.subject ? fill(t.subject, vars).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
-  const text = fill(t.body, vars).replace(/\n{3,}/g, '\n\n').trim();
+export function render(t: { channel: string; subject: string | null; body: string; event?: string }, vars: Record<string, unknown>, locale = 'en', brand?: EmailBrand) {
+  let subject = t.subject ? fill(t.subject, vars).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
+  let text = fill(t.body, vars).replace(/\n{3,}/g, '\n\n').trim();
   const marketing = !!NOTIFICATION_EVENT_INFO[t.event as NotificationEvent]?.marketing;
   const footers = locale === 'ne' ? EMAIL_FOOTERS.ne : EMAIL_FOOTERS.en;
-  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '', marketing ? footers.marketing : footers.account, locale === 'ne' ? 'ne' : 'en') : null };
+  const lang = locale === 'ne' ? 'ne' : 'en';
+  if (brand) {
+    subject = subject ? rebrand(subject, brand).slice(0, 200) : null;
+    text = rebrand(text, brand);
+    // A text message stays short: the platform is named once, in a few words.
+    if (t.channel !== 'EMAIL') text = `${text}\n(${lang === 'ne' ? 'YatraHyve मार्फत' : 'via YatraHyve'})`;
+  }
+  const footer = brand ? `${brand.name} · ${brand.contact}\n${PLATFORM_LINE[lang](brand.name)}` : marketing ? footers.marketing : footers.account;
+  return { subject, text, html: t.channel === 'EMAIL' ? emailHtml(text, subject ?? '', footer, lang, brand) : null };
 }

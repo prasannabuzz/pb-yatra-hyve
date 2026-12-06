@@ -78,7 +78,8 @@ export async function cancelCampaign(tx: Tx, entryId: string) {
 
 /** Consenting, active customers not on the suppression list, narrowed by the audience. Raw SQL over `users u`. */
 function audienceWhere(audience: CampaignAudience) {
-  const base = sql`u.marketing_consent and u.is_active and not exists (select 1 from marketing_suppressions s where s.email = lower(u.email))`;
+  // 7.6: a storefront's customers agreed to the agency's site, not to YatraHyve's marketing.
+  const base = sql`u.storefront_id is null and u.marketing_consent and u.is_active and not exists (select 1 from marketing_suppressions s where s.email = lower(u.email))`;
   if (audience === 'BOOKED') return sql`${base} and exists (select 1 from bookings b where b.user_id = u.id and b.status = 'TICKETED')`;
   if (audience === 'NOT_BOOKED') return sql`${base} and not exists (select 1 from bookings b where b.user_id = u.id)`;
   return base;

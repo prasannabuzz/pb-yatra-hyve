@@ -88,7 +88,8 @@ const customersCte = sql`
              where st.status in ('OPEN', 'PENDING_CUSTOMER')
                and (lower(st.contact_email) = coalesce(b.email, lower(u.email)) or (u.id is not null and st.user_id = u.id)))::int as open_support
       from b
-      full outer join users u on lower(u.email) = b.email
+      -- 7.6: storefront customers are the agencies' (their bookings are on the B2B2C channel), not YatraHyve's.
+      full outer join (select * from users where storefront_id is null) u on lower(u.email) = b.email
       left join spent on spent.email = coalesce(b.email, lower(u.email))
   )`;
 
@@ -279,7 +280,7 @@ export async function getCustomer(email: string) {
  */
 export async function setCustomerActive(email: string, active: boolean, reason: string, staffId: string) {
   return db().transaction(async (tx) => {
-    const [u] = await tx.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${email}`).for('update');
+    const [u] = await tx.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${email} and ${schema.users.storefrontId} is null`).for('update');
     if (!u) throw new AppError('NOT_FOUND', 'This customer has no account to deactivate: they have only booked as a guest');
     if (u.isActive === active) throw new AppError('CONFLICT', active ? 'This account is already active' : 'This account is already deactivated');
     await tx

@@ -27,7 +27,7 @@ import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
 import type { IIntlFlightSupplier, SupplierConditions, SupplierOffer, SupplierOrderResult } from '../../integrations/flights-intl/types';
 import { applyAgencyMarkup, markupSetFor } from '../b2b/agency-markup.service';
-import { findByIdempotencyKey, insertBookingHeader, queueRefund, type BookingOwner } from '../bookings/orchestrator';
+import { findByIdempotencyKey, insertBookingHeader, queueRefund, saleOf, saleOfBooking, type BookingOwner, type Sale } from '../bookings/orchestrator';
 import { getBookingById, getBookingByRef, loadBookingParts, type BookingRow } from '../bookings/booking-view';
 import { TITLES, ageOn, contactSchema } from '../bookings/passenger-validation';
 import { assertPassportValid, passengerDocumentColumns, passengerDocumentNumber, travelDocumentSchema } from '../bookings/travel-documents';
@@ -56,8 +56,8 @@ export const isIntlSupplier = (ctx: AppContext, code: string) => ctx.intlFlights
 export const isIntlBooking = (ctx: AppContext, b: Pick<BookingRow, 'productType' | 'provider'>) => b.productType === 'FLIGHT' && isIntlSupplier(ctx, b.provider);
 const isTest = (s: IIntlFlightSupplier | undefined) => s?.mode() === 'mock';
 
-export type Owner = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
-const ownerOf = (o: BookingOwner): Owner => (o.channel === 'B2B' ? { channel: 'B2B', agencyId: o.agencyId } : { channel: 'B2C', agencyId: null });
+export type Owner = Sale;
+const ownerOf = (o: BookingOwner): Owner => saleOf(o);
 
 // ---------------------------------------------------------------- places
 
@@ -129,7 +129,7 @@ export interface StoredIntlOffer {
   fx: FxSnapshot | null;
 }
 
-type SearchChannel = { channel: 'B2C'; agencyId: null } | { channel: 'B2B'; agencyId: string };
+type SearchChannel = Sale;
 
 async function rulesBasis(owner: Owner, supplierCode: string): Promise<PricingBasis> {
   return {
@@ -676,7 +676,7 @@ export async function reserveIntlBooking(ctx: AppContext, bookingId: string, act
 
 /** The fare moved: reprice at the booking's rate and rules, back to PASSENGER_DETAILS_SUBMITTED, FARE_CHANGED. */
 async function fareChanged(ctx: AppContext, b: BookingRow, o: typeof O.$inferSelect, fresh: SupplierOffer, q: IntlSearchRequest): Promise<never> {
-  const basis = (await currentQuoteBasis(b.id)) ?? (await rulesBasis(b.channel === 'B2B' && b.agencyId ? { channel: 'B2B', agencyId: b.agencyId } : { channel: 'B2C', agencyId: null }, b.provider));
+  const basis = (await currentQuoteBasis(b.id)) ?? (await rulesBasis(await saleOfBooking(b), b.provider));
   const repriced = priceOffer(fresh, q, basis, b.fxRate, b.provider);
   let total = 0;
   await db().transaction(async (tx) => {

@@ -12,6 +12,7 @@ export function renderTourVoucher(b: BookingSummary): Promise<Buffer> {
   if (!t) throw new Error('Not a tour booking');
   const party = `${t.adults} adult${t.adults === 1 ? '' : 's'}${t.children ? `, ${t.children} child${t.children === 1 ? '' : 'ren'}` : ''}`;
   return renderVoucherPdf({
+    storefront: b.storefront ?? null,
     productType: 'TOUR',
     reference: b.reference,
     supplierReference: b.pnr,

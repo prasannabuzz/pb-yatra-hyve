@@ -42,6 +42,11 @@ export interface AgencyMarkupSet {
   rules: { origin: string | null; destination: string | null; calc: PricingCalc; value: number; updatedAt: string; level?: number }[];
   minAmount: number;
   maxAmount: number;
+  /**
+   * 7.6: a storefront sale. The markup is part of what the customer pays YatraHyve (added into the price), and is
+   * credited to the agency's wallet when the booking is issued.
+   */
+  fold?: boolean;
 }
 
 export const MAX_AGENCY_MARKUP_RULES = 200;
@@ -120,7 +125,8 @@ export async function setMarkupLimit(
 
 /** The markup set for a sale: B2B only. Loaded with the pricing rules and kept with the priced search. */
 export async function markupSetFor(owner: { channel: Channel; agencyId: string | null }, productType: AgencyMarkupProduct, d: Db | Tx = db()): Promise<AgencyMarkupSet | undefined> {
-  if (owner.channel !== 'B2B' || !owner.agencyId) return undefined;
+  // B2B: the agency's own sale. B2C with an agency: a sale on its storefront (7.6), where the same markup applies.
+  if ((owner.channel !== 'B2B' && owner.channel !== 'B2C') || !owner.agencyId) return undefined;
   const chain = await agencyChain(owner.agencyId, d); // top first, this agency last
   const levelOf = new Map(chain.map((a, i) => [a.id, chain.length - 1 - i]));
   const above = chain.slice(0, -1).map((a) => a.id);
@@ -144,6 +150,7 @@ export async function markupSetFor(owner: { channel: Channel; agencyId: string |
     rules: rows.map((r) => ({ origin: r.origin, destination: r.destination, calc: r.calc as PricingCalc, value: r.value, updatedAt: r.updatedAt.toISOString(), level: levelOf.get(r.agencyId) ?? 0 })),
     minAmount: limit.minAmount,
     maxAmount: limit.maxAmount,
+    ...(owner.channel === 'B2C' ? { fold: true } : {}),
   };
 }
 
@@ -176,9 +183,20 @@ export function applyAgencyMarkup<T extends PricedResult>(priced: T, set: Agency
   const breakdown = priced.breakdown.map((b) => {
     const per = markupPerUnit(set, rule, b.totalPerPax);
     totalP += toP(per) * b.count;
-    return { ...b, agencyMarkup: per };
+    // A storefront sale (7.6): the customer pays it to YatraHyve with the price, shown with the service charges.
+    return set.fold ? { ...b, serviceFee: fromP(toP(b.serviceFee) + toP(per)), totalPerPax: fromP(toP(b.totalPerPax) + toP(per)), agencyMarkup: per } : { ...b, agencyMarkup: per };
   });
-  return { ...priced, breakdown, agencyMarkup: fromP(totalP) };
+  if (!set.fold) return { ...priced, breakdown, agencyMarkup: fromP(totalP) };
+  // Unit prices (bus seats, eSIMs) shown to the customer include it too.
+  const perSeat = (priced as { perSeat?: number[] }).perSeat;
+  return {
+    ...priced,
+    ...(perSeat ? { perSeat: perSeat.map((p) => fromP(toP(p) + toP(markupPerUnit(set, rule, p)))) } : {}),
+    breakdown,
+    agencyMarkup: fromP(totalP),
+    // In the service charges so the quote still balances; not YatraHyve's revenue (platformRevenue is unchanged).
+    totals: { ...priced.totals, serviceFee: fromP(toP(priced.totals.serviceFee) + totalP), sellingPrice: fromP(toP(priced.totals.sellingPrice) + totalP) },
+  };
 }
 
 // ---------------------------------------------------------------- the agency's rules

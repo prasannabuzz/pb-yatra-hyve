@@ -6,7 +6,7 @@ import { AppError, isAppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { recordCreated, transition, type Actor } from '../../core/state-machine';
 
-import { currentLocale, requestApiClient } from '../../core/locale';
+import { currentLocale, currentStorefront, requestApiClient } from '../../core/locale';
 import { supplierMode } from '../suppliers/supplier-manager';
 import { bookingMarket, marketOrDefault } from '../markets/markets.service';
 
@@ -33,10 +33,37 @@ export type BookingOwner =
   /** `agencyCustomerId`: the agency's saved customer the booking is for (5.3), already checked to be the agency's. */
   | { channel: 'B2B'; agencyId: string; agencyUserId: string; agencyCustomerId?: string | null };
 
-export function ownerColumns(owner: BookingOwner): Pick<BookingHeader, 'channel' | 'userId' | 'agencyId' | 'agencyUserId' | 'agencyCustomerId'> {
-  return owner.channel === 'B2B'
-    ? { channel: 'B2B', userId: null, agencyId: owner.agencyId, agencyUserId: owner.agencyUserId, agencyCustomerId: owner.agencyCustomerId ?? null }
-    : { channel: 'B2C', userId: owner.userId ?? null, agencyId: null, agencyUserId: null, agencyCustomerId: null };
+/** Who prices a sale. */
+export type Sale = { channel: 'B2C'; agencyId: string | null } | { channel: 'B2B'; agencyId: string };
+
+/**
+ * The sale an owner makes. 7.6: a consumer on an agency's storefront (the request's storefront) buys at that agency's
+ * prices: a consumer sale (B2C) with the agency set.
+ */
+export function saleOf(o: BookingOwner): Sale {
+  return o.channel === 'B2B' ? { channel: 'B2B', agencyId: o.agencyId } : consumerSale();
+}
+/** The sale a booking was made as (for pricing it again): a storefront booking is its storefront agency's consumer sale. */
+export async function saleOfBooking(b: { channel: string; agencyId: string | null; storefrontId: string | null }, d: Tx | ReturnType<typeof db> = db()): Promise<Sale> {
+  if (b.channel === 'B2B' && b.agencyId) return { channel: 'B2B', agencyId: b.agencyId };
+  if (b.channel === 'B2B2C' && b.storefrontId) {
+    const [sf] = await d.select({ agencyId: schema.agencyStorefronts.agencyId }).from(schema.agencyStorefronts).where(eq(schema.agencyStorefronts.id, b.storefrontId));
+    return { channel: 'B2C', agencyId: sf?.agencyId ?? null };
+  }
+  return { channel: 'B2C', agencyId: null };
+}
+
+/** The agency whose distribution allotments (7.4) a sale may use: only an agency selling itself, never a storefront. */
+export const allotmentHolder = (s: Sale): string | null => (s.channel === 'B2B' ? s.agencyId : null);
+
+/** A consumer-site sale: YatraHyve's own (no agency), or the storefront's agency on a storefront. */
+export const consumerSale = (): Sale => ({ channel: 'B2C', agencyId: currentStorefront()?.agencyId ?? null });
+
+export function ownerColumns(owner: BookingOwner): Pick<BookingHeader, 'channel' | 'userId' | 'agencyId' | 'agencyUserId' | 'agencyCustomerId' | 'storefrontId'> {
+  if (owner.channel === 'B2B') return { channel: 'B2B', userId: null, agencyId: owner.agencyId, agencyUserId: owner.agencyUserId, agencyCustomerId: owner.agencyCustomerId ?? null, storefrontId: null };
+  // 7.6: booked on an agency's storefront: the B2B2C channel, the agency's through its storefront.
+  const sf = currentStorefront();
+  return { channel: sf ? 'B2B2C' : 'B2C', userId: owner.userId ?? null, agencyId: null, agencyUserId: null, agencyCustomerId: null, storefrontId: sf?.id ?? null };
 }
 
 /** An agency can book only while APPROVED, through one of its own active users. */

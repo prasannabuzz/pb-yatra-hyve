@@ -34,6 +34,8 @@ import { calculateNetFare, taxRegimeFor, type NetFare } from '../fares/fare-calc
 export interface RuleSnapshot extends PricingRuleDefinition {
   /** 7.5: set when an agency rule applies here because this agency is in that agency's branch. */
   branchOf?: string;
+  /** 7.6: an agency's B2B rule applied to a sale on its storefront (kept as a consumer rule). */
+  storefrontSale?: boolean;
   id: string;
   publishedAt: string | null;
 }
@@ -64,6 +66,12 @@ const toNpr = (paisa: number) => Math.round(paisa) / 100;
 
 const SCOPE_FIELDS = ['supplierCode', 'channel', 'agencyId', 'paxType', 'origin', 'destination'] as const;
 
+/**
+ * Whether the sale earns an agency commission: an agency's own sale (B2B), or a sale on its storefront (7.6), which
+ * is priced for the consumer (B2C) at the agency's B2B rules.
+ */
+export const earnsCommission = (ctx: Pick<PricingContext, 'channel' | 'agencyId'>) => ctx.channel === 'B2B' || (ctx.channel === 'B2C' && !!ctx.agencyId);
+
 export function ruleMatches(rule: RuleSnapshot, ctx: PricingContext, paxType: PaxType): boolean {
   if (rule.productType !== ctx.productType) return false;
   if (rule.supplierCode && rule.supplierCode !== ctx.supplierCode) return false;
@@ -72,7 +80,7 @@ export function ruleMatches(rule: RuleSnapshot, ctx: PricingContext, paxType: Pa
   if (rule.paxType && rule.paxType !== paxType) return false;
   if (rule.origin && rule.origin !== ctx.origin) return false;
   if (rule.destination && rule.destination !== ctx.destination) return false;
-  if (rule.kind === 'AGENCY_COMMISSION' && ctx.channel !== 'B2B') return false;
+  if (rule.kind === 'AGENCY_COMMISSION' && !earnsCommission(ctx)) return false;
   const t = ctx.at.getTime();
   if (rule.validFrom && t < new Date(rule.validFrom).getTime()) return false;
   if (rule.validTo && t >= new Date(rule.validTo).getTime()) return false;
@@ -202,7 +210,7 @@ function pricePaxGroups(groups: readonly PaxGroup[], rules: readonly RuleSnapsho
     const markup = ruleAmount(markupRule, netP);
     const fee = ruleAmount(feeRule, netP);
     const discount = Math.min(ruleAmount(discountRule, netP + markup + fee), markup + fee);
-    const agencyCommission = ctx.channel === 'B2B' ? Math.min(ruleAmount(agencyRule, netP), markup + fee - discount) : 0;
+    const agencyCommission = earnsCommission(ctx) ? Math.min(ruleAmount(agencyRule, netP), markup + fee - discount) : 0;
     const perPax = netP + markup + fee - discount;
 
     line('SUPPLIER_COST', netP, null, `${paxType === 'ADULT' ? 'Adult' : 'Child'} net fare (supplier)`);
@@ -254,7 +262,7 @@ export function priceBusSeats(
     const markup = ruleAmount(rules.markup, net);
     const fee = ruleAmount(rules.fee, net);
     const discount = Math.min(ruleAmount(rules.discount, net + markup + fee), markup + fee);
-    const agency = ctx.channel === 'B2B' ? Math.min(ruleAmount(rules.agency, net), markup + fee - discount) : 0;
+    const agency = earnsCommission(ctx) ? Math.min(ruleAmount(rules.agency, net), markup + fee - discount) : 0;
     return { gross, commission, net, markup, fee, discount, agency, total: net + markup + fee - discount };
   };
   const groups = new Map<number, number>();

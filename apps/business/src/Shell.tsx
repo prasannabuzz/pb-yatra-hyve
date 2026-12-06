@@ -2,7 +2,7 @@
 import { DisplayCurrencyChoice } from './display-currency';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
+import { Store, BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
 import type { Locale, Permission } from '@yatrahyve/shared';
 import { AGENCY_STATUS_LABELS } from '@yatrahyve/shared';
 import { Logo } from '@yatrahyve/ui';
@@ -23,6 +23,8 @@ interface NavItem {
   applyingOnly?: boolean;
   /** Shown only to an agency with a distribution agreement (7.4). */
   distributorOnly?: boolean;
+  /** Not shown to sub-agents (7.6: storefronts are for top-level agencies). */
+  topLevelOnly?: boolean;
 }
 
 // Each later milestone (bookings, customers, wallet, reports, team) adds its entry here with its permission.
@@ -41,13 +43,14 @@ export const NAV: NavItem[] = [
   { to: '/branch', label: tt('Your branch'), icon: GitBranch, approvedOnly: true, perms: ['b2b.subagent.manage'] },
   { to: '/staff', label: tt('Staff'), icon: UserCog, approvedOnly: true, perms: ['b2b.users.manage'] },
   { to: '/distribution', label: tt('Distribution'), icon: Share2, approvedOnly: true, distributorOnly: true, perms: ['b2b.booking.create'] },
+  { to: '/storefront', label: tt('Your storefront'), icon: Store, approvedOnly: true, topLevelOnly: true, perms: ['b2b.storefront.manage'] },
   { to: '/developers', label: tt('Developers'), icon: Code2, approvedOnly: true, perms: ['b2b.api.manage'] },
   { to: '/agency', label: tt('Agency profile'), icon: Building2, approvedOnly: true },
 ];
 
 export function useNav() {
   const { approved, can, user } = useBusiness();
-  return NAV.filter((n) => (!n.approvedOnly || approved) && (!n.applyingOnly || !approved) && (!n.distributorOnly || user.distributor) && (!n.perms || n.perms.some(can)));
+  return NAV.filter((n) => (!n.approvedOnly || approved) && (!n.applyingOnly || !approved) && (!n.distributorOnly || user.distributor) && (!n.topLevelOnly || !user.agency.parentAgencyId) && (!n.perms || n.perms.some(can)));
 }
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {

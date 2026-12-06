@@ -14,6 +14,7 @@ export function renderPolicySchedule(b: BookingSummary): Promise<Buffer> {
   const p = b.insurance;
   if (!p) throw new Error('Not an insurance booking');
   return renderVoucherPdf({
+    storefront: b.storefront ?? null,
     productType: 'INSURANCE',
     reference: b.reference,
     supplierReference: p.policyNumber,

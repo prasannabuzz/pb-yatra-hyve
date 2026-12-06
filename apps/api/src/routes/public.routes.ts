@@ -1,8 +1,8 @@
 import { marketOrDefault } from '../modules/markets/markets.service';
-import { requestedMarket } from '../core/locale';
+import { currentStorefront, requestedMarket } from '../core/locale';
 import { Router, type Request } from 'express';
 import { handleTopupCallback, topupByMerchantReference } from '../modules/b2b/agency-wallet.service';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
 import { setMarketingConsent, unsubscribeStatus, unsubscribeWithToken } from '../modules/marketing/consent.service';
@@ -19,6 +19,8 @@ import {
   verifyPassword,
 } from '../modules/auth/auth';
 import { requestPasswordReset, resetPassword, RESET_CODE_TTL_MIN, verifyResetCode } from '../modules/auth/password-reset';
+import { customerEmailIs } from '../modules/auth/auth';
+import { storefrontBrand, subdomainUrl } from '../modules/storefronts/storefront-brand';
 import { listAirports } from '../modules/airports/airports.service';
 import { createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { cancelAnyBooking, quoteCancellation } from '../modules/bookings/cancellation';
@@ -87,8 +89,10 @@ async function bookingPageUrl(req: Request, reference: string, payment: string):
   const b = ref.success ? await getBookingByRef(ref.data).catch(() => null) : null;
   const code = encodeURIComponent(b?.reference ?? reference.replace(/[^A-Za-z0-9]/g, '').slice(0, 12));
   if (b?.channel === 'B2B') return `${req.ctx.env.PUBLIC_BUSINESS_URL.replace(/\/$/, '')}/bookings/${code}?payment=${payment}`;
+  // 7.6: a storefront booking goes back to the storefront.
+  const site = b?.storefrontId ? ((await storefrontBrand(b.storefrontId))?.origin ?? req.ctx.env.PUBLIC_WEB_URL) : req.ctx.env.PUBLIC_WEB_URL;
   // 7.1: back to the booking page in the language it was made in.
-  return `${req.ctx.env.PUBLIC_WEB_URL.replace(/\/$/, '')}${pathInLocale(`/booking/${code}`, b && isLocale(b.locale) ? b.locale : 'en')}?payment=${payment}`;
+  return `${site.replace(/\/$/, '')}${pathInLocale(`/booking/${code}`, b && isLocale(b.locale) ? b.locale : 'en')}?payment=${payment}`;
 }
 
 async function liveMethodsInMarket(ctx: Parameters<typeof liveMethods>[0]) {
@@ -223,7 +227,14 @@ export function publicRoutes(): Router {
       const [b] = await db()
         .select()
         .from(schema.bookings)
-        .where(and(byRef ? eq(schema.bookings.reference, reference) : eq(schema.bookings.pnr, reference), eq(schema.bookings.contactEmail, email)))
+        .where(
+          and(
+            byRef ? eq(schema.bookings.reference, reference) : eq(schema.bookings.pnr, reference),
+            eq(schema.bookings.contactEmail, email),
+            // 7.6: only this site's bookings (a storefront's on that storefront).
+            currentStorefront() ? eq(schema.bookings.storefrontId, currentStorefront()!.id) : isNull(schema.bookings.storefrontId),
+          ),
+        )
         .orderBy(desc(schema.bookings.createdAt))
         .limit(1);
       if (!b) throw new AppError('NOT_FOUND', 'No booking matches that reference or PNR and email');
@@ -411,7 +422,8 @@ export function publicRoutes(): Router {
     const ref = esc(String(req.params.merchantRef));
     const amount = esc(String(req.query.amount ?? ''));
     // form-action also covers where the redirects after the POST end up: the site, or YatraHyve Business (5.2, 5.5).
-    const origins = [req.ctx.env.PUBLIC_WEB_URL, req.ctx.env.PUBLIC_BUSINESS_URL].map((u) => new URL(u).origin).join(' ');
+    // 7.6: and storefronts at their subdomains.
+    const origins = [...[req.ctx.env.PUBLIC_WEB_URL, req.ctx.env.PUBLIC_BUSINESS_URL].map((u) => new URL(u).origin), subdomainUrl('*')].join(' ');
     res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${origins}`);
     res.send(`<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>Test payment</title></head>
 <body style="font-family:system-ui;max-width:420px;margin:48px auto;padding:0 16px">
@@ -480,11 +492,12 @@ export function publicRoutes(): Router {
         }),
         req.body,
       );
-      const [exists] = await db().select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, body.email));
+      const [exists] = await db().select({ id: schema.users.id }).from(schema.users).where(customerEmailIs(body.email));
       if (exists) throw new AppError('CONFLICT', 'An account with this email already exists');
       const passwordHash = await hashPassword(body.password);
       const u = await db().transaction(async (tx) => {
-        const [row] = await tx.insert(schema.users).values({ email: body.email, passwordHash, fullName: body.fullName, phone: body.phone ?? null, language: req.locale }).returning();
+        // 7.6: on a storefront, the account is the storefront's.
+        const [row] = await tx.insert(schema.users).values({ email: body.email, passwordHash, fullName: body.fullName, phone: body.phone ?? null, language: req.locale, storefrontId: currentStorefront()?.id ?? null }).returning();
         await notify(tx, {
           event: 'REGISTRATION',
           to: { email: row.email, phone: row.phone },
@@ -493,7 +506,8 @@ export function publicRoutes(): Router {
           userId: row.id,
         });
         await sendVerificationCode(req.ctx, row, 'EMAIL', tx);
-        if (body.marketingConsent) await setMarketingConsent(tx, row.id, true, { source: 'REGISTRATION', req });
+        // 7.6: YatraHyve's marketing is offered on its own site only.
+        if (body.marketingConsent && !currentStorefront()) await setMarketingConsent(tx, row.id, true, { source: 'REGISTRATION', req });
         return row;
       });
       issueCustomerSession(res, req.ctx, u);
@@ -506,7 +520,7 @@ export function publicRoutes(): Router {
     authLimiter,
     asyncHandler(async (req, res) => {
       const body = parse(z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(128) }), req.body);
-      const [u] = await db().select().from(schema.users).where(eq(schema.users.email, body.email));
+      const [u] = await db().select().from(schema.users).where(customerEmailIs(body.email));
       if (!u || !(await verifyPassword(body.password, u.passwordHash))) {
         throw new AppError('UNAUTHORIZED', 'Incorrect email or password');
       }

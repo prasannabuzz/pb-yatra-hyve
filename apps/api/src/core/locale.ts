@@ -23,7 +23,13 @@ export interface RequestApiClient {
   sandbox: boolean;
 }
 
-const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean; market: string | null; apiClient: RequestApiClient | null }>();
+/** 7.6: the agency storefront a consumer-site request is for (resolved from the host). */
+export interface RequestStorefront {
+  id: string;
+  agencyId: string;
+}
+
+const store = new AsyncLocalStorage<{ locale: Locale; chosen: boolean; market: string | null; apiClient: RequestApiClient | null; storefront: RequestStorefront | null }>();
 
 export function requestLocale(req: Request, _res: Response, next: NextFunction) {
   const sent = req.get(LOCALE_HEADER)?.trim().toLowerCase();
@@ -31,7 +37,7 @@ export function requestLocale(req: Request, _res: Response, next: NextFunction) 
   req.locale = chosen ? sent : DEFAULT_LOCALE;
   // 7.2: the market the consumer site says the visitor is in (checked against the active markets where it matters).
   const market = req.get(MARKET_HEADER)?.trim().toUpperCase();
-  store.run({ locale: req.locale, chosen, market: market && /^[A-Z]{2}$/.test(market) ? market : null, apiClient: null }, next);
+  store.run({ locale: req.locale, chosen, market: market && /^[A-Z]{2}$/.test(market) ? market : null, apiClient: null, storefront: null }, next);
 }
 
 /** The language of the request being served (jobs and scripts get English). */
@@ -51,7 +57,18 @@ export function setRequestApiClient(c: RequestApiClient) {
   s.apiClient = c;
 }
 /** Run code as an API client outside a request (tests). */
-export const runAsApiClient = <T>(c: RequestApiClient, fn: () => T): T => store.run({ locale: 'en', chosen: false, market: null, apiClient: c }, fn);
+export const runAsApiClient = <T>(c: RequestApiClient, fn: () => T): T => store.run({ locale: 'en', chosen: false, market: null, apiClient: c, storefront: null }, fn);
+
+/** The storefront this consumer-site request is for (7.6), or null on YatraHyve's own site, the portal, Operations and jobs. */
+export const currentStorefront = (): RequestStorefront | null => store.getStore()?.storefront ?? null;
+/** Set by the host check, for the rest of the request. */
+export function setRequestStorefront(s: RequestStorefront | null) {
+  const st = store.getStore();
+  if (!st) throw new Error('No request context');
+  st.storefront = s;
+}
+/** Run code as if on a storefront, outside a request (tests and scripts). */
+export const runAsStorefront = <T>(s: RequestStorefront | null, fn: () => T): T => store.run({ locale: 'en', chosen: false, market: null, apiClient: null, storefront: s }, fn);
 
 /**
  * The languages the consumer site offers (`SITE_LANGUAGES`, e.g. `en,ne`): its hreflang links and sitemap list

@@ -11,6 +11,8 @@ import { useApp } from '../lib/app-context';
 import { isDemo } from '../lib/mode';
 import { useContact, useSite } from '../lib/cms';
 import { AnnouncementBar, CmsImg, CmsLink, PreviewModeBar } from './CmsBlocks';
+import { StorefrontFooter, StorefrontLogo } from './Storefront';
+import { storefront } from '../lib/storefront';
 
 import { currentLocale, languages, pathInLocale, tt, tx } from '../lib/i18n';
 export { Logo };
@@ -158,7 +160,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const { user, meta, logout } = useApp();
   const { site } = useSite();
   const contact = useContact();
-  const nav = site?.navigation ?? [];
+  // 7.6: on an agency's storefront, its own pages in the menu, its logo and its footer.
+  const sf = storefront();
+  const nav: NavItem[] = sf ? sf.pages.map((p) => ({ id: p.slug, label: p.title, kind: 'internal', href: `/p/${p.slug}`, enabled: true })) : (site?.navigation ?? []);
+  const brandLogo = (light = false) => (sf ? <StorefrontLogo sf={sf} light={light} /> : <Logo light={light} />);
   const footer = site?.footer ?? null;
   // 7.2: the visitor's market may have its own legal pages.
   const { legalHref } = useMarket();
@@ -171,7 +176,7 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-cloud">
       <PreviewModeBar />
-      <AnnouncementBar />
+      {!sf && <AnnouncementBar />}
       {demo ? (
         <div className="no-print flex items-center justify-center gap-2 bg-fuchsia-50 px-4 py-1.5 text-center text-xs font-medium text-fuchsia-800">
           {tx('{0} Design preview — flights, fares, PNRs and tickets are invented. Nothing is booked or charged.', <span className="hidden sm:inline"><DemoTag /></span>)}
@@ -186,8 +191,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <header className={cx('no-print sticky top-[var(--pv-offset,0px)] z-40 border-b transition-colors', home ? 'border-transparent bg-white/85 backdrop-blur-md' : 'border-line bg-white/95 backdrop-blur')}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
-          <Link to="/" aria-label={tt('YatraHyve home')} className="shrink-0">
-            <Logo />
+          <Link to="/" aria-label={sf ? tt('{0} home', sf.brand.displayName) : tt('YatraHyve home')} className="min-w-0 shrink">
+            {brandLogo()}
           </Link>
           <nav className="hidden items-center gap-0.5 lg:flex" aria-label={tt('Main')}>
             {nav.map((n) => (
@@ -222,7 +227,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <button className="absolute inset-0 animate-fade-in bg-ink/40" aria-label={tt('Close menu')} onClick={() => setOpen(false)} />
           <nav className="absolute inset-y-0 right-0 flex w-[min(340px,88vw)] animate-slide-up flex-col bg-white p-5 shadow-2xl" aria-label={tt('Mobile')}>
             <div className="mb-6 flex items-center justify-between">
-              <Logo />
+              {brandLogo()}
               <button onClick={() => setOpen(false)} className="rounded-xl p-2" aria-label={tt('Close menu')}>
                 <X className="h-6 w-6" />
               </button>
@@ -287,6 +292,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <main className="flex-1">{children}</main>
 
+      {sf ? (
+        <StorefrontFooter sf={sf} />
+      ) : (
       <footer className="no-print mt-20 bg-brand-950 text-brand-100">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.4fr_repeat(var(--cols),1fr)]" style={{ ['--cols' as string]: Math.max(1, (footer?.columns.length ?? 0) + 1) }}>
           <div>
@@ -357,6 +365,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+      )}
       <LiveChat />
     </div>
   );

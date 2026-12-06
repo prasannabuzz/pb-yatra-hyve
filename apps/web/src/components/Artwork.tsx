@@ -72,22 +72,22 @@ export function HeroBackdrop() {
     <svg viewBox="0 0 1440 560" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full" aria-hidden>
       <defs>
         <linearGradient id="hero-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#052E2D" />
-          <stop offset="0.55" stopColor="#0B5D5B" />
-          <stop offset="1" stopColor="#3AA29A" />
+          <stop offset="0" style={{ stopColor: 'var(--color-brand-900)' }} />
+          <stop offset="0.55" style={{ stopColor: 'var(--color-brand-700)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--color-brand-400)' }} />
         </linearGradient>
         <radialGradient id="hero-sun" cx="0.78" cy="0.35" r="0.35">
-          <stop offset="0" stopColor="#F7C65E" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#F7C65E" stopOpacity="0" />
+          <stop offset="0" style={{ stopColor: 'var(--color-marigold-300)' }} stopOpacity="0.55" />
+          <stop offset="1" style={{ stopColor: 'var(--color-marigold-300)' }} stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect width="1440" height="560" fill="url(#hero-sky)" />
       <rect width="1440" height="560" fill="url(#hero-sun)" />
-      <circle cx="1120" cy="190" r="46" fill="#FAD98F" opacity="0.9" />
-      <path d="M0 420 L120 330 L210 380 L330 250 L430 340 L540 270 L640 360 L760 230 L880 330 L980 260 L1100 350 L1220 280 L1330 340 L1440 300 L1440 560 L0 560Z" fill="#A2D6D1" opacity="0.22" />
+      <circle cx="1120" cy="190" r="46" style={{ fill: 'var(--color-marigold-200)' }} opacity="0.9" />
+      <path d="M0 420 L120 330 L210 380 L330 250 L430 340 L540 270 L640 360 L760 230 L880 330 L980 260 L1100 350 L1220 280 L1330 340 L1440 300 L1440 560 L0 560Z" style={{ fill: 'var(--color-brand-200)' }} opacity="0.22" />
       <path d="M330 250 L360 285 L340 280 L322 292Z M760 230 L792 270 L770 262 L748 276Z M1220 280 L1246 312 L1226 306 L1208 318Z" fill="#fff" opacity="0.55" />
-      <path d="M0 470 L160 400 L300 450 L470 380 L620 445 L800 385 L980 450 L1150 395 L1300 440 L1440 410 L1440 560 L0 560Z" fill="#084645" opacity="0.75" />
-      <path d="M0 520 L200 480 L420 515 L640 475 L880 520 L1100 480 L1300 515 L1440 495 L1440 560 L0 560Z" fill="#031D1C" opacity="0.8" />
+      <path d="M0 470 L160 400 L300 450 L470 380 L620 445 L800 385 L980 450 L1150 395 L1300 440 L1440 410 L1440 560 L0 560Z" style={{ fill: 'var(--color-brand-800)' }} opacity="0.75" />
+      <path d="M0 520 L200 480 L420 515 L640 475 L880 520 L1100 480 L1300 515 L1440 495 L1440 560 L0 560Z" style={{ fill: 'var(--color-brand-950)' }} opacity="0.8" />
       <g fill="none" stroke="#fff" strokeWidth="1.5" opacity="0.35" strokeDasharray="2 8">
         <path d="M120 200 Q520 60 980 160" />
       </g>

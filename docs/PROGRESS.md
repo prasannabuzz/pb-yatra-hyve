@@ -57,8 +57,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 7.3 — Public booking API | ✅ Done |
 | 7.4 — Supplier distribution | ✅ Done |
 | 7.5 — Advanced agency hierarchies | ✅ Done |
-| 7.6 — White-label portals | ⏭ Next |
-| 7.7 — Corporate travel management | Planned |
+| 7.6 — White-label portals | ✅ Done |
+| 7.7 — Corporate travel management | ⏭ Next |
 | 7.8 — Advanced analytics | Planned |
 | 7.9 — Step 7 acceptance | Planned |
 
@@ -4957,3 +4957,127 @@ Details: [agency-hierarchies.md](agency-hierarchies.md). A *branch* is an agency
 **External dependencies:** none.
 
 **Next:** 7.6 — White-label portals.
+
+## 7.6 — White-label portals
+
+Details: [storefronts.md](storefronts.md). Decision: **YatraHyve collects** the payment; the agency's markup and
+commission go to its wallet.
+
+**Completed**
+- **Storefronts** (Business portal → Your storefront, `b2b.storefront.manage`): one per approved top-level agency.
+  - Address: a subdomain under `STOREFRONT_BASE_DOMAIN`, with reserved names refused, and optionally the agency's
+    own domain, proved by a DNS TXT record at `_yatrahyve.<domain>`.
+  - Name, tagline, main and accent colours, logo (PNG, JPEG or WebP up to 300 KB, checked by its first bytes),
+    contact details and the products sold.
+  - Pages: About us, Contact, Terms, Privacy and Questions, in plain text, shown or hidden.
+  - Sent for review; Operations approves, asks for changes or takes it down with a note the agency sees. Edits
+    while live go live at once.
+  - The agency's sales and earnings, with whether each was credited.
+- **Which site a request is for:** the API reads the host. A live storefront's subdomain or verified domain makes
+  the request that storefront's; an address of a storefront that isn't live gets `STOREFRONT_UNAVAILABLE`. Cached for
+  30 seconds per process. A domain check endpoint lets the TLS proxy issue certificates on demand only for live
+  storefronts.
+- **Consumer site in storefront mode:** read at start. The agency's colours replace the site's colour scales,
+  including the home page artwork, and its logo and name replace YatraHyve's in the header, footer, titles and
+  favicon. The home page shows only its search (the products it sells) and the trust strip. Its pages are at
+  `/p/<slug>`; the footer has its contact details, legal name, licence and PAN/VAT, and *Booking platform:
+  YatraHyve*. There is no promo-code box. A storefront that isn't live shows *This site is not available*.
+- **B2B2C bookings:** channel `B2B2C`, with `storefront_id` set and no `agency_id`.
+  - Price: the agency's B2B pricing (rules, branch rules and commission) plus its own markup, folded into the
+    price as a service charge. Distribution net rates and allotments stay with B2B sales.
+  - Products: those the storefront sells that are also switched on for agencies. YatraHyve's coupons are refused.
+  - Payment: the consumer gateways, methods and market rules; the gateway returns the customer to the storefront.
+  - Ledger: when issued, the wallet gets the markup plus commission as *Storefront earnings* and YatraHyve's
+    revenue is that much lower; the first approved refund takes it all back. No parent share. The ledger check
+    repairs a missing reversal.
+- **Customers per site:** accounts unique per site (the same email on YatraHyve and on each storefront), with
+  sign-in, registration and password reset scoped to the site. Sessions are bound to their site, and bookings are
+  reachable (session, guest access, lookup) only on theirs. No YatraHyve marketing consent from a storefront.
+  Storefront customers are left out of Operations' customer list and campaign audiences.
+- **Branding:** messages about a storefront booking or customer are queued with the storefront and rendered with
+  the agency's name, colour, links and contact footer, plus the platform line; SMS add *(via YatraHyve)*. E-tickets
+  and vouchers (flight, bus, eSIM, international, hotel, tour, rental, insurance) carry the agency's name and
+  contact details with *Booked on YatraHyve, the booking platform … uses*. The booking page names the agency.
+- **Operations → Storefronts:** list by status, detail with a header preview, colours, address and domain state,
+  contact, products, pages, history and sales, the four decisions, and a sales CSV.
+- **Translations:** 13 consumer-site, 56 Business portal and 17 API messages, with Nepali drafts.
+
+**Database changes** — migration `0042_storefronts`:
+- new tables `agency_storefronts` (unique agency, subdomain and custom domain), `storefront_logos`,
+  `storefront_pages` (unique per slug) and `storefront_status_history`;
+- `users.storefront_id`; the unique email is replaced by `users_email_storefront_uq` on (site, email);
+- `bookings.storefront_id` (indexed); `bookings_channel_chk` allows `B2B2C` only with a storefront and no agency;
+- `notification_outbox.storefront_id`.
+- Existing customers, bookings and messages belong to YatraHyve's own site, as before.
+
+**API changes**
+- `/api`:
+  - `GET /storefront`, `GET /storefront/pages/:slug`, `GET /storefront/logo/:id`;
+  - `GET /storefronts/domain-check?domain=`.
+  - Every consumer route is scoped to the storefront the host serves.
+  - Booking views add `storefront {name, color, email, phone, website}` and `channel` can be `B2B2C`.
+- `/api/b2b`:
+  - `GET`/`PUT /storefront`, `POST /storefront/submit`;
+  - `PUT`/`DELETE /storefront/logo`, `PUT`/`DELETE /storefront/pages/:slug`;
+  - `POST /storefront/domain/verify`, `GET /storefront/sales`.
+- `/api/admin`: `GET /storefronts`, `GET /storefronts/:id`, `POST /storefronts/:id/review`,
+  `GET /storefronts/:id/sales` (JSON or `format=csv`).
+- New permissions: staff `storefront.manage` (Operations and Agency managers) and agency `b2b.storefront.manage`
+  (Agency Admin; not for sub-agents). New audit actions: `b2b.storefront.create/update/submit/logo/page/domain`,
+  `storefront.approve/reject/suspend/reinstate`, `storefront.sales.export`.
+- New setting: `STOREFRONT_BASE_DOMAIN` (default `localhost`).
+
+**Tests** — full suite **729 tests in 72 files**, all passing (14 new).
+- `test/integration/storefronts.test.ts` (14):
+  - setup: reserved and malformed addresses, colours, address taken by another agency, sub-agent refused, logo
+    checked by its bytes and served, pages;
+  - not open before approval (`STOREFRONT_UNAVAILABLE`, YatraHyve's site unaffected, domain check 404);
+  - review: send, ask for changes with a note, send again, approve, history and audit, 403 for staff without
+    `storefront.manage`;
+  - brand, products, pages and `meta` on the storefront's host, a bus search refused (not sold);
+  - price = B2B price + 500 markup; YatraHyve's site keeps its price, and a storefront offer booked there is priced
+    as YatraHyve's own sale;
+  - coupons refused;
+  - a B2B2C booking paid by the dev gateway, returned to the storefront, issued, the wallet credited 650 (markup
+    500 + commission 150), the sales row and CSV;
+  - branded outbox and email;
+  - the booking not reachable on YatraHyve's site;
+  - the refund taking the 650 back;
+  - accounts per site (same email twice, passwords and sessions per site, no marketing consent, not in the
+    Operations list);
+  - own domain: TXT record refused then accepted, served and certificate check;
+  - taking down and reopening;
+  - permissions.
+- Still passing: pricing, agency pricing, ledger, customer accounts, distribution, hierarchies, public API and
+  `route-coverage.test.ts`.
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database:
+  - Operations: the Storefronts list, the detail with the header preview, approving (Live, history);
+  - Business portal: Your storefront (status, form with preview, pages, sales), saving a new tagline;
+  - consumer site at `everest.localhost`: the agency's colours, name, tagline, only Flights and Buses, trust strip,
+    footer with contact, pages, legal name and platform line; the About page; an unknown subdomain showing *This
+    site is not available*;
+  - the same search priced 7,580 on the storefront (B2B price) and 7,280 on YatraHyve's site.
+- Found and fixed while testing:
+  - a storefront quote didn't balance (the folded markup was missing from the service charges total);
+  - a flaky check in `public-api.test.ts` (7.3): it took the API key's secret as the text after the last `_`, but
+    the secret can contain `_`; it now strips the known prefix.
+
+**Outstanding / notes**
+- No preview before approval, and no re-review of edits made while live (Operations can take a storefront down).
+- Pages are plain text. The server-rendered SEO head (nginx SSI from the CMS) is still YatraHyve's; the browser
+  sets the agency's title after loading.
+- Emails are sent from YatraHyve's address. Support requests go to YatraHyve's Operations team.
+- Insurance has no agency markup, so storefront insurance sales earn commission only. No parent share on storefront
+  earnings. The tax invoice stays YatraHyve's.
+- Taking a storefront down applies at once on the API process that made the decision and within 30 seconds on
+  others.
+- The new Nepali texts are drafts for the same review as 7.1.
+
+**External dependencies:** for production, wildcard DNS and a wildcard certificate for the storefront base domain,
+and a TLS proxy that issues certificates on demand for agencies' own domains (see
+[deployment.md](deployment.md#white-label-storefronts-76)).
+
+**Next:** 7.7 — Corporate travel management.

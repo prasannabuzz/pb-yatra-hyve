@@ -1,3 +1,4 @@
+import { consumerSale } from '../modules/bookings/orchestrator';
 import { Router } from 'express';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
@@ -21,7 +22,6 @@ import {
   updateRentalPartner,
 } from '../modules/rentals/rental-admin.service';
 
-const B2C = { channel: 'B2C' as const, agencyId: null };
 
 /**
  * Vehicle rentals with a driver on the consumer site (6.7): places, search, an offer (for a reloaded checkout), the
@@ -47,7 +47,7 @@ export function rentalRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await searchRentals(req.ctx, parse(rentalSearchSchema, req.body), B2C));
+      res.json(await searchRentals(req.ctx, parse(rentalSearchSchema, req.body), consumerSale()));
     }),
   );
 
@@ -56,7 +56,7 @@ export function rentalRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await rentalOffer(String(req.params.id), B2C));
+      res.json(await rentalOffer(String(req.params.id), consumerSale()));
     }),
   );
 
@@ -65,7 +65,7 @@ export function rentalRoutes(): Router {
     searchLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await checkRentalOffer(req.ctx, String(req.params.id), B2C));
+      res.json(await checkRentalOffer(req.ctx, String(req.params.id), consumerSale()));
     }),
   );
 

@@ -24,10 +24,14 @@ const money = (name: string) => numeric(name, { precision: 12, scale: 2, mode: '
 
 // ---------------------------------------------------------------- identity
 
-/** Customer accounts (optional — guests can book too). */
+/**
+ * Customer accounts (optional — guests can book too). 7.6: an agency storefront keeps its own customers
+ * (`storefront_id`); the same email can have an account on YatraHyve and on each storefront.
+ */
 export const users = pgTable('users', {
   id: id(),
-  email: varchar('email', { length: 254 }).notNull().unique(),
+  email: varchar('email', { length: 254 }).notNull(),
+  storefrontId: uuid('storefront_id').references((): AnyPgColumn => agencyStorefronts.id),
   passwordHash: text('password_hash').notNull(),
   fullName: varchar('full_name', { length: 120 }).notNull(),
   phone: varchar('phone', { length: 20 }),
@@ -45,7 +49,10 @@ export const users = pgTable('users', {
   language: varchar('language', { length: 8 }).notNull().default('en'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [
+  uniqueIndex('users_email_storefront_uq').on(sql`coalesce(${t.storefrontId}, '00000000-0000-0000-0000-000000000000'::uuid)`, t.email),
+  index('users_storefront_idx').on(t.storefrontId),
+]);
 
 /**
  * One-time codes that prove a customer controls an email address or phone number (2.1). Only a hash of the
@@ -657,8 +664,10 @@ export const bookings = pgTable(
     idempotencyKey: varchar('idempotency_key', { length: 80 }).notNull().unique(),
     /** FLIGHT | BUS | ESIM | HOTEL | TOUR | INSURANCE | RENTAL — selects the status machine (packages/shared PRODUCT_LIFECYCLES). */
     productType: varchar('product_type', { length: 16 }).notNull().default('FLIGHT'),
-    /** B2C (consumer site) or B2B (agency portal / API). */
+    /** B2C (consumer site), B2B (agency portal / API) or B2B2C (an agency's storefront, 7.6). */
     channel: varchar('channel', { length: 8 }).notNull().default('B2C'),
+    /** 7.6: the agency storefront it was booked on (B2B2C). The agency is the storefront's. */
+    storefrontId: uuid('storefront_id').references((): AnyPgColumn => agencyStorefronts.id),
     /** Customer account, when the traveller booked signed in (B2C). */
     userId: uuid('user_id').references(() => users.id),
     agencyId: uuid('agency_id').references(() => agencies.id),
@@ -730,6 +739,7 @@ export const bookings = pgTable(
     // An agency's bookings by the staff member who made them (5.2).
     index('bookings_agency_user_idx').on(t.agencyUserId, t.createdAt),
     index('bookings_agency_customer_idx').on(t.agencyCustomerId, t.createdAt),
+    index('bookings_storefront_idx').on(t.storefrontId, t.createdAt),
     check('bookings_product_type_chk', sql`${t.productType} in ('FLIGHT','BUS','ESIM','HOTEL','TOUR','INSURANCE','RENTAL')`),
     check(
       'bookings_fx_chk',
@@ -737,7 +747,7 @@ export const bookings = pgTable(
     ),
     check(
       'bookings_channel_chk',
-      sql`(${t.channel} = 'B2C' and ${t.agencyId} is null and ${t.agencyUserId} is null) or (${t.channel} = 'B2B' and ${t.agencyId} is not null)`,
+      sql`(${t.channel} = 'B2C' and ${t.agencyId} is null and ${t.agencyUserId} is null and ${t.storefrontId} is null) or (${t.channel} = 'B2B' and ${t.agencyId} is not null and ${t.storefrontId} is null) or (${t.channel} = 'B2B2C' and ${t.agencyId} is null and ${t.agencyUserId} is null and ${t.storefrontId} is not null)`,
     ),
     check(
       'bookings_flight_fields_chk',
@@ -2600,6 +2610,8 @@ export const notificationOutbox = pgTable(
     bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
     agencyId: uuid('agency_id').references(() => agencies.id),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** 7.6: sent for an agency storefront: the message carries its brand and links to its site. */
+    storefrontId: uuid('storefront_id').references((): AnyPgColumn => agencyStorefronts.id),
     status: varchar('status', { length: 12 }).notNull().default('PENDING'),
     attempts: integer('attempts').notNull().default(0),
     lastError: text('last_error'),
@@ -3386,4 +3398,99 @@ export const distributionRentalAllotments = pgTable(
     index('distribution_rental_allotments_fleet_idx').on(t.fleetId, t.startDate),
     check('distribution_rental_allotments_chk', sql`${t.vehicles} between 1 and 200 and ${t.releaseDays} between 0 and 120 and ${t.endDate} >= ${t.startDate}`),
   ],
+);
+
+// ---------------------------------------------------------------- white-label storefronts (7.6)
+
+/**
+ * An agency's storefront: its own consumer site on the YatraHyve consumer app, at `<subdomain>.<base domain>` or
+ * its own domain once the DNS record proves the agency controls it. Live only while ACTIVE (Operations approves
+ * it) and the agency is approved.
+ */
+export const agencyStorefronts = pgTable(
+  'agency_storefronts',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .unique()
+      .references(() => agencies.id),
+    status: varchar('status', { length: 12 }).notNull().default('DRAFT'),
+    subdomain: varchar('subdomain', { length: 40 }).notNull(),
+    customDomain: varchar('custom_domain', { length: 253 }),
+    /** The value the agency puts in a TXT record at `_yatrahyve.<domain>`. */
+    domainToken: varchar('domain_token', { length: 40 }),
+    domainVerifiedAt: timestamp('domain_verified_at', { withTimezone: true }),
+    displayName: varchar('display_name', { length: 80 }).notNull(),
+    tagline: varchar('tagline', { length: 160 }),
+    primaryColor: varchar('primary_color', { length: 7 }).notNull(),
+    accentColor: varchar('accent_color', { length: 7 }).notNull(),
+    contactEmail: varchar('contact_email', { length: 254 }).notNull(),
+    contactPhone: varchar('contact_phone', { length: 20 }).notNull(),
+    address: text('address'),
+    /** Offering codes the storefront sells. */
+    products: jsonb('products').$type<string[]>().notNull().default([]),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    submittedBy: uuid('submitted_by').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedBy: uuid('reviewed_by').references(() => staffUsers.id),
+    reviewNote: text('review_note'),
+    version: integer('version').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('agency_storefronts_subdomain_uq').on(t.subdomain),
+    uniqueIndex('agency_storefronts_domain_uq').on(t.customDomain),
+    index('agency_storefronts_status_idx').on(t.status),
+    check('agency_storefronts_status_chk', sql`${t.status} in ('DRAFT','SUBMITTED','ACTIVE','REJECTED','SUSPENDED')`),
+    check('agency_storefronts_colour_chk', sql`${t.primaryColor} ~ '^#[0-9a-fA-F]{6}$' and ${t.accentColor} ~ '^#[0-9a-fA-F]{6}$'`),
+  ],
+);
+
+/** The storefront's logo (PNG, JPEG or WebP, base64), one per storefront. */
+export const storefrontLogos = pgTable('storefront_logos', {
+  storefrontId: uuid('storefront_id')
+    .primaryKey()
+    .references(() => agencyStorefronts.id, { onDelete: 'cascade' }),
+  contentType: varchar('content_type', { length: 20 }).notNull(),
+  data: text('data').notNull(),
+  updatedAt: updatedAt(),
+});
+
+/** The storefront's own pages (About, Contact, Terms, Privacy, Questions): plain text, shown as paragraphs. */
+export const storefrontPages = pgTable(
+  'storefront_pages',
+  {
+    id: id(),
+    storefrontId: uuid('storefront_id')
+      .notNull()
+      .references(() => agencyStorefronts.id, { onDelete: 'cascade' }),
+    slug: varchar('slug', { length: 20 }).notNull(),
+    title: varchar('title', { length: 120 }).notNull(),
+    body: text('body').notNull(),
+    published: boolean('published').notNull().default(false),
+    updatedByAgencyUser: uuid('updated_by_agency_user').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('storefront_pages_uq').on(t.storefrontId, t.slug)],
+);
+
+/** Every status change of a storefront, with who made it and why. */
+export const storefrontStatusHistory = pgTable(
+  'storefront_status_history',
+  {
+    id: id(),
+    storefrontId: uuid('storefront_id')
+      .notNull()
+      .references(() => agencyStorefronts.id, { onDelete: 'cascade' }),
+    fromStatus: varchar('from_status', { length: 12 }),
+    toStatus: varchar('to_status', { length: 12 }).notNull(),
+    staffId: uuid('staff_id').references(() => staffUsers.id),
+    agencyUserId: uuid('agency_user_id').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('storefront_status_history_idx').on(t.storefrontId, t.createdAt)],
 );

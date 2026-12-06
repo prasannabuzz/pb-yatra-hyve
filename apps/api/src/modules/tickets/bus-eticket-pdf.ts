@@ -1,3 +1,4 @@
+import { pdfBrand } from './pdf-brand';
 import PDFDocument from 'pdfkit';
 import type { BookingSummary } from '@yatrahyve/shared';
 
@@ -21,15 +22,17 @@ export function renderBusETicket(b: BookingSummary): Promise<Buffer> {
   const bus = b.bus;
   if (!bus) return Promise.reject(new Error('Not a bus booking'));
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `YatraHyve bus ticket ${b.reference}` } });
+    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `${b.storefront?.name ?? 'YatraHyve'} bus ticket ${b.reference}` } });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
     // Header
-    doc.rect(0, 0, doc.page.width, 92).fill(BRAND);
-    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text('YatraHyve', 48, 30);
+    const brand = pdfBrand(b, BRAND);
+    doc.rect(0, 0, doc.page.width, 92).fill(brand.color);
+    doc.fill('#FFFFFF').font('Helvetica-Bold').fontSize(24).text(brand.name, 48, 30, { width: 280, lineBreak: false });
+    if (brand.platform) doc.font('Helvetica').fontSize(8).text(brand.platform, 48, 76, { width: 280 });
     doc.font('Helvetica').fontSize(10).text('Bus e-ticket', 48, 60);
     doc.font('Helvetica-Bold').fontSize(10).text(`Booking ${b.reference}`, 340, 34, { width: 207, align: 'right' });
     doc.font('Helvetica-Bold').fontSize(16).text(`PNR ${b.pnr ?? '—'}`, 340, 50, { width: 207, align: 'right' });

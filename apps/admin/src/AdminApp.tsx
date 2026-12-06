@@ -29,6 +29,7 @@ import { ProductsPage } from './pages/Products';
 import { MarketsPage } from './pages/Markets';
 import { ApiClientsPage } from './pages/ApiClients';
 import { DistributionPage } from './pages/Distribution';
+import { StorefrontsPage } from './pages/Storefronts';
 import { AgencyGroupsPage } from './pages/AgencyHierarchy';
 import { EsimPage } from './pages/Esim';
 import { TourPackagePage, ToursPage } from './pages/Tours';
@@ -146,6 +147,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/agency-groups" element={<AgencyGroupsPage />} />
           <Route path="/api-clients" element={<ApiClientsPage />} />
           <Route path="/distribution" element={<DistributionPage />} />
+          <Route path="/storefronts" element={<StorefrontsPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/coupons" element={<CouponsPage />} />

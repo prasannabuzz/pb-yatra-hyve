@@ -71,6 +71,14 @@ All need a customer session.
 | `GET /api/me/payments` | `{payments, refunds}` across the customer's bookings |
 | `POST /api/bookings` `{…, saveTravellers?: boolean}` | Signed-in only; ignored for guests |
 
+## Accounts per storefront (7.6)
+
+Accounts are kept per site: YatraHyve's own site and each agency storefront. The same email can have one account on
+each, with its own password. Registration, sign-in and password reset look only at the current site's accounts. The
+session records its site and isn't accepted on another. Bookings are reachable only on the site they were made on.
+Storefront customers aren't in Operations' customer list or marketing audiences, and registering on a storefront
+doesn't record YatraHyve marketing consent. See [storefronts.md](storefronts.md#customers-and-bookings).
+
 ## Not built yet
 
 - Changing the account email: it needs verifying the new address first. Support handles it for now.

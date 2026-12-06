@@ -255,5 +255,22 @@
   "Template not found": "टेम्प्लेट भेटिएन",
   "The new parent must be an approved agency": "नयाँ मूल एजेन्सी स्वीकृत एजेन्सी हुनुपर्छ",
   "The parent agency is already at the deepest level its group allows": "मूल एजेन्सी पहिले नै यसको समूहले दिने सबैभन्दा तल्लो तहमा छ",
-  "You already have a template with this name": "यो नामको टेम्प्लेट तपाईंसँग पहिले नै छ"
+  "You already have a template with this name": "यो नामको टेम्प्लेट तपाईंसँग पहिले नै छ",
+  "This site is not available at the moment.": "यो साइट अहिले उपलब्ध छैन।",
+  "Storefront not found": "स्टोरफ्रन्ट भेटिएन",
+  "A sub-agent can’t have its own storefront": "उप-एजेन्टको आफ्नै स्टोरफ्रन्ट हुन सक्दैन",
+  "Only an approved agency can have a storefront": "स्वीकृत एजेन्सीको मात्र स्टोरफ्रन्ट हुन सक्छ",
+  "Use a domain of your own; your YatraHyve address is set by the subdomain": "आफ्नै डोमेन प्रयोग गर्नुहोस्; तपाईंको YatraHyve ठेगाना सबडोमेनबाट तय हुन्छ",
+  "Someone else changed the storefront; reload and try again": "अरू कसैले स्टोरफ्रन्ट परिवर्तन गर्नुभयो; फेरि लोड गरेर प्रयास गर्नुहोस्",
+  "That address is taken; choose another": "त्यो ठेगाना लिइसकिएको छ; अर्को छान्नुहोस्",
+  "That domain is already used by another storefront": "त्यो डोमेन अर्को स्टोरफ्रन्टले प्रयोग गरिसकेको छ",
+  "The storefront changed meanwhile; reload and try again": "यसबीच स्टोरफ्रन्ट परिवर्तन भयो; फेरि लोड गरेर प्रयास गर्नुहोस्",
+  "Set up the storefront first": "पहिले स्टोरफ्रन्ट मिलाउनुहोस्",
+  "Choose at least one product to sell": "बेच्नका लागि कम्तीमा एउटा उत्पादन छान्नुहोस्",
+  "That file is not a PNG, JPEG or WebP image": "त्यो फाइल PNG, JPEG वा WebP तस्बिर होइन",
+  "Add your own domain first": "पहिले आफ्नै डोमेन थप्नुहोस्",
+  "Give a reason the agency will see (at least 5 characters)": "एजेन्सीले देख्ने कारण लेख्नुहोस् (कम्तीमा ५ अक्षर)",
+  "Page not found": "पृष्ठ भेटिएन",
+  "No logo": "लोगो छैन",
+  "No storefront yet": "अहिलेसम्म स्टोरफ्रन्ट छैन"
 }
