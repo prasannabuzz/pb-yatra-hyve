@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { chosenLocale } from '../../core/locale';
-import { AGENCY_TRANSITIONS, DEFAULT_SUBAGENT_PERMISSIONS, type AgencyStatus } from '@yatrahyve/shared';
+import { AGENCY_TRANSITIONS, DEFAULT_SUBAGENT_PERMISSIONS, type AccountType, type AgencyStatus } from '@yatrahyve/shared';
 import { canHaveSubAgents } from '../b2b/sub-agents.service';
 import type { Db } from '../../db/client';
 import { db, schema } from '../../db/client';
@@ -29,6 +29,8 @@ export interface NewAgency {
   contactPhone?: string | null;
   parentAgencyId?: string | null;
   registeredVia?: 'SELF' | 'OPS' | 'PARENT';
+  /** 7.7: a travel agency (default) or a company account. */
+  accountType?: AccountType;
 }
 
 export async function nextAgencyCode(d: Db): Promise<string> {

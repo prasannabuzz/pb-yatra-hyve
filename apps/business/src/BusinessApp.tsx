@@ -23,11 +23,17 @@ import { StaffPage } from './pages/Staff';
 import { DevelopersPage } from './pages/Developers';
 import { DistributionPage } from './pages/Distribution';
 import { StorefrontPage } from './pages/Storefront';
+import { TripsPage } from './pages/company/Trips';
+import { EmployeesPage } from './pages/company/Employees';
+import { PoliciesPage } from './pages/company/Policies';
+import { CompanySetupPage } from './pages/company/Setup';
+import { CompanyInvoicesPage, CompanyReportsPage } from './pages/company/Reports';
 import { ErrorNote } from './ui';
 import { adoptLocale } from './i18n';
 
 function SignedIn() {
   const { approved, can, user } = useBusiness();
+  const company = user.agency.accountType === 'CORPORATE';
   return (
     <Shell>
       <Routes>
@@ -39,7 +45,7 @@ function SignedIn() {
         {approved && can('b2b.booking.view') && <Route path="/bookings/:reference" element={<BookingDetailPage />} />}
         {approved && can('b2b.customer.manage') && <Route path="/customers" element={<CustomersPage />} />}
         {approved && can('b2b.customer.manage') && <Route path="/customers/:id" element={<CustomerDetailPage />} />}
-        {approved && (can('b2b.booking.create') || can('b2b.markup.manage') || can('b2b.report.view')) && <Route path="/pricing" element={<PricingPage />} />}
+        {approved && !company && (can('b2b.booking.create') || can('b2b.markup.manage') || can('b2b.report.view')) && <Route path="/pricing" element={<PricingPage />} />}
         {approved && can('b2b.report.view') && <Route path="/commissions" element={<CommissionsPage />} />}
         {approved && can('b2b.report.view') && <Route path="/reports" element={<ReportsPage />} />}
         {approved && can('b2b.wallet.view') && <Route path="/wallet" element={<WalletPage />} />}
@@ -51,6 +57,13 @@ function SignedIn() {
         {approved && can('b2b.subagent.manage') && <Route path="/subagents/:id" element={<SubAgentDetailPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/branch" element={<BranchPage />} />}
         {approved && (can('b2b.wallet.view') || can('b2b.report.view')) && <Route path="/invoices" element={<InvoicesPage />} />}
+        {approved && company && can('b2b.trip.approve') && <Route path="/approvals" element={<TripsPage approvals />} />}
+        {approved && company && (can('b2b.booking.view') || can('b2b.trip.approve')) && <Route path="/trips" element={<TripsPage />} />}
+        {approved && company && (can('b2b.corporate.manage') || can('b2b.booking.create')) && <Route path="/company/employees" element={<EmployeesPage />} />}
+        {approved && company && (can('b2b.corporate.manage') || can('b2b.booking.create') || can('b2b.trip.approve')) && <Route path="/company/policies" element={<PoliciesPage />} />}
+        {approved && company && can('b2b.corporate.manage') && <Route path="/company/setup" element={<CompanySetupPage />} />}
+        {approved && company && can('b2b.report.view') && <Route path="/company/reports" element={<CompanyReportsPage />} />}
+        {approved && company && (can('b2b.wallet.view') || can('b2b.report.view')) && <Route path="/company/invoices" element={<CompanyInvoicesPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>

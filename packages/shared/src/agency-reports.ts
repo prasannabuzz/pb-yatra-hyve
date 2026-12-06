@@ -111,13 +111,16 @@ export const emptyAgencyMetrics = (): AgencyMetrics => ({
 // ---------------------------------------------------------------- staff (b2b.users.manage)
 
 /** Roles an agency can give its staff. */
-export const AGENCY_STAFF_ROLES = ['AGENCY_ADMIN', 'AGENCY_BOOKER', 'AGENCY_ACCOUNTANT'] as const;
+export const AGENCY_STAFF_ROLES = ['AGENCY_ADMIN', 'AGENCY_BOOKER', 'AGENCY_ACCOUNTANT', 'TRAVEL_APPROVER'] as const;
 export type AgencyStaffRole = (typeof AGENCY_STAFF_ROLES)[number];
 export const AGENCY_STAFF_ROLE_HELP: Record<AgencyStaffRole, string> = {
   AGENCY_ADMIN: 'Everything, including staff, wallet and sub-agents',
   AGENCY_BOOKER: 'Searches, books, cancels and keeps customers',
   AGENCY_ACCOUNTANT: 'Wallet, top-ups, statements, invoices and reports',
+  TRAVEL_APPROVER: 'Approves or declines out-of-policy trips, and sees bookings and reports',
 };
+/** Staff roles only a company account (7.7) can give. */
+export const CORPORATE_ONLY_STAFF_ROLES: readonly AgencyStaffRole[] = ['TRAVEL_APPROVER'];
 
 export type AgencyStaffMember = SubAgentUserView & {
   /** The signed-in user. */

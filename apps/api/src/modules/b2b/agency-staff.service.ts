@@ -5,7 +5,7 @@
  * Changes apply on the next request: permissions are read per request, and disabling or resetting signs out.
  */
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { AGENCY_STAFF_ROLES, AGENCY_STAFF_ROLE_HELP, type AgencyStaffList, type AgencyStaffMember, type AgencyStaffRole } from '@yatrahyve/shared';
+import { AGENCY_STAFF_ROLES, AGENCY_STAFF_ROLE_HELP, CORPORATE_ONLY_STAFF_ROLES, type AgencyStaffList, type AgencyStaffMember, type AgencyStaffRole } from '@yatrahyve/shared';
 import type { Tx } from '../../db/client';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -17,11 +17,22 @@ import { tempPassword, usersOf } from './sub-agents.service';
 
 const U = schema.agencyUsers;
 
+/** Roles this account can give: company-only roles (Travel Approver) only in a company (7.7). */
+async function staffRolesFor(agencyId: string): Promise<AgencyStaffRole[]> {
+  const [a] = await db().select({ t: schema.agencies.accountType }).from(schema.agencies).where(eq(schema.agencies.id, agencyId));
+  return AGENCY_STAFF_ROLES.filter((r) => a?.t === 'CORPORATE' || !CORPORATE_ONLY_STAFF_ROLES.includes(r));
+}
+
+async function assertRole(agencyId: string, role: AgencyStaffRole) {
+  if (!(await staffRolesFor(agencyId)).includes(role)) throw new AppError('VALIDATION_ERROR', 'This role is only for company accounts');
+}
+
 export async function listStaff(agencyId: string, meId: string): Promise<AgencyStaffList> {
-  const [users, locks, roles] = await Promise.all([
+  const [users, locks, roles, allowed] = await Promise.all([
     usersOf(agencyId),
     db().select({ id: U.id, lockedUntil: U.lockedUntil }).from(U).where(eq(U.agencyId, agencyId)),
     db().select({ code: schema.roles.code, name: schema.roles.name }).from(schema.roles).where(inArray(schema.roles.code, [...AGENCY_STAFF_ROLES])),
+    staffRolesFor(agencyId),
   ]);
   const now = Date.now();
   const staff: AgencyStaffMember[] = users.map((u) => {
@@ -30,7 +41,7 @@ export async function listStaff(agencyId: string, meId: string): Promise<AgencyS
   });
   return {
     staff,
-    roles: AGENCY_STAFF_ROLES.map((code) => ({ code, name: roles.find((r) => r.code === code)?.name ?? code, help: AGENCY_STAFF_ROLE_HELP[code] })),
+    roles: allowed.map((code) => ({ code, name: roles.find((r) => r.code === code)?.name ?? code, help: AGENCY_STAFF_ROLE_HELP[code] })),
   };
 }
 
@@ -75,12 +86,14 @@ async function view(agencyId: string, meId: string, userId: string): Promise<Age
 }
 
 export async function inviteStaff(agencyId: string, meId: string, input: { fullName: string; email: string; phone?: string | null; role: AgencyStaffRole }) {
+  await assertRole(agencyId, input.role);
   const password = tempPassword();
   const u = await createAgencyUser({ agencyId, email: input.email, fullName: input.fullName, phone: input.phone ?? null, password, roleCodes: [input.role] });
   return { member: await view(agencyId, meId, u.id), temporaryPassword: password };
 }
 
 export async function setStaffRole(agencyId: string, meId: string, userId: string, role: AgencyStaffRole) {
+  await assertRole(agencyId, role);
   const before = await db().transaction(async (tx) => {
     await lockStaff(tx, agencyId);
     const u = await target(tx, agencyId, meId, userId);

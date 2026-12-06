@@ -8,7 +8,7 @@ import { npr } from '@yatrahyve/ui';
 import { ApiError, day, get, idempotencyKey, message, nepalToday, post, postOnce } from '../../api';
 import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '../../ui';
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
-import { CustomerSection, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
+import { CustomerSection, customerFields, noCustomer, type CustomerChoice, CustomerTitle } from './CustomerPicker';
 
 import { tt, tx } from '../../i18n';
 const STEPS = ['Search', 'Choose a hotel', 'Choose a room', 'Guests', 'Review and pay'];
@@ -380,7 +380,7 @@ export function HotelBooking() {
               </Field>
             </div>
           </Section>
-          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('The voucher goes to the customer’s email')}</span>}>
+          <Section title={<CustomerTitle />} aside={<span className="text-xs text-ink-faint">{tt('The voucher goes to the customer’s email')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex justify-end">

@@ -302,6 +302,13 @@
       "when": 1796559991369,
       "tag": "0042_storefronts",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796562064968,
+      "tag": "0043_corporate",
+      "breakpoints": true
     }
   ]
 }

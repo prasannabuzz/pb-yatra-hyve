@@ -42,3 +42,4 @@ export * from './public-api';
 export * from './distribution';
 export * from './hierarchies';
 export * from './storefronts';
+export * from './corporate';

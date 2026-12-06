@@ -27,7 +27,8 @@ export type PermissionGroup =
   | 'CMS access'
   | 'CMS content'
   | 'CMS administration'
-  | 'Business portal';
+  | 'Business portal'
+  | 'Corporate travel';
 
 export interface PermissionDef {
   code: string;
@@ -141,6 +142,8 @@ export const PERMISSIONS = [
   { code: 'b2b.report.view', audience: 'AGENCY', group: 'Business portal', label: 'View agency reports' },
   { code: 'b2b.api.manage', audience: 'AGENCY', group: 'Business portal', label: 'Manage API clients, keys and webhooks' },
   { code: 'b2b.storefront.manage', audience: 'AGENCY', group: 'Business portal', label: "Set up the agency's own storefront (white-label site)" },
+  { code: 'b2b.corporate.manage', audience: 'AGENCY', group: 'Corporate travel', label: 'Manage employees, travel policies, departments, cost centres and approvers' },
+  { code: 'b2b.trip.approve', audience: 'AGENCY', group: 'Corporate travel', label: 'Approve or decline out-of-policy trips' },
 ] as const satisfies readonly PermissionDef[];
 
 export type Permission = (typeof PERMISSIONS)[number]['code'];
@@ -250,6 +253,11 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
     code: 'AGENCY_ACCOUNTANT', name: 'Agency Accountant', audience: 'AGENCY', system: true,
     description: 'Wallet, statements and reports.',
     permissions: ['b2b.access', 'b2b.booking.view', 'b2b.wallet.view', 'b2b.wallet.topup', 'b2b.report.view'],
+  },
+  {
+    code: 'TRAVEL_APPROVER', name: 'Travel Approver', audience: 'AGENCY', system: true,
+    description: 'Company accounts (7.7): approves or declines out-of-policy trips.',
+    permissions: ['b2b.access', 'b2b.booking.view', 'b2b.trip.approve', 'b2b.report.view'],
   },
 ];
 

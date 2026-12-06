@@ -6,7 +6,8 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, UserRound, X } from 'lucide-react';
-import type { AgencyCustomerDetail, AgencyCustomerListItem, AgencyCustomerTraveller } from '@yatrahyve/shared';
+import type { AgencyCustomerDetail, AgencyCustomerListItem, AgencyCustomerTraveller, TripInput } from '@yatrahyve/shared';
+import { TripSection } from '../company/TripSection';
 import { get, message } from '../../api';
 import { useBusiness } from '../../context';
 import { Btn, ErrorNote, Input, Select, cx } from '../../ui';
@@ -19,12 +20,16 @@ export interface CustomerChoice {
   saveCustomer: boolean;
   /** Add passengers not saved yet to the customer's travellers. */
   saveTravellers: boolean;
+  /** 7.7: a company's booking carries its trip (employees, cost centre, purpose, reason). */
+  trip?: TripInput;
 }
 export const noCustomer: CustomerChoice = { customer: null, saveCustomer: false, saveTravellers: true };
 
 /** What the booking request carries. */
 export const customerFields = (c: CustomerChoice) =>
-  c.customer
+  c.trip
+    ? { trip: c.trip }
+    : c.customer
     ? { customerId: c.customer.customer.id, saveTravellers: c.saveTravellers }
     : c.saveCustomer
       ? { saveCustomer: true, saveTravellers: c.saveTravellers }
@@ -35,6 +40,12 @@ export function ageOn(dob: string, on: string) {
   const [y, m, d] = dob.split('-').map(Number);
   const [Y, M, D] = on.split('-').map(Number);
   return Y - y - (M < m || (M === m && D < d) ? 1 : 0);
+}
+
+/** The customer section's heading: a company books its own employees, so it is the trip and its contact. */
+export function CustomerTitle() {
+  const { user } = useBusiness();
+  return <>{user.agency.accountType === 'CORPORATE' ? tt('Trip and contact') : tt('Your customer')}</>;
 }
 
 export function CustomerSection({
@@ -50,8 +61,9 @@ export function CustomerSection({
   onContact: (c: Contact) => void;
   errors: Partial<Record<keyof Contact, string>>;
 }) {
-  const { can } = useBusiness();
+  const { can, user } = useBusiness();
   const manage = can('b2b.customer.manage');
+  const company = user.agency.accountType === 'CORPORATE';
   const [q, setQ] = useState('');
   const [found, setFound] = useState<AgencyCustomerListItem[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -89,6 +101,13 @@ export function CustomerSection({
   };
 
   const c = choice.customer?.customer;
+  if (company)
+    return (
+      <div className="space-y-4">
+        <TripSection choice={choice} onChoice={onChoice} onContact={onContact} contact={contact} />
+        <ContactFields value={contact} onChange={onContact} errors={errors} />
+      </div>
+    );
   return (
     <div className="space-y-4">
       {manage &&

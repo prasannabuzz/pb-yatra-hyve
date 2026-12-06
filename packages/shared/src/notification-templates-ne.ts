@@ -136,6 +136,22 @@ const NE: Partial<Record<`${NotificationEvent}:${NotificationChannel}`, Text>> =
     subject: '{{subject}}',
     body: 'नमस्ते {{name}},\n\n{{content}}' + SIGN + '\n\nतपाईंले YatraHyve बाट अफर र समाचार पाउन सहमति दिनुभएकाले यो पाउनुभएको हो। सदस्यता हटाउन: {{unsubscribeUrl}}',
   },
+  'TRIP_APPROVAL_REQUESTED:EMAIL': {
+    subject: 'स्वीकृति चाहियो: {{travellers}} का लागि {{reference}}',
+    body: 'नमस्ते,\n\n{{travellers}} का लागि {{product}} बुकिङ ({{amount}}) {{companyName}} को यात्रा नीतिभन्दा बाहिर छ र तपाईंको स्वीकृति चाहिन्छ (तह {{level}})।\n\nनीतिभन्दा बाहिर: {{violations}}\nदिइएको कारण: {{reason}}\n\nस्वीकृत नभएसम्म बुकिङको भुक्तानी गर्न सकिँदैन, र होल्ड गरिएको भाडा समाप्त हुन सक्छ, त्यसैले छिट्टै निर्णय गर्नुहोस्:\n{{portalUrl}}' + SIGN,
+  },
+  'TRIP_APPROVED:EMAIL': {
+    subject: 'स्वीकृत: {{travellers}} का लागि {{reference}}',
+    body: 'नमस्ते,\n\n{{travellers}} का लागि बुकिङ {{reference}} स्वीकृत भयो। अब यसको भुक्तानी गर्न सक्नुहुन्छ।\n\nटिप्पणी: {{note}}\n\n{{portalUrl}}' + SIGN,
+  },
+  'TRIP_DECLINED:EMAIL': {
+    subject: 'अस्वीकृत: {{travellers}} का लागि {{reference}}',
+    body: 'नमस्ते,\n\n{{travellers}} का लागि बुकिङ {{reference}} अस्वीकृत भयो, र भुक्तानी नभएको बुकिङ रद्द गरिएको छ।\n\nटिप्पणी: {{note}}\n\n{{portalUrl}}' + SIGN,
+  },
+  'CORPORATE_INVOICE_ISSUED:EMAIL': {
+    subject: '{{period}} को बिल {{number}}',
+    body: 'नमस्ते,\n\n{{period}} को {{companyName}} बिल {{number}} तयार छ: {{total}}, {{dueDate}} भित्र तिर्नुपर्ने।\n\nलागत केन्द्र अनुसारको विवरणसहित हेर्न र PDF वा CSV डाउनलोड गर्न YatraHyve Business मा जानुहोस्:\n{{portalUrl}}' + SIGN,
+  },
 };
 
 /** The Nepali version of a default template, or undefined when there is none. */

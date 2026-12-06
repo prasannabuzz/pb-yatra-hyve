@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { B2B_BOOKING_FILTER_STAGES, PRODUCT_TYPES, SUBAGENT_GRANTABLE_PERMISSIONS, SUBAGENT_USER_ROLES } from '@yatrahyve/shared';
+import { ACCOUNT_TYPES, B2B_BOOKING_FILTER_STAGES, PRODUCT_TYPES, SUBAGENT_GRANTABLE_PERMISSIONS, SUBAGENT_USER_ROLES } from '@yatrahyve/shared';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
@@ -101,6 +101,7 @@ export function subAgentRoutes(): Router {
           allowedPermissions: perms.optional(),
           commissionSharePercent: share.optional(),
           templateId: z.string().uuid().nullish(),
+          accountType: z.enum(ACCOUNT_TYPES).optional(),
         }),
         req.body,
       );
@@ -108,7 +109,7 @@ export function subAgentRoutes(): Router {
       if (templateId && !(await listTemplates(me(req).agencyId)).some((t) => t.id === templateId)) throw new AppError('NOT_FOUND', 'Template not found');
       const out = await createSubAgent(me(req), input);
       if (templateId) await applyTemplate(me(req), out.agency.id, templateId);
-      await audit(req, 'b2b.subagent.create', { type: 'agency', id: out.agency.id }, { code: out.agency.code, parent: me(req).agencyId, user: out.user.id, share: b.commissionSharePercent ?? 0 });
+      await audit(req, 'b2b.subagent.create', { type: 'agency', id: out.agency.id }, { code: out.agency.code, parent: me(req).agencyId, user: out.user.id, share: b.commissionSharePercent ?? 0, accountType: out.agency.accountType });
       res.status(201).json({ subAgent: (await subAgentDetail(me(req).agencyId, out.agency.id)).subAgent, user: out.user, temporaryPassword: out.temporaryPassword });
     }),
   );

@@ -51,6 +51,9 @@ senders in `apps/api/src/integrations/notifications/channels.ts`.
 | `AGENCY_PASSWORD_RESET_CODE` | An agency user asks to reset their YatraHyve Business password (5.1). Sensitive: wiped once delivered | Agency user | Email |
 | `WALLET_TRANSACTION` | A top-up or repayment is credited (deposit verified, or online payment confirmed) or rejected, or a manual adjustment is posted | Agency email | Email |
 | `WALLET_ALERT` | An agency wallet crosses into a low-balance or credit-use alert it set (5.5); once per crossing. See [agency-wallet.md](agency-wallet.md#alerts) | Agency email | Email |
+| `TRIP_APPROVAL_REQUESTED` | A company trip outside its travel policy reaches an approval level (7.7). See [corporate-travel.md](corporate-travel.md) | That level's approvers | Email |
+| `TRIP_APPROVED` / `TRIP_DECLINED` | Every level approved a trip, or one declined it with a note (the unpaid booking is cancelled) (7.7) | The booker | Email |
+| `CORPORATE_INVOICE_ISSUED` | A company's monthly invoice is issued (7.7) | Company email | Email |
 | `MARKETING_CAMPAIGN` | A CMS email campaign is sent (4.5). The template must keep `{{unsubscribeUrl}}`; a delivery hook skips customers who unsubscribed and adds `List-Unsubscribe` headers. See [marketing.md](marketing.md) | Consenting customers | Email |
 
 Booking messages hook into `transition()` in `core/state-machine.ts`, so every path that changes a booking's
@@ -144,6 +147,7 @@ instance: the one whose `UPDATE … SET next_run_at = … WHERE next_run_at <= n
 | `ledger.check` | `LEDGER_CHECK_INTERVAL_MINUTES` | Ledger integrity check; reported as failed if the ledger doesn't balance |
 | `notifications.travel-reminders` | 1 h | Queues travel reminders |
 | `support.sla` | `SUPPORT_SLA_INTERVAL_SECONDS` (300) | Support SLA breaches, automatic escalation, auto-close of resolved requests ([support.md](support.md)) |
+| `corporate.invoices` | 1 h | Issues each company's monthly invoice for the month just ended, once; months with nothing to bill are skipped ([corporate-travel.md](corporate-travel.md#monthly-invoice)) |
 | `maintenance.housekeeping` | 1 h | Wipes one-time codes, skips expired messages, prunes finished jobs |
 
 Each run stores its status, duration, result or error. Operations → Background jobs shows the tasks

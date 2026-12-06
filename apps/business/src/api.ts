@@ -1,4 +1,4 @@
-import type { AgencyApplicationView, AgencyStatus, Permission } from '@yatrahyve/shared';
+import type { AccountType, AgencyApplicationView, AgencyStatus, Permission } from '@yatrahyve/shared';
 
 import { currentLocale, dateLocale } from './i18n';
 export class ApiError extends Error {
@@ -49,7 +49,7 @@ export interface AgencyUser {
   distributor?: boolean;
   roles: { code: string; name: string }[];
   permissions: Permission[];
-  agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };
+  agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null; accountType?: AccountType };
 }
 
 export type Application = AgencyApplicationView;

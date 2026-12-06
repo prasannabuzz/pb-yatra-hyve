@@ -14,6 +14,7 @@ import { runSlaSweep } from '../support/sla.service';
 import { attachJobRunner, pruneJobs, runDueJobs } from './jobs.service';
 import { registerSchedule, syncSchedules, tickScheduler } from './scheduler';
 import '../esim/esim.jobs';
+import { issueDueCorporateInvoices } from '../corporate/corporate-billing.service';
 
 let running = false;
 
@@ -97,6 +98,13 @@ registerSchedule({
   description: 'Queues a reminder for ticketed bookings departing in about a day.',
   intervalSeconds: () => 3600,
   run: () => queueTravelReminders(),
+});
+registerSchedule({
+  name: 'corporate.invoices',
+  label: 'Company invoices',
+  description: 'Issues last month’s invoice to every approved company account that doesn’t have one yet (7.7).',
+  intervalSeconds: () => 3600,
+  run: () => issueDueCorporateInvoices(),
 });
 registerSchedule({
   name: 'maintenance.housekeeping',

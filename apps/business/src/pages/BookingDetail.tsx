@@ -7,8 +7,10 @@ import { SliceLine } from './book/IntlFlightBooking';
 import { StatusPill, npr } from '@yatrahyve/ui';
 import { day, dt, fileUrl, get, goToGateway, message, post, type PaymentInitiation } from '../api';
 import { useBusiness } from '../context';
+import { CustomerTitle } from './book/CustomerPicker';
 import { Btn, ErrorNote, KV, Loading, Note, Panel, Textarea, cx } from '../ui';
 import { MoneyBreakdown, minutesLeft } from './book/parts';
+import { TripCard } from './company/Trips';
 
 import { tt, tx } from '../i18n';
 const PAYABLE = ['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'];
@@ -537,7 +539,15 @@ export function BookingDetailPage() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
-          {payable(b) && can('b2b.booking.create') && <PayPanel detail={d} onPaid={setD} />}
+          {d.trip && (
+            <Panel title={tt('Trip')}>
+              <div className="p-4">
+                <TripCard trip={d.trip} showBooking={false} onChange={(trip) => setD({ ...d, trip })} />
+              </div>
+            </Panel>
+          )}
+          {payable(b) && can('b2b.booking.create') && (!d.trip || d.trip.status === 'IN_POLICY' || d.trip.status === 'APPROVED') && <PayPanel detail={d} onPaid={setD} />}
+          {payable(b) && d.trip && (d.trip.status === 'PENDING' || d.trip.status === 'REASON_NEEDED') && <Note tone="warning">{tt('This trip is outside the travel policy. It can be paid once it is approved; a held fare may expire before then.')}</Note>}
           {b.status === 'PAYMENT_PENDING' && (
             <Btn variant="secondary" loading={checking} onClick={verify}>
               {tt('Check payment status')}
@@ -638,7 +648,7 @@ export function BookingDetailPage() {
           )}
 
           <Panel
-            title={tt('Your customer')}
+            title={<CustomerTitle />}
             actions={
               d.agencyCustomer && can('b2b.customer.manage') ? (
                 <Link to={`/customers/${d.agencyCustomer.id}`} className="text-sm font-semibold text-brand-700 hover:underline">

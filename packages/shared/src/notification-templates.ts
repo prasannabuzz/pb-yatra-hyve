@@ -196,6 +196,30 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
     subject: '{{subject}}',
     body: 'Namaste {{name}},\n\n{{content}}' + SIGN + '\n\nYou’re getting this because you agreed to offers and news from YatraHyve. Unsubscribe: {{unsubscribeUrl}}',
   },
+  {
+    event: 'TRIP_APPROVAL_REQUESTED',
+    channel: 'EMAIL',
+    subject: 'Approval needed: {{reference}} for {{travellers}}',
+    body: 'Namaste,\n\nA {{product}} booking for {{travellers}} ({{amount}}) is outside the {{companyName}} travel policy and needs your approval (level {{level}}).\n\nOutside the policy: {{violations}}\nReason given: {{reason}}\n\nThe booking can’t be paid until it is approved, and a held fare may expire, so please decide soon:\n{{portalUrl}}' + SIGN,
+  },
+  {
+    event: 'TRIP_APPROVED',
+    channel: 'EMAIL',
+    subject: 'Approved: {{reference}} for {{travellers}}',
+    body: 'Namaste,\n\nThe booking {{reference}} for {{travellers}} is approved. You can pay for it now.\n\nNote: {{note}}\n\n{{portalUrl}}' + SIGN,
+  },
+  {
+    event: 'TRIP_DECLINED',
+    channel: 'EMAIL',
+    subject: 'Declined: {{reference}} for {{travellers}}',
+    body: 'Namaste,\n\nThe booking {{reference}} for {{travellers}} was declined, and the unpaid booking is cancelled.\n\nNote: {{note}}\n\n{{portalUrl}}' + SIGN,
+  },
+  {
+    event: 'CORPORATE_INVOICE_ISSUED',
+    channel: 'EMAIL',
+    subject: 'Invoice {{number}} for {{period}}',
+    body: 'Namaste,\n\nThe {{companyName}} invoice {{number}} for {{period}} is ready: {{total}}, due by {{dueDate}}.\n\nSee it with the cost-centre breakdown, and download the PDF or CSV, in YatraHyve Business:\n{{portalUrl}}' + SIGN,
+  },
 ];
 
 const VAR = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/g;

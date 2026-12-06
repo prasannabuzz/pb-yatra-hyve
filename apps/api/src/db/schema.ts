@@ -227,6 +227,8 @@ export const agencies = pgTable(
     parentAgencyId: uuid('parent_agency_id').references((): AnyPgColumn => agencies.id),
     /** 7.5: the group a top-level agency is in, which sets how deep its hierarchy may go. Sub-agents follow their top. */
     groupId: uuid('group_id').references((): AnyPgColumn => agencyGroups.id),
+    /** 7.7: AGENCY (a travel agency) or CORPORATE (a company booking its employees' travel). */
+    accountType: varchar('account_type', { length: 10 }).notNull().default('AGENCY'),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedBy: uuid('approved_by').references(() => staffUsers.id),
     createdAt: createdAt(),
@@ -238,6 +240,7 @@ export const agencies = pgTable(
     index('agencies_parent_idx').on(t.parentAgencyId),
     index('agencies_group_idx').on(t.groupId),
     check('agencies_parent_not_self_chk', sql`${t.parentAgencyId} is null or ${t.parentAgencyId} <> ${t.id}`),
+    check('agencies_account_type_chk', sql`${t.accountType} in ('AGENCY','CORPORATE')`),
   ],
 );
 
@@ -3493,4 +3496,188 @@ export const storefrontStatusHistory = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('storefront_status_history_idx').on(t.storefrontId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------- corporate travel (7.7)
+
+/** A company's departments. The approver, when set, decides the first approval level for its employees' trips. */
+export const corporateDepartments = pgTable(
+  'corporate_departments',
+  {
+    id: id(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => agencies.id),
+    name: varchar('name', { length: 80 }).notNull(),
+    approverId: uuid('approver_id').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('corporate_departments_name_uq').on(t.companyId, sql`lower(${t.name})`)],
+);
+
+export const corporateCostCentres = pgTable(
+  'corporate_cost_centres',
+  {
+    id: id(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => agencies.id),
+    code: varchar('code', { length: 20 }).notNull(),
+    name: varchar('name', { length: 80 }).notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('corporate_cost_centres_code_uq').on(t.companyId, sql`upper(${t.code})`)],
+);
+
+/** Travel policies: what employees may book, the highest cabin and hotel stars, price caps and booking lead time. */
+export const corporatePolicies = pgTable(
+  'corporate_policies',
+  {
+    id: id(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => agencies.id),
+    name: varchar('name', { length: 80 }).notNull(),
+    description: text('description'),
+    products: text('products').array().notNull(), // OfferingCode[]
+    maxCabin: varchar('max_cabin', { length: 16 }),
+    maxHotelStars: integer('max_hotel_stars'),
+    /** Rupees per traveller (hotels per room-night), by product. */
+    priceCaps: jsonb('price_caps').$type<Record<string, number>>().notNull().default({}),
+    minLeadDays: integer('min_lead_days'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('corporate_policies_company_idx').on(t.companyId),
+    check('corporate_policies_stars_chk', sql`${t.maxHotelStars} is null or ${t.maxHotelStars} between 1 and 5`),
+    check('corporate_policies_lead_chk', sql`${t.minLeadDays} is null or ${t.minLeadDays} between 0 and 365`),
+  ],
+);
+
+/** One row per company: purposes, what a booking must name, the default policy and the approval chain. */
+export const corporateSettings = pgTable('corporate_settings', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => agencies.id),
+  purposes: text('purposes').array().notNull().default(sql`'{}'::text[]`),
+  requirePurpose: boolean('require_purpose').notNull().default(true),
+  requireCostCentre: boolean('require_cost_centre').notNull().default(false),
+  defaultPolicyId: uuid('default_policy_id').references(() => corporatePolicies.id),
+  /** [{level, approverIds}], level 1 first. */
+  approvalLevels: jsonb('approval_levels').$type<{ level: number; approverIds: string[] }[]>().notNull().default([]),
+  paymentTermsDays: integer('payment_terms_days').notNull().default(15),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Employees: the company's travellers. ID or passport numbers are encrypted at rest (AGENCY_DATA_KEY), with the last
+ * four characters in clear for display.
+ */
+export const corporateEmployees = pgTable(
+  'corporate_employees',
+  {
+    id: id(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => agencies.id),
+    employeeCode: varchar('employee_code', { length: 30 }),
+    title: varchar('title', { length: 8 }).notNull(),
+    firstName: varchar('first_name', { length: 40 }).notNull(),
+    lastName: varchar('last_name', { length: 40 }).notNull(),
+    gender: varchar('gender', { length: 6 }).notNull(),
+    dateOfBirth: date('date_of_birth'),
+    nationality: varchar('nationality', { length: 2 }).notNull(),
+    email: varchar('email', { length: 254 }),
+    phone: varchar('phone', { length: 20 }),
+    departmentId: uuid('department_id').references(() => corporateDepartments.id, { onDelete: 'set null' }),
+    costCentreId: uuid('cost_centre_id').references(() => corporateCostCentres.id, { onDelete: 'set null' }),
+    policyId: uuid('policy_id').references(() => corporatePolicies.id),
+    documentType: varchar('document_type', { length: 12 }),
+    documentNumberEncrypted: text('document_number_encrypted'),
+    documentNumberLast4: varchar('document_number_last4', { length: 4 }),
+    documentCountry: varchar('document_country', { length: 2 }),
+    documentExpiry: date('document_expiry'),
+    active: boolean('active').notNull().default(true),
+    lastTravelledAt: timestamp('last_travelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('corporate_employees_company_idx').on(t.companyId, t.lastName),
+    uniqueIndex('corporate_employees_code_uq').on(t.companyId, t.employeeCode),
+    check('corporate_employees_gender_chk', sql`${t.gender} in ('MALE','FEMALE')`),
+  ],
+);
+
+/** A company booking: who travels, the cost centre and purpose, the policy check and where its approval stands. */
+export const corporateTrips = pgTable(
+  'corporate_trips',
+  {
+    bookingId: uuid('booking_id')
+      .primaryKey()
+      .references(() => bookings.id),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => agencies.id),
+    employeeIds: uuid('employee_ids').array().notNull(),
+    costCentreId: uuid('cost_centre_id').references(() => corporateCostCentres.id),
+    purpose: varchar('purpose', { length: 120 }),
+    policyId: uuid('policy_id').references(() => corporatePolicies.id),
+    travelDate: date('travel_date'),
+    violations: jsonb('violations').$type<{ code: string; message: string }[]>().notNull().default([]),
+    status: varchar('status', { length: 14 }).notNull(), // TripApprovalStatus
+    reason: text('reason'),
+    /** The level waiting for a decision while PENDING. */
+    currentLevel: integer('current_level'),
+    bookedBy: uuid('booked_by').references(() => agencyUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('corporate_trips_company_idx').on(t.companyId, t.createdAt),
+    index('corporate_trips_status_idx').on(t.companyId, t.status),
+    check('corporate_trips_status_chk', sql`${t.status} in ('IN_POLICY','REASON_NEEDED','PENDING','APPROVED','DECLINED')`),
+  ],
+);
+
+export const corporateTripDecisions = pgTable(
+  'corporate_trip_decisions',
+  {
+    id: id(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => corporateTrips.bookingId),
+    level: integer('level').notNull(),
+    approved: boolean('approved').notNull(),
+    decidedBy: uuid('decided_by')
+      .notNull()
+      .references(() => agencyUsers.id),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('corporate_trip_decisions_idx').on(t.bookingId, t.createdAt)],
+);
+
+/** Monthly invoices: the month's issued company bookings less refunds, with the cost-centre breakdown. */
+export const corporateInvoices = pgTable(
+  'corporate_invoices',
+  {
+    id: id(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => agencies.id),
+    period: varchar('period', { length: 7 }).notNull(), // YYYY-MM
+    number: varchar('number', { length: 30 }).notNull().unique(),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    dueDate: date('due_date').notNull(),
+    total: money('total').notNull(),
+    lines: jsonb('lines').notNull(), // CorporateInvoiceLine[]
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+  },
+  (t) => [uniqueIndex('corporate_invoices_period_uq').on(t.companyId, t.period)],
 );

@@ -20,6 +20,10 @@ Operations: the agency page shows the parent, the level and the sub-agents with 
   reject or deactivate them like any agency. Operations → Agencies has a *Sub-agents* source filter.
 - The first user (an Agency Admin) gets a **temporary password shown once** to the parent, who passes it on.
   The user replaces it through *Forgot password*. No email is sent on creation.
+- **Company clients (7.7).** `accountType: 'CORPORATE'` creates a company the agency manages as a sub-account
+  (history: *Created as a company client of …*). It works like any sub-agent for wallet, credit and the parent's
+  view, books for its employees with travel policies and approvals, and can't have sub-agents of its own. See
+  [corporate-travel.md](corporate-travel.md).
 
 ## Permissions: the parent's ceiling
 

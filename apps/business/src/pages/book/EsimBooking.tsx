@@ -8,7 +8,7 @@ import { npr } from '@yatrahyve/ui';
 import { ApiError, get, idempotencyKey, message, post, postOnce } from '../../api';
 import { Btn, ErrorNote, Field, Loading, Note, Select, Tag } from '../../ui';
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
-import { CustomerSection, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
+import { CustomerSection, customerFields, noCustomer, type CustomerChoice, CustomerTitle } from './CustomerPicker';
 
 import { tt, tx } from '../../i18n';
 const STEPS = ['Destination', 'Choose a plan', 'Customer', 'Review and pay'];
@@ -201,7 +201,7 @@ export function EsimBooking() {
               </span>
             </div>
           </Section>
-          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('The QR code goes to the customer’s email')}</span>}>
+          <Section title={<CustomerTitle />} aside={<span className="text-xs text-ink-faint">{tt('The QR code goes to the customer’s email')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <div className="flex justify-end">

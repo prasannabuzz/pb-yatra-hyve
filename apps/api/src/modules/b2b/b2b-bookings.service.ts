@@ -20,6 +20,7 @@ import { hotelLabels } from '../hotels/hotels.service';
 import { tourLabels } from '../tours/tours.service';
 import { insuranceLabels } from '../insurance/insurance.service';
 import { rentalLabels } from '../rentals/rentals.service';
+import { tripForBooking } from '../corporate/corporate-trips.service';
 
 /**
  * YatraHyve Business booking engine (5.2). Searching, booking, paying and cancelling reuse the consumer
@@ -82,6 +83,7 @@ export async function agencyBookingDetail(ctx: AppContext, b: BookingRow): Promi
     bookedBy: { id: b.agencyUserId, name: b.agencyUserId ? (names.get(b.agencyUserId) ?? null) : null },
     agencyCustomer: saved ?? null,
     invoices: invoices.map((i) => ({ id: i.id, number: i.number, kind: i.kind, issuedAt: i.issuedAt, total: i.total })),
+    trip: await tripForBooking(b.agencyId, b.id),
   };
 }
 

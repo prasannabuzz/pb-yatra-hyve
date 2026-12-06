@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { AgencyStatus, Permission, SessionPrincipal } from '@yatrahyve/shared';
+import { AGENCY_ONLY_PERMISSIONS, CORPORATE_ONLY_PERMISSIONS, type AccountType, type AgencyStatus, type Permission, type SessionPrincipal } from '@yatrahyve/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
 import { AppError } from '../../core/errors';
@@ -27,7 +27,7 @@ export interface AgencyActor {
   fullName: string;
   /** The language the user chose for the portal and their emails (7.1). */
   language: string;
-  agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };
+  agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null; accountType: AccountType };
   roles: { id: string; code: string; name: string }[];
   permissions: Set<Permission>;
 }
@@ -64,11 +64,25 @@ async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: num
       email: row.u.email,
       fullName: row.u.fullName,
       language: row.u.language,
-      agency: { id: row.a.id, code: row.a.code, name: row.a.tradeName ?? row.a.legalName, status: row.a.status as AgencyStatus, parentAgencyId: row.a.parentAgencyId },
+      agency: { id: row.a.id, code: row.a.code, name: row.a.tradeName ?? row.a.legalName, status: row.a.status as AgencyStatus, parentAgencyId: row.a.parentAgencyId, accountType: row.a.accountType as AccountType },
       roles: r.roles,
-      permissions: limitPermissions(r.permissions, limits, r.roles.map((x) => x.code)),
+      permissions: accountPermissions(r.permissions, limitPermissions(r.permissions, limits, r.roles.map((x) => x.code)), row.a.accountType as AccountType),
     },
   };
+}
+
+/**
+ * What an account type can do (7.7). A company has no customers, markups, sub-agents, API or storefront; it keeps the
+ * corporate permissions its roles grant, which a parent agency's ceiling for sub-agents doesn't cover. A travel agency
+ * has no corporate permissions.
+ */
+export function accountPermissions(granted: Set<Permission>, limited: Set<Permission>, type: AccountType): Set<Permission> {
+  const out = new Set(limited);
+  if (type === 'CORPORATE') {
+    for (const p of AGENCY_ONLY_PERMISSIONS) out.delete(p);
+    if (out.has('b2b.access')) for (const p of CORPORATE_ONLY_PERMISSIONS) if (granted.has(p)) out.add(p);
+  } else for (const p of CORPORATE_ONLY_PERMISSIONS) out.delete(p);
+  return out;
 }
 
 /** Statuses whose users can sign in to follow their application, before they can do business. */

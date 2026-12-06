@@ -15,6 +15,7 @@ import { InsuranceBooking } from './InsuranceBooking';
 import { RentalBooking } from './RentalBooking';
 
 import { tt } from '../../i18n';
+import { useBusiness } from '../../context';
 const SLUG: Record<B2bProductCode, string> = {
   FLIGHT_DOMESTIC: 'flights',
   BUS: 'bus',
@@ -38,6 +39,7 @@ const ICON: Record<B2bProductCode, LucideIcon> = {
 
 export function BookPage() {
   const { product = 'flights' } = useParams();
+  const company = useBusiness().user.agency.accountType === 'CORPORATE';
   const [products, setProducts] = useState<B2bProductView[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -57,7 +59,7 @@ export function BookPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-ink">{tt('New booking')}</h1>
-        <p className="mt-1 text-sm text-ink-soft">{tt('Book for your customer at your agency’s price. You see your commission on every fare.')}</p>
+        <p className="mt-1 text-sm text-ink-soft">{company ? tt('Book travel for your employees. Each booking is checked against their travel policy.') : tt('Book for your customer at your agency’s price. You see your commission on every fare.')}</p>
       </div>
       <ErrorNote msg={err} />
       {!products ? (

@@ -3,7 +3,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { hierarchyView } from '../modules/b2b/sub-agents.service';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { AGENCY_CONTRACT_KINDS, AGENCY_DOCUMENT_KINDS, AGENCY_FILE_MAX_MB, AGENCY_STATUSES, DEFAULT_ROLES, LOCALES } from '@yatrahyve/shared';
+import { ACCOUNT_TYPES, AGENCY_CONTRACT_KINDS, AGENCY_DOCUMENT_KINDS, AGENCY_FILE_MAX_MB, AGENCY_STATUSES, DEFAULT_ROLES, LOCALES } from '@yatrahyve/shared';
 import { db, schema } from '../db/client';
 import { AppError } from '../core/errors';
 import { asyncHandler, audit, parse } from '../core/http';
@@ -36,6 +36,8 @@ import {
 } from '../modules/identity/agency-onboarding';
 import { AGENCY_RESET_CODE_TTL_MIN, requestAgencyPasswordReset, resetAgencyPassword, verifyAgencyResetCode } from '../modules/identity/agency-password-reset';
 import { limiter } from '../core/rate-limit';
+import { corporateInvoiceCsv, getCorporateInvoice, issueCorporateInvoice, listCorporateInvoices, previousPeriod, renderCorporateInvoicePdf } from '../modules/corporate/corporate-billing.service';
+import { listTrips } from '../modules/corporate/corporate-trips.service';
 
 const uuid = z.string().uuid();
 const AGENCY_ROLE_CODES = DEFAULT_ROLES.filter((r) => r.audience === 'AGENCY').map((r) => r.code) as [string, ...string[]];
@@ -108,6 +110,7 @@ export function agencyAdminRoutes(): Router {
           status: z.enum(AGENCY_STATUSES).optional(),
           q: z.string().trim().max(80).optional(),
           via: z.enum(['SELF', 'OPS', 'PARENT']).optional(),
+          type: z.enum(ACCOUNT_TYPES).optional(),
           page: z.coerce.number().int().min(1).default(1),
         }),
         req.query,
@@ -118,6 +121,7 @@ export function agencyAdminRoutes(): Router {
         isNull(A.deletedAt),
         q.status ? eq(A.status, q.status) : undefined,
         q.via ? eq(A.registeredVia, q.via) : undefined,
+        q.type ? eq(A.accountType, q.type) : undefined,
         term ? or(ilike(A.code, term), ilike(A.legalName, term), ilike(A.tradeName, term), ilike(A.email, term), ilike(A.panVatNumber, term), ilike(A.city, term)) : undefined,
       );
       const PAGE = 50;
@@ -204,11 +208,12 @@ export function agencyAdminRoutes(): Router {
           city: z.string().trim().max(80).optional(),
           contactName: z.string().trim().max(120).optional(),
           parentAgencyId: uuid.optional(),
+          accountType: z.enum(ACCOUNT_TYPES).optional(),
         }),
         req.body,
       );
       const a = await createAgency({ ...body, registeredVia: 'OPS' }, req.staff!.id);
-      await audit(req, 'agency.create', { type: 'agency', id: a.id }, { code: a.code, parent: body.parentAgencyId ?? null });
+      await audit(req, 'agency.create', { type: 'agency', id: a.id }, { code: a.code, parent: body.parentAgencyId ?? null, accountType: a.accountType });
       res.status(201).json({ agency: a });
     }),
   );
@@ -362,6 +367,47 @@ export function agencyAdminRoutes(): Router {
       const c = await terminateContract(id, parse(uuid, req.params.contractId), reason);
       await audit(req, 'agency.contract.terminate', { type: 'agency_contract', id: c.id }, { agencyId: id, reason });
       res.json({ contract: (await listContracts(id)).find((x) => x.id === c.id) });
+    }),
+  );
+
+  // ---------------- company accounts (7.7): monthly invoices and trips
+  r.get(
+    '/:id/corporate',
+    requirePermission('agency.view'),
+    asyncHandler(async (req, res) => {
+      const id = parse(uuid, req.params.id);
+      const [a] = await db().select({ t: schema.agencies.accountType }).from(schema.agencies).where(eq(schema.agencies.id, id));
+      if (a?.t !== 'CORPORATE') throw new AppError('NOT_FOUND', 'Not a company account');
+      const [{ employees }] = await db().select({ employees: sql<number>`count(*) filter (where active)::int` }).from(schema.corporateEmployees).where(eq(schema.corporateEmployees.companyId, id));
+      res.json({ employees, invoices: await listCorporateInvoices(id), trips: (await listTrips(id, {})).trips.slice(0, 20), previousPeriod: previousPeriod() });
+    }),
+  );
+  r.post(
+    '/:id/corporate/invoices',
+    requirePermission('agency.manage'),
+    asyncHandler(async (req, res) => {
+      const id = parse(uuid, req.params.id);
+      const { period } = parse(z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'The month is YYYY-MM') }), req.body);
+      const out = await issueCorporateInvoice(id, period, req.staff!.id);
+      if (out.created) await audit(req, 'corporate.invoice.issue', { type: 'corporate_invoice', id: out.invoice.id }, { companyId: id, period, total: out.invoice.total });
+      res.status(out.created ? 201 : 200).json(out);
+    }),
+  );
+  r.get(
+    '/:id/corporate/invoices/:invoiceId/:file',
+    requirePermission('agency.view'),
+    asyncHandler(async (req, res) => {
+      const id = parse(uuid, req.params.id);
+      const file = parse(z.enum(['pdf', 'csv']), req.params.file);
+      const d = await getCorporateInvoice(parse(uuid, req.params.invoiceId), id);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="${d.invoice.number}.${file}"`);
+      if (file === 'csv') {
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        return res.send(corporateInvoiceCsv(d.invoice));
+      }
+      res.setHeader('Content-Type', 'application/pdf');
+      res.send(await renderCorporateInvoicePdf(d));
     }),
   );
 

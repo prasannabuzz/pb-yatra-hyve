@@ -12,6 +12,7 @@ import { syncPricing } from './modules/pricing/pricing.service';
 import { syncNotificationTemplates } from './modules/notifications/notification.service';
 import { syncPaymentMethods } from './modules/payments/payment-methods.service';
 import { rotateAgencyTravellerDocuments } from './modules/b2b/agency-customers.service';
+import { rotateEmployeeDocuments } from './modules/corporate/corporate-setup.service';
 import { rotatePassengerDocuments } from './modules/bookings/travel-documents';
 import { syncSchedules } from './modules/jobs/scheduler';
 import { ensureBootstrapStaff } from './modules/identity/staff.service';
@@ -35,6 +36,7 @@ async function main() {
   await syncMarkets(handle.db);
   // Agency customers' ID numbers: re-encrypt any still sealed with a previous AGENCY_DATA_KEY (5.3).
   await rotateAgencyTravellerDocuments();
+  await rotateEmployeeDocuments();
   await rotatePassengerDocuments();
   await ensureCmsSeed(handle.db, env);
   await ensureTourSamples(env, handle.db);

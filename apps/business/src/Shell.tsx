@@ -2,7 +2,7 @@
 import { DisplayCurrencyChoice } from './display-currency';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Store, BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
+import { Store, BadgePercent, BadgeCheck, Plane, IdCard, ScrollText, Settings2, Receipt, PieChart, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
 import type { Locale, Permission } from '@yatrahyve/shared';
 import { AGENCY_STATUS_LABELS } from '@yatrahyve/shared';
 import { Logo } from '@yatrahyve/ui';
@@ -25,6 +25,9 @@ interface NavItem {
   distributorOnly?: boolean;
   /** Not shown to sub-agents (7.6: storefronts are for top-level agencies). */
   topLevelOnly?: boolean;
+  /** 7.7: shown only to company accounts, or only to travel agencies. */
+  companyOnly?: boolean;
+  agencyOnly?: boolean;
 }
 
 // Each later milestone (bookings, customers, wallet, reports, team) adds its entry here with its permission.
@@ -33,8 +36,15 @@ export const NAV: NavItem[] = [
   { to: '/', label: tt('Application'), icon: FileCheck2, applyingOnly: true },
   { to: '/book', label: tt('New booking'), icon: PlusCircle, approvedOnly: true, perms: ['b2b.booking.create'] },
   { to: '/bookings', label: tt('Bookings'), icon: ListChecks, approvedOnly: true, perms: ['b2b.booking.view'] },
+  { to: '/approvals', label: tt('Approvals'), icon: BadgeCheck, approvedOnly: true, companyOnly: true, perms: ['b2b.trip.approve'] },
+  { to: '/trips', label: tt('Trips'), icon: Plane, approvedOnly: true, companyOnly: true, perms: ['b2b.booking.view', 'b2b.trip.approve'] },
+  { to: '/company/employees', label: tt('Employees'), icon: IdCard, approvedOnly: true, companyOnly: true, perms: ['b2b.corporate.manage', 'b2b.booking.create'] },
+  { to: '/company/policies', label: tt('Travel policies'), icon: ScrollText, approvedOnly: true, companyOnly: true, perms: ['b2b.corporate.manage', 'b2b.booking.create', 'b2b.trip.approve'] },
+  { to: '/company/setup', label: tt('Company set-up'), icon: Settings2, approvedOnly: true, companyOnly: true, perms: ['b2b.corporate.manage'] },
+  { to: '/company/reports', label: tt('Travel reports'), icon: PieChart, approvedOnly: true, companyOnly: true, perms: ['b2b.report.view'] },
+  { to: '/company/invoices', label: tt('Monthly invoices'), icon: Receipt, approvedOnly: true, companyOnly: true, perms: ['b2b.wallet.view', 'b2b.report.view'] },
   { to: '/customers', label: tt('Customers'), icon: UsersRound, approvedOnly: true, perms: ['b2b.customer.manage'] },
-  { to: '/pricing', label: tt('Your pricing'), icon: BadgePercent, approvedOnly: true, perms: ['b2b.booking.create', 'b2b.markup.manage', 'b2b.report.view'] },
+  { to: '/pricing', label: tt('Your pricing'), icon: BadgePercent, approvedOnly: true, agencyOnly: true, perms: ['b2b.booking.create', 'b2b.markup.manage', 'b2b.report.view'] },
   { to: '/reports', label: tt('Reports'), icon: BarChart3, approvedOnly: true, perms: ['b2b.report.view'] },
   { to: '/commissions', label: tt('Commissions'), icon: HandCoins, approvedOnly: true, perms: ['b2b.report.view'] },
   { to: '/wallet', label: tt('Wallet'), icon: Wallet, approvedOnly: true, perms: ['b2b.wallet.view'] },
@@ -45,12 +55,14 @@ export const NAV: NavItem[] = [
   { to: '/distribution', label: tt('Distribution'), icon: Share2, approvedOnly: true, distributorOnly: true, perms: ['b2b.booking.create'] },
   { to: '/storefront', label: tt('Your storefront'), icon: Store, approvedOnly: true, topLevelOnly: true, perms: ['b2b.storefront.manage'] },
   { to: '/developers', label: tt('Developers'), icon: Code2, approvedOnly: true, perms: ['b2b.api.manage'] },
-  { to: '/agency', label: tt('Agency profile'), icon: Building2, approvedOnly: true },
+  { to: '/agency', label: tt('Agency profile'), icon: Building2, approvedOnly: true, agencyOnly: true },
+  { to: '/agency', label: tt('Company profile'), icon: Building2, approvedOnly: true, companyOnly: true },
 ];
 
 export function useNav() {
   const { approved, can, user } = useBusiness();
-  return NAV.filter((n) => (!n.approvedOnly || approved) && (!n.applyingOnly || !approved) && (!n.distributorOnly || user.distributor) && (!n.topLevelOnly || !user.agency.parentAgencyId) && (!n.perms || n.perms.some(can)));
+  const company = user.agency.accountType === 'CORPORATE';
+  return NAV.filter((n) => (!n.approvedOnly || approved) && (!n.applyingOnly || !approved) && (!n.distributorOnly || user.distributor) && (!n.topLevelOnly || !user.agency.parentAgencyId) && (!n.companyOnly || company) && (!n.agencyOnly || !company) && (!n.perms || n.perms.some(can)));
 }
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
@@ -209,7 +221,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <button type="button" className="rounded-lg p-2 text-ink-soft hover:bg-mist lg:hidden" onClick={() => setDrawer(true)} aria-label={tt('Open menu')} aria-expanded={drawer}>
             <Menu className="h-5 w-5" />
           </button>
-          <span className="hidden lg:block">{status === 'APPROVED' ? <Tag tone="success">{tt('Approved agency')}</Tag> : null}</span>
+          <span className="hidden lg:block">{status === 'APPROVED' ? <Tag tone="success">{user.agency.accountType === 'CORPORATE' ? tt('Approved company') : tt('Approved agency')}</Tag> : null}</span>
           <AccountMenu />
         </header>
         <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8">

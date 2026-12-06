@@ -9,6 +9,7 @@ import { Ban, Check, Eye, FileSignature, FileText, Pencil, Plus, RotateCcw, Send
 import {
   SUBAGENT_PERMISSION_LABELS,
   type AgencyHierarchyView,
+  type AccountType,
   AGENCY_CONTRACT_KINDS,
   AGENCY_CONTRACT_LABELS,
   AGENCY_CONTRACT_STATE_LABELS,
@@ -35,6 +36,7 @@ import { ApiError, dt, get, npr, patch, post } from '../api';
 import { KIND_TONE, LimitEditor, RuleDrawer, STATUS_LABEL, amountText, type LimitsView } from './Pricing';
 import { useAdmin } from '../context';
 import { BranchPanel, HierarchyPanel } from './AgencyHierarchy';
+import { CompanyPanel, NewAccountDrawer } from './CompanyAccount';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, Tabs, Tag, type Column } from '../ui';
 
 interface AgencyRow {
@@ -56,6 +58,8 @@ interface AgencyRow {
   submittedAt: string | null;
   approvedAt: string | null;
   parentAgencyId: string | null;
+  /** 7.7: a travel agency or a company account. */
+  accountType: AccountType;
   createdAt: string;
   docsWaiting?: number;
   parentCode?: string | null;
@@ -140,6 +144,9 @@ export function AgenciesPage() {
   const [params, setParams] = useSearchParams();
   const tab = (params.get('status') as Tab) || 'UNDER_REVIEW';
   const via = params.get('via') ?? '';
+  const type = params.get('type') ?? '';
+  const [creating, setCreating] = useState(false);
+  const { can } = useAdmin();
   const page = Number(params.get('page') ?? 1);
   const [q, setQ] = useState(params.get('q') ?? '');
   const [data, setData] = useState<{ total: number; pageSize: number; counts: Partial<Record<AgencyStatus, number>>; agencies: AgencyRow[] } | null>(null);
@@ -156,12 +163,13 @@ export function AgenciesPage() {
     const qs = new URLSearchParams();
     if (tab !== 'ALL') qs.set('status', tab);
     if (via) qs.set('via', via);
+    if (type) qs.set('type', type);
     if (params.get('q')) qs.set('q', params.get('q')!);
     qs.set('page', String(page));
     get<NonNullable<typeof data>>(`/agencies?${qs}`)
       .then(setData)
       .catch((e) => setErr(e.message));
-  }, [tab, via, page, params]);
+  }, [tab, via, type, page, params]);
 
   const columns: Column<AgencyRow>[] = [
     {
@@ -171,7 +179,12 @@ export function AgenciesPage() {
       render: (a) => (
         <span>
           <span className="font-mono text-xs text-ink-faint">{a.code}</span> <span className="font-medium">{name(a)}</span>
-          {a.parentCode && <span className="ml-1 text-xs text-ink-faint">· sub-agent of {a.parentCode}</span>}
+          {a.accountType === 'CORPORATE' && (
+            <span className="ml-1">
+              <Tag tone="brand">Company</Tag>
+            </span>
+          )}
+          {a.parentCode && <span className="ml-1 text-xs text-ink-faint">· {a.accountType === 'CORPORATE' ? 'managed by' : 'sub-agent of'} {a.parentCode}</span>}
         </span>
       ),
     },
@@ -189,7 +202,18 @@ export function AgenciesPage() {
   ];
   return (
     <div className="space-y-5">
-      <PageHeader title="Agencies" subtitle="Travel agencies on YatraHyve Business: applications to review, approved agencies, and everything they signed with us." />
+      <PageHeader
+        title="Agencies"
+        subtitle="Travel agencies and company accounts on YatraHyve Business: applications to review, approved accounts, and everything they signed with us."
+        actions={
+          can('agency.manage') && (
+            <Btn onClick={() => setCreating(true)}>
+              <Plus className="h-4 w-4" /> New account
+            </Btn>
+          )
+        }
+      />
+      {creating && <NewAccountDrawer onClose={() => setCreating(false)} />}
       <ErrorNote msg={err} />
       <Panel flush>
         <div className="px-4 pt-2">
@@ -202,6 +226,11 @@ export function AgenciesPage() {
             <option value="SELF">Registered online</option>
             <option value="OPS">Added by Operations</option>
             <option value="PARENT">Sub-agents</option>
+          </SelectSm>
+          <SelectSm label="Type" value={type} onChange={(v) => set({ type: v })}>
+            <option value="">Agencies and companies</option>
+            <option value="AGENCY">Travel agencies</option>
+            <option value="CORPORATE">Companies</option>
           </SelectSm>
         </div>
         {!data ? (
@@ -261,7 +290,7 @@ export function AgencyDetailPage() {
     <div className="space-y-5">
       <PageHeader
         title={name(a)}
-        subtitle={`${a.code} · ${a.registeredVia === 'SELF' ? 'Registered on YatraHyve Business' : a.registeredVia === 'PARENT' ? `Created by ${a.parentCode ?? 'its parent agency'}` : 'Added by Operations'} ${dt(a.createdAt)}`}
+        subtitle={`${a.code} · ${a.accountType === 'CORPORATE' ? 'Company account · ' : ''}${a.registeredVia === 'SELF' ? 'Registered on YatraHyve Business' : a.registeredVia === 'PARENT' ? `Created by ${a.parentCode ?? 'its parent agency'}` : 'Added by Operations'} ${dt(a.createdAt)}`}
         crumbs={[['Agencies', '/agencies'], [a.code]]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -315,6 +344,7 @@ export function AgencyDetailPage() {
               ]}
             />
           </Panel>
+          {a.accountType === 'CORPORATE' && <CompanyPanel agencyId={a.id} manage={manage} />}
           <DocumentsPanel d={d} manage={manage} onChange={load} />
           <ContractsPanel d={d} manage={manage} onChange={load} />
           {(can('pricing.view') || can('pricing.manage')) && <AgencyPricingPanel agency={a} canManage={can('pricing.manage')} />}
@@ -524,6 +554,7 @@ const AGENCY_ROLES = [
   { code: 'AGENCY_ADMIN', name: 'Agency Admin', hint: 'Everything, including the application and staff.' },
   { code: 'AGENCY_BOOKER', name: 'Agency Booking Agent', hint: 'Searches, books and manages customers.' },
   { code: 'AGENCY_ACCOUNTANT', name: 'Agency Accountant', hint: 'Wallet, statements and reports.' },
+  { code: 'TRAVEL_APPROVER', name: 'Travel Approver', hint: 'Companies only: approves trips outside the travel policy.', companyOnly: true },
 ];
 
 /** For agencies Operations created, or a replacement admin. Agencies that register online get their admin then. */
@@ -571,7 +602,7 @@ function AddUserDrawer({ agency, onClose, onDone }: { agency: AgencyRow; onClose
         <fieldset>
           <legend className="text-sm font-semibold text-ink">Role</legend>
           <div className="mt-1 space-y-1.5">
-            {AGENCY_ROLES.map((r) => (
+            {AGENCY_ROLES.filter((r) => !('companyOnly' in r) || agency.accountType === 'CORPORATE').map((r) => (
               <label key={r.code} className="flex gap-2 text-sm">
                 <input type="radio" name="agency-role" className="mt-1 accent-brand-700" checked={f.role === r.code} onChange={() => setF({ ...f, role: r.code })} />
                 <span>

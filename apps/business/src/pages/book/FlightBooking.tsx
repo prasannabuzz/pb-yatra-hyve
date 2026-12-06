@@ -7,7 +7,7 @@ import { AirlineMonogram, npr } from '@yatrahyve/ui';
 import { ApiError, day, get, idempotencyKey, message, nepalToday, post, postOnce } from '../../api';
 import { Btn, ErrorNote, Field, Input, Loading, Note, Select, Tag, cx } from '../../ui';
 import { MoneyBreakdown, Section, Steps, emptyContact, issueMap, type Contact } from './parts';
-import { CustomerSection, TravellerFill, customerFields, noCustomer, type CustomerChoice } from './CustomerPicker';
+import { CustomerSection, TravellerFill, customerFields, noCustomer, type CustomerChoice, CustomerTitle } from './CustomerPicker';
 
 import { tt, tx } from '../../i18n';
 type Pax = { paxType: 'ADULT' | 'CHILD'; title: string; firstName: string; lastName: string; gender: 'MALE' | 'FEMALE'; nationality: string; dateOfBirth: string };
@@ -301,7 +301,7 @@ export function FlightBooking() {
             void toReview();
           }}
         >
-          <Section title={tt('Your customer')} aside={<span className="text-xs text-ink-faint">{tt('Tickets and updates go to the customer')}</span>}>
+          <Section title={<CustomerTitle />} aside={<span className="text-xs text-ink-faint">{tt('Tickets and updates go to the customer')}</span>}>
             <CustomerSection choice={cust} onChoice={setCust} contact={contact} onContact={setContact} errors={{ name: issues['contact.name'], email: issues['contact.email'], phone: issues['contact.phone'] }} />
           </Section>
           <Section title={tt('Passengers')} aside={<span className="text-xs text-ink-faint">{tt('Names exactly as on their ID, in English letters')}</span>}>

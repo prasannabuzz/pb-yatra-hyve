@@ -41,6 +41,14 @@ import {
   quoteInsurance,
 } from '../modules/insurance/insurance.service';
 import { checkHotelRate, createHotelBooking, hotelBookingSchema, hotelDestinations, hotelRates, hotelSearchSchema, searchHotels } from '../modules/hotels/hotels.service';
+import { assertTripPayable, checkTrip, recordTrip, type CheckedTrip } from '../modules/corporate/corporate-trips.service';
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    /** 7.7: the trip sent with a company booking, taken off the body before the booking schema. */
+    corporateTrip?: unknown;
+  }
+}
 
 /**
  * YatraHyve Business booking engine (5.2), mounted under /api/b2b. Approved agencies only (`requireAgency`).
@@ -99,6 +107,30 @@ async function bookingCustomer(req: Request, body: { customerId?: string | null;
   return resolveBookingCustomer(req.agencyUser!.agency.id, req.agencyUser!.id, body);
 }
 
+/** The trip sent with a booking: required for a company (checked before booking), refused for a travel agency. */
+const tripBody = z
+  .object({
+    employeeIds: z.array(z.string().uuid()).min(1).max(20),
+    costCentreId: z.string().uuid().nullish(),
+    purpose: z.string().trim().max(120).nullish(),
+    reason: z.string().trim().max(500).nullish(),
+  })
+  .strict();
+
+async function corporateTripFor(req: Request): Promise<CheckedTrip | null> {
+  const company = req.agencyUser!.agency.accountType === 'CORPORATE';
+  if (!company) {
+    if (req.corporateTrip !== undefined) throw new AppError('VALIDATION_ERROR', 'A trip is only for company accounts', { field: 'trip' });
+    return null;
+  }
+  const input = req.corporateTrip === undefined ? undefined : parse(tripBody, req.corporateTrip);
+  return checkTrip(req.agencyUser!.agency.id, input);
+}
+
+async function afterCorporateBooking(req: Request, bookingId: string, trip: CheckedTrip | null) {
+  if (trip) await recordTrip(req.ctx, req.agencyUser!.agency.id, bookingId, req.agencyUser!.id, trip);
+}
+
 /** The request bodies, for the public API's OpenAPI document (7.3). */
 export const BOOKING_BODIES = { flightBooking, busBooking, esimBooking, intlBooking, hotelBooking, tourBooking, insuranceBooking, rentalBooking };
 
@@ -151,6 +183,16 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
   const r = Router();
   const { searchLimiter, bookingLimiter } = opts;
   const g = opts.guard;
+  // 7.7: a company booking carries its trip (employees, cost centre, purpose, reason). It is taken off the body here
+  // so each product's strict booking schema stays as it is.
+  r.use((req, _res, next) => {
+    if (req.method === 'POST' && /^\/[a-z-]+\/bookings$/.test(req.path) && req.body && typeof req.body === 'object' && 'trip' in req.body) {
+      const { trip, ...rest } = req.body as Record<string, unknown>;
+      req.body = rest;
+      req.corporateTrip = trip;
+    }
+    next();
+  });
 
   r.get(
     '/catalog',
@@ -199,8 +241,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, saveTravellers, ...body } = parse(flightBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, body.passengers, !!saveTravellers);
       let reservationError: AppError | null = null;
       if (booking.status === 'PASSENGER_DETAILS_SUBMITTED') {
@@ -264,8 +308,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, saveTravellers, ...body } = parse(busBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createBusBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, busPassengers(body.passengers), !!saveTravellers);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'BUS', seats: body.passengers.length, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
@@ -318,8 +364,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, ...body } = parse(esimBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createEsimBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'ESIM', quantity: body.quantity, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
@@ -362,8 +410,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, saveTravellers, ...body } = parse(intlBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createIntlBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, body.passengers, !!saveTravellers);
       let reservationError: AppError | null = null;
       if (booking.status === 'PASSENGER_DETAILS_SUBMITTED') {
@@ -427,8 +477,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, ...body } = parse(hotelBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createHotelBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'HOTEL', rooms: body.rooms.length, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
@@ -472,8 +524,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, ...body } = parse(tourBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createTourBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'TOUR', travellers: body.travellers.length, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
@@ -535,9 +589,11 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, linkedReference, declaration: _d, ...body } = parse(insuranceBooking, req.body);
+      const trip = await corporateTripFor(req);
       const linkedBooking = linkedReference ? await agencyBooking(req.agencyUser!.agency.id, linkedReference) : null;
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createInsuranceBooking(req.ctx, { ...body, linkedBooking, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'INSURANCE', travellers: body.travellers.length, linked: linkedReference ?? null, customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
@@ -590,8 +646,10 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const key = idempotencyKey(req);
       const { customerId, saveCustomer, ...body } = parse(rentalBooking, req.body);
+      const trip = await corporateTripFor(req);
       const customer = await bookingCustomer(req, { customerId, saveCustomer, contact: body.contact });
       const booking = await createRentalBooking(req.ctx, { ...body, idempotencyKey: key, owner: owner(req, customer?.id) }, actor(req));
+      await afterCorporateBooking(req, booking.id, trip);
       if (customer) await afterCustomerBooking(req.agencyUser!.agency.id, customer.id, [], false);
       await audit(req, 'b2b.booking.create', { type: 'booking', id: booking.id }, { product: 'RENTAL', customerId: customer?.id ?? null });
       res.status(201).json({ ...(await agencyBookingDetail(req.ctx, await getBookingByRef(booking.reference))), reservationError: null });
@@ -658,6 +716,8 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
     asyncHandler(async (req, res) => {
       const b = await agencyBooking(req.agencyUser!.agency.id, String(req.params.ref));
       const { method } = parse(z.object({ method: z.string().trim().min(2).max(20) }), req.body);
+      // 7.7: a company booking is paid once its trip is in policy or approved.
+      await assertTripPayable(b.id);
       // The public API pays from the wallet only: a gateway payment needs a person at a payment page.
       if (requestApiClient() && method !== 'wallet') throw new AppError('VALIDATION_ERROR', 'Through the API, bookings are paid from the wallet (method "wallet")');
       if (method === 'wallet') {

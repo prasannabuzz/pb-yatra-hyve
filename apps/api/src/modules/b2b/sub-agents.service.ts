@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
+  type AccountType,
   DEFAULT_SUBAGENT_PERMISSIONS,
   SUBAGENT_GRANTABLE_PERMISSIONS,
   type AgencyHierarchyView,
@@ -161,6 +162,8 @@ export interface NewSubAgent {
   user: { fullName: string; email: string; phone?: string | null };
   allowedPermissions?: SubAgentPermission[];
   commissionSharePercent?: number;
+  /** 7.7: CORPORATE makes a company the agency manages as its sub-account. */
+  accountType?: AccountType;
 }
 
 /** A one-time password the creator passes on; the user replaces it with *Forgot password*. */
@@ -168,6 +171,9 @@ export const tempPassword = () => randomBytes(12).toString('base64url');
 
 /** Can this agency have sub-agents (one more level below it)? */
 export async function canHaveSubAgents(agencyId: string, d: Tx | Db = db()) {
+  // Companies (7.7) book for their employees; they have no sub-agents.
+  const [self] = await d.select({ t: A.accountType }).from(A).where(eq(A.id, agencyId));
+  if (self?.t === 'CORPORATE') return false;
   const chain = await agencyChain(agencyId, d);
   return chain.length <= (await maxDepthFor(chain[0]?.id ?? agencyId, d));
 }
@@ -202,12 +208,13 @@ export async function createSubAgent(parent: { agencyId: string; userId: string 
         contactName: input.contactName ?? null,
         contactPhone: input.contactPhone ?? null,
         registeredVia: 'PARENT',
+        accountType: input.accountType ?? 'AGENCY',
         parentAgencyId: parent.agencyId,
         status: 'APPROVED',
         approvedAt: new Date(),
       })
       .returning();
-    await tx.insert(schema.agencyStatusHistory).values({ agencyId: a.id, fromStatus: null, toStatus: 'APPROVED', agencyUserId: parent.userId, reason: `Created as a sub-agent of ${p.code}` });
+    await tx.insert(schema.agencyStatusHistory).values({ agencyId: a.id, fromStatus: null, toStatus: 'APPROVED', agencyUserId: parent.userId, reason: input.accountType === 'CORPORATE' ? `Created as a company client of ${p.code}` : `Created as a sub-agent of ${p.code}` });
     await tx.insert(S).values({ agencyId: a.id, allowedPermissions: [...allowed], commissionSharePercent: input.commissionSharePercent ?? 0, updatedByAgencyUser: parent.userId });
     const u = await createAgencyUser({ agencyId: a.id, email: input.user.email, fullName: input.user.fullName, phone: input.user.phone ?? null, password, roleCodes: ['AGENCY_ADMIN'] }, d);
     return { agency: a, userId: u.id };

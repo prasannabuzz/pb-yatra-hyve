@@ -58,8 +58,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 7.4 — Supplier distribution | ✅ Done |
 | 7.5 — Advanced agency hierarchies | ✅ Done |
 | 7.6 — White-label portals | ✅ Done |
-| 7.7 — Corporate travel management | ⏭ Next |
-| 7.8 — Advanced analytics | Planned |
+| 7.7 — Corporate travel management | ✅ Done |
+| 7.8 — Advanced analytics | ⏭ Next |
 | 7.9 — Step 7 acceptance | Planned |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -5081,3 +5081,116 @@ and a TLS proxy that issues certificates on demand for agencies' own domains (se
 [deployment.md](deployment.md#white-label-storefronts-76)).
 
 **Next:** 7.7 — Corporate travel management.
+
+## 7.7 — Corporate travel management
+
+Details: [corporate-travel.md](corporate-travel.md). Decision: a company is an **agency row with
+`account_type = 'CORPORATE'`**, so it reuses users, roles, the wallet with credit, the ledger, B2B booking for all
+eight products, tax invoices and statements.
+
+**Completed**
+- **Company accounts:**
+  - Operations creates one (Agencies → *New account* → *Company*), which then goes through the usual application
+    and approval; or an agency adds a company client as a sub-account, approved at once.
+  - Companies can't have sub-agents.
+  - Agency-only permissions (pricing, own markup, sub-agents, storefront, distribution, API clients) are masked off
+    for companies, and the company permissions for agencies.
+  - New permissions `b2b.corporate.manage` and `b2b.trip.approve`.
+  - New role *Travel Approver*, only for companies.
+  - The portal's menu, badge and booking wording follow the account type.
+- **Employees as travellers:** profile, department, cost centre, policy, and one identity document stored
+  encrypted with the personal-data key. Only the last four characters are shown; a full view is audited. Keys
+  rotate at start-up.
+- **Travel policies:** products allowed, highest international cabin, highest hotel stars, price caps per traveller
+  (hotels per room-night) and minimum days ahead. The first policy becomes the default; employees without their
+  own policy follow it.
+- **Set-up:** trip purposes (required by default), cost centres (optionally required), departments with an
+  approver, default policy, payment terms and a multi-level approval chain.
+- **Trips:**
+  - Every company booking (all eight products) carries a `trip`: employees, cost centre, purpose and an optional
+    reason. Booking forms show a *Trip and contact* section, and the chosen employees fill the passengers.
+  - Each booking is checked against its travellers' policies. If it breaks a policy, it needs a reason, then
+    approval at each level: the lead employee's department approver first, never the booker. A fallback to any
+    approver avoids a dead end.
+  - Payment waits for approval (409). A decline needs a note and cancels the unpaid booking.
+  - Emails to approvers and the booker.
+  - *Approvals* and *Trips* pages, and a trip panel on the booking page.
+- **Reports:** trips, issued, spend (issued less refunds) and out-of-policy trips by employee, department, cost
+  centre or purpose, with CSV. Trips with several employees are split evenly.
+- **Monthly invoice:**
+  - The hourly `corporate.invoices` task issues last month's invoice once per company: the month's issued bookings
+    and processed refunds, with a cost-centre split. Months with nothing to bill are skipped.
+  - Numbered `CI-YYYYMM-<code>`, due after the company's payment terms, emailed, with PDF and CSV.
+  - Operations sees the company's employees, trips and invoices on its page and can issue a finished month on
+    demand.
+- **Translations:** 145 Business portal and 28 API messages, with Nepali drafts.
+
+**Database changes** — migration `0043_corporate`:
+- `agencies.account_type` (`AGENCY` | `CORPORATE`, checked);
+- new tables `corporate_departments`, `corporate_cost_centres`, `corporate_policies`, `corporate_settings`,
+  `corporate_employees`, `corporate_trips` (one per booking), `corporate_trip_decisions` and
+  `corporate_invoices` (unique per company and month).
+
+**API changes**
+- `/api/b2b/corporate` (company accounts only):
+  - `overview` and `settings`;
+  - departments, cost centres, policies;
+  - employees (`/:id/document` to reveal);
+  - trips (`?status`, `?awaiting=me`), `/trips/:ref/reason` and `/trips/:ref/decision`;
+  - `reports` (JSON or CSV);
+  - invoices (JSON, PDF, CSV).
+- Each product's `POST /api/b2b/<product>/bookings` takes `trip` (required for companies, refused for agencies).
+  `POST /bookings/:ref/pay` answers 409 until the trip can be paid. The booking detail has `trip`. `/auth/me` has
+  `agency.accountType`.
+- `/api/admin/agencies`:
+  - `POST /` takes `accountType`, and `GET /` takes `?type=`;
+  - `GET /:id/corporate`, `POST /:id/corporate/invoices` and `GET /:id/corporate/invoices/:invoiceId/(pdf|csv)`.
+- Sub-agent creation takes `accountType`.
+- New notification events: `TRIP_APPROVAL_REQUESTED`, `TRIP_APPROVED`, `TRIP_DECLINED` and
+  `CORPORATE_INVOICE_ISSUED`.
+- New audit actions: `b2b.corporate.*` and `corporate.invoice.issue`.
+
+**Tests** — full suite **742 tests in 73 files**, all passing (13 new).
+- `test/integration/corporate.test.ts` (13):
+  - company accounts from Operations and as an agency's client, and the permission mask;
+  - roles only for companies;
+  - policies (the default, refused deletion, unknown cap products), departments, cost centres and settings, with
+    approver checks;
+  - employees with encrypted documents, an audited reveal and policy counts;
+  - trips required for companies and refused for agencies;
+  - an in-policy trip paid and issued;
+  - an out-of-policy trip held for a reason and two approval levels (the booker excluded, payment blocked until
+    approved);
+  - a decline with a note cancelling the booking;
+  - reports by each grouping, with CSV;
+  - the monthly invoice from the scheduler (an idle company client skipped) and from Operations, with lines,
+    cost centres, the email, PDF and CSV;
+  - access by other accounts.
+- `languages.test.ts`: the Business portal is still fully translated.
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database:
+  - Business portal as the company admin: the company menu, Employees, Travel policies, Company set-up;
+  - a domestic flight booked for an employee on the same day and above the cap: *Reason needed* with both breaks
+    listed and no pay panel;
+  - the reason sent, *Waiting for level 1*;
+  - as the Travel Approver: Approvals, then approved; Trips with the decision;
+  - the pay panel back for the admin; Travel reports and Monthly invoices;
+  - Operations: the *Company travel* panel and issuing a month's invoice with PDF and CSV links.
+- Found and fixed while testing:
+  - the default policy counted only employees assigned to it explicitly;
+  - the scheduler would have emailed an empty invoice to every idle company each month;
+  - agency wording on the booking pages and badge for companies.
+
+**Outstanding / notes**
+- An approval must come before the fare hold runs out; nothing extends a hold while a trip waits.
+- B2B pricing rules and commission still apply to companies, as to agencies.
+- The monthly invoice is a statement of the month's travel; each booking's tax invoice stays the VAT document.
+- No CSV import of employees. *Last trip booked* is the booking date, not the travel date.
+- Some dashboard and pricing wording is still agency wording.
+- The new Nepali texts are drafts for the same review as 7.1.
+
+**External dependencies:** none.
+
+**Next:** 7.8 — Advanced analytics.

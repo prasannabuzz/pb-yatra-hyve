@@ -38,6 +38,10 @@ export const NOTIFICATION_EVENTS = [
   'SUPPORT_TICKET_RECEIVED',
   'SUPPORT_TICKET_REPLY',
   'MARKETING_CAMPAIGN',
+  'TRIP_APPROVAL_REQUESTED',
+  'TRIP_APPROVED',
+  'TRIP_DECLINED',
+  'CORPORATE_INVOICE_ISSUED',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -131,6 +135,30 @@ export const NOTIFICATION_EVENT_INFO: Record<NotificationEvent, NotificationEven
   AGENCY_APPROVED: { label: 'Agency approved', trigger: 'Operations approves an agency, or reactivates it', audience: 'agency', variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', portalUrl: 'https://business.yatrahyve.com' } },
   AGENCY_REJECTED: { label: 'Agency application declined', trigger: 'Operations rejects an agency application', audience: 'agency', variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', reason: 'PAN certificate could not be verified', portalUrl: 'https://business.yatrahyve.com' } },
   AGENCY_SUSPENDED: { label: 'Agency suspended', trigger: 'Operations suspends an agency', audience: 'agency', variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', reason: 'Wallet balance overdue' } },
+  TRIP_APPROVAL_REQUESTED: {
+    label: 'Trip waiting for approval',
+    trigger: 'A company booking is outside its travel policy and reaches an approval level (7.7)',
+    audience: 'agency',
+    variables: { companyName: 'Annapurna Pvt Ltd', reference: 'YH7Q2K9W', travellers: 'Sita Sharma', product: 'Flight', amount: 'NPR 12,500', violations: 'Booked 2 days ahead; the policy asks for 7', reason: 'Client meeting moved', level: '1', portalUrl: 'https://business.yatrahyve.com/approvals' },
+  },
+  TRIP_APPROVED: {
+    label: 'Trip approved',
+    trigger: 'The last approval level approves an out-of-policy company booking (7.7)',
+    audience: 'agency',
+    variables: { companyName: 'Annapurna Pvt Ltd', reference: 'YH7Q2K9W', travellers: 'Sita Sharma', note: 'OK this once', portalUrl: 'https://business.yatrahyve.com/bookings/YH7Q2K9W' },
+  },
+  TRIP_DECLINED: {
+    label: 'Trip declined',
+    trigger: 'An approver declines an out-of-policy company booking (7.7)',
+    audience: 'agency',
+    variables: { companyName: 'Annapurna Pvt Ltd', reference: 'YH7Q2K9W', travellers: 'Sita Sharma', note: 'Please take the morning flight', portalUrl: 'https://business.yatrahyve.com/bookings/YH7Q2K9W' },
+  },
+  CORPORATE_INVOICE_ISSUED: {
+    label: 'Monthly company invoice',
+    trigger: 'A company’s monthly invoice is issued (7.7)',
+    audience: 'agency',
+    variables: { companyName: 'Annapurna Pvt Ltd', number: 'CI-202611-AG00012', period: 'November 2026', total: 'NPR 2,45,000', dueDate: '2026-12-16', portalUrl: 'https://business.yatrahyve.com/company/invoices' },
+  },
   AGENCY_DEACTIVATED: { label: 'Agency account closed', trigger: 'Operations makes an agency inactive', audience: 'agency', variables: { agencyName: 'Himal Travels', agencyCode: 'AG00001', reason: 'Closed at the agency’s request' } },
   AGENCY_PASSWORD_RESET_CODE: { label: 'Business password reset code', trigger: 'An agency user asks to reset their YatraHyve Business password', audience: 'agency', variables: { code: '482913', minutes: '15' }, sensitive: true },
   WALLET_TRANSACTION: {

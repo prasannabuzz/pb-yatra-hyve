@@ -28,6 +28,7 @@ import { agencyPricingRoutes } from './routes/agency-pricing.routes';
 import { agencyWalletRoutes } from './routes/agency-wallet.routes';
 import { subAgentRoutes } from './routes/sub-agents.routes';
 import { agencyReportRoutes } from './routes/agency-reports.routes';
+import { corporateRoutes } from './routes/corporate.routes';
 import { publicRoutes } from './routes/public.routes';
 import { cmsAdminRoutes } from './routes/cms.routes';
 import { cmsPublicRoutes } from './routes/cms-public.routes';
@@ -95,6 +96,7 @@ export function createApp(ctx: AppContext) {
   app.use('/api/b2b', agencyReportRoutes());
   app.use('/api/b2b', developerRoutes());
   app.use('/api/b2b', b2bStorefrontRoutes());
+  app.use('/api/b2b/corporate', corporateRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());
   app.use('/api/cms', cmsPublicRoutes());
   app.use('/api', accountRoutes());

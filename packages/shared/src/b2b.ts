@@ -2,6 +2,7 @@
 import type { BookingStage, BookingStatus, ProductType } from './booking-status';
 import type { BookingSummary } from './types';
 import type { OfferingCode, OfferingView } from './products';
+import type { TripView } from './corporate';
 
 /** What the portal's search offers: every offering (6.1), available or not. */
 export type B2bProductCode = OfferingCode;
@@ -66,4 +67,6 @@ export interface B2bBookingDetail {
   agencyCustomer: { id: string; fullName: string } | null;
   /** Our tax invoice and credit notes for this booking (issued once the ticket is). */
   invoices: { id: string; number: string; kind: 'INVOICE' | 'CREDIT_NOTE'; issuedAt: string; total: number }[];
+  /** 7.7: a company booking's trip (employees, cost centre, purpose, policy check and approval). */
+  trip?: TripView | null;
 }
