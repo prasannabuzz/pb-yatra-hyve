@@ -32,10 +32,10 @@ function WalletPanel({ d }: { d: AgencyDashboard }) {
       <KV
         cols={2}
         items={[
-          ['Available to spend', <span className="text-lg font-extrabold tabular-nums">{npr(w.available)}</span>],
-          ['Balance', <span className="tabular-nums">{npr(w.balance)}</span>],
-          ['Credit limit', <span className="tabular-nums">{npr(w.creditLimit)}</span>],
-          ['Outstanding (credit in use)', <span className="tabular-nums">{npr(w.outstanding)}</span>],
+          [tt('Available to spend'), <span className="text-lg font-extrabold tabular-nums">{npr(w.available)}</span>],
+          [tt('Balance'), <span className="tabular-nums">{npr(w.balance)}</span>],
+          [tt('Credit limit'), <span className="tabular-nums">{npr(w.creditLimit)}</span>],
+          [tt('Outstanding (credit in use)'), <span className="tabular-nums">{npr(w.outstanding)}</span>],
         ]}
       />
       {alerts.map((a) => (
@@ -110,9 +110,9 @@ function Dashboard() {
         <>
           <Tiles
             items={[
-              fig('Today', d.today),
-              fig('This month', d.month),
-              { ...fig('In the period', d.totals), sub: <Change now={d.totals.bookings} before={d.previous.bookings} /> },
+              fig(tt('Today'), d.today),
+              fig(tt('This month'), d.month),
+              { ...fig(tt('In the period'), d.totals), sub: <Change now={d.totals.bookings} before={d.previous.bookings} /> },
               money
                 ? { label: tt('Commission in the period'), value: npr(d.totals.commission), sub: <Change now={d.totals.commission} before={d.previous.commission} /> }
                 : { label: tt('Passengers and seats'), value: d.totals.passengers.toLocaleString('en-IN') },
@@ -135,11 +135,11 @@ function Dashboard() {
               <ul className="divide-y divide-line text-sm">
                 {(
                   [
-                    ['Pending (not ticketed yet)', d.stages.pending, null],
-                    ['Ticketed', d.stages.ticketed, 'ticketed'],
-                    ['Needs YatraHyve’s attention', d.stages.attention, 'attention'],
-                    ['Cancelled or refunded', d.stages.cancelled, 'closed'],
-                    ['Expired or failed', d.stages.lapsed, 'closed'],
+                    [tt('Pending (not ticketed yet)'), d.stages.pending, null],
+                    [tt('Ticketed'), d.stages.ticketed, 'ticketed'],
+                    [tt('Needs YatraHyve’s attention'), d.stages.attention, 'attention'],
+                    [tt('Cancelled or refunded'), d.stages.cancelled, 'closed'],
+                    [tt('Expired or failed'), d.stages.lapsed, 'closed'],
                   ] as const
                 ).map(([label, n, stage]) => {
                   const href = stageLink(stage);
@@ -211,7 +211,7 @@ function Dashboard() {
                   <ul className="mt-1 divide-y divide-line text-sm">
                     {d.products.map((p) => (
                       <li key={p.key} className="flex items-center justify-between gap-3 py-2">
-                        <span className="text-ink">{p.label}</span>
+                        <span className="text-ink">{tt(p.label)}</span>
                         <span className="tabular-nums text-ink">
                           {tx('{0} booked · {1} ticketed{2}', p.bookings, p.ticketed, money ? tt(' · {0}', npr(p.sales)) : '')}
                         </span>
@@ -267,8 +267,8 @@ export function OverviewPage() {
         <KV
           cols={2}
           items={[
-            ['Agency code', <span className="font-mono">{user.agency.code}</span>],
-            ['Your role', user.roles.map((r) => r.name).join(', ')],
+            [tt('Agency code'), <span className="font-mono">{user.agency.code}</span>],
+            [tt('Your role'), user.roles.map((r) => r.name).join(', ')],
           ]}
         />
         <Link to="/agency" className="mt-4 inline-block text-sm font-semibold text-brand-700 hover:underline">

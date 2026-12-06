@@ -132,9 +132,10 @@ function AgreementEditor({ initial, onSaved, onCancel }: { initial: Distribution
             const on = f.margins[p] !== undefined;
             return (
               <div key={p} className="flex items-center gap-3">
-                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-sm">
                   <input
                     type="checkbox"
+                    className="h-4 w-4 shrink-0"
                     checked={on}
                     onChange={() => {
                       const m = { ...f.margins };
@@ -148,7 +149,7 @@ function AgreementEditor({ initial, onSaved, onCancel }: { initial: Distribution
                 <label className="sr-only" htmlFor={`margin-${p}`}>
                   Margin for {DISTRIBUTION_PRODUCT_LABELS[p]} (%)
                 </label>
-                <input id={`margin-${p}`} className={`${field} w-24`} type="number" min={0} max={100} step="0.01" disabled={!on} value={f.margins[p] ?? ''} onChange={(e) => setF({ ...f, margins: { ...f.margins, [p]: e.target.value } })} />
+                <input id={`margin-${p}`} className={`${field} !w-24 shrink-0`} type="number" min={0} max={100} step="0.01" disabled={!on} value={f.margins[p] ?? ''} onChange={(e) => setF({ ...f, margins: { ...f.margins, [p]: e.target.value } })} />
                 <span className="text-sm text-ink-soft">%</span>
               </div>
             );

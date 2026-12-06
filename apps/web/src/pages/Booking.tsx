@@ -369,7 +369,7 @@ export function BookingPage() {
           <p className="text-sm font-semibold text-ink-faint">{b.storefront ? tt('{0} booking reference', b.storefront.name) : tt('YatraHyve booking reference')}</p>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-wider text-ink sm:text-3xl">{b.reference}</h1>
-            <StatusPill status={b.status} label={b.statusLabel} />
+            <StatusPill status={b.status} label={tt(b.statusLabel)} />
           </div>
           {b.storefront && <p className="mt-1 text-xs text-ink-faint">{tt('Booked with {0} on YatraHyve, the booking platform.', b.storefront.name)}</p>}
         </div>

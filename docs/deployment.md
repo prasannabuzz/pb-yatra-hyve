@@ -26,6 +26,9 @@ The open questions about the API itself are listed in `docs/buddha-air-api-analy
 For the Step 6 products (eSIM, international flights, hotels, tours, insurance, rentals) see
 [supplier-activation.md](supplier-activation.md).
 
+For the Step 7 capabilities (languages, markets, the public API and webhooks, distribution, hierarchies,
+storefronts, corporate travel and analytics) see [step7-go-live.md](step7-go-live.md).
+
 ## 2. Sandbox certification checklist
 
 1. Fill `apps/api/.env` with sandbox values (`BUDDHA_AIR_ENV=sandbox`).

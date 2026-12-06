@@ -26,11 +26,11 @@ export function PrivacyChoices() {
   }, [open]);
   return (
     <span ref={ref} className="relative inline-block">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-brand-200 underline-offset-2 hover:text-white hover:underline">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex min-h-6 items-center text-brand-200 underline-offset-2 hover:text-white hover:underline">
         {tt('Privacy choices')}
       </button>
       {open && (
-        <span role="dialog" aria-label={tt('Privacy choices')} className="absolute block bottom-full left-0 z-30 mb-2 w-72 rounded-xl bg-white p-4 text-left text-sm text-ink shadow-xl">
+        <span role="dialog" aria-label={tt('Privacy choices')} className="fixed inset-x-4 bottom-4 z-30 block rounded-xl bg-white p-4 text-left text-sm text-ink shadow-xl sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:mb-2 sm:w-72">
           <label className="flex items-start gap-2">
             <input
               type="checkbox"

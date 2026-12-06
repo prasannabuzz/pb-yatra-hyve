@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as shared from '@yatrahyve/shared';
-import { STATIC_PAGE_SEO, isLabelTable } from '@yatrahyve/shared';
+import { OFFERINGS, PRODUCT_LIFECYCLES, STATIC_PAGE_SEO, isLabelTable } from '@yatrahyve/shared';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -34,11 +34,14 @@ export interface CatalogueSpec {
   extra?: () => string[];
 }
 
+/** Booking status labels per product: the API sends them in English (`statusLabel`) and the sites show tt(statusLabel). */
+const lifecycleTexts = () => Object.values(PRODUCT_LIFECYCLES).flatMap((l) => Object.values(l.labels));
 const staticSeoTexts = () => Object.values(STATIC_PAGE_SEO).flatMap((p) => [p.title, p.description, p.crumb].filter((x): x is string => !!x));
 
 export const SPECS: CatalogueSpec[] = [
-  { name: 'web', src: 'apps/web/src', catalogues: { ne: 'apps/web/src/locales/ne.json' }, calls: { tt: 0, tx: 0 }, labelTables: true, extra: staticSeoTexts },
-  { name: 'business', src: 'apps/business/src', catalogues: { ne: 'apps/business/src/locales/ne.json' }, calls: { tt: 0, tx: 0 }, labelTables: true },
+  { name: 'web', src: 'apps/web/src', catalogues: { ne: 'apps/web/src/locales/ne.json' }, calls: { tt: 0, tx: 0 }, labelTables: true, extra: () => [...staticSeoTexts(), ...lifecycleTexts()] },
+  // The portal shows the offering names with tt(o.label) (storefront products, travel policies).
+  { name: 'business', src: 'apps/business/src', catalogues: { ne: 'apps/business/src/locales/ne.json' }, calls: { tt: 0, tx: 0 }, labelTables: true, extra: () => [...OFFERINGS.map((o) => o.label), ...lifecycleTexts()] },
   { name: 'api', src: 'apps/api/src', catalogues: { ne: 'apps/api/src/locales/ne.json' }, calls: { st: 1, translatable: 0 }, constructors: { AppError: 1 } },
 ];
 

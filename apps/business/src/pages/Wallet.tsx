@@ -434,10 +434,10 @@ function Statement() {
           <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
             {(
               [
-                ['Opening', s.openingBalance],
-                ['Money in', s.totalIn],
-                ['Money out', s.totalOut ? -s.totalOut : 0],
-                ['Closing', s.closingBalance],
+                [tt('Opening'), s.openingBalance],
+                [tt('Money in'), s.totalIn],
+                [tt('Money out'), s.totalOut ? -s.totalOut : 0],
+                [tt('Closing'), s.closingBalance],
               ] as const
             ).map(([l, n]) => (
               <div key={l} className="bg-white px-4 py-3">

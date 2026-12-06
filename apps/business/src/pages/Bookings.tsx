@@ -179,7 +179,7 @@ export function BookingsPage() {
                     </div>
                   </div>
                   <div className="mt-2">
-                    <StatusPill status={b.status} label={b.statusLabel} />
+                    <StatusPill status={b.status} label={tt(b.statusLabel)} />
                   </div>
                 </Link>
               </li>
@@ -220,7 +220,7 @@ export function BookingsPage() {
                       <p className="truncate text-xs text-ink-faint">{b.customer.email}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <StatusPill status={b.status} label={b.statusLabel} />
+                      <StatusPill status={b.status} label={tt(b.statusLabel)} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
                       {npr(b.money.total)}

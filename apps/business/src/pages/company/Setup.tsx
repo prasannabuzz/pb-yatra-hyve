@@ -199,12 +199,12 @@ function Settings({ overview, approvers, manage, onSaved }: { overview: Overview
             {(p) => <Textarea {...p} rows={4} value={purposes} onChange={(e) => setPurposes(e.target.value)} />}
           </Field>
           <div className="space-y-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={requirePurpose} onChange={(e) => setRequirePurpose(e.target.checked)} />
+            <label className="flex min-h-6 items-center gap-2">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-brand-700" checked={requirePurpose} onChange={(e) => setRequirePurpose(e.target.checked)} />
               {tt('Every booking needs a purpose')}
             </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={requireCostCentre} onChange={(e) => setRequireCostCentre(e.target.checked)} />
+            <label className="flex min-h-6 items-center gap-2">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-brand-700" checked={requireCostCentre} onChange={(e) => setRequireCostCentre(e.target.checked)} />
               {tt('Every booking needs a cost centre (the lead employee’s counts)')}
             </label>
             <Field label={tt('Default travel policy')}>
@@ -241,7 +241,7 @@ function Settings({ overview, approvers, manage, onSaved }: { overview: Overview
                 </div>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {approvers.map((a) => (
-                    <label key={a.id} className="flex items-center gap-2 text-sm">
+                    <label key={a.id} className="flex min-h-6 items-center gap-2 text-sm">
                       <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={l.includes(a.id)} onChange={() => toggle(i, a.id)} />
                       {a.name}
                     </label>

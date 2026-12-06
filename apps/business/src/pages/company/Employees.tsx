@@ -175,8 +175,8 @@ function EmployeeForm({ overview, editing, onSaved, onCancel }: { overview: Over
         )}
       </fieldset>
       {editing && (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={f.active !== false} onChange={(e) => set({ active: e.target.checked })} />
+        <label className="flex min-h-6 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 shrink-0 accent-brand-700" checked={f.active !== false} onChange={(e) => set({ active: e.target.checked })} />
           {tt('Active (can be chosen for new bookings)')}
         </label>
       )}

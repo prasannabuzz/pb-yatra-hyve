@@ -349,7 +349,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span>{(footer?.copyright || '© {year} YatraHyve').replace('{year}', String(new Date().getFullYear()))}</span>
               {(footer?.legalLinks ?? []).map((l) => (
-                <CmsLink key={l.href} href={legalHref(l.href)} className="text-brand-200 hover:text-white">
+                <CmsLink key={l.href} href={legalHref(l.href)} className="inline-flex min-h-6 items-center text-brand-200 hover:text-white">
                   {l.label}
                 </CmsLink>
               ))}

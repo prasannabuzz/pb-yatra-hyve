@@ -27,11 +27,11 @@ export function PerformanceFigures({ p }: { p: SubAgentPerformance }) {
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
       {(
         [
-          ['Bookings', String(p.bookings)],
-          ['Ticketed', String(p.ticketed)],
-          ['Sales', npr(p.sales)],
-          ['Their commission', npr(p.commission)],
-          ['Your share', npr(p.parentShare)],
+          [tt('Bookings'), String(p.bookings)],
+          [tt('Ticketed'), String(p.ticketed)],
+          [tt('Sales'), npr(p.sales)],
+          [tt('Their commission'), npr(p.commission)],
+          [tt('Your share'), npr(p.parentShare)],
         ] as const
       ).map(([k, v]) => (
         <div key={k} className="rounded-xl border border-line bg-white p-3">

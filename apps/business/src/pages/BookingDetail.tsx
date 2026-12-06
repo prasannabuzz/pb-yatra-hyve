@@ -166,11 +166,11 @@ function RentalPanel({ r, cancelled }: { r: RentalBookingDetails; cancelled: boo
         </p>
         <KV
           items={[
-            ['Lead passenger', `${r.leadTraveller} · ${t.passengers} passenger${t.passengers === 1 ? '' : 's'}, ${t.bags} bag${t.bags === 1 ? '' : 's'}`],
-            ['Pickup address', `${r.pickupAddress}${r.flightNumber ? ` · flight ${r.flightNumber}` : ''}`],
+            [tt('Lead passenger'), `${r.leadTraveller} · ${tx('{0} passenger{1}, {2} bag{3}', t.passengers, t.passengers === 1 ? '' : 's', t.bags, t.bags === 1 ? '' : 's')}`],
+            [tt('Pickup address'), `${r.pickupAddress}${r.flightNumber ? tt(' · flight {0}', r.flightNumber) : ''}`],
             ...(r.dropoffAddress ? ([['Drop-off address', r.dropoffAddress]] as [string, string][]) : []),
             ...(r.notes ? ([['Notes for the driver', r.notes]] as [string, string][]) : []),
-            ['Driver', r.driver ? [r.driver.name ?? 'Named at pickup', r.driver.phone, r.driver.vehicleNumber].filter(Boolean).join(' · ') : 'Named by the rental company before pickup'],
+            [tt('Driver'), r.driver ? [r.driver.name ?? tt('Named at pickup'), r.driver.phone, r.driver.vehicleNumber].filter(Boolean).join(' · ') : tt('Named by the rental company before pickup')],
           ]}
         />
         <p className="text-xs text-ink-soft">{tx('Included: {0}. Not included: {1}.', r.inclusions.join(' · '), r.exclusions.join(' · '))}</p>
@@ -412,9 +412,9 @@ function CancelPanel({ detail, onDone }: { detail: B2bBookingDetail; onDone: (d:
                 <KV
                   cols={3}
                   items={[
-                    ['Operator charge', `${npr(quote.operatorCharge)}${quote.chargePercent != null ? ` (${quote.chargePercent}%)` : ''}`],
-                    ['Service fee kept', npr(quote.serviceFee)],
-                    ['Refund', <span className="font-bold">{npr(quote.refundAmount)}</span>],
+                    [tt('Operator charge'), `${npr(quote.operatorCharge)}${quote.chargePercent != null ? ` (${quote.chargePercent}%)` : ''}`],
+                    [tt('Service fee kept'), npr(quote.serviceFee)],
+                    [tt('Refund'), <span className="font-bold">{npr(quote.refundAmount)}</span>],
                   ]}
                 />
                 <p className="mt-2 text-xs">{tt('A wallet payment is refunded to your wallet.')}</p>
@@ -516,7 +516,7 @@ export function BookingDetailPage() {
             {tx('Booked {0} by {1}{2}', dt(b.createdAt), d.bookedBy.name ?? '—', b.pnr ? tt(' · PNR {0}', b.pnr) : '')}
           </p>
         </div>
-        <StatusPill status={b.status} label={b.statusLabel} />
+        <StatusPill status={b.status} label={tt(b.statusLabel)} />
       </div>
 
       <ErrorNote msg={err} />
@@ -661,9 +661,9 @@ export function BookingDetailPage() {
             <div className="p-4">
               <dl className="grid gap-3 text-sm sm:grid-cols-3">
                 {[
-                  ['Name', b.contact.name],
-                  ['Email', b.contact.email],
-                  ['Mobile', b.contact.phone],
+                  [tt('Name'), b.contact.name],
+                  [tt('Email'), b.contact.email],
+                  [tt('Mobile'), b.contact.phone],
                 ].map(([k, v]) => (
                   <div key={k} className="min-w-0">
                     <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{k}</dt>

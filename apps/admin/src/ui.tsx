@@ -58,7 +58,7 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
               <span key={label} className="flex items-center gap-1">
                 {i > 0 && <ChevronRight className="h-3 w-3" />}
                 {to ? (
-                  <Link to={to} className="font-semibold hover:text-brand-700">
+                  <Link to={to} className="inline-flex min-h-6 items-center font-semibold hover:text-brand-700">
                     {label}
                   </Link>
                 ) : (

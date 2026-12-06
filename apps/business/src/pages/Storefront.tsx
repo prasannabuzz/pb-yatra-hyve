@@ -137,7 +137,7 @@ function Setup({ sf, baseDomain, onSaved }: { sf: StorefrontView | null; baseDom
           <div className="flex flex-wrap gap-2">
             {SELLABLE.map((o) => (
               <label key={o.code} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
-                <input type="checkbox" checked={f.products.includes(o.code)} onChange={() => toggle(o.code)} /> {tt(o.label)}
+                <input type="checkbox" className="h-4 w-4 shrink-0" checked={f.products.includes(o.code)} onChange={() => toggle(o.code)} /> {tt(o.label)}
               </label>
             ))}
           </div>
@@ -240,8 +240,8 @@ function PageEditor({ slug, sf, onSaved }: { slug: StorefrontPageSlug; sf: Store
         <Field label={tt('Text')} hint={tt('Plain text. Leave a blank line between paragraphs.')} required>
           {(p) => <Textarea {...p} rows={8} value={body} maxLength={20000} onChange={(e) => setBody(e.target.value)} />}
         </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> {tt('Show on the site')}
+        <label className="flex min-h-6 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 shrink-0" checked={published} onChange={(e) => setPublished(e.target.checked)} /> {tt('Show on the site')}
         </label>
         <div className="flex flex-wrap gap-2">
           <Btn size="sm" loading={busy} disabled={title.trim().length < 2 || !body.trim()} onClick={save}>

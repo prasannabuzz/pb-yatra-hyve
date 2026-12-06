@@ -51,7 +51,7 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.6 — Travel insurance | ✅ Done |
 | 6.7 — Vehicle rentals | ✅ Done |
 | 6.8 — Step 6 acceptance | ✅ Done |
-| **Step 7 — Platform expansion** | In progress |
+| **Step 7 — Platform expansion** | ✅ Done |
 | 7.1 — Languages | ✅ Done |
 | 7.2 — Markets and currencies | ✅ Done |
 | 7.3 — Public booking API | ✅ Done |
@@ -60,7 +60,7 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 7.6 — White-label portals | ✅ Done |
 | 7.7 — Corporate travel management | ✅ Done |
 | 7.8 — Advanced analytics | ✅ Done |
-| 7.9 — Step 7 acceptance | ⏭ Next |
+| 7.9 — Step 7 acceptance | ✅ Done |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -5289,11 +5289,121 @@ personal data. Money figures reuse the 3.2 per-booking facts, so margins agree w
   it. Operations and `/api/v1` bookings aren't in the funnel; they are in margins and agency performance.
 - Funnel queries scan the period's events. A daily roll-up will be needed at high volume.
 - The privacy notice (CMS) should mention anonymous measurement and Privacy choices; that is content, not code.
-- The development API on port 4000 hasn't started since the 7.6 work: its local PGlite database already has
-  `agency_storefronts` but not the matching migration record. It needs a fresh local database or a fix to that
-  record. Tests and throwaway databases are unaffected.
+- The development API on port 4000 hadn't started since the 7.6 work: its local PGlite database already had
+  `agency_storefronts` but not the matching migration record. Fixed after 7.8 by correcting that record (see 7.9).
+  Tests and throwaway databases were unaffected.
 - The new Nepali texts are drafts for the same review as 7.1. The API catalogue stays partly translated (55%).
 
 **External dependencies:** none. Scheduled reports need the email channel configured, as any other email.
 
 **Next:** 7.9 — Step 7 acceptance.
+
+## 7.9 — Step 7 acceptance
+
+**Completed**
+- **Step 7 acceptance test** (`step7-acceptance.test.ts`, 10 tests), end to end over HTTP in one story around one
+  agency network, on the Buddha Air stub, the test payment gateway and an own tour created in Operations:
+  - **Parties:** Himalaya Network (P), a top-level agency; Makalu Travels (Q), another agency; Annapurna Hydro (C),
+    a company account with a booker, a travel manager and two Travel Approvers; staff with different roles; and a
+    webhook receiver.
+  - **Languages (7.1):** a customer books in Nepali; the booking keeps `ne`, the confirmation subject is in
+    Devanagari, a validation error comes back in Nepali, and an agency user changes their own language and back.
+  - **Markets (7.2):** Finance's USD rate is published; India is switched on with eSewa only; a booking from India
+    records its market and offers only eSewa (the test gateway is refused).
+  - **Hierarchies (7.5):** a two-level agency group; P creates sub-agent A and allows it sub-agents; A's own
+    sub-agent can't have any; P's branch markup applies to A's sale, paid from the float P allocated; P's branch
+    report shows A, and A's doesn't show P.
+  - **Public API (7.3):** P's live client books and pays over `/api/v1` (logged, PDF e-ticket); signed
+    `booking.confirmed` and `booking.cancelled` webhooks arrive and their signatures verify.
+  - **Distribution (7.4):** an agreement made by one manager is refused activation by the same person and activated
+    by another; P's API quote for YatraHyve's tour is the net rate plus 12% with no commission, Q's price differs;
+    the booking records its agreement and the wallet moves by exactly the price.
+  - **Storefront (7.6):** unavailable before review; submitted, approved; a customer books on its host and pays
+    the agency's price; P's wallet is credited markup + commission, shown as credited in its storefront sales.
+  - **Corporate (7.7):** policy, department, cost centre, two approval levels and an employee; an in-policy trip is
+    paid at once; an out-of-policy trip can't be paid, needs a reason, refuses the level-2 approver first, then
+    passes both levels and is paid; a declined trip needs a note and cancels its booking; the cost-centre report
+    counts 3 trips, 2 issued, 2 out of policy.
+  - **Analytics (7.8):** the funnel by channel (web, storefront, portal) and route; margins agree with Reports; each
+    agency sees only its own funnel and earnings; a daily saved report emails a CSV once; an agency report can't go
+    to an outside address.
+  - **Isolation:** another agency gets 404 on P's, A's and C's bookings and documents; Q's API key gets 404 on P's
+    API bookings and its list holds only its own; Q can't see P's client calls or deliveries; P's key can't reach A's
+    or C's bookings; A can't open P's booking; the storefront booking is 404 on the main site and to Q; P gets 404 on
+    the company pages; the company can't open developers or change a storefront; saved reports and their CSVs don't
+    cross agencies; another browser can't open a web booking.
+  - **Books:** the ledger check passes, and every issued booking is TICKETED with one tax invoice.
+- **Regression of Steps 2–6:** the full suite (all earlier acceptance tests and isolation tests included).
+- **Mobile and accessibility pass** at 375 px in the browser pane, on a throwaway database seeded by running the
+  acceptance story against it. The same scripted checks as 6.8: overflow, unlabelled fields, nameless buttons and
+  links, heading order with one `h1`, duplicate ids, missing alt text, targets under 24 px. Pages:
+  - **Operations:** Markets, Exchange rates, Agency groups, API clients, Distribution, Storefronts, every Analytics
+    tab, Agencies, the agency page for a parent, a sub-agent and a company (Hierarchy, Branch, Company travel), and
+    the create dialogs.
+  - **Business portal, as an agency** (in English and Nepali): dashboard, Developers, Your storefront,
+    Distribution, Sub-agents and a sub-agent, Your branch, Analytics, Your pricing, Commissions, Wallet.
+  - **Business portal, as a company** (in English and Nepali): Approvals, Trips, Employees, Travel policies,
+    Company set-up, Travel reports, Monthly invoices.
+  - **Consumer site:** home in English and Nepali, the menu, the country and currency picker, Privacy choices,
+    and the Himalaya storefront (home, Nepali, sign-in, register).
+
+  **Fixed:**
+  - Operations → Distribution, new agreement: on a phone the margin fields took the whole row and the product names
+    shrank to nothing.
+  - Consumer site and storefronts: on a phone *Privacy choices* opened partly off screen (it now sits at the bottom
+    of the screen); the footer's legal links and that button were 16 px targets on wrapping lines.
+  - Business portal, in Nepali: booking statuses (sent by the API in English), the dashboard's figures and stages,
+    the wallet statement summary, commission states, sub-agent figures and funds choices, customer details, booking
+    details (rental driver, cancellation quote), Pricing's route names and the storefront's product names were in
+    English. The consumer site's booking page showed its status in English too. They are now translated, and the
+    catalogue check includes every product's status labels and the offering names, so a missing one fails the tests.
+  - Business portal: Analytics opened for a company account by its address (the menu already hid it).
+  - Checkbox rows under 24 px: Markets' currencies (now one label per chip), Company set-up, Employees, a sub-agent's
+    permissions and the storefront's page toggles; the Operations breadcrumb links.
+- **Go-live checklist per capability:** [step7-go-live.md](step7-go-live.md), linked from
+  [deployment.md](deployment.md). It covers the common steps (keys, jobs, email, migrations, staging run,
+  permissions), then languages, markets, the public API and webhooks, distribution, hierarchies, storefronts,
+  corporate travel and analytics.
+- The development API on port 4000 starts again: its local database had the 7.6 table without the matching
+  migration record. The record was corrected by hand (after a backup); nothing in the repository changed.
+
+**Database changes:** none.
+
+**API changes:** none. The API still sends `statusLabel` in English; the sites translate it.
+
+**Tests** — full suite **764 tests in 75 files**, all passing (10 new).
+- `test/integration/step7-acceptance.test.ts` (10), as above.
+- `languages.test.ts` now also covers the status labels and offering names (through `scripts/i18n/extract.ts`).
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- `scripts/i18n/extract.ts`: consumer site 1448/1448, Business portal 1513/1513.
+- The browser pass used a throwaway database and generated logins for it only; both were deleted afterwards.
+
+**Outstanding / notes**
+- Everything in [step7-go-live.md](step7-go-live.md) is configuration, agreements or review, not code: Nepali
+  translator review, market rates and legal pages, storefront DNS and certificates, distribution and company
+  agreements, the privacy notice.
+- The new Nepali texts (here and in 7.2–7.8) are drafts for the 7.1 review.
+- The browser pane has no Nepali date data, so dates showed in English there; desktop browsers have it. Worth a
+  check on the phones customers use.
+- `/api/b2b/analytics` answers a company account with its own (empty) figures; only the page is hidden from it.
+- As in 6.8, the scripted check doesn't replace a screen-reader run or a colour-contrast audit before launch.
+
+**External dependencies:** none new. The checklist names what each capability needs from outside (a Nepali
+reviewer, DNS and certificates, agreements, an acquirer for charging in other currencies).
+
+**Step 7 complete.** Against the plan:
+- languages: English and Nepali on the consumer site, the Business portal, emails and SMS (7.1);
+- markets and display currencies, with payment methods per market (7.2);
+- the public booking API with keys, sandbox, idempotency and signed webhooks (7.3);
+- distribution of YatraHyve's own tours and rental fleets at net rates (7.4);
+- deeper agency hierarchies with branch pricing, templates, reports and moves (7.5);
+- white-label storefronts with B2B2C bookings (7.6);
+- corporate travel with policies, approvals, reports and monthly invoices (7.7);
+- analytics: funnel, suppliers, margins, agency performance and scheduled reports (7.8);
+- the acceptance test, accessibility pass and go-live checklist (7.9).
+
+**Next:** none planned. Steps 1–7 of the roadmap ([step-0-assessment.md](step-0-assessment.md)) are complete. What
+remains before launch is outside the code: the go-live lists in [deployment.md](deployment.md),
+[supplier-activation.md](supplier-activation.md) and [step7-go-live.md](step7-go-live.md).

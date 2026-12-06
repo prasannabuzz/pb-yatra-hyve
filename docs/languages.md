@@ -25,6 +25,11 @@ The catalogues are gettext-style: **the English text is the key**, and a missing
   text. Placeholders are `{0}`, `{1}`…
 - A translation may drop a placeholder (Nepali has no plural "s", for example) but must never add one.
 - A message built at run time (a template literal) can't be translated: pass the parts as placeholders instead.
+- A label in an array or table must be written as `tt('…')` where it is written, not passed through `tt()` later as
+  a variable, so the extractor finds it.
+- Besides `tt`/`tx` calls, the checks include the shared label tables (`*_LABEL`/`*_LABELS`) an app names, the
+  booking status labels of every product (the API sends `statusLabel` in English; the sites show
+  `tt(statusLabel)`), and, for the Business portal, the offering names it shows with `tt(o.label)`.
 
 Check the catalogues against the code:
 

@@ -32,7 +32,7 @@ const unit = (p: string) => (p === 'BUS' ? 'seat' : p === 'ESIM' ? 'eSIM' : p ==
 const destinationOnly = (p: string) => p === 'ESIM' || p === 'HOTEL';
 /** Tours and rentals: one markup for the whole product, no places. */
 const productWide = (p: string) => p === 'TOUR' || p === 'RENTAL';
-const route = (o: string | null, d: string | null) => (!o && !d ? 'Any route' : !o && d && !/^[A-Z]{3}$/.test(d) ? `Travelling to ${d}` : `${o ?? 'Anywhere'} → ${d ?? 'anywhere'}`);
+const route = (o: string | null, d: string | null) => (!o && !d ? tt('Any route') : !o && d && !/^[A-Z]{3}$/.test(d) ? tt('Travelling to {0}', d) : `${o ?? tt('Anywhere')} → ${d ?? tt('anywhere')}`);
 const amount = (calc: PricingCalc, value: number, p: string) => (calc === 'PERCENT' ? `${value}% of your price` : `${npr(value)} per ${unit(p)}`);
 
 export function PricingPage() {

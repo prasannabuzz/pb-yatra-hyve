@@ -77,10 +77,10 @@ export function SubAgentDetailPage() {
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(
           [
-            ['Balance', npr(w.balance), w.balance < 0 ? 'Below zero: using credit' : 'Money it holds'],
-            ['Credit limit', npr(w.creditLimit), `Up to your own ${npr(d.parentCreditLimit)}`],
-            ['Credit in use', npr(w.outstanding), 'Counts against your limit too'],
-            ['Available to it', npr(w.available), 'What it can spend now'],
+            [tt('Balance'), npr(w.balance), w.balance < 0 ? tt('Below zero: using credit') : tt('Money it holds')],
+            [tt('Credit limit'), npr(w.creditLimit), tt('Up to your own {0}', npr(d.parentCreditLimit))],
+            [tt('Credit in use'), npr(w.outstanding), tt('Counts against your limit too')],
+            [tt('Available to it'), npr(w.available), tt('What it can spend now')],
           ] as const
         ).map(([k, v, hint]) => (
           <div key={k} className="rounded-xl border border-line bg-white p-4">
@@ -140,12 +140,12 @@ export function SubAgentDetailPage() {
         <Panel title={tt('Details')}>
           <KV
             items={[
-              ['Registered name', s.legalName],
-              ['PAN/VAT', s.panVatNumber ?? '—'],
-              ['Email', s.email],
-              ['Phone', s.phone ?? '—'],
-              ['City', s.city ?? '—'],
-              ['Address', s.address ?? '—'],
+              [tt('Registered name'), s.legalName],
+              [tt('PAN/VAT'), s.panVatNumber ?? '—'],
+              [tt('Email'), s.email],
+              [tt('Phone'), s.phone ?? '—'],
+              [tt('City'), s.city ?? '—'],
+              [tt('Address'), s.address ?? '—'],
             ]}
           />
         </Panel>
@@ -250,8 +250,8 @@ function TransferForm({ d, onDone }: { d: SubAgentDetail; onDone: (d: SubAgentDe
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                ['ALLOCATE', 'Give funds', `You have ${npr(d.parentAvailable)}`],
-                ['RECLAIM', 'Take back', `They hold ${npr(Math.max(0, s.wallet.balance))}`],
+                ['ALLOCATE', tt('Give funds'), tt('You have {0}', npr(d.parentAvailable))],
+                ['RECLAIM', tt('Take back'), tt('They hold {0}', npr(Math.max(0, s.wallet.balance)))],
               ] as const
             ).map(([v, title, detail]) => (
               <label key={v} className={cx('flex cursor-pointer items-start gap-2 rounded-xl border p-3', direction === v ? 'border-brand-500 bg-brand-50' : 'border-line bg-white')}>
@@ -378,8 +378,8 @@ function SettingsForm({ d, manage, onDone }: { d: SubAgentDetail; manage: boolea
           {template && <p className="mt-1 text-xs text-ink-soft">{tt('From the template “{0}”. It changes when you change the template.', template.name)}</p>}
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {d.grantable.map((p) => (
-              <label key={p} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={shown.includes(p)} disabled={!manage || !!template} onChange={() => toggle(p)} />
+              <label key={p} className="flex min-h-6 items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 shrink-0" checked={shown.includes(p)} disabled={!manage || !!template} onChange={() => toggle(p)} />
                 {SUBAGENT_PERMISSION_LABELS[p]}
               </label>
             ))}
@@ -555,7 +555,7 @@ function Bookings({ id }: { id: string }) {
                   </span>
                 </span>
                 <span>
-                  <Tag tone={b.stage === 'ticketed' ? 'success' : b.stage === 'attention' ? 'danger' : b.stage === 'closed' ? 'neutral' : 'info'}>{b.statusLabel}</Tag>
+                  <Tag tone={b.stage === 'ticketed' ? 'success' : b.stage === 'attention' ? 'danger' : b.stage === 'closed' ? 'neutral' : 'info'}>{tt(b.statusLabel)}</Tag>
                   <span className="ml-1 text-xs text-ink-faint">{B2B_STAGE_LABELS[b.stage]}</span>
                 </span>
                 <span className="text-right tabular-nums">

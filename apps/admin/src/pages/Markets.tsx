@@ -202,14 +202,14 @@ function MarketDrawer({ market, onClose, onSaved }: { market: MarketAdminView | 
         <fieldset className="space-y-2">
           <legend className="mb-1 text-sm font-semibold text-ink">On the site</legend>
           <label className="flex items-start gap-3">
-            <input type="checkbox" className="mt-1 h-4 w-4" checked={d.active} disabled={market?.isDefault} onChange={(e) => set('active', e.target.checked)} />
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={d.active} disabled={market?.isDefault} onChange={(e) => set('active', e.target.checked)} />
             <span className="text-sm">
               Offered to visitors
               {market?.isDefault && <span className="block text-xs text-ink-soft">The default market is always on.</span>}
             </span>
           </label>
           <label className="flex items-start gap-3">
-            <input type="checkbox" className="mt-1 h-4 w-4" checked={d.isDefault} disabled={market?.isDefault} onChange={(e) => setD((x) => ({ ...x, isDefault: e.target.checked, active: e.target.checked || x.active }))} />
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={d.isDefault} disabled={market?.isDefault} onChange={(e) => setD((x) => ({ ...x, isDefault: e.target.checked, active: e.target.checked || x.active }))} />
             <span className="text-sm">
               Default market
               <span className="block text-xs text-ink-soft">{market?.isDefault ? 'To change it, make another market the default.' : 'For visitors who haven’t chosen a country, and for agency bookings.'}</span>
@@ -236,11 +236,13 @@ function MarketDrawer({ market, onClose, onSaved }: { market: MarketAdminView | 
               const on = d.currencies.includes(c);
               return (
                 <span key={c} className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-sm">
-                  <input id={`mk-cur-${c}`} type="checkbox" className="h-4 w-4" checked={on} onChange={(e) => toggleCurrency(c, e.target.checked)} />
-                  <label htmlFor={`mk-cur-${c}`} className="flex-1">
-                    <span className="font-semibold">{c}</span> <span className="text-xs text-ink-soft">{currencyName(c)}</span>
+                  <label className="flex min-h-6 flex-1 items-center gap-2">
+                    <input type="checkbox" className="h-4 w-4 shrink-0" checked={on} onChange={(e) => toggleCurrency(c, e.target.checked)} />
+                    <span>
+                      <span className="font-semibold">{c}</span> <span className="text-xs text-ink-soft">{currencyName(c)}</span>
+                    </span>
                   </label>
-                  {on && (d.currencies[0] === c ? <Tag tone="info">Default</Tag> : <button type="button" className="text-xs font-semibold text-brand-700 hover:underline" onClick={() => makeFirst(c)} aria-label={`Make ${c} the default currency`}>Make default</button>)}
+                  {on && (d.currencies[0] === c ? <Tag tone="info">Default</Tag> : <button type="button" className="min-h-6 text-xs font-semibold text-brand-700 hover:underline" onClick={() => makeFirst(c)} aria-label={`Make ${c} the default currency`}>Make default</button>)}
                 </span>
               );
             })}
@@ -250,7 +252,7 @@ function MarketDrawer({ market, onClose, onSaved }: { market: MarketAdminView | 
         <fieldset>
           <legend className="mb-1 text-sm font-semibold text-ink">Payment methods</legend>
           <label className="mb-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" className="h-4 w-4" checked={d.allMethods} onChange={(e) => set('allMethods', e.target.checked)} />
+            <input type="checkbox" className="h-4 w-4 shrink-0" checked={d.allMethods} onChange={(e) => set('allMethods', e.target.checked)} />
             Every method that is live (Operations → Payment methods)
           </label>
           {!d.allMethods && (

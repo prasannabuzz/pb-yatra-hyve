@@ -14,7 +14,8 @@ import { Btn, ErrorNote, Field, Input, Loading, Panel, Select, Tag } from '../ui
 
 import { dateLocale, tt, tx } from '../i18n';
 const STATE_TONE: Record<CommissionState, 'neutral' | 'success' | 'warning' | 'danger'> = { PENDING: 'warning', PAID: 'success', REVERSED: 'danger', LAPSED: 'neutral' };
-const SHORT: Record<CommissionState, string> = { PENDING: 'Pending', PAID: 'Paid', REVERSED: 'Taken back', LAPSED: 'Not earned' };
+// Translated when the module loads: the catalogue is loaded before the portal's modules run (main.tsx).
+const SHORT: Record<CommissionState, string> = { PENDING: tt('Pending'), PAID: tt('Paid'), REVERSED: tt('Taken back'), LAPSED: tt('Not earned') };
 const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function CommissionsPage() {
@@ -83,11 +84,11 @@ export function CommissionsPage() {
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             {(
               [
-                ['Pending', s.pending, 'Booked, not issued yet'],
-                ['Paid to your wallet', s.paid, 'On issued tickets'],
-                ['Taken back', s.reversed, 'Issued tickets refunded'],
-                ['Net earned', s.net, 'Paid minus taken back'],
-                ['Your markup', s.agencyMarkup, 'On issued bookings, collected by you'],
+                [tt('Pending'), s.pending, tt('Booked, not issued yet')],
+                [tt('Paid to your wallet'), s.paid, tt('On issued tickets')],
+                [tt('Taken back'), s.reversed, tt('Issued tickets refunded')],
+                [tt('Net earned'), s.net, tt('Paid minus taken back')],
+                [tt('Your markup'), s.agencyMarkup, tt('On issued bookings, collected by you')],
               ] as const
             ).map(([label, value, hint]) => (
               <div key={label} className="rounded-xl border border-line bg-white p-4">
@@ -170,7 +171,7 @@ export function CommissionsPage() {
                           <td className="px-4 py-3">
                             <BookingRef reference={r.reference} linked={can('b2b.booking.view')} />
                             <p className="text-xs text-ink-faint">
-                              {r.route || r.productType} · {r.statusLabel}
+                              {r.route || r.productType} · {tt(r.statusLabel)}
                             </p>
                           </td>
                           <td className="max-w-[200px] truncate px-4 py-3">{r.customerName}</td>

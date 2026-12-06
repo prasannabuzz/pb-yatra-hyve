@@ -339,7 +339,7 @@ function CustomerBookings({ customerId }: { customerId: string }) {
                   {b.leadPassenger}
                   {b.passengers > 1 ? tt(' +{0}', b.passengers - 1) : ''}
                 </span>
-                <StatusPill status={b.status} label={b.statusLabel} />
+                <StatusPill status={b.status} label={tt(b.statusLabel)} />
               </Link>
             </li>
           ))}
@@ -485,10 +485,10 @@ export function CustomerDetailPage() {
               <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
                 {(
                   [
-                    ['Email', c.email],
-                    ['Mobile', c.phone],
-                    ['Address', c.address],
-                    ['Last booked', c.lastBookedAt ? dt(c.lastBookedAt) : 'Never'],
+                    [tt('Email'), c.email],
+                    [tt('Mobile'), c.phone],
+                    [tt('Address'), c.address],
+                    [tt('Last booked'), c.lastBookedAt ? dt(c.lastBookedAt) : tt('Never')],
                   ] as const
                 ).map(([k, v]) => (
                   <div key={k} className="min-w-0">
