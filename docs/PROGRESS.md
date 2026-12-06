@@ -42,7 +42,7 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 5.5 — Wallet, credit, invoices and statements in the portal | ✅ Done |
 | 5.6 — Sub-agents | ✅ Done |
 | 5.7 — Dashboard, reports, agency staff and Step 5 acceptance | ✅ Done |
-| **Step 6 — Additional travel products** | In progress |
+| **Step 6 — Additional travel products** | ✅ Done |
 | 6.1 — Product foundations: new product types, supplier prices in foreign currency | ✅ Done |
 | 6.2 — Travel eSIM (Airalo) | ✅ Done |
 | 6.3 — International flights | ✅ Done |
@@ -50,7 +50,7 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.5 — Tours and activities | ✅ Done |
 | 6.6 — Travel insurance | ✅ Done |
 | 6.7 — Vehicle rentals | ✅ Done |
-| 6.8 — Step 6 acceptance | ⏭ Next |
+| 6.8 — Step 6 acceptance | ✅ Done |
 | Step 7 — Platform expansion | Later (plan first) |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
@@ -4243,3 +4243,137 @@ external API is needed.
 - **SMS provider** (already outstanding) for the driver message.
 
 **Next:** 6.8 — Step 6 acceptance.
+
+## 6.8 — Step 6 acceptance
+
+**Completed**
+- **Step 6 acceptance test** (`step6-acceptance.test.ts`), end to end over HTTP, on the test suppliers (eSIM,
+  international flights, hotels, insurer, rentals), an own tour package created in Operations, the Buddha Air
+  stub and the mock bus operator:
+  - **Setup:**
+    - Finance's USD rate;
+    - insurance switched on with its authorisation note;
+    - the eSIM catalogue synced;
+    - a published tour with a departure;
+    - B2B markup and agency commission rules for every product type;
+    - two approved agencies with funded wallets.
+  - **Consumer site, each new product** (eSIM, international flight, hotel, tour, insurance, rental):
+    - search and quote, book, pay with the test gateway;
+    - delivered (TICKETED) with the payment equal to the total;
+    - its document as a PDF, its tax invoice, and the journals (payment captured, booking ticketed);
+    - another browser gets 404 on the booking and its document.
+  - **Consumer cancellation:**
+    - a delivered eSIM can't be cancelled;
+    - the others are cancelled under the supplier's terms, then approved and paid out by Finance (maker-checker);
+    - each is REFUNDED for the quoted amount, with a credit note.
+  - **Business portal, each new product:**
+    - booked for a customer with commission, paid from the wallet, delivered;
+    - its document and invoice PDF;
+    - the wallet moved by exactly −price + commission;
+    - journals: wallet debit and booking ticketed.
+  - **Portal cancellation:**
+    - refunded to the wallet and the commission taken back (wallet +refund − commission);
+    - journals: refund queued, wallet refund credit, commission reversed;
+    - a credit note, and the booking shows the commission as reversed.
+  - **Regression:** a domestic flight and a bus, each booked and ticketed on both channels (gateway and wallet),
+    with commission on the portal.
+  - **Isolation:**
+    - another agency gets 404 on the first agency's bookings (detail, document, cancellation quote, cancel, pay);
+    - its booking list and reports are empty;
+    - it can't reach the first agency's insurance trip link;
+    - neither another agency nor a customer can open, check, price or book an offer searched by the first agency
+      (rental, hotel rate, international flight, insurance plan): 410 `OFFER_EXPIRED`;
+    - the first agency still books its own offer at the price shown.
+  - **Reports and books:**
+    - Operations' sales report counts every product sold on both channels, with refunds per product, both
+      channels and the agency's commission;
+    - the export works;
+    - the agency's own report by product agrees with Operations' count for it;
+    - the ledger check passes, every booking has its tax invoice, and no refund is left pending.
+- **Fixed from the acceptance test: offers belonged to no one.** For hotels, international flights, insurance and
+  rentals, anyone with an offer id could check, price or book an offer searched by another channel or agency.
+  The check then overwrote the stored offer with the other party's price. The insurance offer page also showed
+  an agency's view, with its commission, to anyone. Now an offer can be opened, checked, priced and booked only by
+  the channel and agency it was shown to. Anyone else gets 410 `OFFER_EXPIRED`, as for an expired offer.
+  Rentals' offer page already enforced this.
+- **Mobile and accessibility pass** in the browser pane at 375 px. It used a scripted check for:
+  - page overflow;
+  - unlabelled fields and nameless buttons and links;
+  - heading order and one `h1`;
+  - duplicate ids;
+  - images without alt text;
+  - targets under 24 px.
+
+  Pages checked:
+  - **Consumer site:** the search, results, details and checkout pages of all six new products, and a booking page
+    for each.
+  - **Business portal:** the six booking screens, a booking detail for each product, bookings, invoices,
+    commissions, wallet and reports.
+  - **Operations:** rentals (manifest and driver drawer), tours, eSIM, products, exchange rates, bookings, a
+    booking page for each product, and reports.
+
+  **Fixed:**
+  - the remove-country and remove-traveller buttons in the insurance search were under 24 px;
+  - the international flight checkout skipped from h2 to h4 (the fare rules now take a heading level);
+  - the eSIM panel in Operations pushed the page 10 px wider on a phone;
+  - the account menu buttons in the portal and in Operations had no usable name on a phone.
+
+  Also checked:
+  - the driver drawer is a named modal dialog with every field labelled;
+  - focus moves into the drawer, and Escape closes it and returns focus to the trigger;
+  - the rentals manifest shows as cards on a phone.
+- **Activation checklist per supplier:** [supplier-activation.md](supplier-activation.md), linked from
+  [deployment.md](deployment.md). It covers:
+  - the common steps (agreement, credentials, currency and rate, pricing, sandbox run on both channels,
+    failures, switch over, regression);
+  - per product: Airalo (built, waiting for credentials), international flights and hotels (waiting for a
+    provider and adapter), tours and rentals (own inventory: partner agreements and data), and insurance (off
+    until authorised).
+
+**Database changes:** none.
+
+**API changes**
+- **Changed:** offers for hotels, international flights, insurance and rentals are bound to the channel and agency
+  that searched them. Check, price, the offer page and booking answer 410 `OFFER_EXPIRED` to anyone else.
+  `GET /api/insurance/offers/:id` and `GET /api/b2b/insurance/offers/:id` now check the owner.
+
+**Tests:** 653 in 63 files (6.7 had 625). New: `step6-acceptance.test.ts` (28):
+- 12 on the consumer site: six products booked, paid and delivered, then six cancellations and refunds;
+- 12 in the portal: the same with the wallet and commission;
+- 2 flight and bus regression tests;
+- 1 isolation test;
+- 1 reports and ledger test.
+
+**Checks**
+- Typecheck clean (api, web, admin, cms, business, shared); all builds pass; `npm test` 653/653.
+- **Browser pass:** in the browser pane on localhost, against a throwaway database in the session scratchpad. It
+  used generated logins for that database only (a staff login and a test agency) and generated test names. The
+  database and logins were deleted afterwards. Pages and fixes are listed above.
+
+**Outstanding / notes**
+- Everything in Step 6 sells only test or sample inventory until its supplier is activated. See
+  [supplier-activation.md](supplier-activation.md).
+- No live adapter yet for international flights, hotels or insurance (no provider chosen). Airalo's adapter is
+  built but not yet run against its sandbox.
+- **Manual settlement:** payments to tour operators and rental partners are settled by hand, not as payables in the
+  ledger.
+- The scripted check doesn't replace a screen-reader run or a colour-contrast audit. Both are worth doing before
+  launch.
+
+**External dependencies:** the Step 6 list above (Airalo; flight, hotel and insurance providers; partner
+agreements; foreign payments under Nepal Rastra Bank rules).
+
+**Step 6 complete.** Against the plan:
+- product foundations: product types, switches, exchange rates (6.1);
+- travel eSIM (6.2);
+- international flights (6.3);
+- hotels (6.4);
+- tours and activities (6.5);
+- travel insurance (6.6);
+- vehicle rentals with a driver (6.7);
+- the acceptance test, accessibility pass and activation checklist (6.8).
+
+Every product is on both the consumer site and the Business portal. Each runs on a test supplier or YatraHyve's
+own inventory until its supplier is activated.
+
+**Next:** Step 7 — Platform expansion (plan first).

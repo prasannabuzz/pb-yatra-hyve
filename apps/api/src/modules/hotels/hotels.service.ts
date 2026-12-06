@@ -380,10 +380,12 @@ const fxOf = (rate: Pick<SupplierRate, 'currency' | 'total'>, fx: Rate): FxSnaps
 
 type OfferRow = typeof schema.hotelOffers.$inferSelect;
 
-async function storedOffer(offerId: string): Promise<OfferRow> {
+async function storedOffer(offerId: string, owner: Owner): Promise<OfferRow> {
   const [row] = /^[0-9a-f-]{36}$/i.test(offerId) ? await db().select().from(schema.hotelOffers).where(eq(schema.hotelOffers.id, offerId)) : [];
   if (!row) throw new AppError('OFFER_EXPIRED', 'This room rate is no longer available. Please search again.');
   if (row.expiresAt.getTime() < Date.now()) throw new AppError('OFFER_EXPIRED', 'Prices may have changed since you searched. Please search again.');
+  // Offers belong to the channel and agency they were shown to: another can't open, check or book them.
+  if (row.channel !== owner.channel || (row.agencyId ?? null) !== owner.agencyId) throw new AppError('OFFER_EXPIRED', 'This room rate is no longer available. Please search again.');
   return row;
 }
 
@@ -404,7 +406,7 @@ const stayOf = (row: OfferRow) => {
  * exchange rate as shown. The stored rate is updated, so booking it charges exactly what this returns.
  */
 export async function checkHotelRate(ctx: AppContext, offerId: string, owner: Owner): Promise<HotelRateCheck> {
-  const row = await storedOffer(offerId);
+  const row = await storedOffer(offerId, owner);
   const s = openSupplier(ctx, row.supplier);
   const before = row.view as HotelRateView;
   const { q, nights } = stayOf(row);
@@ -476,7 +478,7 @@ const target = (owner: BookingOwner, supplier: string, destination: string): Cou
 
 /** Price for the checkout's coupon preview: what `createHotelBooking` would charge before a coupon. */
 export async function priceHotelSelection(ctx: AppContext, offerId: string, owner: BookingOwner) {
-  const row = await storedOffer(offerId);
+  const row = await storedOffer(offerId, ownerOf(owner));
   const { q, nights } = stayOf(row);
   const basis = await basisFor(row, ownerOf(owner));
   const priced = priceRate(row.rate as StoredRate, nights, q.destination, basis, (row.fx as FxSnapshot | null)?.appliedRate ?? null, row.supplier);
@@ -513,7 +515,7 @@ function validateGuests(input: CreateHotelBookingInput, q: HotelSearchRequest) {
 export async function createHotelBooking(ctx: AppContext, input: CreateHotelBookingInput, actor: Actor): Promise<BookingRow> {
   const existing = await findByIdempotencyKey(input.idempotencyKey);
   if (existing) return existing;
-  const row = await storedOffer(input.offerId);
+  const row = await storedOffer(input.offerId, ownerOf(input.owner));
   const s = openSupplier(ctx, row.supplier);
   const { q, nights } = stayOf(row);
   checkStay(q);

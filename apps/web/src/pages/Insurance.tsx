@@ -162,8 +162,8 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
           {f.countries.map((c) => (
             <li key={c} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
               {name(c)}
-              <button type="button" onClick={() => set({ countries: f.countries.filter((x) => x !== c) })} className="rounded-full p-1 hover:bg-brand-100" aria-label={`Remove ${name(c)}`}>
-                <X className="h-3.5 w-3.5" />
+              <button type="button" onClick={() => set({ countries: f.countries.filter((x) => x !== c) })} className="-my-1 grid h-7 w-7 place-items-center rounded-full hover:bg-brand-100" aria-label={`Remove ${name(c)}`}>
+                <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             </li>
           ))}
@@ -181,8 +181,8 @@ export function InsuranceSearchForm({ initial, linked, compact }: { initial?: Tr
               <Input id={`ins-age-${i}`} inputMode="numeric" maxLength={2} value={a} className="text-center" invalid={!!errFor('ages') && (a === '' || Number(a) > INSURANCE_MAX_AGE)} onChange={(e) => set({ ages: f.ages.map((x, j) => (j === i ? e.target.value.replace(/\D/g, '') : x)) })} />
               </div>
               {f.ages.length > 1 && (
-                <button type="button" onClick={() => set({ ages: f.ages.filter((_, j) => j !== i) })} className="rounded-full p-1 text-ink-faint hover:bg-cloud" aria-label={`Remove traveller ${i + 1}`}>
-                  <Minus className="h-4 w-4" />
+                <button type="button" onClick={() => set({ ages: f.ages.filter((_, j) => j !== i) })} className="grid h-8 w-8 place-items-center rounded-full text-ink-faint hover:bg-cloud" aria-label={`Remove traveller ${i + 1}`}>
+                  <Minus className="h-4 w-4" aria-hidden />
                 </button>
               )}
             </div>

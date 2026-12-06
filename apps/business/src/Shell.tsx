@@ -84,6 +84,7 @@ function AccountMenu() {
         <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-700 text-xs font-bold text-white" aria-hidden>
           {user.fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
         </span>
+        <span className="sr-only sm:hidden">Account menu for {user.fullName}</span>
         <span className="hidden text-left sm:block">
           <span className="block font-semibold leading-tight text-ink">{user.fullName}</span>
           <span className="block text-xs leading-tight text-ink-faint">{user.roles.map((r) => r.name).join(', ')}</span>

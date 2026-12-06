@@ -261,10 +261,12 @@ function openSupplier(ctx: AppContext, code: string) {
 
 type OfferRow = typeof schema.rentalOffers.$inferSelect;
 
-async function storedOffer(offerId: string): Promise<OfferRow> {
+async function storedOffer(offerId: string, owner: Owner): Promise<OfferRow> {
   const [row] = /^[0-9a-f-]{36}$/i.test(offerId) ? await db().select().from(schema.rentalOffers).where(eq(schema.rentalOffers.id, offerId)) : [];
   if (!row) throw new AppError('OFFER_EXPIRED', 'This vehicle is no longer available. Please search again.');
   if (row.expiresAt.getTime() < Date.now()) throw new AppError('OFFER_EXPIRED', 'Prices may have changed since you searched. Please search again.');
+  // Offers belong to the channel and agency they were shown to: another can't open, check or book them.
+  if (row.channel !== owner.channel || (row.agencyId ?? null) !== owner.agencyId) throw new AppError('OFFER_EXPIRED', 'This vehicle is no longer available. Please search again.');
   return row;
 }
 
@@ -279,8 +281,7 @@ const tripOf = (row: OfferRow) => rentalTrip(row.query as RentalSearchRequest, 0
 
 /** A stored offer and its trip, for the checkout (only the channel and agency it was shown to). */
 export async function rentalOffer(offerId: string, owner: Owner): Promise<{ trip: RentalTripView; offer: RentalOfferView }> {
-  const row = await storedOffer(offerId);
-  if (row.channel !== owner.channel || (row.agencyId ?? null) !== owner.agencyId) throw new AppError('OFFER_EXPIRED', 'This vehicle is no longer available. Please search again.');
+  const row = await storedOffer(offerId, owner);
   return { trip: tripOf(row), offer: row.view as RentalOfferView };
 }
 
@@ -289,7 +290,7 @@ export async function rentalOffer(offerId: string, owner: Owner): Promise<{ trip
  * and exchange rate as shown. The stored offer is updated, so booking it charges exactly what this returns.
  */
 export async function checkRentalOffer(ctx: AppContext, offerId: string, owner: Owner) {
-  const row = await storedOffer(offerId);
+  const row = await storedOffer(offerId, owner);
   const s = openSupplier(ctx, row.supplier);
   const before = row.view as RentalOfferView;
   const fresh = await recheck(ctx, s, row, owner);
@@ -359,7 +360,7 @@ const target = (owner: BookingOwner, supplier: string, q: RentalSearchRequest): 
 
 /** Price for the checkout's coupon preview: what `createRentalBooking` would charge before a coupon. */
 export async function priceRentalSelection(offerId: string, owner: BookingOwner) {
-  const row = await storedOffer(offerId);
+  const row = await storedOffer(offerId, ownerOf(owner));
   const basis = await basisFor(row, ownerOf(owner));
   const priced = priceOffer(row.offer as StoredOffer, tripOf(row), basis, (row.fx as FxSnapshot | null)?.appliedRate ?? null, row.supplier);
   return { priced, target: target(owner, row.supplier, row.query as RentalSearchRequest), currency: 'NPR' };
@@ -379,7 +380,7 @@ export interface CreateRentalBookingInput extends Omit<RentalBookingIn, 'couponC
 export async function createRentalBooking(ctx: AppContext, input: CreateRentalBookingInput, actor: Actor): Promise<BookingRow> {
   const existing = await findByIdempotencyKey(input.idempotencyKey);
   if (existing) return existing;
-  const row = await storedOffer(input.offerId);
+  const row = await storedOffer(input.offerId, ownerOf(input.owner));
   const s = openSupplier(ctx, row.supplier);
   const q = row.query as RentalSearchRequest;
   rentalTrip(q, ctx.env.RENTAL_MIN_LEAD_HOURS);

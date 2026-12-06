@@ -278,12 +278,14 @@ export async function searchIntlFlights(ctx: AppContext, q: IntlSearchRequest, s
   return { searchId: search.id, query: q, offers, warnings: [...new Set(warnings)], providerErrors };
 }
 
-async function storedOffer(offerId: string): Promise<StoredIntlOffer & { provider: string; searchId: string }> {
+async function storedOffer(offerId: string, owner: Owner): Promise<StoredIntlOffer & { provider: string; searchId: string }> {
   if (!/^[0-9a-f-]{36}$/i.test(offerId)) throw new AppError('OFFER_EXPIRED', 'This flight option is no longer available. Please search again.');
   const [row] = await db().select().from(schema.searchOffers).where(eq(schema.searchOffers.id, offerId));
   const stored = row?.offer as StoredIntlOffer | undefined;
   if (!row || stored?.kind !== 'INTL') throw new AppError('OFFER_EXPIRED', 'This flight option is no longer available. Please search again.');
   if (row.expiresAt.getTime() < Date.now()) throw new AppError('OFFER_EXPIRED', 'Prices may have changed since you searched. Please search again.');
+  // Offers belong to the channel and agency they were shown to: another can't open, check or book them.
+  if (stored.pricing.channel !== owner.channel || (stored.pricing.agencyId ?? null) !== owner.agencyId) throw new AppError('OFFER_EXPIRED', 'This flight option is no longer available. Please search again.');
   return { ...stored, provider: row.provider, searchId: row.searchId };
 }
 
@@ -309,7 +311,7 @@ async function basisFor(stored: StoredIntlOffer, owner: Owner, supplierCode: str
  * and rate as the search. The stored offer is updated, so booking it charges exactly what this shows.
  */
 export async function checkIntlOffer(ctx: AppContext, offerId: string, owner: Owner): Promise<IntlPriceCheck> {
-  const stored = await storedOffer(offerId);
+  const stored = await storedOffer(offerId, owner);
   const supplier = openSupplier(ctx, stored.provider, stored.query);
   const res = await supplier.priceOffer(stored.offer.offerId);
   if (res.status === 'GONE') throw new AppError('FLIGHT_UNAVAILABLE', `${res.message} Please choose another flight.`);
@@ -401,7 +403,7 @@ const target = (owner: BookingOwner, supplier: string, q: IntlSearchRequest): Co
 
 /** The price for the checkout's coupon preview: what `createIntlBooking` would charge before a coupon. */
 export async function priceIntlSelection(ctx: AppContext, offerId: string, owner: BookingOwner) {
-  const stored = await storedOffer(offerId);
+  const stored = await storedOffer(offerId, ownerOf(owner));
   const basis = await basisFor(stored, ownerOf(owner), stored.provider);
   const priced = priceOffer(revive(stored.offer), stored.query, basis, stored.fx?.appliedRate ?? null, stored.provider);
   return { priced, target: target(owner, stored.provider, stored.query), currency: 'NPR' };
@@ -423,7 +425,7 @@ export interface CreateIntlBookingInput {
 export async function createIntlBooking(ctx: AppContext, input: CreateIntlBookingInput, actor: Actor): Promise<BookingRow> {
   const existing = await findByIdempotencyKey(input.idempotencyKey);
   if (existing) return existing;
-  const stored = await storedOffer(input.offerId);
+  const stored = await storedOffer(input.offerId, ownerOf(input.owner));
   const q = stored.query;
   const supplier = openSupplier(ctx, stored.provider, q);
   const offer = revive(stored.offer);

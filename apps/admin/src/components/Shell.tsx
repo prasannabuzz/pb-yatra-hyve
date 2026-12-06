@@ -277,7 +277,10 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
                 width="w-64"
                 button={(open, toggle) => (
                   <button onClick={toggle} aria-expanded={open} className="flex items-center gap-2 rounded-xl py-1.5 pl-1.5 pr-2 hover:bg-mist">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-white">{initials}</span>
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-white" aria-hidden>
+                      {initials}
+                    </span>
+                    <span className="sr-only md:hidden">Account menu for {admin.fullName}</span>
                     <span className="hidden text-left leading-tight md:block">
                       <span className="block text-sm font-bold text-ink">{admin.fullName}</span>
                       <span className="block max-w-[180px] truncate text-[11px] text-ink-faint">{admin.roles.map((r) => r.name).join(', ') || 'Staff'}</span>

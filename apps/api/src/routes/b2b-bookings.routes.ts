@@ -474,7 +474,7 @@ export function b2bBookingRoutes(): Router {
     book,
     insurance,
     asyncHandler(async (req, res) => {
-      res.json(await insuranceOffer(String(req.params.id)));
+      res.json(await insuranceOffer(String(req.params.id), sale(req)));
     }),
   );
   /** A plan's price with options, with the agency's commission. */

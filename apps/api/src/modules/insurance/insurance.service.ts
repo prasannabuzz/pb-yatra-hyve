@@ -268,10 +268,12 @@ function openSupplier(ctx: AppContext, code: string) {
 
 type OfferRow = typeof schema.insuranceOffers.$inferSelect;
 
-async function storedOffer(offerId: string): Promise<OfferRow> {
+async function storedOffer(offerId: string, owner: Owner): Promise<OfferRow> {
   const [row] = /^[0-9a-f-]{36}$/i.test(offerId) ? await db().select().from(schema.insuranceOffers).where(eq(schema.insuranceOffers.id, offerId)) : [];
   if (!row) throw new AppError('OFFER_EXPIRED', 'This quote is no longer available. Please get a new quote.');
   if (row.expiresAt.getTime() < Date.now()) throw new AppError('OFFER_EXPIRED', 'Premiums may have changed since your quote. Please get a new quote.');
+  // Offers belong to the channel and agency they were shown to: another can't open, check or book them.
+  if (row.channel !== owner.channel || (row.agencyId ?? null) !== owner.agencyId) throw new AppError('OFFER_EXPIRED', 'This quote is no longer available. Please get a new quote.');
   return row;
 }
 
@@ -292,7 +294,7 @@ export const insurancePriceSchema = z.object({ options: z.array(z.string().trim(
 
 /** A plan's price with options (the checkout total before a coupon). */
 export async function priceInsurance(offerId: string, optionsIn: string[], owner: Owner): Promise<InsurancePriceView> {
-  const row = await storedOffer(offerId);
+  const row = await storedOffer(offerId, owner);
   const plan = livePlan(row.plan as StoredPlan);
   const options = checkOptions(plan, optionsIn);
   const basis = await basisFor(row, owner);
@@ -301,8 +303,8 @@ export async function priceInsurance(offerId: string, optionsIn: string[], owner
 }
 
 /** The offer and its plan as shown, for a checkout page that is reloaded. */
-export async function insuranceOffer(offerId: string): Promise<{ plan: InsurancePlanView; query: InsuranceQuoteRequest; zone: InsuranceZone; zoneLabel: string; days: number; countries: { code: string; name: string }[] }> {
-  const row = await storedOffer(offerId);
+export async function insuranceOffer(offerId: string, owner: Owner): Promise<{ plan: InsurancePlanView; query: InsuranceQuoteRequest; zone: InsuranceZone; zoneLabel: string; days: number; countries: { code: string; name: string }[] }> {
+  const row = await storedOffer(offerId, owner);
   const q = row.query as InsuranceQuoteRequest;
   return { plan: row.view as InsurancePlanView, query: q, zone: row.zone as InsuranceZone, zoneLabel: INSURANCE_ZONE_LABELS[row.zone as InsuranceZone], days: insuranceDays(q.startDate, q.endDate), countries: q.countries.map((c) => ({ code: c, name: countryName(c) })) };
 }
@@ -372,7 +374,7 @@ const target = (owner: BookingOwner, supplier: string, zone: string): CouponTarg
 
 /** Price for the checkout's coupon preview: what `createInsuranceBooking` would charge before a coupon. */
 export async function priceInsuranceSelection(offerId: string, options: string[], owner: BookingOwner) {
-  const row = await storedOffer(offerId);
+  const row = await storedOffer(offerId, ownerOf(owner));
   const plan = livePlan(row.plan as StoredPlan);
   const basis = await basisFor(row, ownerOf(owner));
   const priced = pricePlan(plan, checkOptions(plan, options), row.zone, basis, (row.fx as FxSnapshot | null)?.appliedRate ?? null, row.supplier);
@@ -424,7 +426,7 @@ export function assertLinkable(b: BookingRow) {
 export async function createInsuranceBooking(ctx: AppContext, input: CreateInsuranceBookingInput, actor: Actor): Promise<BookingRow> {
   const existing = await findByIdempotencyKey(input.idempotencyKey);
   if (existing) return existing;
-  const row = await storedOffer(input.offerId);
+  const row = await storedOffer(input.offerId, ownerOf(input.owner));
   const s = openSupplier(ctx, row.supplier);
   const q = row.query as InsuranceQuoteRequest;
   checkTrip(q);

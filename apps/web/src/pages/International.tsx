@@ -86,20 +86,21 @@ export function SliceView({ s, label, open: initiallyOpen = false }: { s: IntlSl
 }
 
 /** Baggage and the fare rules in plain words. */
-export function FareRules({ baggage, conditions, className }: { baggage: IntlOfferView['baggage']; conditions: IntlOfferView['conditions']; className?: string }) {
+export function FareRules({ baggage, conditions, className, level = 3 }: { baggage: IntlOfferView['baggage']; conditions: IntlOfferView['conditions']; className?: string; level?: 3 | 4 }) {
+  const H = level === 3 ? 'h3' : 'h4';
   return (
     <div className={cx('grid gap-3 text-sm sm:grid-cols-2', className)}>
       <div>
-        <h4 className="mb-1 flex items-center gap-1.5 font-bold text-ink">
+        <H className="mb-1 flex items-center gap-1.5 font-bold text-ink">
           <Luggage className="h-4 w-4 text-brand-600" aria-hidden /> Baggage per traveller
-        </h4>
+        </H>
         <p className="text-ink-soft">Cabin: {baggage.cabin ?? 'not included'}</p>
         <p className="text-ink-soft">Checked: {baggage.checked ?? 'not included'}</p>
       </div>
       <div>
-        <h4 className="mb-1 flex items-center gap-1.5 font-bold text-ink">
+        <H className="mb-1 flex items-center gap-1.5 font-bold text-ink">
           <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden /> Fare rules
-        </h4>
+        </H>
         <ul className="space-y-1 text-ink-soft">
           {conditions.summary.map((l) => (
             <li key={l} className="flex gap-1.5">
@@ -595,7 +596,7 @@ export function IntlBookingPanel({ b, f }: { b: BookingSummary; f: IntlFlightDet
         ))}
       </ul>
       <h3 className="mb-2 mt-6 font-bold text-ink">Baggage and fare rules</h3>
-      <FareRules baggage={f.baggage} conditions={f.conditions} />
+      <FareRules baggage={f.baggage} conditions={f.conditions} level={4} />
     </Card>
   );
 }

@@ -54,7 +54,7 @@ export function insuranceRoutes(): Router {
     quoteLimiter,
     offering,
     asyncHandler(async (req, res) => {
-      res.json(await insuranceOffer(String(req.params.id)));
+      res.json(await insuranceOffer(String(req.params.id), B2C));
     }),
   );
 

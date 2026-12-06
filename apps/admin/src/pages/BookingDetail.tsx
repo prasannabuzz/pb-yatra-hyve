@@ -769,7 +769,7 @@ function EsimOpsPanel({ b, e }: { b: BookingSummary; e: NonNullable<BookingSumma
   const mb = (n: number | null) => (n == null ? '—' : n >= 1024 ? `${(n / 1024).toFixed(1)} GB` : `${n} MB`);
   return (
     <Panel title="eSIM" subtitle="Activation codes are shown only to the customer (and the agency that booked). Retry a failed delivery above; it looks the order up first, so nothing is bought twice.">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
         <dt className="text-ink-soft">Plan</dt>
         <dd>
           {e.quantity} × {e.packageTitle}
@@ -777,11 +777,11 @@ function EsimOpsPanel({ b, e }: { b: BookingSummary; e: NonNullable<BookingSumma
         <dt className="text-ink-soft">Works in</dt>
         <dd>{e.countries.join(', ') || e.destinationName}</dd>
         <dt className="text-ink-soft">Delivery</dt>
-        <dd>
+        <dd className="flex flex-wrap items-center gap-x-1">
           <Status s={e.delivery === 'DELIVERED' ? 'TICKETED' : e.delivery === 'FAILED' ? 'TICKETING_FAILED' : 'TICKET_ISSUANCE_PENDING'} label={e.delivery === 'DELIVERED' ? `Delivered ${dt(e.deliveredAt)}` : e.delivery === 'FAILED' ? 'Failed' : 'Waiting'} /> · {e.deliveryAttempts} attempt{e.deliveryAttempts === 1 ? '' : 's'}
         </dd>
         <dt className="text-ink-soft">Supplier order</dt>
-        <dd className="font-mono">{e.supplierOrderReference ?? '—'}</dd>
+        <dd className="break-all font-mono">{e.supplierOrderReference ?? '—'}</dd>
       </dl>
       {e.sims.length > 0 && (
         <div className="mt-3">
