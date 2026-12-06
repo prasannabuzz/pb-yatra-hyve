@@ -241,5 +241,19 @@
   "Your agency doesn’t have a distribution agreement in force for tours. Contact YatraHyve.": "तपाईंको एजेन्सीको टुरका लागि लागू वितरण सम्झौता छैन। YatraHyve लाई सम्पर्क गर्नुहोस्।",
   "Your agency doesn’t have a distribution agreement in force for vehicle rentals. Contact YatraHyve.": "तपाईंको एजेन्सीको गाडी भाडाका लागि लागू वितरण सम्झौता छैन। YatraHyve लाई सम्पर्क गर्नुहोस्।",
   "Ask for at most 62 days at a time": "एक पटकमा बढीमा ६२ दिन मात्र माग्नुहोस्",
-  "The end date must be on or after the start date": "अन्तिम मिति सुरु मिति वा त्यसपछिको हुनुपर्छ"
+  "The end date must be on or after the start date": "अन्तिम मिति सुरु मिति वा त्यसपछिको हुनुपर्छ",
+  "A group with this code already exists": "यो कोड भएको समूह पहिले नै छ",
+  "A sub-agent follows the group of the agency at the top of its hierarchy": "उप-एजेन्टले आफ्नो संरचनाको सबैभन्दा माथिको एजेन्सीको समूह पछ्याउँछ",
+  "An agency can’t be moved under one of its own sub-agents": "एजेन्सीलाई आफ्नै उप-एजेन्ट अन्तर्गत सार्न सकिँदैन",
+  "Choose a template or permissions, not both": "टेम्प्लेट वा अनुमति छान्नुहोस्, दुवै होइन",
+  "Group not found": "समूह भेटिएन",
+  "It is already under that agency": "यो पहिले नै त्यो एजेन्सी अन्तर्गत छ",
+  "New parent not found": "नयाँ मूल एजेन्सी भेटिएन",
+  "Only a rule for one agency can also apply to its sub-agents": "एउटै एजेन्सीका लागि बनेको नियम मात्र यसका उप-एजेन्टहरूमा पनि लागू हुन सक्छ",
+  "Only a sub-agent can be moved": "उप-एजेन्टलाई मात्र सार्न सकिन्छ",
+  "Only someone who manages your sub-agents can set markups for them.": "तपाईंका उप-एजेन्टहरू व्यवस्थापन गर्ने व्यक्तिले मात्र उनीहरूका लागि मार्कअप तोक्न सक्छ।",
+  "Template not found": "टेम्प्लेट भेटिएन",
+  "The new parent must be an approved agency": "नयाँ मूल एजेन्सी स्वीकृत एजेन्सी हुनुपर्छ",
+  "The parent agency is already at the deepest level its group allows": "मूल एजेन्सी पहिले नै यसको समूहले दिने सबैभन्दा तल्लो तहमा छ",
+  "You already have a template with this name": "यो नामको टेम्प्लेट तपाईंसँग पहिले नै छ"
 }

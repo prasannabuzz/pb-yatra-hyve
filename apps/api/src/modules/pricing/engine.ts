@@ -32,6 +32,8 @@ import { calculateNetFare, taxRegimeFor, type NetFare } from '../fares/fare-calc
  */
 
 export interface RuleSnapshot extends PricingRuleDefinition {
+  /** 7.5: set when an agency rule applies here because this agency is in that agency's branch. */
+  branchOf?: string;
   id: string;
   publishedAt: string | null;
 }

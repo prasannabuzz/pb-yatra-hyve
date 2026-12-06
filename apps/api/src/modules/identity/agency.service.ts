@@ -44,7 +44,7 @@ export async function createAgency(input: NewAgency, actorId: string | null, d: 
   if (input.parentAgencyId) {
     const [parent] = await d.select().from(schema.agencies).where(eq(schema.agencies.id, input.parentAgencyId));
     if (!parent || parent.status !== 'APPROVED') throw new AppError('VALIDATION_ERROR', 'Parent agency must exist and be approved');
-    if (!(await canHaveSubAgents(input.parentAgencyId, d))) throw new AppError('VALIDATION_ERROR', `The parent agency is already at the deepest level allowed (${env().AGENCY_HIERARCHY_MAX_DEPTH})`);
+    if (!(await canHaveSubAgents(input.parentAgencyId, d))) throw new AppError('VALIDATION_ERROR', 'The parent agency is already at the deepest level its group allows');
   }
   return d.transaction(async (tx) => {
     const code = await nextAgencyCode(tx as unknown as Db);

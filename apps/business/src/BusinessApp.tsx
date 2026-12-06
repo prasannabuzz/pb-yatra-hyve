@@ -17,6 +17,7 @@ import { WalletPage } from './pages/Wallet';
 import { InvoicesPage } from './pages/Invoices';
 import { SubAgentsPage } from './pages/SubAgents';
 import { SubAgentDetailPage } from './pages/SubAgentDetail';
+import { BranchPage } from './pages/Branch';
 import { ReportsPage } from './pages/Reports';
 import { StaffPage } from './pages/Staff';
 import { DevelopersPage } from './pages/Developers';
@@ -46,6 +47,7 @@ function SignedIn() {
         {approved && user.distributor && can('b2b.booking.create') && <Route path="/distribution" element={<DistributionPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/subagents" element={<SubAgentsPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/subagents/:id" element={<SubAgentDetailPage />} />}
+        {approved && can('b2b.subagent.manage') && <Route path="/branch" element={<BranchPage />} />}
         {approved && (can('b2b.wallet.view') || can('b2b.report.view')) && <Route path="/invoices" element={<InvoicesPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

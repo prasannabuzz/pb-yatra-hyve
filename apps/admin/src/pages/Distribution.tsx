@@ -48,7 +48,7 @@ function Label({ htmlFor, children }: { htmlFor: string; children: string }) {
 
 type Form = { agencyId: string; agencyLabel: string; margins: Partial<Record<DistributionProduct, string>>; validFrom: string; validTo: string; notes: string };
 
-function AgencyPicker({ value, label, onPick }: { value: string; label: string; onPick: (id: string, label: string) => void }) {
+export function AgencyPicker({ value, label, onPick, inputId = 'dist-agency', heading = 'Agency (approved)' }: { value: string; label: string; onPick: (id: string, label: string) => void; inputId?: string; heading?: string }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<{ id: string; code: string; legalName: string }[]>([]);
   useEffect(() => {
@@ -62,7 +62,7 @@ function AgencyPicker({ value, label, onPick }: { value: string; label: string; 
   }, [q]);
   return (
     <div>
-      <Label htmlFor="dist-agency">Agency (approved)</Label>
+      <Label htmlFor={inputId}>{heading}</Label>
       {value ? (
         <div className="flex items-center justify-between rounded-lg border border-line p-2 text-sm">
           <span className="font-semibold">{label}</span>
@@ -72,7 +72,7 @@ function AgencyPicker({ value, label, onPick }: { value: string; label: string; 
         </div>
       ) : (
         <>
-          <input id="dist-agency" className={field} placeholder="Search by name or code" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input id={inputId} className={field} placeholder="Search by name or code" value={q} onChange={(e) => setQ(e.target.value)} />
           {hits.length > 0 && (
             <ul className="mt-1 divide-y divide-line rounded-lg border border-line text-sm">
               {hits.map((a) => (

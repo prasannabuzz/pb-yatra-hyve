@@ -46,7 +46,7 @@ function scopeChips(r: PricingRuleView): string[] {
   const out: string[] = [];
   out.push(r.productType === 'BUS' ? 'Buses' : 'Flights');
   out.push(r.channel ? CHANNEL_LABELS[r.channel] : 'All channels');
-  if (r.agency) out.push(`${r.agency.code} · ${r.agency.name}`);
+  if (r.agency) out.push(`${r.agency.code} · ${r.agency.name}${r.includeBranch ? " and its sub-agents" : ""}`);
   if (r.supplierCode) out.push(r.supplierCode);
   if (r.origin || r.destination) out.push(`${r.origin ?? 'Any'} → ${r.destination ?? 'Any'}`);
   if (r.paxType) out.push(r.paxType === 'ADULT' ? 'Adults' : 'Children');
@@ -273,6 +273,7 @@ export interface RuleForm {
   supplierCode: string;
   channel: '' | 'B2C' | 'B2B';
   agencyCode: string;
+  includeBranch: boolean;
   paxType: '' | 'ADULT' | 'CHILD';
   origin: string;
   destination: string;
@@ -296,6 +297,7 @@ function formFrom(r: PricingRuleView | null, defaults: Partial<RuleForm> = {}): 
     supplierCode: r?.supplierCode ?? '',
     channel: r?.channel ?? '',
     agencyCode: r?.agency?.code ?? '',
+    includeBranch: r?.includeBranch ?? false,
     paxType: r?.paxType ?? '',
     origin: r?.origin ?? '',
     destination: r?.destination ?? '',
@@ -331,6 +333,7 @@ export function RuleDrawer({ rule, defaults, onClose, onSaved }: { rule: Pricing
       supplierCode: str(f.supplierCode),
       channel: f.kind === 'AGENCY_COMMISSION' ? 'B2B' : f.channel || null,
       agencyCode: str(f.agencyCode),
+      includeBranch: !!str(f.agencyCode) && f.includeBranch,
       paxType: f.paxType || null,
       origin: str(f.origin)?.toUpperCase() ?? null,
       destination: str(f.destination)?.toUpperCase() ?? null,
@@ -420,6 +423,11 @@ export function RuleDrawer({ rule, defaults, onClose, onSaved }: { rule: Pricing
             </Field>
             <Field label="Agency code" hint={b2b ? 'e.g. AG00001' : 'B2B only'}>
               <input className={input} value={f.agencyCode} disabled={!b2b} onChange={(e) => set('agencyCode', e.target.value.toUpperCase())} />
+              {b2b && f.agencyCode.trim() && (
+                <label className="mt-1 flex items-center gap-2 text-xs text-ink-soft">
+                  <input type="checkbox" checked={f.includeBranch} onChange={(e) => set('includeBranch', e.target.checked)} /> Also for its sub-agents, at every level
+                </label>
+              )}
             </Field>
             <Field label="Supplier">
               <select className={input} value={f.supplierCode} onChange={(e) => set('supplierCode', e.target.value)}>

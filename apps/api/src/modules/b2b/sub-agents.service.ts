@@ -33,7 +33,8 @@ import { translatable } from '../notifications/notification.service';
  *  - a credit limit no higher than the parent's own, and whose use also counts against the parent's limit;
  *  - the parent's share of the commission it earns, posted in the ledger when a ticket is issued.
  * Money moves between the two wallets only as ledger transfers (WALLET_TRANSFER journals).
- * How deep the hierarchy may go is AGENCY_HIERARCHY_MAX_DEPTH (1 by default: sub-agents can't have sub-agents).
+ * How deep a hierarchy may go is set by the agency group of its top-level agency (7.5), or else
+ * AGENCY_HIERARCHY_MAX_DEPTH (1 by default: sub-agents can't have sub-agents).
  */
 
 const A = schema.agencies;
@@ -41,7 +42,40 @@ const S = schema.subAgentSettings;
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 const nameOf = (a: { tradeName: string | null; legalName: string }) => a.tradeName ?? a.legalName;
 
-export const maxDepth = () => env().AGENCY_HIERARCHY_MAX_DEPTH;
+/** The platform default, for hierarchies whose top-level agency has no group. */
+export const defaultMaxDepth = () => env().AGENCY_HIERARCHY_MAX_DEPTH;
+
+/** How many levels below the top a hierarchy may have: its top-level agency's group, or the default. */
+export async function maxDepthFor(topId: string, d: Tx | Db = db()): Promise<number> {
+  const [r] = await d
+    .select({ depth: schema.agencyGroups.maxDepth })
+    .from(A)
+    .innerJoin(schema.agencyGroups, eq(schema.agencyGroups.id, A.groupId))
+    .where(eq(A.id, topId));
+  return r?.depth ?? defaultMaxDepth();
+}
+
+/** How many levels an agency's branch reaches below it (0 = no sub-agents). */
+export async function branchHeight(agencyId: string, d: Tx | Db = db()): Promise<number> {
+  const res = await d.execute(sql`
+    with recursive down as (
+      select id, 0 as lvl from agencies where id = ${agencyId}::uuid
+      union all select x.id, down.lvl + 1 from agencies x join down on x.parent_agency_id = down.id where down.lvl < 10 and x.deleted_at is null
+    ) select coalesce(max(lvl), 0)::int as h from down`);
+  const rows = (res as unknown as { rows?: { h: number }[] }).rows ?? (res as unknown as { h: number }[]);
+  return Number(rows[0]?.h ?? 0);
+}
+
+/** Every agency in an agency's branch, the agency first, with its level below it and its parent. */
+export async function branchOf(agencyId: string, d: Tx | Db = db()): Promise<{ id: string; level: number; parentAgencyId: string | null }[]> {
+  const res = await d.execute(sql`
+    with recursive down as (
+      select id, parent_agency_id, 0 as lvl, code::text as path from agencies where id = ${agencyId}::uuid
+      union all select x.id, x.parent_agency_id, down.lvl + 1, down.path || '/' || x.code from agencies x join down on x.parent_agency_id = down.id where down.lvl < 10 and x.deleted_at is null
+    ) select id, parent_agency_id, lvl from down order by path`);
+  const rows = (res as unknown as { rows?: { id: string; parent_agency_id: string | null; lvl: number }[] }).rows ?? (res as unknown as { id: string; parent_agency_id: string | null; lvl: number }[]);
+  return rows.map((r) => ({ id: r.id, level: Number(r.lvl), parentAgencyId: r.parent_agency_id }));
+}
 
 // ---------------------------------------------------------------- what a sub-agent may do
 
@@ -52,6 +86,10 @@ export interface AgencyLimits {
   blockedBy: { code: string; name: string; status: AgencyStatus } | null;
   /** Levels above this agency. */
   depth: number;
+  /** 7.5: how deep this agency's hierarchy may go (its top-level agency's group, or the default). */
+  maxDepth: number;
+  /** 7.5: role code → what users with that role keep in this sub-agent (a role not listed keeps all). */
+  roleCeilings: Record<string, Set<Permission>> | null;
 }
 
 /** The limits an agency's place in a hierarchy puts on its users. */
@@ -66,6 +104,7 @@ export async function agencyLimits(agencyId: string, d: Tx | Db = db()): Promise
     blockedBy = { code: row.code, name: nameOf(row), status: row.status as AgencyStatus };
   }
   let ceiling: Set<Permission> | null = null;
+  let roleCeilings: AgencyLimits['roleCeilings'] = null;
   const subIds = chain.filter((a) => a.parentAgencyId).map((a) => a.id);
   if (subIds.length) {
     const rows = await d.select().from(S).where(inArray(S.agencyId, subIds));
@@ -74,24 +113,35 @@ export async function agencyLimits(agencyId: string, d: Tx | Db = db()): Promise
       const allowed = new Set(rows.find((r) => r.agencyId === id)?.allowedPermissions ?? []);
       for (const p of [...ceiling]) if (p !== 'b2b.access' && !allowed.has(p)) ceiling.delete(p);
     }
+    const own = rows.find((r) => r.agencyId === agencyId)?.rolePermissions ?? {};
+    if (Object.keys(own).length) roleCeilings = Object.fromEntries(Object.entries(own).map(([role, ps]) => [role, new Set(ps as Permission[])]));
   }
-  return { ceiling, blockedBy, depth };
+  return { ceiling, blockedBy, depth, maxDepth: await maxDepthFor(chain[0]?.id ?? agencyId, d), roleCeilings };
 }
 
-/** A user's permissions once the agency's limits apply. */
-export function limitPermissions(perms: Set<Permission>, l: AgencyLimits): Set<Permission> {
+/**
+ * A user's permissions once the agency's limits apply: what the parents allow, then (7.5) what the user's roles keep
+ * in this sub-agent. A user with several roles keeps what any of them keeps; a role the template doesn't list keeps
+ * everything the sub-agent may do.
+ */
+export function limitPermissions(perms: Set<Permission>, l: AgencyLimits, roleCodes: readonly string[] = []): Set<Permission> {
   const out = new Set([...perms].filter((p) => !l.ceiling || l.ceiling.has(p)));
-  if (l.depth >= maxDepth()) out.delete('b2b.subagent.manage');
+  if (l.roleCeilings && roleCodes.length && roleCodes.every((r) => l.roleCeilings![r])) {
+    const keep = new Set<Permission>(['b2b.access']);
+    for (const r of roleCodes) for (const p of l.roleCeilings[r]) keep.add(p);
+    for (const p of [...out]) if (!keep.has(p)) out.delete(p);
+  }
+  if (l.depth >= l.maxDepth) out.delete('b2b.subagent.manage');
   return out;
 }
 
 /** What a parent can allow its sub-agents: what it can do itself, and no sub-agents below the deepest level. */
-async function grantableBy(parentId: string): Promise<SubAgentPermission[]> {
+export async function grantableBy(parentId: string): Promise<SubAgentPermission[]> {
   const l = await agencyLimits(parentId);
-  return SUBAGENT_GRANTABLE_PERMISSIONS.filter((p) => (!l.ceiling || l.ceiling.has(p)) && (p !== 'b2b.subagent.manage' || l.depth + 2 <= maxDepth()));
+  return SUBAGENT_GRANTABLE_PERMISSIONS.filter((p) => (!l.ceiling || l.ceiling.has(p)) && (p !== 'b2b.subagent.manage' || l.depth + 2 <= l.maxDepth));
 }
 
-function checkAllowed(allowed: readonly string[], grantable: readonly SubAgentPermission[]) {
+export function checkAllowed(allowed: readonly string[], grantable: readonly SubAgentPermission[]) {
   const bad = allowed.filter((p) => !(grantable as readonly string[]).includes(p));
   if (bad.length) throw new AppError('VALIDATION_ERROR', `You can't allow a sub-agent: ${bad.join(', ')}`);
 }
@@ -119,7 +169,7 @@ export const tempPassword = () => randomBytes(12).toString('base64url');
 /** Can this agency have sub-agents (one more level below it)? */
 export async function canHaveSubAgents(agencyId: string, d: Tx | Db = db()) {
   const chain = await agencyChain(agencyId, d);
-  return chain.length <= maxDepth();
+  return chain.length <= (await maxDepthFor(chain[0]?.id ?? agencyId, d));
 }
 
 /**
@@ -174,18 +224,31 @@ export async function ownSubAgent(parentId: string, subId: string) {
 
 export async function settingsOf(agencyId: string, d: Tx | Db = db()): Promise<SubAgentSettings> {
   const [s] = await d.select().from(S).where(eq(S.agencyId, agencyId));
-  return { allowedPermissions: (s?.allowedPermissions ?? []) as SubAgentPermission[], commissionSharePercent: s?.commissionSharePercent ?? 0 };
+  return {
+    allowedPermissions: (s?.allowedPermissions ?? []) as SubAgentPermission[],
+    commissionSharePercent: s?.commissionSharePercent ?? 0,
+    templateId: s?.templateId ?? null,
+    rolePermissions: (s?.rolePermissions ?? {}) as SubAgentSettings['rolePermissions'],
+  };
 }
 
 export async function updateSubAgentSettings(parent: { agencyId: string; userId: string }, subId: string, patch: Partial<SubAgentSettings>) {
   await ownSubAgent(parent.agencyId, subId);
   const cur = await settingsOf(subId);
-  const next = { ...cur, ...patch };
-  if (patch.allowedPermissions) checkAllowed(patch.allowedPermissions, await grantableBy(parent.agencyId));
+  const next = { ...cur, commissionSharePercent: patch.commissionSharePercent ?? cur.commissionSharePercent };
+  if (patch.allowedPermissions) {
+    checkAllowed(patch.allowedPermissions, await grantableBy(parent.agencyId));
+    // Choosing permissions by hand stops following a template (7.5); role limits keep only what is still allowed.
+    const allowed = patch.allowedPermissions;
+    next.allowedPermissions = allowed;
+    next.templateId = null;
+    next.rolePermissions = Object.fromEntries(Object.entries(cur.rolePermissions ?? {}).map(([r, ps]) => [r, (ps ?? []).filter((p) => allowed.includes(p))]));
+  }
+  const values = { allowedPermissions: next.allowedPermissions, commissionSharePercent: next.commissionSharePercent, templateId: next.templateId ?? null, rolePermissions: (next.rolePermissions ?? {}) as Record<string, string[]> };
   await db()
     .insert(S)
-    .values({ agencyId: subId, allowedPermissions: next.allowedPermissions, commissionSharePercent: next.commissionSharePercent, updatedByAgencyUser: parent.userId })
-    .onConflictDoUpdate({ target: S.agencyId, set: { allowedPermissions: next.allowedPermissions, commissionSharePercent: next.commissionSharePercent, updatedByAgencyUser: parent.userId, updatedAt: new Date() } });
+    .values({ agencyId: subId, ...values, updatedByAgencyUser: parent.userId })
+    .onConflictDoUpdate({ target: S.agencyId, set: { ...values, updatedByAgencyUser: parent.userId, updatedAt: new Date() } });
   return { before: cur, after: next };
 }
 
@@ -500,11 +563,20 @@ export async function hierarchyView(agencyId: string): Promise<AgencyHierarchyVi
   if (!a) throw new AppError('NOT_FOUND', 'Agency not found');
   const [parent] = a.parentAgencyId ? await db().select().from(A).where(eq(A.id, a.parentAgencyId)) : [];
   const subs = await db().select().from(A).where(and(eq(A.parentAgencyId, agencyId), isNull(A.deletedAt))).orderBy(asc(A.code));
+  const chain = await agencyChain(agencyId);
+  const top = chain[0]?.id ?? agencyId;
+  const [g] = await db()
+    .select({ id: schema.agencyGroups.id, code: schema.agencyGroups.code, name: schema.agencyGroups.name, maxDepth: schema.agencyGroups.maxDepth })
+    .from(A)
+    .innerJoin(schema.agencyGroups, eq(schema.agencyGroups.id, A.groupId))
+    .where(eq(A.id, top));
   const [wallets, settings] = await Promise.all([walletSummaries(), subs.length ? db().select().from(S).where(inArray(S.agencyId, subs.map((s) => s.id))) : Promise.resolve([])]);
   return {
     parent: parent ? { id: parent.id, code: parent.code, name: nameOf(parent), status: parent.status as AgencyStatus } : null,
-    depth: (await agencyChain(agencyId)).length - 1,
-    maxDepth: maxDepth(),
+    depth: chain.length - 1,
+    maxDepth: await maxDepthFor(top),
+    group: g ? { id: g.id, code: g.code, name: g.name, maxDepth: g.maxDepth } : null,
+    branchHeight: await branchHeight(agencyId),
     settings: a.parentAgencyId ? await settingsOf(agencyId) : null,
     subAgents: subs.map((s) => {
       const w = wallets.find((x) => x.agencyId === s.id);

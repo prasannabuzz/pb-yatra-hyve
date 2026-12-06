@@ -17,6 +17,7 @@ import { audit } from '../../core/http';
 import { logger } from '../../core/logger';
 import { registerApprovalHandler, requestOrExecute } from '../identity/approvals.service';
 import type { PricedResult, PricingContext, RuleSnapshot } from './engine';
+import { agencyChain } from '../ledger/wallet-position';
 import type { AgencyMarkupSet } from '../b2b/agency-markup.service';
 
 type RuleRow = typeof schema.pricingRules.$inferSelect;
@@ -35,6 +36,7 @@ export function toSnapshot(r: RuleRow): RuleSnapshot {
     supplierCode: r.supplierCode,
     channel: r.channel as Channel | null,
     agencyId: r.agencyId,
+    includeBranch: r.includeBranch,
     paxType: r.paxType as RuleSnapshot['paxType'],
     origin: r.origin,
     destination: r.destination,
@@ -45,20 +47,25 @@ export function toSnapshot(r: RuleRow): RuleSnapshot {
   };
 }
 
-/** Rules that could apply to a sale: ACTIVE, right product, and right channel/agency/supplier. */
+/**
+ * Rules that could apply to a sale: ACTIVE, right product, and right channel/agency/supplier. An agency rule marked
+ * for its branch (7.5) also applies to every sub-agent below that agency: it is kept as a rule for the selling
+ * agency, with `branchOf` naming the agency it was set for.
+ */
 export async function loadRulesFor(ctx: Pick<PricingContext, 'productType' | 'channel' | 'agencyId' | 'supplierCode'>, d: Db | Tx = db()): Promise<RuleSnapshot[]> {
   const rows = await d
     .select()
     .from(schema.pricingRules)
     .where(and(eq(schema.pricingRules.status, 'ACTIVE'), eq(schema.pricingRules.productType, ctx.productType)));
+  const above = ctx.agencyId && rows.some((r) => r.includeBranch) ? (await agencyChain(ctx.agencyId, d)).slice(0, -1).map((a) => a.id) : [];
   return rows
     .filter(
       (r) =>
         (!r.channel || r.channel === ctx.channel) &&
-        (!r.agencyId || r.agencyId === ctx.agencyId) &&
+        (!r.agencyId || r.agencyId === ctx.agencyId || (r.includeBranch && above.includes(r.agencyId))) &&
         (!r.supplierCode || r.supplierCode === ctx.supplierCode),
     )
-    .map(toSnapshot);
+    .map((r) => (r.agencyId && r.agencyId !== ctx.agencyId ? { ...toSnapshot(r), agencyId: ctx.agencyId, branchOf: r.agencyId } : toSnapshot(r)));
 }
 
 /** What a stored offer / quote remembers so the same rules can price it again later. */
@@ -214,6 +221,7 @@ export function checkRule(i: RuleInput) {
   if (i.minAmount != null && i.maxAmount != null && i.maxAmount < i.minAmount) throw new AppError('VALIDATION_ERROR', 'The maximum must not be below the minimum');
   if (i.validFrom && i.validTo && new Date(i.validTo) <= new Date(i.validFrom)) throw new AppError('VALIDATION_ERROR', '"Valid to" must be after "valid from"');
   if (i.agencyId && i.channel !== 'B2B') throw new AppError('VALIDATION_ERROR', 'An agency-specific rule must be for the B2B channel');
+  if (i.includeBranch && !i.agencyId) throw new AppError('VALIDATION_ERROR', 'Only a rule for one agency can also apply to its sub-agents');
   if (i.kind === 'AGENCY_COMMISSION' && i.channel !== 'B2B') throw new AppError('VALIDATION_ERROR', 'Agency commission only applies to the B2B channel');
   if (i.kind === 'SUPPLIER_COMMISSION' && i.productType !== 'FLIGHT') throw new AppError('VALIDATION_ERROR', 'Airline commission only applies to flights');
 }

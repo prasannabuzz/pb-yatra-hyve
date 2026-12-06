@@ -54,6 +54,8 @@ export interface PricingRuleDefinition {
   supplierCode: string | null;
   channel: Channel | null;
   agencyId: string | null;
+  /** 7.5: with an agency, also for every sub-agent below it. */
+  includeBranch?: boolean;
   paxType: PricingPaxType | null;
   origin: string | null;
   destination: string | null;

@@ -10,8 +10,9 @@ Operations: the agency page shows the parent, the level and the sub-agents with 
 ## Hierarchy
 
 - A sub-agent is an ordinary agency row with `parent_agency_id` set (a check stops an agency being its own parent).
-- **Depth** is `AGENCY_HIERARCHY_MAX_DEPTH` (0–3, default **1**: a parent's sub-agents can't have their own).
-  0 switches sub-agents off. Deeper and more flexible hierarchies are Step 7.
+- **Depth** is set by the top agency's **agency group** (0–5 levels, 7.5). Without a group it is
+  `AGENCY_HIERARCHY_MAX_DEPTH` (0–3, default **1**: a parent's sub-agents can't have their own); 0 switches
+  sub-agents off. See [agency-hierarchies.md](agency-hierarchies.md).
 - An agency can have sub-agents while its own level is below the maximum. Creation checks this for the
   portal and for Operations (`POST /api/admin/agencies` with `parentAgencyId`).
 - **Sub-agents are created APPROVED.** The parent vouches for them; no application or document review.
@@ -110,7 +111,9 @@ reactivate it.
 ## Pricing
 
 Sub-agents get the generic B2B pricing rules plus rules for the sub-agent itself, and set their own markup if
-allowed. **The parent's agency-specific rules are not inherited.**
+allowed. A parent's agency-specific rules are inherited **only** when Operations ticks *Also for its
+sub-agents* on them, and a parent can set **branch markups** for its sub-agents' sales (7.5,
+[agency-hierarchies.md](agency-hierarchies.md)).
 
 ## API (`/api/b2b`, Business portal)
 
@@ -128,11 +131,11 @@ allowed. **The parent's agency-specific rules are not inherited.**
 
 A sub-agent of another parent is 404. Every change is audited (`b2b.subagent.*`).
 
-Operations: `GET /api/admin/agencies/:id` adds `hierarchy` (parent, depth, maximum, settings, sub-agents with
-balance, limit, credit in use and share).
+Operations: `GET /api/admin/agencies/:id` adds `hierarchy` (parent, depth, maximum, group, branch height,
+settings, sub-agents with balance, limit, credit in use and share). Groups, moves, templates and branch reports:
+[agency-hierarchies.md](agency-hierarchies.md).
 
 ## Not built yet
 
 - Emails to a sub-agent on creation or suspension (the parent passes on the temporary password).
 - The 5.4 commission report doesn't show shares; they appear on both statements and in Reports → *By sub-agent* ([agency-reports.md](agency-reports.md)).
-- Pricing rules a parent sets for its whole branch; hierarchies deeper or wider than the env setting (Step 7).

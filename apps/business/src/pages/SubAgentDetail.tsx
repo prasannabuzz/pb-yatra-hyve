@@ -11,6 +11,7 @@ import {
   type B2bBookingListItem,
   type SubAgentDetail,
   type SubAgentPermission,
+  type SubAgentTemplateView,
   type SubAgentUserRole,
 } from '@yatrahyve/shared';
 import { npr } from '@yatrahyve/ui';
@@ -328,10 +329,18 @@ function CreditForm({ d, onDone }: { d: SubAgentDetail; onDone: (d: SubAgentDeta
 function SettingsForm({ d, manage, onDone }: { d: SubAgentDetail; manage: boolean; onDone: (d: SubAgentDetail, t: string) => void }) {
   const [allowed, setAllowed] = useState<SubAgentPermission[]>(d.settings.allowedPermissions);
   const [share, setShare] = useState(String(d.settings.commissionSharePercent));
+  const [templateId, setTemplateId] = useState(d.settings.templateId ?? '');
+  const [templates, setTemplates] = useState<SubAgentTemplateView[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get<{ templates: SubAgentTemplateView[] }>('/subagent-templates').then((r) => setTemplates(r.templates), () => setTemplates([]));
+  }, []);
   const pct = Number(share || 0);
+  const template = templates.find((t) => t.id === templateId);
+  const shown = template ? template.allowedPermissions.filter((p) => d.grantable.includes(p)) : allowed;
   const toggle = (p: SubAgentPermission) => setAllowed((a) => (a.includes(p) ? a.filter((x) => x !== p) : [...a, p]));
+  const roleLimits = Object.entries((template ? template.rolePermissions : d.settings.rolePermissions) ?? {}) as [SubAgentUserRole, SubAgentPermission[]][];
   return (
     <Panel title={tt('What it may do')} subtitle={tt('Its users get their role’s permissions, limited to these. You can only allow what your agency can do.')}>
       <form
@@ -343,23 +352,45 @@ function SettingsForm({ d, manage, onDone }: { d: SubAgentDetail; manage: boolea
           setBusy(true);
           setErr(null);
           try {
-            onDone(await put<SubAgentDetail>(`/subagents/${d.subAgent.id}/settings`, { allowedPermissions: allowed, commissionSharePercent: pct }), 'Saved. It applies to its users straight away.');
+            // Choosing permissions by hand stops following a template.
+            const body = templateId ? { templateId, commissionSharePercent: pct } : { allowedPermissions: allowed, commissionSharePercent: pct };
+            onDone(await put<SubAgentDetail>(`/subagents/${d.subAgent.id}/settings`, body), 'Saved. It applies to its users straight away.');
           } catch (e2) {
             setErr(message(e2));
           }
           setBusy(false);
         }}
       >
+        <Field label={tt('Permission template')} hint={<Link to="/branch" className="text-brand-700 hover:underline">{tt('Manage templates')}</Link>}>
+          {(p) => (
+            <Select {...p} className="sm:max-w-sm" disabled={!manage} value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+              <option value="">{tt('None: choose permissions here')}</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         <fieldset>
           <legend className="text-sm font-semibold text-ink">{tt('Allowed')}</legend>
+          {template && <p className="mt-1 text-xs text-ink-soft">{tt('From the template “{0}”. It changes when you change the template.', template.name)}</p>}
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {d.grantable.map((p) => (
               <label key={p} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={allowed.includes(p)} disabled={!manage} onChange={() => toggle(p)} />
+                <input type="checkbox" checked={shown.includes(p)} disabled={!manage || !!template} onChange={() => toggle(p)} />
                 {SUBAGENT_PERMISSION_LABELS[p]}
               </label>
             ))}
           </div>
+          {roleLimits.length > 0 && (
+            <ul className="mt-2 space-y-1 text-xs text-ink-soft">
+              {roleLimits.map(([role, ps]) => (
+                <li key={role}>{tt('{0} keeps: {1}', ROLE_LABELS[role], ps.map((x) => SUBAGENT_PERMISSION_LABELS[x]).join(', ') || tt('only signing in'))}</li>
+              ))}
+            </ul>
+          )}
         </fieldset>
         <Field label={tt('Your share of its commission (%)')} hint={tt('Applies to tickets issued from now on')}>
           {(p) => <Input {...p} inputMode="decimal" className="sm:max-w-[10rem]" disabled={!manage} value={share} onChange={(e) => setShare(e.target.value.replace(/[^\d.]/g, ''))} />}

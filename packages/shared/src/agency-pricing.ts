@@ -39,9 +39,14 @@ export interface AgencyMarkupRule {
   /** NPR per passenger/seat (FIXED) or % of the agency's price (PERCENT). */
   value: number;
   active: boolean;
+  /** 7.5: SELF = the agency's own sales; BRANCH = its sub-agents' sales at every level below it. */
+  appliesTo: MarkupAppliesTo;
   updatedByName: string | null;
   updatedAt: string;
 }
+
+export const MARKUP_APPLIES_TO = ['SELF', 'BRANCH'] as const;
+export type MarkupAppliesTo = (typeof MARKUP_APPLIES_TO)[number];
 
 export interface AgencyMarkupInput {
   productType: AgencyMarkupProduct;
@@ -50,6 +55,8 @@ export interface AgencyMarkupInput {
   calc: PricingCalc;
   value: number;
   active?: boolean;
+  /** 7.5: default SELF. BRANCH needs b2b.subagent.manage too. */
+  appliesTo?: MarkupAppliesTo;
 }
 
 /** A YatraHyve commission rule as the agency sees it. */
@@ -71,6 +78,8 @@ export interface AgencyPricingOverview {
   commissions: AgencyCommissionView[];
   markups: AgencyMarkupRule[];
   limits: AgencyMarkupLimit[];
+  /** 7.5: markups agencies above this one set for their branch, nearest first. This agency's own rules win. */
+  branchMarkups: (AgencyMarkupRule & { from: { code: string; name: string } })[];
 }
 
 /** One line of an explained price, in order. `kind` drives the styling; amounts are for all passengers. */

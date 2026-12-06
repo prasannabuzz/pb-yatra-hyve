@@ -40,6 +40,7 @@ const ruleBody = z
     supplierCode: nullable(z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,40}$/)),
     channel: nullable(z.enum(CHANNELS)),
     agencyCode: nullable(z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,20}$/)),
+    includeBranch: z.boolean().default(false),
     paxType: nullable(z.enum(PRICING_PAX_TYPES)),
     origin: nullable(iata),
     destination: nullable(iata),

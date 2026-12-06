@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { AGENCY_MARKUP_PRODUCTS, COMMISSION_STATES, PRICING_CALCS, type PriceExplanation } from '@yatrahyve/shared';
+import { AGENCY_MARKUP_PRODUCTS, COMMISSION_STATES, MARKUP_APPLIES_TO, PRICING_CALCS, type PriceExplanation } from '@yatrahyve/shared';
 import { asyncHandler, audit, parse } from '../core/http';
 import { limiter } from '../core/rate-limit';
 import { requireAgency } from '../modules/identity/agency-auth';
@@ -29,6 +29,7 @@ const markupSchema = z
     calc: z.enum(PRICING_CALCS),
     value: z.coerce.number().min(0).max(100_000).multipleOf(0.01),
     active: z.boolean().optional(),
+    appliesTo: z.enum(MARKUP_APPLIES_TO).optional(),
   })
   .strict()
   .refine((m) => !m.origin || m.origin !== m.destination, { path: ['destination'], message: 'Origin and destination must differ' })
@@ -59,6 +60,7 @@ const MAX_CHECK_RESULTS = 6;
 export function agencyPricingRoutes(): Router {
   const r = Router();
   const agencyOf = (req: Request) => req.agencyUser!.agency.id;
+  const canBranch = (req: Request) => req.agencyUser!.permissions.has('b2b.subagent.manage');
   const manage = requireAgency('b2b.markup.manage');
   const report = requireAgency('b2b.report.view');
   const checkLimiter = limiter(60_000, 10);
@@ -77,7 +79,7 @@ export function agencyPricingRoutes(): Router {
     '/pricing/markups',
     manage,
     asyncHandler(async (req, res) => {
-      const m = await createAgencyMarkup(agencyOf(req), req.agencyUser!.id, parse(markupSchema, req.body));
+      const m = await createAgencyMarkup(agencyOf(req), req.agencyUser!.id, parse(markupSchema, req.body), canBranch(req));
       await audit(req, 'b2b.markup.create', { type: 'agency_markup', id: m.id }, { after: m });
       res.status(201).json(m);
     }),
@@ -86,7 +88,7 @@ export function agencyPricingRoutes(): Router {
     '/pricing/markups/:id',
     manage,
     asyncHandler(async (req, res) => {
-      const { before, after } = await updateAgencyMarkup(agencyOf(req), req.agencyUser!.id, parse(z.string().uuid(), req.params.id), parse(markupSchema, req.body));
+      const { before, after } = await updateAgencyMarkup(agencyOf(req), req.agencyUser!.id, parse(z.string().uuid(), req.params.id), parse(markupSchema, req.body), canBranch(req));
       await audit(req, 'b2b.markup.update', { type: 'agency_markup', id: after.id }, { before, after });
       res.json(after);
     }),
@@ -95,7 +97,7 @@ export function agencyPricingRoutes(): Router {
     '/pricing/markups/:id',
     manage,
     asyncHandler(async (req, res) => {
-      const m = await deleteAgencyMarkup(agencyOf(req), parse(z.string().uuid(), req.params.id));
+      const m = await deleteAgencyMarkup(agencyOf(req), parse(z.string().uuid(), req.params.id), canBranch(req));
       await audit(req, 'b2b.markup.delete', { type: 'agency_markup', id: m.id }, { before: m });
       res.status(204).end();
     }),

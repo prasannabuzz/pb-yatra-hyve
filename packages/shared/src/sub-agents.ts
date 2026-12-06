@@ -60,6 +60,10 @@ export interface SubAgentSettings {
   allowedPermissions: SubAgentPermission[];
   /** The parent's share of the commission the sub-agent earns, 0–100 %. */
   commissionSharePercent: number;
+  /** 7.5: the permission template these settings follow (allowed permissions and role limits come from it). */
+  templateId?: string | null;
+  /** 7.5: role code → what users with that role keep in the sub-agent. A role not listed keeps all. */
+  rolePermissions?: Partial<Record<SubAgentUserRole, SubAgentPermission[]>>;
 }
 
 /** A sub-agent's figures for a period (bookings made in the period). */
@@ -154,6 +158,10 @@ export interface AgencyHierarchyView {
   /** Levels above this agency (0 = a top-level agency). */
   depth: number;
   maxDepth: number;
+  /** 7.5: the group of the hierarchy's top-level agency, which sets maxDepth (null: the platform default). */
+  group: { id: string; code: string; name: string; maxDepth: number } | null;
+  /** 7.5: how many levels the agency's own branch reaches below it. */
+  branchHeight: number;
   settings: SubAgentSettings | null;
   subAgents: { id: string; code: string; name: string; status: AgencyStatus; balance: number; creditLimit: number; outstanding: number; commissionSharePercent: number }[];
 }

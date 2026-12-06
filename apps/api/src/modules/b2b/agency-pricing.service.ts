@@ -27,8 +27,9 @@ import {
 } from '@yatrahyve/shared';
 import { db, schema } from '../../db/client';
 import { outboundRoute } from '../bookings/route-label';
+import { agencyChain } from '../ledger/wallet-position';
 import type { PricedResult } from '../pricing/engine';
-import { effectiveLimits, listAgencyMarkups } from './agency-markup.service';
+import { branchMarkupsFor, effectiveLimits, listAgencyMarkups } from './agency-markup.service';
 import { hotelLabels } from '../hotels/hotels.service';
 import { tourLabels } from '../tours/tours.service';
 
@@ -47,6 +48,8 @@ const nprText = (n: number) => `NPR ${n.toLocaleString('en-IN', { maximumFractio
 /** YatraHyve's live commission rules for this agency: its own and those for every agency. */
 export async function agencyCommissionRules(agencyId: string): Promise<AgencyCommissionView[]> {
   const now = new Date();
+  // 7.5: rules set for an agency above this one, for its whole branch, apply here too.
+  const above = (await agencyChain(agencyId)).slice(0, -1).map((a) => a.id);
   const rows = await db()
     .select()
     .from(R)
@@ -55,7 +58,7 @@ export async function agencyCommissionRules(agencyId: string): Promise<AgencyCom
         eq(R.status, 'ACTIVE'),
         eq(R.kind, 'AGENCY_COMMISSION'),
         or(isNull(R.channel), eq(R.channel, 'B2B')),
-        or(isNull(R.agencyId), eq(R.agencyId, agencyId)),
+        or(isNull(R.agencyId), eq(R.agencyId, agencyId), above.length ? and(eq(R.includeBranch, true), inArray(R.agencyId, above)) : undefined),
         or(isNull(R.validTo), gt(R.validTo, now)),
       ),
     )
@@ -75,8 +78,8 @@ export async function agencyCommissionRules(agencyId: string): Promise<AgencyCom
 }
 
 export async function agencyPricingOverview(agencyId: string): Promise<AgencyPricingOverview> {
-  const [commissions, markups, limits] = await Promise.all([agencyCommissionRules(agencyId), listAgencyMarkups(agencyId), effectiveLimits(agencyId)]);
-  return { commissions, markups, limits };
+  const [commissions, markups, limits, branchMarkups] = await Promise.all([agencyCommissionRules(agencyId), listAgencyMarkups(agencyId), effectiveLimits(agencyId), branchMarkupsFor(agencyId)]);
+  return { commissions, markups, limits, branchMarkups };
 }
 
 // ---------------------------------------------------------------- explained price

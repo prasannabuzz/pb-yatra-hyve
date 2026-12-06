@@ -56,8 +56,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 7.2 — Markets and currencies | ✅ Done |
 | 7.3 — Public booking API | ✅ Done |
 | 7.4 — Supplier distribution | ✅ Done |
-| 7.5 — Advanced agency hierarchies | ⏭ Next |
-| 7.6 — White-label portals | Planned |
+| 7.5 — Advanced agency hierarchies | ✅ Done |
+| 7.6 — White-label portals | ⏭ Next |
 | 7.7 — Corporate travel management | Planned |
 | 7.8 — Advanced analytics | Planned |
 | 7.9 — Step 7 acceptance | Planned |
@@ -4862,3 +4862,98 @@ third-party suppliers, so there is no contracted hotel inventory to distribute. 
 **External dependencies:** none.
 
 **Next:** 7.5 — Advanced agency hierarchies.
+
+
+## 7.5 — Advanced agency hierarchies
+
+Details: [agency-hierarchies.md](agency-hierarchies.md). A *branch* is an agency and everything under it.
+
+**Completed**
+- **Depth per agency group** (Operations → Agency groups, `agency.manage`):
+  - groups with a code, name, description and 0–5 levels of sub-agents, set on top-level agencies;
+  - sub-agents follow their top agency; with no group the depth is still `AGENCY_HIERARCHY_MAX_DEPTH`;
+  - refused: lowering a group below its deepest hierarchy, a group shallower than an agency's branch, and a group
+    on a sub-agent.
+- **Branch-wide pricing rules:** Operations can tick *Also for its sub-agents, at every level* on an agency's
+  pricing rule. Every agency below then gets it, including commission rules.
+- **Branch markups:** a parent with markup and sub-agent rights sets markups *for its sub-agents' sales*. Each
+  sub-agent's own rules come first, then the nearest parent's, then those further up, held within the selling
+  agency's limits. Sub-agents see the markups set above them, read-only.
+- **Permission templates** (portal → Your branch, up to 30): what a sub-agent may do, plus optional limits per
+  role (Agency Admin, Booking Agent, Accountant).
+  - Chosen on the sub-agent's page or when creating one.
+  - Changing a template updates every sub-agent using it.
+  - Choosing permissions by hand unlinks the template, and deleting one leaves sub-agents' permissions as they are.
+  - Role limits apply on every request.
+- **Branch report:** every agency in the branch with its level, parent, bookings, ticketed, cancelled, sales,
+  commission, share passed up, balance and credit limit, with totals. Shown in the portal (Your branch) and in
+  Operations (agency detail → Branch).
+- **Consolidated statement:** each wallet's opening, money in and out and closing, plus combined figures in which
+  money moved within the branch (a journal touching two of its wallets) is shown as internal and left out.
+  Entries are shown side by side; the CSV export is audited.
+- **Moving a sub-agent** (Operations, agency detail → Hierarchy → Move, `agency.manage`), to another parent or to
+  the top level, with a reason.
+  - Kept: its wallet, ledger, bookings, users, credit limit and own sub-agents.
+  - Refused: a parent in its own branch, an unapproved parent, too deep for the group, a credit limit above the
+    new parent's, and credit in use that doesn't fit the new parent's free credit.
+  - Changed: its allowances are cut to what the new parent may grant, its share goes to 0 and any template is
+    unlinked, and its users are signed out.
+  - Recorded in the status history and the audit log.
+- **Translations:** 55 Business portal messages and 14 API messages, with Nepali drafts.
+
+**Database changes** — migration `0041_agency_hierarchies`:
+- new tables `agency_groups` (unique code, depth check 0–5) and `sub_agent_templates` (unique name per agency);
+- `agencies.group_id` (indexed);
+- `agency_markups.applies_to` (`SELF`/`BRANCH`, default `SELF`), with the unique scope index now including it;
+- `pricing_rules.include_branch` (only with an agency);
+- `sub_agent_settings.template_id` (set null when the template is deleted) and `role_permissions`.
+- Existing agencies, rules and markups behave as before.
+
+**API changes**
+- `/api/admin`:
+  - `GET`/`POST /agency-groups`, `PUT /agency-groups/:id`;
+  - `PUT /agencies/:id/group`;
+  - `POST /agencies/:id/move`;
+  - `GET /agencies/:id/branch`;
+  - `GET /agencies/:id/branch/statement` (JSON or `format=csv`).
+  - The agency detail's `hierarchy` adds `group` and `branchHeight`; pricing rules take `includeBranch`.
+- `/api/b2b`:
+  - `GET`/`POST /subagent-templates`, `PUT`/`DELETE /subagent-templates/:id`;
+  - `GET /branch`;
+  - `GET /branch/statement` (JSON or `format=csv`).
+  - Sub-agent creation and settings accept `templateId`.
+  - Markups take `appliesTo`.
+  - `GET /pricing` adds `branchMarkups`.
+- No new permissions. New audit actions: `agency.group.create/update/assign`, `agency.move`,
+  `agency.branch.statement.export`, `b2b.subagent.template.*`, `b2b.branch.statement.export`.
+
+**Tests** — full suite **715 tests in 71 files**, all passing (6 new).
+- `test/integration/hierarchies.test.ts` (6):
+  - groups and depth: the env default until a group is set, a second level allowed by the group, and the refusals;
+  - branch pricing rules reaching every level;
+  - branch markups: own rules first, then the parent's, and the 403 without sub-agent rights;
+  - templates and role limits, with propagation, unlinking and deletion;
+  - branch report and consolidated statement: combined money in of 20,000, with 7,000 internal over 4 entries;
+  - moving: the refusals (depth 409 `{allowed: 1, would: 2}`, credit), a move with the wallet kept, the user
+    signing in again, history, moving to the top level, 403 for Finance staff, and the ledger still balancing.
+- Still passing: sub-agents, agency pricing, pricing, distribution and `route-coverage.test.ts`.
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database:
+  - Operations: creating a group, assigning it (the Hierarchy panel then allows 2 levels), and the Branch panel's
+    figures (50,000 in, 8,000 moved within the branch);
+  - portal: Your branch, creating a template with an Accountant limit, applying it to a sub-agent (kept after a
+    reload), and the markup form's *For* choice.
+
+**Outstanding / notes**
+- Role limits are a union across a user's roles; there is no per-user limit.
+- Moves are a single Operations action, with no second-person approval. Past bookings and commission shares stay
+  with whom they were made; the old parent no longer sees the moved branch.
+- Groups set only depth (no default markups, credit or commission per group).
+- The consolidated statement's JSON shows 500 entries; the CSV has all of them.
+- The new Nepali texts are drafts for the same review as 7.1.
+
+**External dependencies:** none.
+
+**Next:** 7.6 — White-label portals.

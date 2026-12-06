@@ -9,6 +9,7 @@ import {
   type AgencyMarkupLimit,
   type AgencyMarkupProduct,
   type AgencyMarkupRule,
+  type MarkupAppliesTo,
   type AgencyPricingOverview,
   type PriceExplanation,
   type PricingCalc,
@@ -60,7 +61,7 @@ export function PricingPage() {
       ) : (
         <>
           <Commissions data={data} />
-          <Markups data={data} canEdit={can('b2b.markup.manage')} onChange={load} />
+          <Markups data={data} canEdit={can('b2b.markup.manage')} canBranch={can('b2b.markup.manage') && can('b2b.subagent.manage')} onChange={load} />
           {(can('b2b.booking.create') || can('b2b.markup.manage')) && <PriceCheck />}
         </>
       )}
@@ -125,8 +126,10 @@ interface Form {
   calc: PricingCalc;
   value: string;
   active: boolean;
+  /** 7.5: your own sales, or your sub-agents'. */
+  appliesTo: MarkupAppliesTo;
 }
-const blank: Form = { id: null, productType: 'FLIGHT', origin: '', destination: '', calc: 'FIXED', value: '', active: true };
+const blank: Form = { id: null, productType: 'FLIGHT', origin: '', destination: '', calc: 'FIXED', value: '', active: true, appliesTo: 'SELF' };
 
 /** Airports for flights, cities for buses, eSIM destinations: what a markup can be set on. */
 function usePlaces() {
@@ -148,7 +151,7 @@ function usePlaces() {
   return places;
 }
 
-function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean; onChange: () => void }) {
+function Markups({ data, canEdit, canBranch, onChange }: { data: Overview; canEdit: boolean; canBranch: boolean; onChange: () => void }) {
   const [form, setForm] = useState<Form | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -160,7 +163,7 @@ function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean
     if (!form) return;
     setBusy(true);
     setErr(null);
-    const body = { productType: form.productType, origin: form.origin || null, destination: form.destination || null, calc: form.calc, value: Number(form.value), active: form.active };
+    const body = { productType: form.productType, origin: form.origin || null, destination: form.destination || null, calc: form.calc, value: Number(form.value), active: form.active, appliesTo: form.appliesTo };
     try {
       if (form.id) await patch(`/pricing/markups/${form.id}`, body);
       else await post('/pricing/markups', body);
@@ -202,7 +205,7 @@ function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean
         </ul>
         {!canEdit && <Note>{tt('Only your Agency Admin can change your markup.')}</Note>}
         <ErrorNote msg={err} />
-        {form && <MarkupForm form={form} setForm={setForm} places={places[form.productType]} limit={limitOf(form.productType)} busy={busy} onSubmit={save} />}
+        {form && <MarkupForm form={form} setForm={setForm} places={places[form.productType]} limit={limitOf(form.productType)} busy={busy} onSubmit={save} canBranch={canBranch} />}
         {data.markups.length === 0 ? (
           <p className="text-sm text-ink-soft">{tx('No markup yet: your customers pay your YatraHyve price{0}.', limitOf('FLIGHT').minAmount > 0 || limitOf('BUS').minAmount > 0 ? tt(', plus the minimum above') : '')}</p>
         ) : (
@@ -211,7 +214,7 @@ function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="font-semibold text-ink">
-                    {PRODUCT_LABEL[m.productType]} · {route(m.origin, m.destination)}
+                    {PRODUCT_LABEL[m.productType]} · {route(m.origin, m.destination)} {m.appliesTo === 'BRANCH' && <Tag tone="info">{tt('For your sub-agents')}</Tag>}
                   </p>
                   <p className="text-sm text-ink-soft">
                     {amount(m.calc, m.value, m.productType)}
@@ -221,13 +224,13 @@ function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean
                 <div className="flex flex-wrap items-center gap-2">
                   {!m.active && <Tag>{tt('Off')}</Tag>}
                   {data.outsideLimits.includes(m.id) && <Tag tone="warning">{tt('Outside your limits: held at the limit')}</Tag>}
-                  {canEdit && (
+                  {canEdit && (m.appliesTo !== 'BRANCH' || canBranch) && (
                     <>
                       <Btn
                         variant="ghost"
                         size="sm"
                         aria-label={tt('Edit markup {0}', route(m.origin, m.destination))}
-                        onClick={() => setForm({ id: m.id, productType: m.productType, origin: m.origin ?? '', destination: m.destination ?? '', calc: m.calc, value: String(m.value), active: m.active })}
+                        onClick={() => setForm({ id: m.id, productType: m.productType, origin: m.origin ?? '', destination: m.destination ?? '', calc: m.calc, value: String(m.value), active: m.active, appliesTo: m.appliesTo })}
                       >
                         <Pencil className="h-4 w-4" aria-hidden /> {tt('Edit')}
                       </Btn>
@@ -240,6 +243,27 @@ function Markups({ data, canEdit, onChange }: { data: Overview; canEdit: boolean
               </li>
             ))}
           </ul>
+        )}
+        {data.branchMarkups.length > 0 && (
+          <div>
+            <h3 className="text-sm font-semibold text-ink">{tt('Set for you by the agency you work under')}</h3>
+            <p className="text-xs text-ink-soft">{tt('Used for a route where you have no markup of your own. Held within your limits.')}</p>
+            <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
+              {data.branchMarkups.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm">
+                  <span>
+                    <span className="font-semibold text-ink">
+                      {PRODUCT_LABEL[m.productType]} · {route(m.origin, m.destination)}
+                    </span>{' '}
+                    · {amount(m.calc, m.value, m.productType)}
+                  </span>
+                  <span className="text-ink-soft">
+                    {m.from.name} {!m.active && <Tag>{tt('Off')}</Tag>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
     </Panel>
@@ -256,7 +280,7 @@ function LimitLine({ l }: { l: AgencyMarkupLimit }) {
   );
 }
 
-function MarkupForm({ form, setForm, places, limit, busy, onSubmit }: { form: Form; setForm: (f: Form | null) => void; places: Place[]; limit: AgencyMarkupLimit; busy: boolean; onSubmit: (e: FormEvent) => void }) {
+function MarkupForm({ form, setForm, places, limit, busy, onSubmit, canBranch }: { form: Form; setForm: (f: Form | null) => void; places: Place[]; limit: AgencyMarkupLimit; busy: boolean; onSubmit: (e: FormEvent) => void; canBranch: boolean }) {
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
   const placeSelect = (value: string, onChange: (v: string) => void, p: { id: string }) => (
     <Select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -273,6 +297,16 @@ function MarkupForm({ form, setForm, places, limit, busy, onSubmit }: { form: Fo
     <form onSubmit={onSubmit} className="space-y-3 rounded-lg border border-brand-200 bg-brand-50/40 p-4">
       <p className="font-semibold text-ink">{form.id ? tt('Edit markup') : tt('New markup')}</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {canBranch && (
+          <Field label={tt('For')} required hint={form.appliesTo === 'BRANCH' ? tt('Your sub-agents’ sales, at every level, where they have no markup of their own') : undefined}>
+            {(p) => (
+              <Select {...p} value={form.appliesTo} onChange={(e) => set({ appliesTo: e.target.value as MarkupAppliesTo })}>
+                <option value="SELF">{tt('Your own sales')}</option>
+                <option value="BRANCH">{tt('Your sub-agents’ sales')}</option>
+              </Select>
+            )}
+          </Field>
+        )}
         <Field label={tt('Product')} required>
           {(p) => (
             <Select {...p} value={form.productType} onChange={(e) => set({ productType: e.target.value as AgencyMarkupProduct, origin: '', destination: '' })}>

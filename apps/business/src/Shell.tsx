@@ -2,7 +2,7 @@
 import { DisplayCurrencyChoice } from './display-currency';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2 } from 'lucide-react';
+import { BadgePercent, BarChart3, UserCog, Building2, ChevronDown, FileCheck2, FileText, HandCoins, LayoutDashboard, Network, ListChecks, LogOut, Menu, PlusCircle, UsersRound, Wallet, X, type LucideIcon, Code2, Share2, GitBranch } from 'lucide-react';
 import type { Locale, Permission } from '@yatrahyve/shared';
 import { AGENCY_STATUS_LABELS } from '@yatrahyve/shared';
 import { Logo } from '@yatrahyve/ui';
@@ -38,6 +38,7 @@ export const NAV: NavItem[] = [
   { to: '/wallet', label: tt('Wallet'), icon: Wallet, approvedOnly: true, perms: ['b2b.wallet.view'] },
   { to: '/invoices', label: tt('Invoices'), icon: FileText, approvedOnly: true, perms: ['b2b.wallet.view', 'b2b.report.view'] },
   { to: '/subagents', label: tt('Sub-agents'), icon: Network, approvedOnly: true, perms: ['b2b.subagent.manage'] },
+  { to: '/branch', label: tt('Your branch'), icon: GitBranch, approvedOnly: true, perms: ['b2b.subagent.manage'] },
   { to: '/staff', label: tt('Staff'), icon: UserCog, approvedOnly: true, perms: ['b2b.users.manage'] },
   { to: '/distribution', label: tt('Distribution'), icon: Share2, approvedOnly: true, distributorOnly: true, perms: ['b2b.booking.create'] },
   { to: '/developers', label: tt('Developers'), icon: Code2, approvedOnly: true, perms: ['b2b.api.manage'] },

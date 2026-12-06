@@ -35,6 +35,11 @@ product and route.
 3. The result is held within Operations' **minimum and maximum** for the product.
 4. With no rule, the markup is the minimum (0 unless Operations sets one).
 
+**Branch markups (7.5):** a parent agency can set a markup *for its sub-agents' sales* (`appliesTo: BRANCH`,
+needs `b2b.subagent.manage` too). A sub-agent's own rules come first, then the nearest parent's branch
+rules, then those further up; the result is held within the selling agency's limits. Details:
+[agency-hierarchies.md](agency-hierarchies.md).
+
 **Limits** (Operations, `pricing.manage`): per product, for one agency, or as the default for all agencies.
 An agency's own limits win over the default; with neither, the built-in default is **0–2,000 per flight
 passenger, 0–500 per bus seat and 0–1,000 per eSIM** (a business default for Operations to confirm). A fixed rule outside the

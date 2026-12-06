@@ -19,6 +19,17 @@ import {
   updateSubAgentSettings,
 } from '../modules/b2b/sub-agents.service';
 import { statementCsv, statementDates, walletStatement } from '../modules/ledger/ledger.service';
+import {
+  applyTemplate,
+  branchReport,
+  consolidatedCsv,
+  consolidatedStatement,
+  createTemplate,
+  deleteTemplate,
+  listTemplates,
+  templateSchema,
+  updateTemplate,
+} from '../modules/b2b/hierarchy.service';
 import { period } from './finance.routes';
 
 /**
@@ -89,10 +100,14 @@ export function subAgentRoutes(): Router {
           user: z.object({ fullName: text(120), email: z.string().trim().toLowerCase().email(), phone }),
           allowedPermissions: perms.optional(),
           commissionSharePercent: share.optional(),
+          templateId: z.string().uuid().nullish(),
         }),
         req.body,
       );
-      const out = await createSubAgent(me(req), b);
+      const { templateId, ...input } = b;
+      if (templateId && !(await listTemplates(me(req).agencyId)).some((t) => t.id === templateId)) throw new AppError('NOT_FOUND', 'Template not found');
+      const out = await createSubAgent(me(req), input);
+      if (templateId) await applyTemplate(me(req), out.agency.id, templateId);
       await audit(req, 'b2b.subagent.create', { type: 'agency', id: out.agency.id }, { code: out.agency.code, parent: me(req).agencyId, user: out.user.id, share: b.commissionSharePercent ?? 0 });
       res.status(201).json({ subAgent: (await subAgentDetail(me(req).agencyId, out.agency.id)).subAgent, user: out.user, temporaryPassword: out.temporaryPassword });
     }),
@@ -111,9 +126,15 @@ export function subAgentRoutes(): Router {
     '/subagents/:id/settings',
     manage,
     asyncHandler(async (req, res) => {
-      const b = parse(z.object({ allowedPermissions: perms.optional(), commissionSharePercent: share.optional() }), req.body);
-      const out = await updateSubAgentSettings(me(req), sub(req), b);
+      const b = parse(z.object({ allowedPermissions: perms.optional(), commissionSharePercent: share.optional(), templateId: z.string().uuid().nullish() }).strict(), req.body);
+      const { templateId, ...patch } = b;
+      if (templateId !== undefined && patch.allowedPermissions) throw new AppError('VALIDATION_ERROR', 'Choose a template or permissions, not both');
+      const out = await updateSubAgentSettings(me(req), sub(req), patch);
       await audit(req, 'b2b.subagent.settings', { type: 'agency', id: sub(req) }, { before: out.before, after: out.after });
+      if (templateId !== undefined) {
+        const t = await applyTemplate(me(req), sub(req), templateId);
+        await audit(req, 'b2b.subagent.template.apply', { type: 'agency', id: sub(req) }, { templateId, before: t.before, after: t.after });
+      }
       res.json(await subAgentDetail(me(req).agencyId, sub(req)));
     }),
   );
@@ -217,6 +238,78 @@ export function subAgentRoutes(): Router {
       );
       const p = req.query.from || req.query.to ? period(req.query) : undefined;
       res.json(await listAgencyBookings({ agencyId: sub(req), ...q, from: p?.from, to: p?.to, pageSize: 20 }));
+    }),
+  );
+
+  // ---------------------------------------------------------------- 7.5: permission templates
+
+  r.get(
+    '/subagent-templates',
+    read,
+    asyncHandler(async (req, res) => {
+      res.json({ templates: await listTemplates(me(req).agencyId) });
+    }),
+  );
+  r.post(
+    '/subagent-templates',
+    manage,
+    asyncHandler(async (req, res) => {
+      const t = await createTemplate(me(req), parse(templateSchema, req.body));
+      await audit(req, 'b2b.subagent.template.create', { type: 'sub_agent_template', id: t.id }, { after: t });
+      res.status(201).json({ template: t });
+    }),
+  );
+  r.put(
+    '/subagent-templates/:id',
+    manage,
+    asyncHandler(async (req, res) => {
+      const out = await updateTemplate(me(req), sub(req), parse(templateSchema, req.body));
+      await audit(req, 'b2b.subagent.template.update', { type: 'sub_agent_template', id: out.after.id }, { before: out.before, after: out.after, subAgents: out.subAgents });
+      res.json({ template: out.after });
+    }),
+  );
+  r.delete(
+    '/subagent-templates/:id',
+    manage,
+    asyncHandler(async (req, res) => {
+      const t = await deleteTemplate(me(req).agencyId, sub(req));
+      await audit(req, 'b2b.subagent.template.delete', { type: 'sub_agent_template', id: t.id }, { before: t });
+      res.status(204).end();
+    }),
+  );
+
+  // ---------------------------------------------------------------- 7.5: the whole branch
+
+  /** The agency and every sub-agent below it, at all levels, with wallets and figures for a period. */
+  r.get(
+    '/branch',
+    read,
+    asyncHandler(async (req, res) => {
+      const p = req.query.from || req.query.to ? period(req.query) : undefined;
+      const now = new Date();
+      const npt = new Date(now.getTime() + 345 * 60_000);
+      const from = p?.from ?? new Date(Date.UTC(npt.getUTCFullYear(), npt.getUTCMonth(), 1) - 345 * 60_000);
+      const to = p?.to ?? new Date(Date.UTC(npt.getUTCFullYear(), npt.getUTCMonth() + 1, 1) - 345 * 60_000);
+      res.json(await branchReport(me(req).agencyId, from, to));
+    }),
+  );
+
+  /** Every wallet in the branch over a period, together; CSV with every entry. */
+  r.get(
+    '/branch/statement',
+    requireAgency('b2b.subagent.manage', 'b2b.report.view', 'b2b.wallet.view'),
+    asyncHandler(async (req, res) => {
+      const { from, to } = period(req.query);
+      if (to.getTime() - from.getTime() > MAX_STATEMENT_DAYS * 86_400_000) throw new AppError('VALIDATION_ERROR', `A statement can cover up to ${MAX_STATEMENT_DAYS} days`);
+      if (req.query.format === 'csv') {
+        const s = await consolidatedStatement(me(req).agencyId, from, to, Number.MAX_SAFE_INTEGER);
+        await audit(req, 'b2b.branch.statement.export', { type: 'agency', id: me(req).agencyId }, { from: s.from, to: s.to, agencies: s.agencies.length, entries: s.entries.length });
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="branch-statement-${req.agencyUser!.agency.code}-${s.from}-to-${s.to}.csv"`);
+        return res.send(consolidatedCsv(`Consolidated statement — ${req.agencyUser!.agency.code} ${req.agencyUser!.agency.name} and its sub-agents`, s));
+      }
+      res.json({ statement: await consolidatedStatement(me(req).agencyId, from, to, 500) });
     }),
   );
 

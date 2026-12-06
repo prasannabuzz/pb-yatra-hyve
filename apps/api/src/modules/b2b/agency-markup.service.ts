@@ -11,8 +11,12 @@
  * Calculation, per passenger or seat: the most specific active rule for the route (origin and destination >
  * either one > any), FIXED = value, PERCENT = value % of the agency's price rounded to the rupee, then held
  * within [min, max]. With no rule the markup is the minimum (0 unless Operations sets one).
+ *
+ * Branch markups (7.5): a parent can set markups for its sub-agents' sales, at every level below it. A sub-agent's
+ * own rules come first; with none for the route, the nearest agency above it with a branch markup for the route sets
+ * it. Either way the result is held within the selling agency's own limits.
  */
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   AGENCY_MARKUP_PRODUCTS,
   BUILT_IN_MARKUP_LIMITS,
@@ -21,11 +25,13 @@ import {
   type AgencyMarkupProduct,
   type AgencyMarkupRule,
   type Channel,
+  type MarkupAppliesTo,
   type PricingCalc,
 } from '@yatrahyve/shared';
 import { AppError } from '../../core/errors';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import type { PricedResult } from '../pricing/engine';
+import { agencyChain } from '../ledger/wallet-position';
 
 const M = schema.agencyMarkups;
 const L = schema.agencyMarkupLimits;
@@ -33,7 +39,7 @@ type MarkupRow = typeof M.$inferSelect;
 
 /** What a priced search remembers, so the booking charges the markup the agency's customer was quoted. */
 export interface AgencyMarkupSet {
-  rules: { origin: string | null; destination: string | null; calc: PricingCalc; value: number; updatedAt: string }[];
+  rules: { origin: string | null; destination: string | null; calc: PricingCalc; value: number; updatedAt: string; level?: number }[];
   minAmount: number;
   maxAmount: number;
 }
@@ -115,28 +121,42 @@ export async function setMarkupLimit(
 /** The markup set for a sale: B2B only. Loaded with the pricing rules and kept with the priced search. */
 export async function markupSetFor(owner: { channel: Channel; agencyId: string | null }, productType: AgencyMarkupProduct, d: Db | Tx = db()): Promise<AgencyMarkupSet | undefined> {
   if (owner.channel !== 'B2B' || !owner.agencyId) return undefined;
+  const chain = await agencyChain(owner.agencyId, d); // top first, this agency last
+  const levelOf = new Map(chain.map((a, i) => [a.id, chain.length - 1 - i]));
+  const above = chain.slice(0, -1).map((a) => a.id);
   const [rows, limits] = await Promise.all([
     d
       .select()
       .from(M)
-      .where(and(eq(M.agencyId, owner.agencyId), eq(M.productType, productType), eq(M.active, true))),
+      .where(
+        and(
+          eq(M.productType, productType),
+          eq(M.active, true),
+          above.length
+            ? or(and(eq(M.agencyId, owner.agencyId), eq(M.appliesTo, 'SELF')), and(inArray(M.agencyId, above), eq(M.appliesTo, 'BRANCH')))
+            : and(eq(M.agencyId, owner.agencyId), eq(M.appliesTo, 'SELF')),
+        ),
+      ),
     effectiveLimits(owner.agencyId, d),
   ]);
   const limit = limits.find((l) => l.productType === productType)!;
   return {
-    rules: rows.map((r) => ({ origin: r.origin, destination: r.destination, calc: r.calc as PricingCalc, value: r.value, updatedAt: r.updatedAt.toISOString() })),
+    rules: rows.map((r) => ({ origin: r.origin, destination: r.destination, calc: r.calc as PricingCalc, value: r.value, updatedAt: r.updatedAt.toISOString(), level: levelOf.get(r.agencyId) ?? 0 })),
     minAmount: limit.minAmount,
     maxAmount: limit.maxAmount,
   };
 }
 
-/** The rule for a route: both ends set > one end > any; then the most recently changed. */
+/**
+ * The rule for a route: the agency's own rules before branch markups from above (the nearest first); then both ends
+ * set > one end > any; then the most recently changed.
+ */
 export function pickMarkupRule(set: AgencyMarkupSet, origin: string | null, destination: string | null) {
   const o = code(origin);
   const dst = code(destination);
   const matching = set.rules.filter((r) => (!r.origin || r.origin === o) && (!r.destination || r.destination === dst));
   const score = (r: AgencyMarkupSet['rules'][number]) => (r.origin ? 1 : 0) + (r.destination ? 1 : 0);
-  return matching.sort((a, b) => score(b) - score(a) || b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+  return matching.sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || score(b) - score(a) || b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 }
 
 /** The markup on one passenger or seat whose agency price is `price`, NPR. */
@@ -172,6 +192,7 @@ function toRule(r: MarkupRow, names: Map<string, string>): AgencyMarkupRule {
     calc: r.calc as PricingCalc,
     value: r.value,
     active: r.active,
+    appliesTo: r.appliesTo as MarkupAppliesTo,
     updatedByName: r.updatedBy ? (names.get(r.updatedBy) ?? null) : null,
     updatedAt: r.updatedAt.toISOString(),
   };
@@ -183,9 +204,25 @@ export async function listAgencyMarkups(agencyId: string): Promise<AgencyMarkupR
     .from(M)
     .leftJoin(schema.agencyUsers, eq(schema.agencyUsers.id, M.updatedBy))
     .where(eq(M.agencyId, agencyId))
-    .orderBy(asc(M.productType), sql`${M.origin} nulls first`, sql`${M.destination} nulls first`);
+    .orderBy(asc(M.appliesTo), asc(M.productType), sql`${M.origin} nulls first`, sql`${M.destination} nulls first`);
   const names = new Map(rows.filter((r) => r.m.updatedBy && r.name).map((r) => [r.m.updatedBy!, r.name!]));
   return rows.map((r) => toRule(r.m, names));
+}
+
+/** Branch markups set by agencies above this one (nearest first), as the sub-agent sees them. */
+export async function branchMarkupsFor(agencyId: string): Promise<(AgencyMarkupRule & { from: { code: string; name: string } })[]> {
+  const above = (await agencyChain(agencyId)).slice(0, -1).reverse(); // nearest first
+  if (!above.length) return [];
+  const rows = await db()
+    .select({ m: M, code: schema.agencies.code, name: sql<string>`coalesce(${schema.agencies.tradeName}, ${schema.agencies.legalName})` })
+    .from(M)
+    .innerJoin(schema.agencies, eq(schema.agencies.id, M.agencyId))
+    .where(and(inArray(M.agencyId, above.map((a) => a.id)), eq(M.appliesTo, 'BRANCH')))
+    .orderBy(asc(M.productType), sql`${M.origin} nulls first`, sql`${M.destination} nulls first`);
+  const rank = new Map(above.map((a, i) => [a.id, i]));
+  return rows
+    .sort((a, b) => (rank.get(a.m.agencyId) ?? 0) - (rank.get(b.m.agencyId) ?? 0))
+    .map((r) => ({ ...toRule(r.m, new Map()), updatedByName: null, from: { code: r.code, name: r.name } }));
 }
 
 async function checkAgainstLimits(agencyId: string, input: AgencyMarkupInput) {
@@ -214,8 +251,14 @@ const isUniqueViolation = (e: unknown) => {
   return err?.code === '23505' || err?.cause?.code === '23505';
 };
 const duplicate = () => new AppError('CONFLICT', 'You already have a markup for this product and route. Edit that one instead.');
+const appliesOf = (input: AgencyMarkupInput): MarkupAppliesTo => input.appliesTo ?? 'SELF';
+/** Branch markups (7.5) belong to whoever manages the agency's sub-agents. */
+function guardBranch(appliesTo: MarkupAppliesTo, canBranch: boolean) {
+  if (appliesTo === 'BRANCH' && !canBranch) throw new AppError('FORBIDDEN', 'Only someone who manages your sub-agents can set markups for them.');
+}
 
-export async function createAgencyMarkup(agencyId: string, userId: string, input: AgencyMarkupInput): Promise<AgencyMarkupRule> {
+export async function createAgencyMarkup(agencyId: string, userId: string, input: AgencyMarkupInput, canBranch = false): Promise<AgencyMarkupRule> {
+  guardBranch(appliesOf(input), canBranch);
   await checkAgainstLimits(agencyId, input);
   const [{ n }] = await db().select({ n: sql<number>`count(*)::int` }).from(M).where(eq(M.agencyId, agencyId));
   if (n >= MAX_AGENCY_MARKUP_RULES) throw new AppError('VALIDATION_ERROR', `You can have up to ${MAX_AGENCY_MARKUP_RULES} markups.`);
@@ -230,6 +273,7 @@ export async function createAgencyMarkup(agencyId: string, userId: string, input
         calc: input.calc,
         value: input.value,
         active: input.active ?? true,
+        appliesTo: appliesOf(input),
         updatedBy: userId,
       })
       .returning();
@@ -240,8 +284,10 @@ export async function createAgencyMarkup(agencyId: string, userId: string, input
   }
 }
 
-export async function updateAgencyMarkup(agencyId: string, userId: string, id: string, input: AgencyMarkupInput): Promise<{ before: AgencyMarkupRule; after: AgencyMarkupRule }> {
+export async function updateAgencyMarkup(agencyId: string, userId: string, id: string, input: AgencyMarkupInput, canBranch = false): Promise<{ before: AgencyMarkupRule; after: AgencyMarkupRule }> {
   const row = await findMarkup(agencyId, id);
+  guardBranch(row.appliesTo as MarkupAppliesTo, canBranch);
+  guardBranch(input.appliesTo ?? (row.appliesTo as MarkupAppliesTo), canBranch);
   await checkAgainstLimits(agencyId, input);
   const before = toRule(row, new Map());
   try {
@@ -254,6 +300,7 @@ export async function updateAgencyMarkup(agencyId: string, userId: string, id: s
         calc: input.calc,
         value: input.value,
         active: input.active ?? row.active,
+        appliesTo: input.appliesTo ?? (row.appliesTo as MarkupAppliesTo),
         updatedBy: userId,
         updatedAt: new Date(),
       })
@@ -265,8 +312,9 @@ export async function updateAgencyMarkup(agencyId: string, userId: string, id: s
   return { before, after: (await listAgencyMarkups(agencyId)).find((r) => r.id === id)! };
 }
 
-export async function deleteAgencyMarkup(agencyId: string, id: string): Promise<AgencyMarkupRule> {
+export async function deleteAgencyMarkup(agencyId: string, id: string, canBranch = false): Promise<AgencyMarkupRule> {
   const row = await findMarkup(agencyId, id);
+  guardBranch(row.appliesTo as MarkupAppliesTo, canBranch);
   await db().delete(M).where(eq(M.id, id));
   return toRule(row, new Map());
 }

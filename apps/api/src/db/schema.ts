@@ -218,6 +218,8 @@ export const agencies = pgTable(
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
     status: varchar('status', { length: 16 }).notNull(), // AgencyStatus
     parentAgencyId: uuid('parent_agency_id').references((): AnyPgColumn => agencies.id),
+    /** 7.5: the group a top-level agency is in, which sets how deep its hierarchy may go. Sub-agents follow their top. */
+    groupId: uuid('group_id').references((): AnyPgColumn => agencyGroups.id),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedBy: uuid('approved_by').references(() => staffUsers.id),
     createdAt: createdAt(),
@@ -227,8 +229,52 @@ export const agencies = pgTable(
   (t) => [
     index('agencies_status_idx').on(t.status),
     index('agencies_parent_idx').on(t.parentAgencyId),
+    index('agencies_group_idx').on(t.groupId),
     check('agencies_parent_not_self_chk', sql`${t.parentAgencyId} is null or ${t.parentAgencyId} <> ${t.id}`),
   ],
+);
+
+/**
+ * Agency groups (7.5): set by Operations, each with how many levels of sub-agents its agencies' hierarchies may have.
+ * A top-level agency without a group uses AGENCY_HIERARCHY_MAX_DEPTH.
+ */
+export const agencyGroups = pgTable(
+  'agency_groups',
+  {
+    id: id(),
+    code: varchar('code', { length: 20 }).notNull().unique(),
+    name: varchar('name', { length: 120 }).notNull(),
+    description: text('description'),
+    maxDepth: integer('max_depth').notNull(),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('agency_groups_depth_chk', sql`${t.maxDepth} >= 0 and ${t.maxDepth} <= 5`)],
+);
+
+/**
+ * Permission templates (7.5): a parent's named sets of what its sub-agents may do, and optionally what each role
+ * keeps there. Sub-agents linked to a template follow its changes.
+ */
+export const subAgentTemplates = pgTable(
+  'sub_agent_templates',
+  {
+    id: id(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references((): AnyPgColumn => agencies.id),
+    name: varchar('name', { length: 80 }).notNull(),
+    description: text('description'),
+    allowedPermissions: jsonb('allowed_permissions').$type<string[]>().notNull().default([]),
+    /** Role code → the permissions users with that role keep in the sub-agent. A role not listed keeps all. */
+    rolePermissions: jsonb('role_permissions').$type<Record<string, string[]>>().notNull().default({}),
+    updatedByAgencyUser: uuid('updated_by_agency_user').references((): AnyPgColumn => agencyUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('sub_agent_templates_name_uq').on(t.agencyId, sql`lower(${t.name})`)],
 );
 
 /**
@@ -243,6 +289,10 @@ export const subAgentSettings = pgTable(
       .references(() => agencies.id),
     allowedPermissions: jsonb('allowed_permissions').$type<string[]>().notNull().default([]),
     commissionSharePercent: numeric('commission_share_percent', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+    /** 7.5: the template these settings follow, if any. */
+    templateId: uuid('template_id').references((): AnyPgColumn => subAgentTemplates.id, { onDelete: 'set null' }),
+    /** 7.5: role code → what users with that role keep here (from the template). A role not listed keeps all. */
+    rolePermissions: jsonb('role_permissions').$type<Record<string, string[]>>().notNull().default({}),
     updatedByAgencyUser: uuid('updated_by_agency_user').references((): AnyPgColumn => agencyUsers.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -353,12 +403,15 @@ export const agencyMarkups = pgTable(
     calc: varchar('calc', { length: 8 }).notNull(),
     value: numeric('value', { precision: 12, scale: 2, mode: 'number' }).notNull(),
     active: boolean('active').notNull().default(true),
+    /** 7.5: SELF = the agency's own sales; BRANCH = its sub-agents' sales, at every level below it. */
+    appliesTo: varchar('applies_to', { length: 8 }).notNull().default('SELF'),
     updatedBy: uuid('updated_by').references(() => agencyUsers.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    uniqueIndex('agency_markups_scope_uq').on(t.agencyId, t.productType, sql`coalesce(${t.origin}, '')`, sql`coalesce(${t.destination}, '')`),
+    uniqueIndex('agency_markups_scope_uq').on(t.agencyId, t.appliesTo, t.productType, sql`coalesce(${t.origin}, '')`, sql`coalesce(${t.destination}, '')`),
+    check('agency_markups_applies_chk', sql`${t.appliesTo} in ('SELF','BRANCH')`),
     check('agency_markups_calc_chk', sql`${t.calc} in ('FIXED','PERCENT')`),
     check('agency_markups_value_chk', sql`${t.value} >= 0`),
   ],
@@ -2116,6 +2169,8 @@ export const pricingRules = pgTable(
     supplierCode: varchar('supplier_code', { length: 40 }),
     channel: varchar('channel', { length: 8 }),
     agencyId: uuid('agency_id').references(() => agencies.id),
+    /** 7.5: an agency rule that also applies to every sub-agent below that agency. */
+    includeBranch: boolean('include_branch').notNull().default(false),
     paxType: varchar('pax_type', { length: 8 }),
     origin: varchar('origin', { length: 3 }),
     destination: varchar('destination', { length: 3 }),
@@ -2143,6 +2198,7 @@ export const pricingRules = pgTable(
     check('pricing_rules_caps_chk', sql`(${t.minAmount} is null or ${t.minAmount} >= 0) and (${t.maxAmount} is null or ${t.maxAmount} >= coalesce(${t.minAmount}, 0))`),
     check('pricing_rules_window_chk', sql`${t.validFrom} is null or ${t.validTo} is null or ${t.validTo} > ${t.validFrom}`),
     check('pricing_rules_agency_chk', sql`${t.agencyId} is null or ${t.channel} = 'B2B'`),
+    check('pricing_rules_branch_chk', sql`not ${t.includeBranch} or ${t.agencyId} is not null`),
     check('pricing_rules_agency_commission_chk', sql`${t.kind} <> 'AGENCY_COMMISSION' or ${t.channel} = 'B2B'`),
   ],
 );

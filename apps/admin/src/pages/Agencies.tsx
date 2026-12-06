@@ -34,6 +34,7 @@ import { cx } from '@yatrahyve/ui';
 import { ApiError, dt, get, npr, patch, post } from '../api';
 import { KIND_TONE, LimitEditor, RuleDrawer, STATUS_LABEL, amountText, type LimitsView } from './Pricing';
 import { useAdmin } from '../context';
+import { BranchPanel, HierarchyPanel } from './AgencyHierarchy';
 import { Btn, DataTable, Drawer, EmptyNote, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, Status, Tabs, Tag, type Column } from '../ui';
 
 interface AgencyRow {
@@ -356,13 +357,14 @@ export function AgencyDetailPage() {
                       {statusLabel(d.hierarchy.parent.status)}
                     </span>,
                   ],
-                  ['Level', `${d.hierarchy.depth} of ${d.hierarchy.maxDepth}`],
                   ['Parent’s commission share', `${d.hierarchy.settings?.commissionSharePercent ?? 0}%`],
                   ['Allowed', d.hierarchy.settings?.allowedPermissions.map((p) => SUBAGENT_PERMISSION_LABELS[p]).join(', ') || 'Nothing beyond signing in'],
                 ]}
               />
             </Panel>
           )}
+          {d.hierarchy && (a.status === 'APPROVED' || d.hierarchy.parent || d.hierarchy.subAgents.length > 0) && <HierarchyPanel agencyId={a.id} h={d.hierarchy} manage={manage} onChange={load} />}
+          {d.hierarchy && d.hierarchy.subAgents.length > 0 && <BranchPanel agencyId={a.id} code={a.code} />}
           {(d.hierarchy?.subAgents.length ?? d.subAgents.length) > 0 && (
             <Panel title="Sub-agents" subtitle="Their credit counts against this agency’s limit.">
               <ul className="divide-y divide-line text-sm">

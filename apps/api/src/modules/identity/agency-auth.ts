@@ -66,7 +66,7 @@ async function load(id: string): Promise<{ actor: AgencyActor; tokenVersion: num
       language: row.u.language,
       agency: { id: row.a.id, code: row.a.code, name: row.a.tradeName ?? row.a.legalName, status: row.a.status as AgencyStatus, parentAgencyId: row.a.parentAgencyId },
       roles: r.roles,
-      permissions: limitPermissions(r.permissions, limits),
+      permissions: limitPermissions(r.permissions, limits, r.roles.map((x) => x.code)),
     },
   };
 }
