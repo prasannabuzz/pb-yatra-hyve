@@ -37,8 +37,9 @@ export interface TourAllocationView {
 export interface ITourSupplier extends SupplierAdapter {
   readonly capabilities: TourCapabilities;
   /** Places left on each departure (held places count until their hold ends). */
-  placesLeft(departureIds: string[]): Promise<Map<string, number>>;
-  hold(input: { departureId: string; reference: string; places: number; holdMinutes: number }): Promise<TourHoldResult>;
+  /** Places left per departure for this agency (null: a customer); places kept for other distributors don't count (7.4). */
+  placesLeft(departureIds: string[], agencyId?: string | null): Promise<Map<string, number>>;
+  hold(input: { departureId: string; reference: string; places: number; holdMinutes: number; agencyId?: string | null }): Promise<TourHoldResult>;
   /** Confirm held places. A hold that has lapsed is confirmed if the departure still has room. */
   confirm(reference: string): Promise<TourConfirmResult>;
   /** Give held places back (an unpaid booking cancelled). */

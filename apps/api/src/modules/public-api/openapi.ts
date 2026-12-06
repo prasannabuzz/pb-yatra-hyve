@@ -1,3 +1,4 @@
+import { rentalFeedSchema, tourFeedSchema } from '../distribution/feed.service';
 import { z } from 'zod';
 import { API_SCOPE_LABELS, MAX_ESIMS_PER_BOOKING, WEBHOOK_EVENTS, type ApiScope } from '@yatrahyve/shared';
 import { BOOKING_BODIES } from '../../routes/b2b-bookings.routes';
@@ -80,6 +81,9 @@ const OPS: Op[] = [
   { method: 'get', path: '/insurance/trip/{ref}', tag: 'Travel insurance', summary: 'The trip to insure from one of the agency’s bookings', scope: 'book' },
   { method: 'post', path: '/insurance/bookings', tag: 'Travel insurance', summary: 'Buy a policy', scope: 'book', body: BOOKING_BODIES.insuranceBooking, idempotent: true },
   // bookings
+  { method: 'get', path: '/distribution', tag: 'Distribution', summary: 'Your distribution agreement (net rates) and allotments', scope: 'search' },
+  { method: 'get', path: '/distribution/tours', tag: 'Distribution', summary: 'Tours feed: content, departures at your net prices, places you can book and your allotments (?updatedSince=)', scope: 'search', query: tourFeedSchema },
+  { method: 'get', path: '/distribution/rentals', tag: 'Distribution', summary: 'Rentals feed: partners, net rate cards and vehicles free per day (?from=&to=, at most 62 days)', scope: 'search', query: rentalFeedSchema },
   { method: 'get', path: '/bookings', tag: 'Bookings', summary: 'The agency’s bookings (filters: stage, product, q, from, to, page)', scope: 'read' },
   { method: 'get', path: '/bookings/{ref}', tag: 'Bookings', summary: 'Retrieve a booking', scope: 'read' },
   { method: 'post', path: '/bookings/{ref}/reserve', tag: 'Bookings', summary: 'Hold a flight again after a fare change or failed hold', scope: 'book', idempotent: true },

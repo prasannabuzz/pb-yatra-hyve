@@ -1,3 +1,4 @@
+import { agencyAgreement } from '../modules/distribution/distribution.service';
 import express, { Router, type Request, type Response } from 'express';
 import { hierarchyView } from '../modules/b2b/sub-agents.service';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
@@ -382,9 +383,14 @@ export function b2bAuthRoutes(): Router {
     res.json({ ok: true });
   });
   // Agencies still applying can sign in: they see their application, and nothing else.
-  r.get('/auth/me', requireAgencySession(), (req, res) => {
-    res.json({ user: agencyPrincipal(req.agencyUser!) });
-  });
+  r.get(
+    '/auth/me',
+    requireAgencySession(),
+    asyncHandler(async (req, res) => {
+      // 7.4: an agency with a distribution agreement sees its Distribution page.
+      res.json({ user: { ...agencyPrincipal(req.agencyUser!), distributor: !!(await agencyAgreement(req.agencyUser!.agency.id)) } });
+    }),
+  );
   // The user's language for the portal and their emails (7.1). Any signed-in user may change their own.
   r.put(
     '/auth/me/language',

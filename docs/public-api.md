@@ -171,3 +171,8 @@ Both actions are audited. An agency can revoke its own clients and keys, but can
 - **A public developer site.** Agencies get the OpenAPI document and this page. There's no hosted reference site
   or SDK.
 - Error messages that include values (for example the scope or address in a refusal) are in English only.
+
+## Distribution feeds (7.4)
+
+Agencies with a distribution agreement can read `GET /api/v1/distribution`, `/distribution/tours` and
+`/distribution/rentals` (scope `search`). See [distribution.md](distribution.md).

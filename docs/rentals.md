@@ -199,3 +199,8 @@ Booking views carry `rental` (`RentalBookingDetails`); Operations lists carry `T
 | `RENTALS_SAMPLE_DATA` | true | Sample partners on an empty database outside production. |
 
 The product can also be switched off in Operations → Products, like the others.
+
+## Distribution (7.4)
+
+The managed fleets can be sold by distributors at net rates, with vehicles a day kept for them over date ranges
+and a daily availability feed. See [distribution.md](distribution.md).

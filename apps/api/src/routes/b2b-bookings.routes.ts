@@ -27,6 +27,7 @@ import { createEsimBooking, getEsimPackage, listEsimDestinations, priceEsimSelec
 import { checkIntlOffer, createIntlBooking, intlBookingSchema, intlPlaces, intlSearchSchema, reserveIntlBooking, searchIntlFlights } from '../modules/intl-flights/intl-flights.service';
 import { catalog, requireOffering } from '../modules/products/products.service';
 import { checkRentalOffer, createRentalBooking, rentalBookingSchema, rentalOffer, rentalPlaces, rentalSearchSchema, searchRentals } from '../modules/rentals/rentals.service';
+import { distributorOverview, rentalFeed, rentalFeedSchema, tourFeed, tourFeedSchema } from '../modules/distribution/feed.service';
 import { createTourBooking, listTours, quoteTour, tourBookingSchema, tourBySlug, tourListSchema, tourQuoteSchema } from '../modules/tours/tours.service';
 import {
   createInsuranceBooking,
@@ -737,6 +738,33 @@ export function b2bBookingRoutes(opts: BookingRouteOptions = portalOptions()): R
       res.setHeader('Content-Disposition', `attachment; filename="${invoice.number.replace(/[^A-Za-z0-9-]/g, '-')}.pdf"`);
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(pdf);
+    }),
+  );
+
+  // ---------------- distribution (7.4): a distributor's agreement, allotments and inventory feeds
+  r.get(
+    '/distribution',
+    g('search'),
+    asyncHandler(async (req, res) => {
+      res.json(await distributorOverview(req.agencyUser!.agency.id));
+    }),
+  );
+  r.get(
+    '/distribution/tours',
+    g('search'),
+    requireOffering('TOUR', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await tourFeed(req.ctx, req.agencyUser!.agency.id, parse(tourFeedSchema, req.query)));
+    }),
+  );
+  r.get(
+    '/distribution/rentals',
+    g('search'),
+    requireOffering('RENTAL', 'B2B'),
+    searchLimiter,
+    asyncHandler(async (req, res) => {
+      res.json(await rentalFeed(req.agencyUser!.agency.id, parse(rentalFeedSchema, req.query)));
     }),
   );
 

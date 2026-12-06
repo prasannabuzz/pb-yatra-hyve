@@ -1,15 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { SupplierMode } from '@yatrahyve/shared';
 import { db, schema, type Tx } from '../../../db/client';
 import type { HealthCheckResult } from '../../suppliers/types';
+import { liveTourAllocation, protectedTourPlaces } from '../../../modules/distribution/allotments';
 import type { ITourSupplier, TourAllocationView, TourCapabilities, TourConfirmResult, TourHoldResult } from '../types';
 
 const A = schema.tourAllocations;
 const D = schema.tourDepartures;
 
-/** Places that count against capacity: confirmed, and held until their hold ends. */
-const live = (now: Date) => or(eq(A.status, 'CONFIRMED'), and(eq(A.status, 'HELD'), gt(A.heldUntil, now)));
+const live = liveTourAllocation;
 
 async function taken(tx: Tx, departureId: string, now: Date, except?: string): Promise<number> {
   const [r] = await tx
@@ -45,23 +45,24 @@ export class OwnTourSupplier implements ITourSupplier {
     return { ok: true, latencyMs: Date.now() - t0, message: 'Own inventory (YatraHyve database)' };
   }
 
-  async placesLeft(departureIds: string[]): Promise<Map<string, number>> {
+  async placesLeft(departureIds: string[], agencyId: string | null = null): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     if (!departureIds.length) return out;
     const now = new Date();
-    const [deps, used] = await Promise.all([
+    const [deps, used, kept] = await Promise.all([
       db().select({ id: D.id, capacity: D.capacity }).from(D).where(inArray(D.id, departureIds)),
       db()
         .select({ id: A.departureId, n: sql<number>`coalesce(sum(${A.places}), 0)::int` })
         .from(A)
         .where(and(inArray(A.departureId, departureIds), live(now)))
         .groupBy(A.departureId),
+      protectedTourPlaces(db(), departureIds, agencyId, now),
     ]);
-    for (const d of deps) out.set(d.id, Math.max(0, d.capacity - Number(used.find((u) => u.id === d.id)?.n ?? 0)));
+    for (const d of deps) out.set(d.id, Math.max(0, d.capacity - Number(used.find((u) => u.id === d.id)?.n ?? 0) - (kept.get(d.id) ?? 0)));
     return out;
   }
 
-  async hold(input: { departureId: string; reference: string; places: number; holdMinutes: number }): Promise<TourHoldResult> {
+  async hold(input: { departureId: string; reference: string; places: number; holdMinutes: number; agencyId?: string | null }): Promise<TourHoldResult> {
     return db().transaction(async (tx) => {
       const now = new Date();
       const [existing] = await tx.select().from(A).where(eq(A.reference, input.reference));
@@ -70,15 +71,17 @@ export class OwnTourSupplier implements ITourSupplier {
       }
       const [dep] = await tx.select().from(D).where(eq(D.id, input.departureId)).for('update');
       if (!dep || dep.status !== 'OPEN') return { status: 'CLOSED', message: 'This departure is no longer taking bookings.' };
-      const left = dep.capacity - (await taken(tx, dep.id, now));
+      // 7.4: places kept for other distributors aren't for sale to this buyer.
+      const kept = (await protectedTourPlaces(tx, [dep.id], input.agencyId ?? null, now)).get(dep.id) ?? 0;
+      const left = dep.capacity - (await taken(tx, dep.id, now)) - kept;
       if (left < input.places) {
         return { status: 'SOLD_OUT', placesLeft: Math.max(0, left), message: left <= 0 ? 'This departure is full.' : `Only ${left} place${left === 1 ? '' : 's'} left on this departure.` };
       }
       const heldUntil = new Date(now.getTime() + input.holdMinutes * 60_000);
       if (existing) {
-        await tx.update(A).set({ departureId: dep.id, places: input.places, status: 'HELD', heldUntil, releasedAt: null, updatedAt: now }).where(eq(A.id, existing.id));
+        await tx.update(A).set({ departureId: dep.id, agencyId: input.agencyId ?? null, places: input.places, status: 'HELD', heldUntil, releasedAt: null, updatedAt: now }).where(eq(A.id, existing.id));
       } else {
-        await tx.insert(A).values({ departureId: dep.id, reference: input.reference, places: input.places, status: 'HELD', heldUntil });
+        await tx.insert(A).values({ departureId: dep.id, reference: input.reference, agencyId: input.agencyId ?? null, places: input.places, status: 'HELD', heldUntil });
       }
       return { status: 'HELD', reference: input.reference, heldUntil, placesLeft: left - input.places };
     });
@@ -96,7 +99,8 @@ export class OwnTourSupplier implements ITourSupplier {
       // A hold that lapsed (payment arrived late) is confirmed only if the places are still free.
       const stillHeld = a.status === 'HELD' && a.heldUntil && a.heldUntil > now;
       if (!stillHeld) {
-        const left = dep.capacity - (await taken(tx, dep.id, now, reference));
+        const kept = (await protectedTourPlaces(tx, [dep.id], a.agencyId, now)).get(dep.id) ?? 0;
+        const left = dep.capacity - (await taken(tx, dep.id, now, reference)) - kept;
         if (left < a.places) return { status: 'FAILED', message: `The place hold ended before payment and the departure now has ${Math.max(0, left)} place${left === 1 ? '' : 's'} left.` };
       }
       const confirmation = confirmationCode();

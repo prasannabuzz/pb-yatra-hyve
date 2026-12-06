@@ -70,6 +70,8 @@ export interface PricingBasis {
   rules: RuleSnapshot[];
   /** B2B (5.4): the agency's own markup rules and limits when priced. */
   agencyMarkup?: AgencyMarkupSet;
+  /** 7.4: priced at a distributor's net rate under this agreement (the rules are then just its margin). */
+  distribution?: { agreementId: string; code: string; marginPercent: number };
 }
 
 // ---------------------------------------------------------------- env → seed rules
@@ -141,7 +143,8 @@ export async function recordQuote(
     })
     .returning({ id: schema.priceQuotes.id });
   if (input.priced.lines.length) {
-    await tx.insert(schema.priceQuoteLines).values(input.priced.lines.map((l) => ({ quoteId: q.id, ...l })));
+    // A distribution agreement's net-rate rule (7.4) isn't a pricing rule row: its lines carry no rule id.
+    await tx.insert(schema.priceQuoteLines).values(input.priced.lines.map((l) => ({ quoteId: q.id, ...l, ruleId: l.ruleId?.startsWith('dist:') ? null : l.ruleId })));
   }
   return q.id;
 }

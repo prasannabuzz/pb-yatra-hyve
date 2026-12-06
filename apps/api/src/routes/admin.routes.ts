@@ -1,3 +1,4 @@
+import { adminDistributionRoutes } from './distribution.routes';
 import { Router } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -133,6 +134,7 @@ export function adminRoutes(): Router {
   r.use(adminProductRoutes());
   r.use(adminMarketRoutes());
   r.use(adminApiClientRoutes());
+  r.use(adminDistributionRoutes());
   r.use(adminTourRoutes());
   r.use(adminRentalRoutes());
   r.use(adminEsimRoutes());

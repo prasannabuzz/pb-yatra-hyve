@@ -34,6 +34,8 @@ export interface SupplierRentalSearch {
   distanceKm: number;
   passengers: number;
   bags: number;
+  /** 7.4: the agency searching (null: a customer). Vehicles kept for other distributors aren't offered. */
+  agencyId?: string | null;
 }
 
 export interface SupplierRentalOffer {
@@ -77,6 +79,8 @@ export interface SupplierRentalBookRequest {
   /** What we expect to pay (offer currency): the supplier refuses if it differs. */
   expectedTotal: number;
   currency: string;
+  /** 7.4: the agency booking (null: a customer), for its allotment. */
+  agencyId?: string | null;
 }
 
 export interface SupplierRentalDriver {
@@ -114,7 +118,7 @@ export interface IRentalSupplier extends SupplierAdapter {
   readonly capabilities: RentalCapabilities;
   search(q: SupplierRentalSearch): Promise<SupplierRentalOffer[]>;
   /** The offer as it stands now, or null when it can't be booked any more (no vehicle free, closed). */
-  checkOffer(offerKey: string): Promise<SupplierRentalOffer | null>;
+  checkOffer(offerKey: string, agencyId?: string | null): Promise<SupplierRentalOffer | null>;
   book(r: SupplierRentalBookRequest): Promise<SupplierRentalResult>;
   /** null when the supplier has no such booking. */
   getBooking(bookingId: string): Promise<SupplierRentalResult | null>;

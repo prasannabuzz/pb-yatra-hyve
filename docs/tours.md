@@ -141,3 +141,9 @@ in the coupon check).
   - The portal's "Check a price" tool covers flights and buses only.
   - The CMS content is cached for 60 seconds on the API, so edits show within a minute.
   - The Operations price quote lists units as "adult".
+
+## Distribution (7.4)
+
+Approved agencies with a distribution agreement buy tours at net rates (the operator's price plus the
+agreement's margin, replacing B2B rules and commission), may have places kept on departures, and can read a tours
+feed. See [distribution.md](distribution.md).

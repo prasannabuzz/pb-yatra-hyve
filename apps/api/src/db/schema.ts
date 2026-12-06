@@ -650,6 +650,8 @@ export const bookings = pgTable(
     agencyCustomerId: uuid('agency_customer_id').references(() => agencyCustomers.id, { onDelete: 'set null' }),
     /** 7.3: the API client that made the booking through the public API (its webhooks follow the booking). */
     apiClientId: uuid('api_client_id').references((): AnyPgColumn => apiClients.id),
+    /** 7.4: sold by a distributor under this agreement, at its net rates. */
+    distributionAgreementId: uuid('distribution_agreement_id').references((): AnyPgColumn => distributionAgreements.id),
     /** Coupon (4.1): the code used and its part of `discountTotal`. */
     couponCode: varchar('coupon_code', { length: 24 }),
     couponDiscountTotal: money('coupon_discount_total').notNull().default(0),
@@ -1219,6 +1221,8 @@ export const tourAllocations = pgTable(
       .notNull()
       .references(() => tourDepartures.id, { onDelete: 'restrict' }),
     reference: varchar('reference', { length: 40 }).notNull(),
+    /** 7.4: the agency that booked (for its allotment); null for customers. */
+    agencyId: uuid('agency_id').references((): AnyPgColumn => agencies.id),
     places: integer('places').notNull(),
     status: varchar('status', { length: 10 }).notNull(),
     heldUntil: timestamp('held_until', { withTimezone: true }),
@@ -1458,6 +1462,8 @@ export const rentalAllocations = pgTable(
       .notNull()
       .references(() => rentalFleet.id, { onDelete: 'restrict' }),
     reference: varchar('reference', { length: 40 }).notNull(),
+    /** 7.4: the agency that booked (for its allotment); null for customers. */
+    agencyId: uuid('agency_id').references((): AnyPgColumn => agencies.id),
     startDate: date('start_date').notNull(),
     endDate: date('end_date').notNull(),
     pickupAt: timestamp('pickup_at', { withTimezone: true }).notNull(),
@@ -3235,4 +3241,93 @@ export const webhookDeliveries = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('webhook_deliveries_endpoint_idx').on(t.endpointId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------- 7.4 supplier distribution
+
+/**
+ * A distributor's net-rate agreement (7.4): for the products listed, the agency pays the operator's price plus the
+ * agreed margin, instead of the usual B2B rules and commission. One open agreement per agency. It is activated by a
+ * different staff member from the one who last changed it, and its rates change only while it isn't ACTIVE.
+ */
+export const distributionAgreements = pgTable(
+  'distribution_agreements',
+  {
+    id: id(),
+    code: varchar('code', { length: 20 }).notNull(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+    /** [{ productType, marginPercent }] */
+    rates: jsonb('rates').$type<{ productType: string; marginPercent: number }[]>().notNull(),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    notes: varchar('notes', { length: 1000 }),
+    /** Why it was suspended or ended (the agency sees it). */
+    statusReason: varchar('status_reason', { length: 500 }),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    updatedBy: uuid('updated_by').references(() => staffUsers.id),
+    activatedBy: uuid('activated_by').references(() => staffUsers.id),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('distribution_agreements_code_uq').on(t.code),
+    uniqueIndex('distribution_agreements_open_uq').on(t.agencyId).where(sql`${t.status} <> 'ENDED'`),
+    check('distribution_agreements_status_chk', sql`${t.status} in ('DRAFT','ACTIVE','SUSPENDED','ENDED')`),
+    check('distribution_agreements_dates_chk', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`),
+  ],
+);
+
+/** Places on a tour departure kept for a distributor until `release_days` before the departure (7.4). */
+export const distributionTourAllotments = pgTable(
+  'distribution_tour_allotments',
+  {
+    id: id(),
+    agreementId: uuid('agreement_id')
+      .notNull()
+      .references(() => distributionAgreements.id, { onDelete: 'cascade' }),
+    departureId: uuid('departure_id')
+      .notNull()
+      .references(() => tourDepartures.id, { onDelete: 'cascade' }),
+    places: integer('places').notNull(),
+    releaseDays: integer('release_days').notNull().default(0),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('distribution_tour_allotments_uq').on(t.agreementId, t.departureId),
+    index('distribution_tour_allotments_departure_idx').on(t.departureId),
+    check('distribution_tour_allotments_chk', sql`${t.places} between 1 and 500 and ${t.releaseDays} between 0 and 120`),
+  ],
+);
+
+/** Vehicles a day of a rental fleet kept for a distributor over a date range, released `release_days` before each pickup (7.4). */
+export const distributionRentalAllotments = pgTable(
+  'distribution_rental_allotments',
+  {
+    id: id(),
+    agreementId: uuid('agreement_id')
+      .notNull()
+      .references(() => distributionAgreements.id, { onDelete: 'cascade' }),
+    fleetId: uuid('fleet_id')
+      .notNull()
+      .references(() => rentalFleet.id, { onDelete: 'cascade' }),
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date').notNull(),
+    vehicles: integer('vehicles').notNull(),
+    releaseDays: integer('release_days').notNull().default(0),
+    createdBy: uuid('created_by').references(() => staffUsers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('distribution_rental_allotments_fleet_idx').on(t.fleetId, t.startDate),
+    check('distribution_rental_allotments_chk', sql`${t.vehicles} between 1 and 200 and ${t.releaseDays} between 0 and 120 and ${t.endDate} >= ${t.startDate}`),
+  ],
 );

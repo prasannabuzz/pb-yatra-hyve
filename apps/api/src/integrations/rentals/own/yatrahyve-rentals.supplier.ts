@@ -4,6 +4,7 @@ import { rentalDays, rentalDistanceKm, type RentalCategory, type RentalKind, typ
 import { db, schema, type Tx } from '../../../db/client';
 import type { HealthCheckResult } from '../../suppliers/types';
 import { rentalCancellationSchedule, rentalPickupAt, rentalTripPrice } from '../pricing';
+import { protectedRentalVehicles } from '../../../modules/distribution/allotments';
 import type {
   IRentalSupplier,
   RentalCancellationQuote,
@@ -117,18 +118,18 @@ export class OwnRentalSupplier implements IRentalSupplier {
     const out: SupplierRentalOffer[] = [];
     for (const { f, p } of rows) {
       if (!(p.places as string[]).includes(q.pickup)) continue;
-      if ((await booked(db(), f.id, q.pickupDate, q.endDate)) >= f.vehicles) continue;
+      if ((await booked(db(), f.id, q.pickupDate, q.endDate)) + (await protectedRentalVehicles(db(), f.id, q.pickupDate, q.endDate, q.agencyId ?? null)) >= f.vehicles) continue;
       out.push(offerOf({ f: f.id, k: q.kind, p: q.pickup, d: q.dropoff, pd: q.pickupDate, pt: q.pickupTime, e: q.endDate, n: q.passengers, b: q.bags }, f, p));
     }
     return out.sort((a, b) => a.total - b.total);
   }
 
-  async checkOffer(offerKey: string): Promise<SupplierRentalOffer | null> {
+  async checkOffer(offerKey: string, agencyId: string | null = null): Promise<SupplierRentalOffer | null> {
     const spec = decodeKey(offerKey);
     if (!spec) return null;
     const [row] = await db().select({ f: F, p: P }).from(F).innerJoin(P, eq(P.id, F.partnerId)).where(eq(F.id, spec.f));
     if (!row || row.p.status !== 'ACTIVE' || !row.f.active || row.f.seats < spec.n) return null;
-    if ((await booked(db(), row.f.id, spec.pd, spec.e)) >= row.f.vehicles) return null;
+    if ((await booked(db(), row.f.id, spec.pd, spec.e)) + (await protectedRentalVehicles(db(), row.f.id, spec.pd, spec.e, agencyId)) >= row.f.vehicles) return null;
     return offerOf(spec, row.f, row.p);
   }
 
@@ -146,11 +147,13 @@ export class OwnRentalSupplier implements IRentalSupplier {
       if (r.currency !== offer.currency || Math.abs(offer.total - r.expectedTotal) > 0.009) {
         return { status: 'PRICE_CHANGED', bookingId: null, confirmation: null, driver: null, total: offer.total, currency: offer.currency, message: `The price is now NPR ${offer.total}.` };
       }
-      if ((await booked(tx, f.id, spec.pd, spec.e)) >= f.vehicles) return fail('No vehicle of this kind is free on these dates any more.');
+      // 7.4: vehicles kept for other distributors aren't free to this buyer.
+      if ((await booked(tx, f.id, spec.pd, spec.e)) + (await protectedRentalVehicles(tx, f.id, spec.pd, spec.e, r.agencyId ?? null)) >= f.vehicles) return fail('No vehicle of this kind is free on these dates any more.');
       const now = new Date();
       const values = {
         fleetId: f.id,
         reference: r.reference,
+        agencyId: r.agencyId ?? null,
         startDate: spec.pd,
         endDate: spec.e,
         pickupAt: rentalPickupAt(spec.pd, spec.pt),

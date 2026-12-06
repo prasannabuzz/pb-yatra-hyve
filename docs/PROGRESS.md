@@ -55,8 +55,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 7.1 — Languages | ✅ Done |
 | 7.2 — Markets and currencies | ✅ Done |
 | 7.3 — Public booking API | ✅ Done |
-| 7.4 — Supplier distribution | ⏭ Next |
-| 7.5 — Advanced agency hierarchies | Planned |
+| 7.4 — Supplier distribution | ✅ Done |
+| 7.5 — Advanced agency hierarchies | ⏭ Next |
 | 7.6 — White-label portals | Planned |
 | 7.7 — Corporate travel management | Planned |
 | 7.8 — Advanced analytics | Planned |
@@ -4789,3 +4789,76 @@ call-log assertion that caught a wrong logged path. After the fix, that file and
 **External dependencies:** none. Agencies need an HTTPS endpoint to receive webhooks in production.
 
 **Next:** 7.4 — Supplier distribution.
+
+
+## 7.4 — Supplier distribution
+
+Decision applied: **YatraHyve's own inventory only** (tours and the managed rental fleets). Hotels are all
+third-party suppliers, so there is no contracted hotel inventory to distribute. Details:
+[distribution.md](distribution.md).
+
+**Completed**
+- **Distribution agreements** (Operations → Distribution, `distribution.manage`):
+  - one open agreement per approved agency, with a margin per product (tours, rentals) and validity dates;
+  - draft → active ⇄ suspended → ended; **activation by a second person**; suspending and ending need a reason the
+    agency sees; rates and dates change only while not active, with a version check;
+  - every change audited.
+- **Net rates:** for a distributor with an agreement in force, tours and own rentals cost the operator's price plus
+  the agreement's margin, **replacing B2B pricing rules and commission**. The agency's own markup still applies.
+  Quotes and offers record the agreement, and bookings are stamped with it.
+- **Allotments:** places on a tour departure, or vehicles a day on a fleet over a date range, with a release
+  period. Protected places are taken out of everyone else's availability (in search, quote, hold and confirm),
+  while the distributor sees its own unused allotment. An allotment can't exceed the room left. Use is counted
+  from the distributor's own bookings.
+- **Feeds** on the agency routes, so in the portal and in the public API (`/api/v1`, scope `search`):
+  `GET /distribution` (agreement and allotments), `/distribution/tours` (content, departures at net prices,
+  places and allotments, `updatedSince`) and `/distribution/rentals` (partners, net rate cards, vehicles free
+  each day, up to 62 days). Added to the OpenAPI document.
+- **Settlement** through the agency's wallet or credit, as for any agency booking; no ledger changes.
+- **Sales per distributor** in Operations: bookings, confirmed, cancelled, net sales, operator cost and margin
+  per agreement and product for a date range, with an audited CSV export.
+- **Portal → Distribution**, shown only to agencies with an open agreement: the terms, the allotments with use and
+  release dates, and the feed endpoints. The portal session now says whether the agency is a distributor.
+- **Translations:** 27 Business portal messages and 4 API messages, with Nepali drafts.
+
+**Database changes** — migration `0040_distribution`:
+- new tables `distribution_agreements` (one non-ended per agency), `distribution_tour_allotments` (unique per
+  agreement and departure) and `distribution_rental_allotments`;
+- `bookings.distribution_agreement_id`, `tour_allocations.agency_id`, `rental_allocations.agency_id`.
+
+**API changes**
+- `/api/admin/distribution/…`: agreements (list, get, create, update, activate, suspend, end), tour and rental
+  allotments (add, change, delete), `inventory` for the pickers, and `sales` (JSON or `format=csv`).
+- `/api/b2b/distribution`, `/distribution/tours`, `/distribution/rentals`, also at `/api/v1/…`.
+- `/api/b2b/auth/me` returns `user.distributor`.
+- New permission: `distribution.manage` (Operations managers and Agency managers).
+
+**Tests** — full suite **709 tests in 70 files**, all passing (8 new).
+- `test/integration/distribution.test.ts` (8):
+  - agreement lifecycle, one per agency, version check and the second-person rule;
+  - net rates: 11,200 on a 10,000 tour at 12%, no commission, the booking stamped and the wallet debited 11,200;
+    a suspension restores normal prices;
+  - tour allotments: the room check, availability for the public, another agency and the distributor, refusal
+    when only protected places remain, use counted, release and suspension;
+  - rental allotments and the rentals feed: net rate card, availability per day with protection;
+  - the tours feed and refusals without an agreement in force;
+  - sales per distributor and the CSV;
+  - ending an agreement.
+
+**Checks**
+- `npm run typecheck` and `npm run build` pass for every app.
+- Checked in a browser on a throwaway database: creating an agreement in Operations, the second-person refusal
+  and activation by a colleague, adding a tour allotment, and the portal's Distribution page and tours feed for the
+  distributor (net margin, allotment and release date).
+
+**Outstanding / notes**
+- Hotels aren't distributed: there is no contracted hotel inventory.
+- If Operations lowers a departure's capacity or a fleet's vehicles below what allotments protect, nothing warns.
+- One margin per product per agreement; no per-package or per-fleet margins.
+- Rental allotments are counted conservatively (busiest day of a trip; released by the trip's start).
+- Cancellation charges kept on cancelled distributor bookings aren't in the sales report's margin.
+- The new Nepali texts are drafts for the same review as 7.1.
+
+**External dependencies:** none.
+
+**Next:** 7.5 — Advanced agency hierarchies.

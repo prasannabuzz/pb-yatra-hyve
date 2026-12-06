@@ -28,6 +28,7 @@ import { InvoicesPage, PayablesPage, ReconciliationPage, RefundsPage } from './p
 import { ProductsPage } from './pages/Products';
 import { MarketsPage } from './pages/Markets';
 import { ApiClientsPage } from './pages/ApiClients';
+import { DistributionPage } from './pages/Distribution';
 import { EsimPage } from './pages/Esim';
 import { TourPackagePage, ToursPage } from './pages/Tours';
 import { RentalsPage } from './pages/Rentals';
@@ -142,6 +143,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/agencies" element={<AgenciesPage />} />
           <Route path="/agencies/:id" element={<AgencyDetailPage />} />
           <Route path="/api-clients" element={<ApiClientsPage />} />
+          <Route path="/distribution" element={<DistributionPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/coupons" element={<CouponsPage />} />

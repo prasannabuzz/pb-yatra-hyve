@@ -39,6 +39,7 @@ import { publicList } from '../cms/cms-public';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import { priceBusSeats, type PricedResult } from '../pricing/engine';
 import { couponColumns, holdCoupon, recordRedemption, type CouponTarget, type HeldCoupon } from '../pricing/coupons.service';
+import { withDistribution } from '../distribution/distribution.service';
 import { loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
 import { claimIssuance } from '../tickets/issuance-claim';
 
@@ -115,13 +116,18 @@ export const resetTourContent = () => (contentCache = null);
 // ---------------------------------------------------------------- pricing
 
 async function rulesBasis(owner: Owner, supplierCode: string): Promise<PricingBasis> {
-  return {
-    channel: owner.channel,
-    agencyId: owner.agencyId,
-    pricedAt: new Date().toISOString(),
-    rules: await loadRulesFor({ productType: 'TOUR', channel: owner.channel, agencyId: owner.agencyId, supplierCode }),
-    agencyMarkup: await markupSetFor(owner, 'TOUR'),
-  };
+  // 7.4: a distributor buys own inventory at its agreement's net rate instead of the B2B rules.
+  return withDistribution(
+    {
+      channel: owner.channel,
+      agencyId: owner.agencyId,
+      pricedAt: new Date().toISOString(),
+      rules: await loadRulesFor({ productType: 'TOUR', channel: owner.channel, agencyId: owner.agencyId, supplierCode }),
+      agencyMarkup: await markupSetFor(owner, 'TOUR'),
+    },
+    'TOUR',
+    supplierCode,
+  );
 }
 
 type Unit = { kind: 'ADULT' | 'CHILD' | 'GUIDE'; fare: number };
@@ -245,7 +251,7 @@ export async function listTours(ctx: AppContext, f: z.infer<typeof tourListSchem
   const s = supplierOf(ctx);
   const all = await publishedPackages();
   const [deps, content, basis] = await Promise.all([upcomingDepartures(all.map((p) => p.id)), contentByCode(), rulesBasis(owner, s.code)]);
-  const left = await s.placesLeft(deps.map((d) => d.id));
+  const left = await s.placesLeft(deps.map((d) => d.id), owner.agencyId);
   const q = f.q?.toLowerCase();
   const cards = all
     .filter((p) => (!f.category || p.category === f.category) && (!f.destination || p.destination.toLowerCase() === f.destination.toLowerCase()))
@@ -284,7 +290,7 @@ export async function tourBySlug(ctx: AppContext, slug: string, owner: Owner): P
   if (!pkg) throw new AppError('NOT_FOUND', 'Tour not found');
   const [deps, content, basis] = await Promise.all([upcomingDepartures([pkg.id]), contentByCode(), rulesBasis(owner, s.code)]);
   const shown = deps.filter((d) => d.status !== 'CANCELLED');
-  const left = await s.placesLeft(shown.map((d) => d.id));
+  const left = await s.placesLeft(shown.map((d) => d.id), owner.agencyId);
   const c = content.get(pkg.code) ?? null;
   return {
     ...card(pkg, shown, left, c ?? undefined, basis, s.code),
@@ -340,7 +346,7 @@ export async function quoteTour(ctx: AppContext, q: z.infer<typeof tourQuoteSche
     const i = u.units.findIndex((x) => x.kind === kind);
     return i < 0 ? null : priced.perSeat[i];
   };
-  const left = (await s.placesLeft([d.id])).get(d.id) ?? 0;
+  const left = (await s.placesLeft([d.id], owner.agencyId)).get(d.id) ?? 0;
   const adult = each('ADULT')!;
   const child = each('CHILD');
   const guide = each('GUIDE');
@@ -452,7 +458,7 @@ export async function createTourBooking(ctx: AppContext, input: CreateTourBookin
   const party = { adults: input.travellers.filter((t) => t.type === 'ADULT').length, children: input.travellers.filter((t) => t.type === 'CHILD').length, guide: input.guide };
   checkParty(p, d, party);
   validateTravellers(input, p);
-  const left = (await s.placesLeft([d.id])).get(d.id) ?? 0;
+  const left = (await s.placesLeft([d.id], ownerOf(input.owner).agencyId)).get(d.id) ?? 0;
   const places = party.adults + party.children;
   if (left < places) throw new AppError('SEAT_UNAVAILABLE', left <= 0 ? 'This departure is full. Please choose another date.' : `Only ${left} place${left === 1 ? '' : 's'} left on this departure.`, { placesLeft: left });
 
@@ -493,6 +499,7 @@ export async function createTourBooking(ctx: AppContext, input: CreateTourBookin
           contactPhone: input.contact.phone,
           currency: 'NPR',
           ...moneyColumns(priced),
+          distributionAgreementId: basis.distribution?.agreementId ?? null,
           ...couponColumns(held),
         },
         actor,
@@ -565,7 +572,7 @@ async function holdPlaces(ctx: AppContext, s: ITourSupplier, booking: BookingRow
     });
   let res;
   try {
-    res = await s.hold({ departureId, reference: booking.providerTransactionId, places, holdMinutes: ctx.env.TOUR_HOLD_MINUTES });
+    res = await s.hold({ departureId, reference: booking.providerTransactionId, places, holdMinutes: ctx.env.TOUR_HOLD_MINUTES, agencyId: booking.agencyId });
   } catch (e) {
     const msg = isAppError(e) ? e.message : 'The places could not be held';
     if (!isAppError(e)) logger.error({ err: e, bookingId: booking.id }, 'Tour hold failed');

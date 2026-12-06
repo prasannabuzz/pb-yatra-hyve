@@ -45,6 +45,8 @@ export interface AgencyUser {
   fullName: string;
   /** 7.1: the portal's language for this user (and of the emails sent to them). */
   language?: string;
+  /** 7.4: the agency has a distribution agreement (net rates for YatraHyve's own tours and rentals). */
+  distributor?: boolean;
   roles: { code: string; name: string }[];
   permissions: Permission[];
   agency: { id: string; code: string; name: string; status: AgencyStatus; parentAgencyId: string | null };

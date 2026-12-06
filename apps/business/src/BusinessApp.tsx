@@ -20,11 +20,12 @@ import { SubAgentDetailPage } from './pages/SubAgentDetail';
 import { ReportsPage } from './pages/Reports';
 import { StaffPage } from './pages/Staff';
 import { DevelopersPage } from './pages/Developers';
+import { DistributionPage } from './pages/Distribution';
 import { ErrorNote } from './ui';
 import { adoptLocale } from './i18n';
 
 function SignedIn() {
-  const { approved, can } = useBusiness();
+  const { approved, can, user } = useBusiness();
   return (
     <Shell>
       <Routes>
@@ -42,6 +43,7 @@ function SignedIn() {
         {approved && can('b2b.wallet.view') && <Route path="/wallet" element={<WalletPage />} />}
         {approved && can('b2b.users.manage') && <Route path="/staff" element={<StaffPage />} />}
         {approved && can('b2b.api.manage') && <Route path="/developers" element={<DevelopersPage />} />}
+        {approved && user.distributor && can('b2b.booking.create') && <Route path="/distribution" element={<DistributionPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/subagents" element={<SubAgentsPage />} />}
         {approved && can('b2b.subagent.manage') && <Route path="/subagents/:id" element={<SubAgentDetailPage />} />}
         {approved && (can('b2b.wallet.view') || can('b2b.report.view')) && <Route path="/invoices" element={<InvoicesPage />} />}
@@ -97,7 +99,7 @@ export function BusinessApp() {
                   </div>
                 </div>
               )}
-              <SignIn onDone={(u) => (setBlocked(null), setUser(u))} />
+              <SignIn onDone={() => (setBlocked(null), void refresh())} />
             </>
           }
         />

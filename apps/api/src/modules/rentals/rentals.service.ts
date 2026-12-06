@@ -44,6 +44,7 @@ import { nepalWhen } from '../hotels/hotels.service';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import { priceBusSeats, type PricedResult } from '../pricing/engine';
 import { couponColumns, holdCoupon, recordRedemption, type CouponTarget, type HeldCoupon } from '../pricing/coupons.service';
+import { withDistribution } from '../distribution/distribution.service';
 import { loadRulesFor, recordQuote, type PricingBasis } from '../pricing/pricing.service';
 import { claimIssuance } from '../tickets/issuance-claim';
 
@@ -122,13 +123,18 @@ export function rentalTrip(q: RentalSearchRequest, minLeadHours: number): Rental
 }
 
 async function rulesBasis(owner: Owner, supplierCode: string): Promise<PricingBasis> {
-  return {
-    channel: owner.channel,
-    agencyId: owner.agencyId,
-    pricedAt: new Date().toISOString(),
-    rules: await loadRulesFor({ productType: 'RENTAL', channel: owner.channel, agencyId: owner.agencyId, supplierCode }),
-    agencyMarkup: await markupSetFor(owner, 'RENTAL'),
-  };
+  // 7.4: a distributor buys own inventory at its agreement's net rate instead of the B2B rules.
+  return withDistribution(
+    {
+      channel: owner.channel,
+      agencyId: owner.agencyId,
+      pricedAt: new Date().toISOString(),
+      rules: await loadRulesFor({ productType: 'RENTAL', channel: owner.channel, agencyId: owner.agencyId, supplierCode }),
+      agencyMarkup: await markupSetFor(owner, 'RENTAL'),
+    },
+    'RENTAL',
+    supplierCode,
+  );
 }
 
 type Rate = { applied: number; rateId: string } | null;
@@ -215,7 +221,7 @@ export async function searchRentals(ctx: AppContext, q: RentalSearchRequest, own
     suppliers.map(async (s) => {
       try {
         const basis = await rulesBasis(owner, s.code);
-        const found = await s.search({ ...q, days: trip.days, distanceKm: trip.distanceKm });
+        const found = await s.search({ ...q, days: trip.days, distanceKm: trip.distanceKm, agencyId: owner.agencyId });
         for (const o of found) {
           let fx: Rate;
           try {
@@ -299,7 +305,7 @@ export async function checkRentalOffer(ctx: AppContext, offerId: string, owner: 
 
 async function recheck(ctx: AppContext, s: IRentalSupplier, row: OfferRow, owner: Owner) {
   const old = row.offer as StoredOffer;
-  const now = await s.checkOffer(old.offerKey);
+  const now = await s.checkOffer(old.offerKey, owner.agencyId);
   if (!now) throw new AppError('ROOM_UNAVAILABLE', 'This vehicle is no longer free for your trip. Please choose another.');
   if (now.currency !== old.currency || now.category !== old.category) throw new AppError('ROOM_UNAVAILABLE', 'The rental company changed this offer. Please search again.');
   const trip = tripOf(row);
@@ -427,6 +433,7 @@ export async function createRentalBooking(ctx: AppContext, input: CreateRentalBo
           contactPhone: input.contact.phone,
           currency: 'NPR',
           ...moneyColumns(priced),
+          distributionAgreementId: fresh.basis.distribution?.agreementId ?? null,
           holdExpiresAt: new Date(Date.now() + ctx.env.RENTAL_PAYMENT_MINUTES * 60_000),
           ...bookingFxColumns(fresh.fx),
           ...couponColumns(held),
@@ -543,6 +550,7 @@ export async function confirmRentalBooking(ctx: AppContext, bookingId: string, a
       notes: r.notes,
       expectedTotal: r.supplierTotal,
       currency: r.supplierCurrency,
+      agencyId: b.agencyId,
     });
   } catch (e) {
     // No clear answer: the vehicle may have been booked. Look for it by our reference; never book it twice.
