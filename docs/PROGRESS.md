@@ -51,7 +51,16 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.6 — Travel insurance | ✅ Done |
 | 6.7 — Vehicle rentals | ✅ Done |
 | 6.8 — Step 6 acceptance | ✅ Done |
-| Step 7 — Platform expansion | Later (plan first) |
+| **Step 7 — Platform expansion** | Planned (to confirm) |
+| 7.1 — Languages | Planned |
+| 7.2 — Markets and currencies | Planned |
+| 7.3 — Public booking API | Planned |
+| 7.4 — Supplier distribution | Planned |
+| 7.5 — Advanced agency hierarchies | Planned |
+| 7.6 — White-label portals | Planned |
+| 7.7 — Corporate travel management | Planned |
+| 7.8 — Advanced analytics | Planned |
+| 7.9 — Step 7 acceptance | Planned |
 
 **Step 2 plan.** The spec's acceptance criterion: *a customer can register, search available products, complete
 supported bookings, make payments, retrieve tickets and view booking history.* Already in place from Step 1:
@@ -277,6 +286,82 @@ Gaps:
 - **rentals and tours:** partner agreements, and partners' fleets or APIs;
 - **foreign payments:** how suppliers are paid in foreign currency under Nepal Rastra Bank rules, and whether
   card payments in foreign currency are needed.
+
+**Step 7 plan (draft, to confirm).** The spec's list: *white-label travel portals, public booking APIs, corporate
+travel management, advanced agency hierarchies, supplier distribution, advanced analytics, international market
+expansion, multi-currency support and multi-language support. These features should build on the existing
+platform rather than create separate systems.*
+
+Already in place from Steps 1–6:
+- **One booking engine for every product and channel** (1.2, 6.x): bookings carry a channel (B2C, B2B) and an
+  owner (customer or agency). Every product has its own status machine, offers bound to whoever searched them
+  (6.8), and idempotent booking.
+- **Agencies** (5.x): verification, users and roles, wallet and credit, own markup, commission, sub-agents one
+  level deep (`AGENCY_HIERARCHY_MAX_DEPTH`, up to 3), reports and statements.
+- **Pricing** (1.4, 4.1, 5.4): rules scoped by product, channel, supplier, route and agency; coupons.
+- **Exchange rates** (6.1): Finance's rates with a buffer through maker-checker, snapshotted on each quote. The
+  ledger records foreign amounts next to rupees and has an exchange gain-or-loss account.
+- **Supplier layer** (1.3, 3.4): adapters per contract, own inventory for tours and rentals (6.5, 6.7), supplier
+  agreements and settlement terms.
+- **CMS** (Step 4): pages, offers and SEO for the consumer site; **reports** (3.2, 5.7) by product, channel,
+  agency and supplier, with CSV export.
+
+Gaps:
+- **One language:** English only. Screens, emails, PDFs and CMS content have no translations.
+- **One currency at the till:** prices are shown and charged in rupees, and every gateway (eSewa, Khalti, Fonepay,
+  connectIPS) settles in rupees.
+- **One brand:** the consumer site is YatraHyve's only. Agencies have no logo, colours, domain or storefront.
+- **No machine access:** agencies and partners can only book through the portal. There are no API keys, no
+  versioned public contract and no webhooks.
+- **No corporate accounts:** companies, employees as travellers, travel policies, approvals, cost centres or
+  monthly billing.
+- **Shallow hierarchies:** at most three levels, no pricing rules a parent sets for its whole branch, no branch
+  reports, and sub-agents can't be moved.
+- **No outward distribution:** YatraHyve's own inventory (tours, rentals) can't be offered to other sellers at
+  net rates.
+- **Reports, not analytics:** no conversion funnel, no supplier performance, no saved or scheduled reports.
+
+| Milestone | Scope |
+|---|---|
+| 7.1 | **Languages.** Message catalogues for the consumer site and the Business portal, plus emails, SMS and PDFs. English and Nepali first; adding a language means adding a catalogue, not changing code. The customer's and the agency user's language is stored and used for notifications. CMS content per language with a fallback to English, language URLs and `hreflang`. Operations stays in English |
+| 7.2 | **Markets and currencies.** A market is a country with its default language, display currencies, payment methods, phone and address formats, and legal pages. **Display currency** on the consumer site and portal at Finance's rates, clearly marked as approximate while the charge stays in rupees. **Selling in a foreign currency** is an optional step that needs a gateway able to charge it (see Decisions): it adds a charge currency on the quote, the payment and the invoice; rupees stay the ledger's base, with the foreign amount and exchange difference recorded |
+| 7.3 | **Public booking API.** A versioned contract (`/api/v1`) over the same services, for all eight offerings: search, offer check, book, pay from the wallet, retrieve, documents, cancellation quote and cancel. API clients belong to an agency, with keys stored hashed, scopes, an IP allowlist, per-client rate limits, idempotency keys and a call log. **Webhooks** (booking confirmed, failed, cancelled, refunded) are signed and retried. A **sandbox** key works only against the test suppliers. An OpenAPI document and a developer page in the portal (keys, webhooks, logs), with Operations able to suspend a client |
+| 7.4 | **Supplier distribution.** YatraHyve's own inventory offered to outside sellers through the 7.3 API: tours and rentals first, and contracted hotels if any. Distributors are agencies with net-rate agreements and optional allotments, plus an availability and content feed. Their bookings use the normal lifecycle and their settlement uses the agency ledger (wallet or credit). Operations sees sales per distributor |
+| 7.5 | **Advanced agency hierarchies.** Depth set per agency group rather than by one env value, branch-wide pricing rules and markups a parent sets for everything under it, branch reports and consolidated statements, moving a sub-agent to another parent (with its wallet and bookings kept), and permission templates for sub-agent roles |
+| 7.6 | **White-label portals.** An approved agency gets its own consumer storefront on the existing consumer app: subdomain or its own domain (with certificate), logo, colours, contact details, which products to sell, its own markup, and a few CMS pages. Bookings belong to the agency on a new B2B2C channel, using its pricing and commission. Customers' accounts are kept per storefront. Emails, PDFs and vouchers carry the agency's brand, with YatraHyve shown as the booking platform. Who collects the payment is a decision below. Operations approves storefronts and can take one down |
+| 7.7 | **Corporate travel management.** A company account in the Business app (an account type, not a new app). Employees are travellers with their profiles and documents. Travel policies cover cabin, hotel stars, price caps, booking lead time and allowed products. Out-of-policy bookings go to an approver, with an approval chain and reasons. Cost centres and trip purposes. Billing on credit with a monthly invoice and statement, plus reports per employee, department and cost centre. A travel agency can manage corporate clients as a sub-account |
+| 7.8 | **Advanced analytics.** First-party events (search, results, offer viewed, checkout, payment, abandon), with marketing consent respected and nothing personal. Funnels and conversion per product, route and channel. Supplier performance: failures, response times, confirmation time, refusals and refund delays. Margins by product, supplier and agency, and agency performance. **Saved and scheduled reports** emailed as CSV. Operations dashboards for these; agencies see their own funnel and margins |
+| 7.9 | **Step 7 acceptance.** End-to-end tests for each capability: languages, currencies, the public API with webhooks, distribution, hierarchies, a white-label storefront, the corporate approval flow and analytics. Then a regression of Steps 2–6, isolation between agencies, storefronts, API clients and companies, a mobile and accessibility pass, and a go-live checklist per capability |
+
+**Decisions in this plan** (to confirm before the milestone that depends on each):
+- **Order.** Languages and markets come first because white-label sites, the API and corporate screens all
+  depend on them. The public API comes before distribution, which runs on it. Hierarchies come before
+  white-label and corporate, which reuse branch pricing and reports. Analytics comes last, though its event
+  capture can start earlier.
+- **Languages (7.1):** English and Nepali first. Hindi or Chinese wait for a market that needs them.
+- **Currencies (7.2):** display-only first, with charges in rupees. Charging in a foreign currency needs an
+  international card acquirer and Nepal Rastra Bank's rules on foreign-currency receipts, so it is built only if
+  confirmed.
+- **Public API audience (7.3):** agencies first, using their own wallet and credit. Outside partners become
+  distributors in 7.4.
+- **White-label payments (7.6):** recommended is that **YatraHyve collects** through its own gateways as the
+  platform, and the agency's margin goes to its wallet, like commission. That reuses payments, refunds and the
+  ledger. The alternative, the agency's own gateway, makes the agency the merchant and needs per-agency gateway
+  credentials and reconciliation.
+- **Corporate (7.7):** an account type in the Business app, with companies served directly by YatraHyve or
+  through a travel agency.
+- **Supplier distribution (7.4):** meant as distributing YatraHyve's own inventory outward, not resale of
+  third-party suppliers' content, which their contracts usually forbid.
+
+**External dependencies:**
+- **Translations:** a Nepali translator or reviewer for the catalogues and legal pages.
+- **Foreign-currency charging:** an international card acquirer, and Nepal Rastra Bank's position on
+  foreign-currency receipts.
+- **White-label domains:** DNS and certificates for agencies' own domains (an ACME-capable proxy), and terms of
+  use for storefronts.
+- **Distribution:** permission in supplier contracts for anything resold. Own inventory needs none.
+- **Corporate:** legal terms for corporate credit and monthly invoicing.
+- **Analytics:** a privacy notice covering first-party analytics.
 
 ---
 
@@ -4376,4 +4461,4 @@ agreements; foreign payments under Nepal Rastra Bank rules).
 Every product is on both the consumer site and the Business portal. Each runs on a test supplier or YatraHyve's
 own inventory until its supplier is activated.
 
-**Next:** Step 7 — Platform expansion (plan first).
+**Next:** Step 7 — Platform expansion. Plan it first.
