@@ -51,8 +51,8 @@ Plan and roadmap: [step-0-assessment.md](step-0-assessment.md). One entry per co
 | 6.6 — Travel insurance | ✅ Done |
 | 6.7 — Vehicle rentals | ✅ Done |
 | 6.8 — Step 6 acceptance | ✅ Done |
-| **Step 7 — Platform expansion** | Planned (to confirm) |
-| 7.1 — Languages | Planned |
+| **Step 7 — Platform expansion** | In progress |
+| 7.1 — Languages | ⏭ Next |
 | 7.2 — Markets and currencies | Planned |
 | 7.3 — Public booking API | Planned |
 | 7.4 — Supplier distribution | Planned |
@@ -287,7 +287,7 @@ Gaps:
 - **foreign payments:** how suppliers are paid in foreign currency under Nepal Rastra Bank rules, and whether
   card payments in foreign currency are needed.
 
-**Step 7 plan (draft, to confirm).** The spec's list: *white-label travel portals, public booking APIs, corporate
+**Step 7 plan** (confirmed 2026-12-06). The spec's list: *white-label travel portals, public booking APIs, corporate
 travel management, advanced agency hierarchies, supplier distribution, advanced analytics, international market
 expansion, multi-currency support and multi-language support. These features should build on the existing
 platform rather than create separate systems.*
@@ -333,7 +333,7 @@ Gaps:
 | 7.8 | **Advanced analytics.** First-party events (search, results, offer viewed, checkout, payment, abandon), with marketing consent respected and nothing personal. Funnels and conversion per product, route and channel. Supplier performance: failures, response times, confirmation time, refusals and refund delays. Margins by product, supplier and agency, and agency performance. **Saved and scheduled reports** emailed as CSV. Operations dashboards for these; agencies see their own funnel and margins |
 | 7.9 | **Step 7 acceptance.** End-to-end tests for each capability: languages, currencies, the public API with webhooks, distribution, hierarchies, a white-label storefront, the corporate approval flow and analytics. Then a regression of Steps 2–6, isolation between agencies, storefronts, API clients and companies, a mobile and accessibility pass, and a go-live checklist per capability |
 
-**Decisions in this plan** (to confirm before the milestone that depends on each):
+**Decisions in this plan** (confirmed 2026-12-06, including YatraHyve collecting white-label payments):
 - **Order.** Languages and markets come first because white-label sites, the API and corporate screens all
   depend on them. The public API comes before distribution, which runs on it. Hierarchies come before
   white-label and corporate, which reuse branch pricing and reports. Analytics comes last, though its event
@@ -344,10 +344,10 @@ Gaps:
   confirmed.
 - **Public API audience (7.3):** agencies first, using their own wallet and credit. Outside partners become
   distributors in 7.4.
-- **White-label payments (7.6):** recommended is that **YatraHyve collects** through its own gateways as the
+- **White-label payments (7.6):** **YatraHyve collects** through its own gateways as the
   platform, and the agency's margin goes to its wallet, like commission. That reuses payments, refunds and the
-  ledger. The alternative, the agency's own gateway, makes the agency the merchant and needs per-agency gateway
-  credentials and reconciliation.
+  ledger. The agency's own gateway (the agency as merchant, with per-agency gateway credentials and
+  reconciliation) is not planned.
 - **Corporate (7.7):** an account type in the Business app, with companies served directly by YatraHyve or
   through a travel agency.
 - **Supplier distribution (7.4):** meant as distributing YatraHyve's own inventory outward, not resale of
@@ -4461,4 +4461,4 @@ agreements; foreign payments under Nepal Rastra Bank rules).
 Every product is on both the consumer site and the Business portal. Each runs on a test supplier or YatraHyve's
 own inventory until its supplier is activated.
 
-**Next:** Step 7 — Platform expansion. Plan it first.
+**Next:** 7.1 — Languages (Step 7 plan above).
