@@ -1,0 +1,303 @@
+/**
+ * Production → Preview V2 coverage matrix. Every route in each production router (apps/web/src/App.tsx,
+ * apps/admin/src/AdminApp.tsx, apps/cms/src/CmsApp.tsx, apps/business/src/BusinessApp.tsx) and every menu entry,
+ * with what V2 does on it. Checked by crawling each route on the V2 server (see README.md, QA).
+ *
+ *   live     the production page, working on V2 demo data (reads and the page's own actions)
+ *   partial  the production page renders; part of it needs something V2 cannot provide (noted)
+ *   none     not explorable in V2 (noted, with why)
+ */
+export type Status = 'live' | 'partial' | 'none';
+export type Row = { path: string; page: string; status: Status; note?: string; href?: string };
+export type Section = { title: string; rows: Row[] };
+export type AppCoverage = { key: 'customer' | 'admin' | 'cms' | 'business'; name: string; base: string; summary: string; source: string; sections: Section[] };
+
+const FILE_NOTE = 'Downloads (PDF/CSV) come from the API in production; V2 shows a demo notice page instead.';
+
+export const COVERAGE: AppCoverage[] = [
+  {
+    key: 'customer',
+    name: 'Customer website',
+    base: '/preview-v2/customer',
+    source: 'apps/web — App.tsx, unchanged, with its own demo transport (src/demo/customer-mock.ts) plus the V2 customer bridge for the products that demo has no data for',
+    summary: 'The public site: search, book and pay for every product, manage bookings, account, support and the CMS-driven pages.',
+    sections: [
+      {
+        title: 'Search and book',
+        rows: [
+          { path: '/', page: 'Home', status: 'live' },
+          { path: '/flights', page: 'Domestic flight results', status: 'live', note: 'Production demo fares (Buddha Air, Yeti, Shree, Tara).' },
+          { path: '/checkout', page: 'Flight checkout', status: 'live', note: 'Reached from a fare. Coupons DEMO10 and DEMOBUS work.' },
+          { path: '/bus', page: 'Bus search and results', status: 'live' },
+          { path: '/bus/trip/:tripId', page: 'Bus seat map', status: 'live', note: 'Reached from a trip.' },
+          { path: '/bus/checkout', page: 'Bus checkout', status: 'live', note: 'Reached from a seat selection; opened directly it returns to search, as in production.' },
+          { path: '/international', page: 'International flights', status: 'live', note: 'V2 catalogue: KTM to Delhi, Bangkok, Dubai, Doha, Kuala Lumpur, Singapore, London and more.' },
+          { path: '/international/checkout', page: 'International checkout', status: 'live' },
+          { path: '/esim', page: 'Travel eSIM', status: 'live', note: 'V2 catalogue: Nepal, India, Thailand, UAE, Japan, regional and global plans.' },
+          { path: '/esim/checkout', page: 'eSIM checkout', status: 'live' },
+          { path: '/hotels', page: 'Hotel search and results', status: 'live', note: 'V2 catalogue: Kathmandu, Pokhara, Chitwan, Lumbini, Nagarkot (invented “(demo)” hotels).' },
+          { path: '/hotels/:hotelId', page: 'Hotel rooms and rates', status: 'live' },
+          { path: '/hotels/checkout', page: 'Hotel checkout', status: 'live' },
+          { path: '/tours', page: 'Tours and treks', status: 'live' },
+          { path: '/tours/:slug', page: 'Tour detail and departures', status: 'live', href: '/tours/annapurna-base-camp-trek' },
+          { path: '/tours/checkout', page: 'Tour checkout', status: 'live' },
+          { path: '/insurance', page: 'Travel insurance quote', status: 'live', note: 'Himalayan General Insurance (demo): Essential, Standard, Premium.' },
+          { path: '/insurance/checkout', page: 'Insurance checkout', status: 'live' },
+          { path: '/rentals', page: 'Vehicle rentals (transfers and hire)', status: 'live' },
+          { path: '/rentals/checkout', page: 'Rental checkout', status: 'live' },
+          { path: '/pay/:ref', page: 'Payment gateway (demo)', status: 'live', note: 'Production’s demo gateway page: simulate a successful or failed eSewa, Khalti or connectIPS payment.' },
+          { path: '/booking/:ref', page: 'Booking, payment and issue', status: 'live', note: 'Issued about 7 s after payment, with each product’s own confirmation.', href: '/booking/YHDEMO01' },
+          { path: '/ticket/:ref', page: 'Printable e-ticket', status: 'live', href: '/ticket/YHDEMO01' },
+        ],
+      },
+      {
+        title: 'Trips, account and support',
+        rows: [
+          { path: '/manage', page: 'Find your trip', status: 'live', note: 'Look up a demo booking reference such as YHDEMO01.' },
+          { path: '/status', page: 'Flight status', status: 'live' },
+          { path: '/login', page: 'Log in', status: 'live', note: 'Any email and password sign in to the demo account.' },
+          { path: '/register', page: 'Register', status: 'live' },
+          { path: '/forgot-password', page: 'Forgot password', status: 'live', note: 'The demo code is 246810.' },
+          { path: '/account', page: 'My account (trips, travellers, privacy)', status: 'live', note: 'Sign in first; signed out it goes to Log in, as in production.' },
+          { path: '/help', page: 'Help centre', status: 'live' },
+          { path: '/support', page: 'Your support requests', status: 'live' },
+          { path: '/support/new', page: 'Contact support', status: 'live' },
+          { path: '/support/:ref', page: 'Support request', status: 'live', note: 'Reached from a request.' },
+          { path: '/unsubscribe', page: 'Unsubscribe from offers', status: 'partial', note: 'Needs a signed link from a real email; shows its “incomplete link” state.' },
+        ],
+      },
+      {
+        title: 'Content (from the CMS)',
+        rows: [
+          { path: '/offers', page: 'Offers and promo codes', status: 'live' },
+          { path: '/destinations', page: 'Destinations', status: 'live' },
+          { path: '/destinations/:slug', page: 'Destination', status: 'live', href: '/destinations/pokhara' },
+          { path: '/inspiration', page: 'Travel inspiration', status: 'live' },
+          { path: '/inspiration/:slug', page: 'Inspiration article', status: 'live', note: 'Reached from the list.' },
+          { path: '/blog', page: 'Blog', status: 'live' },
+          { path: '/blog/:slug', page: 'Blog article', status: 'live', note: 'Reached from the list.' },
+          { path: '/:slug (about-us, faqs, terms-and-conditions, privacy-policy, refund-policy, cancellation-policy, contact-us)', page: 'CMS pages', status: 'live', href: '/about-us' },
+          { path: '/p/:slug', page: 'CMS page by /p/ path', status: 'partial', note: 'The launch pages are served at top-level slugs; /p/ paths show “Page not found”, as for any page the CMS has not published there.' },
+          { path: '/cms-preview', page: 'Draft preview from the CMS', status: 'partial', note: 'Needs a signed preview token from the API; shows “Preview unavailable”.' },
+          { path: '*', page: 'Not found', status: 'live' },
+        ],
+      },
+      {
+        title: 'Site-wide',
+        rows: [
+          { path: 'Header, footer, menu', page: 'Navigation', status: 'live' },
+          { path: 'Privacy choices', page: 'Consent dialog', status: 'live' },
+          { path: '/ne/…', page: 'Nepali language switch', status: 'partial', note: 'Production builds /ne + the current path, which leaves the /preview-v2/customer base. Pages render in Nepali when opened at /preview-v2/customer with the language stored; the footer link itself leaves V2.' },
+          { path: 'E-ticket / invoice PDF', page: 'File downloads', status: 'partial', note: FILE_NOTE },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'admin',
+    name: 'Operations console (Admin)',
+    base: '/preview-v2/admin',
+    source: 'apps/admin — AdminApp with demo on, unchanged, with its own demo transport (src/demo) plus the V2 admin bridge for the agency-network and Step 7 pages',
+    summary: 'YatraHyve staff: bookings, finance, pricing, support, agencies, products, suppliers, analytics, staff and audit. Signed in as Pratik Maharjan, Super Admin.',
+    sections: [
+      {
+        title: 'Overview and bookings',
+        rows: [
+          { path: '/', page: 'Dashboard', status: 'live' },
+          { path: '/bookings', page: 'All bookings', status: 'live' },
+          { path: '/bookings/:ref', page: 'Booking detail and actions', status: 'live', note: 'Reached from the list.' },
+          { path: '/reservations', page: 'Reservations', status: 'live' },
+          { path: '/tickets', page: 'Ticket queue', status: 'live' },
+          { path: '/cancellations', page: 'Cancellations', status: 'live' },
+        ],
+      },
+      {
+        title: 'Finance',
+        rows: [
+          { path: '/payments', page: 'Payments', status: 'live' },
+          { path: '/bank-transfers', page: 'Bank transfers', status: 'live' },
+          { path: '/refunds', page: 'Refunds', status: 'live' },
+          { path: '/reconciliation', page: 'Reconciliation', status: 'live' },
+          { path: '/payables', page: 'Payables & receivables', status: 'live' },
+          { path: '/exchange-rates', page: 'Exchange rates', status: 'live' },
+          { path: '/invoices', page: 'Invoices', status: 'live' },
+          { path: '/ledger', page: 'Ledger', status: 'live' },
+          { path: '/wallets', page: 'Agency wallets', status: 'live' },
+          { path: '/wallets/:agencyId', page: 'Agency wallet', status: 'live', note: 'Reached from the list.' },
+          { path: '/topups', page: 'Wallet top-ups', status: 'live' },
+          { path: '/payment-methods', page: 'Payment methods', status: 'live' },
+          { path: '/pricing', page: 'Pricing rules and agency markup limits', status: 'live', note: 'Markup limits: V2 admin bridge.' },
+          { path: '/coupons', page: 'Coupons', status: 'live' },
+          { path: '/approvals', page: 'Approvals', status: 'live' },
+        ],
+      },
+      {
+        title: 'Customers and agencies',
+        rows: [
+          { path: '/support', page: 'Support', status: 'live' },
+          { path: '/support/:ref', page: 'Support ticket', status: 'live', note: 'Reached from the list.' },
+          { path: '/support/sla', page: 'SLAs & reporting', status: 'live' },
+          { path: '/customers', page: 'Customers', status: 'live' },
+          { path: '/customers/:id', page: 'Customer', status: 'live', note: 'Reached from the list.' },
+          { path: '/agencies', page: 'Agencies (applications, statuses)', status: 'live', note: 'V2 admin bridge: the same agencies as the Business demo, plus a review queue.' },
+          { path: '/agencies/:id', page: 'Agency: documents, users, contracts, pricing, hierarchy, branch, company', status: 'live', href: '/agencies/000000a9-0000-4000-8000-000000000001' },
+          { path: '/agency-groups', page: 'Agency groups', status: 'live' },
+          { path: '/api-clients', page: 'API clients', status: 'live' },
+          { path: '/distribution', page: 'Distribution agreements, allotments, sales', status: 'live', note: 'Activation needs a second person (four eyes): DA-2082-019 can be activated, a new one cannot.' },
+          { path: '/storefronts', page: 'Storefronts review', status: 'live', note: 'Pokhara Lakeside Tours is waiting for review.' },
+        ],
+      },
+      {
+        title: 'Products and suppliers',
+        rows: [
+          { path: '/products', page: 'Products', status: 'live' },
+          { path: '/markets', page: 'Markets', status: 'live' },
+          { path: '/esim', page: 'Travel eSIM', status: 'live' },
+          { path: '/tours', page: 'Tours and activities', status: 'live', note: 'The same tours the customer site sells.' },
+          { path: '/tours/:id', page: 'Tour, departures and manifests', status: 'live', href: '/tours/00000070-0000-4000-8000-000000000001' },
+          { path: '/rentals', page: 'Vehicle rentals: manifest and partners', status: 'live' },
+          { path: '/suppliers', page: 'Suppliers (and API logs tab)', status: 'live' },
+          { path: '/airlines', page: 'Redirect to Suppliers', status: 'live' },
+          { path: '/api-logs', page: 'Redirect to Suppliers → logs', status: 'live' },
+          { path: '/notifications', page: 'Notifications', status: 'live' },
+          { path: '/jobs', page: 'Background jobs', status: 'live' },
+        ],
+      },
+      {
+        title: 'Reports and administration',
+        rows: [
+          { path: '/reports', page: 'Reports & analytics', status: 'live', note: 'CSV exports are built in the browser, as production’s demo does.' },
+          { path: '/analytics', page: 'Analytics: funnel, suppliers, margins, agencies, saved reports', status: 'live', note: '“Email now” sends nothing.' },
+          { path: '/system', page: 'System', status: 'live' },
+          { path: '/users', page: 'Staff', status: 'live' },
+          { path: '/roles', page: 'Roles & permissions', status: 'live' },
+          { path: '/audit', page: 'Audit log', status: 'live' },
+          { path: 'Sign in / sign out', page: 'Authentication', status: 'partial', note: 'Production’s demo keeps you signed in; sign-out shows a notice.' },
+          { path: 'Agency documents and contracts: Open', page: 'Stored files', status: 'partial', note: FILE_NOTE },
+          { path: '*', page: 'Not found', status: 'live' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'cms',
+    name: 'Content management (CMS)',
+    base: '/preview-v2/cms',
+    source: 'apps/cms — CmsApp, unchanged, on the V2 CMS mock (production has no CMS demo transport)',
+    summary: 'Marketing and content: homepage, banners, promotions, coupons, destinations, articles, pages, media, navigation, SEO, users and settings. Signed in as Smriti Joshi, CMS Administrator.',
+    sections: [
+      {
+        title: 'Content',
+        rows: [
+          { path: '/', page: 'Dashboard', status: 'live' },
+          { path: '/homepage', page: 'Homepage', status: 'live' },
+          { path: '/content/banner', page: 'Homepage banners', status: 'live' },
+          { path: '/content/promotion', page: 'Promotions', status: 'live' },
+          { path: '/content/coupon', page: 'Coupons', status: 'live', note: 'See “Production finding” below.' },
+          { path: '/content/destination', page: 'Destinations', status: 'live' },
+          { path: '/content/tour', page: 'Tours and activities', status: 'live' },
+          { path: '/content/route', page: 'Popular routes', status: 'live' },
+          { path: '/content/article', page: 'Guides, articles & blog', status: 'live' },
+          { path: '/content/feature', page: 'Why choose YatraHyve', status: 'live' },
+          { path: '/content/campaign', page: 'Email campaigns', status: 'live', note: 'Sending is simulated.' },
+          { path: '/content/page', page: 'Pages', status: 'live' },
+          { path: '/content/faq', page: 'FAQs', status: 'live' },
+          { path: '/content/:type/:id', page: 'Entry editor (draft, review, approve, publish, schedule, versions)', status: 'live', note: 'Publishing changes only this tab’s demo copy.' },
+          { path: '/pages/:slug', page: 'Fixed pages (About, Contact, FAQs, Terms, Privacy, Cancellation, Refunds)', status: 'live', href: '/pages/about-us' },
+        ],
+      },
+      {
+        title: 'Site and administration',
+        rows: [
+          { path: '/marketing/suppressions', page: 'Suppression list', status: 'live' },
+          { path: '/media', page: 'Media library', status: 'live' },
+          { path: '/navigation', page: 'Navigation', status: 'live' },
+          { path: '/footer', page: 'Footer', status: 'live' },
+          { path: '/seo', page: 'SEO management', status: 'live' },
+          { path: '/users', page: 'Users & permissions', status: 'live' },
+          { path: '/activity', page: 'Activity logs', status: 'live' },
+          { path: '/settings', page: 'CMS settings', status: 'live' },
+          { path: '/account', page: 'My account', status: 'live' },
+          { path: '/search', page: 'Search', status: 'live', href: '/search?q=pokhara' },
+          { path: '/preview', page: 'Preview', status: 'live' },
+          { path: 'Preview site / Live site', page: 'Links to the customer site', status: 'partial', note: 'Open the production site’s URLs; in V2 use the Customer app instead.' },
+          { path: '*', page: 'Not found', status: 'live' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'business',
+    name: 'YatraHyve Business',
+    base: '/preview-v2/business',
+    source: 'apps/business — BusinessApp, unchanged, on the V2 Business mock (production has no Business demo transport)',
+    summary: 'Agencies and companies: booking every product at net rates, customers, pricing, commissions, wallet, sub-agents, staff, API, storefront, distribution and corporate travel.',
+    sections: [
+      {
+        title: 'Agency (persona: Himalayan Routes Travels, owner)',
+        rows: [
+          { path: '/', page: 'Overview', status: 'live' },
+          { path: '/book/:product?', page: 'New booking: flights, bus, international, eSIM, hotels, tours, insurance, rentals', status: 'live', href: '/book/flights' },
+          { path: '/bookings', page: 'Bookings', status: 'live' },
+          { path: '/bookings/:reference', page: 'Booking: pay (wallet, eSewa, Khalti), cancel, invoices', status: 'live', note: 'Issued about 6 s after payment; commission credited.' },
+          { path: '/customers', page: 'Customers', status: 'live' },
+          { path: '/customers/:id', page: 'Customer and travellers', status: 'live' },
+          { path: '/pricing', page: 'Your pricing (markups)', status: 'live' },
+          { path: '/reports', page: 'Reports', status: 'live' },
+          { path: '/analytics', page: 'Analytics and saved reports', status: 'live' },
+          { path: '/commissions', page: 'Commissions', status: 'live' },
+          { path: '/wallet', page: 'Wallet, top-ups, alerts, statement', status: 'live', note: 'Online top-ups are approved at once; nothing is charged.' },
+          { path: '/invoices', page: 'Invoices', status: 'live' },
+          { path: '/subagents', page: 'Sub-agents and templates', status: 'live' },
+          { path: '/subagents/:id', page: 'Sub-agent', status: 'live' },
+          { path: '/branch', page: 'Your branch', status: 'live' },
+          { path: '/staff', page: 'Staff', status: 'live' },
+          { path: '/developers', page: 'API clients, keys, webhooks, logs', status: 'live', note: 'Keys shown are DEMO-ONLY-NOT-A-REAL-KEY.' },
+          { path: '/storefront', page: 'Your storefront', status: 'live' },
+          { path: '/distribution', page: 'Distribution (net rates)', status: 'live' },
+          { path: '/agency', page: 'Agency profile', status: 'live' },
+        ],
+      },
+      {
+        title: 'Company (persona: Everest Hydropower)',
+        rows: [
+          { path: '/approvals', page: 'Approvals', status: 'live', note: 'Out-of-policy trips: reason, then two approval levels; a decline cancels the booking.' },
+          { path: '/trips', page: 'Trips', status: 'live' },
+          { path: '/company/employees', page: 'Employees', status: 'live' },
+          { path: '/company/policies', page: 'Travel policies', status: 'live' },
+          { path: '/company/setup', page: 'Company set-up', status: 'live' },
+          { path: '/company/reports', page: 'Travel reports', status: 'live' },
+          { path: '/company/invoices', page: 'Monthly invoices', status: 'live' },
+        ],
+      },
+      {
+        title: 'Signing in and applying (persona: Mustang Trails, applicant)',
+        rows: [
+          { path: '/ (applicant)', page: 'Your application: details, documents, send for review', status: 'live' },
+          { path: '/register', page: 'Register an agency', status: 'live', note: 'Signs in as the applicant persona.' },
+          { path: '/forgot-password', page: 'Forgot password', status: 'live', note: 'The demo code is 246810.' },
+          { path: 'Sign in', page: 'Log in', status: 'live', note: 'prakash@himalayanroutes.test, sabina@everesthydro.test or tenzing@mustangtrails.test, any password.' },
+          { path: 'CSV / PDF links', page: 'Statements, reports, invoices, vouchers', status: 'partial', note: FILE_NOTE },
+          { path: '*', page: 'Not found', status: 'live' },
+        ],
+      },
+    ],
+  },
+];
+
+export const LIMITATIONS: { title: string; text: string }[] = [
+  { title: 'Files from the API', text: 'E-tickets, invoices, vouchers, statements and Business CSV exports are produced by the API in production. Their links open a V2 notice page instead. Admin CSV exports work, because production’s console builds them in the browser in demo mode.' },
+  { title: 'Payments', text: 'eSewa, Khalti and connectIPS go to production’s own demo gateway page, where you choose success or failure. Bank-transfer instructions are invented. Nothing is charged.' },
+  { title: 'Email, SMS and webhooks', text: 'Nothing is sent. Actions that would email or call a webhook report success in the UI.' },
+  { title: 'Signed links', text: 'Pages that need a token issued by the API (unsubscribe links, CMS draft preview) show their “link incomplete” state.' },
+  { title: 'Nepali URL prefix', text: 'The customer site’s language link builds /ne + the current path, which leaves the /preview-v2/customer base (as it does in Preview V1).' },
+  { title: 'Sessions', text: 'Admin and CMS are always signed in (as production’s demo is). Customer and Business sign-in accept any password.' },
+  { title: 'Demo state', text: 'Each app keeps its demo data in this tab’s sessionStorage, so changes survive reloads in the tab and reset when it closes. Use “Reset demo data” below to start again.' },
+];
+
+export const FINDINGS: { title: string; text: string }[] = [
+  {
+    title: 'CMS: the Coupons list can crash when opened from another list',
+    text: 'apps/cms/src/pages/EntryList.tsx keeps the same component when you move between /content/:type lists in the sidebar. The first render for the new type still has the previous type’s rows (setRows(null) runs in an effect after that render), so the coupon “Offer” column calls couponOfferText() on, for example, a promotion and the page goes blank. Opening Coupons directly, or after any non-list page, works. Reproduced in V2 with production code unchanged (Promotions → Coupons). Production is unchanged; a fix would be key={type} on the route element or clearing rows when type changes.',
+  },
+];
