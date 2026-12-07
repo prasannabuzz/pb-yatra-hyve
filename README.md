@@ -152,7 +152,7 @@ V1 and V2 borrow their build tools from the repository's `node_modules`, so run 
 | CMS (under `/cms`) | 8082 |
 | YatraHyve Business | 8083 |
 
-Production needs its own secrets, keys and database, and the API refuses to start with unsafe settings. Follow [Deployment](docs/deployment.md) before running it; that page also notes that the Docker files still need a first build to verify them. See the [Step 7 go-live checklist](docs/step7-go-live.md) for the platform expansion features.
+Production needs its own secrets, keys and database, and the API refuses to start with unsafe settings. Follow [Deployment](docs/deployment.md) before running it; that page also notes that the Docker files still need a first build to verify them. There is a go-live checklist for each development step: [1](docs/step1-go-live.md), [2](docs/step2-go-live.md), [3](docs/step3-go-live.md), [4](docs/step4-go-live.md), [5](docs/step5-go-live.md), [6](docs/step6-go-live.md), [7](docs/step7-go-live.md).
 
 ## Buddha Air API: what is and isn't supported
 

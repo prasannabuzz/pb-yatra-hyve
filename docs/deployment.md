@@ -23,6 +23,10 @@
 
 The open questions about the API itself are listed in `docs/buddha-air-api-analysis.md` → *Gaps and ambiguities*.
 
+Go-live checklists by development step: [1 foundations](step1-go-live.md), [2 consumer site](step2-go-live.md),
+[3 Operations](step3-go-live.md), [4 CMS](step4-go-live.md), [5 Business portal](step5-go-live.md),
+[6 new products](step6-go-live.md) and [7 expansion](step7-go-live.md).
+
 For the Step 6 products (eSIM, international flights, hotels, tours, insurance, rentals) see
 [supplier-activation.md](supplier-activation.md).
 
