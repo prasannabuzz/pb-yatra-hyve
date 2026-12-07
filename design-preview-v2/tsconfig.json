@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "typeRoots": ["../node_modules/@types", "../apps/web/node_modules"],
+    "noEmit": true,
+    "paths": {
+      "@web/*": ["../apps/web/src/*"],
+      "@admin/*": ["../apps/admin/src/*"],
+      "@cms/*": ["../apps/cms/src/*"],
+      "@business/*": ["../apps/business/src/*"]
+    }
+  },
+  "include": ["src"]
+}

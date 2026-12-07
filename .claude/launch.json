@@ -66,6 +66,24 @@
         "@yatrahyve/business"
       ],
       "port": 5176
+    },
+    {
+      "name": "design-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "design-preview/serve.mjs"
+      ],
+      "port": 5177,
+      "url": "http://localhost:5177"
+    },
+    {
+      "name": "design-preview-v2",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "design-preview-v2/serve.mjs"
+      ],
+      "port": 5178,
+      "url": "http://localhost:5178"
     }
   ]
 }

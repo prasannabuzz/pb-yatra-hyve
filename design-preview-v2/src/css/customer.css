@@ -1,0 +1,4 @@
+/* The production stylesheet of apps/web, unchanged. The @source line tells Tailwind to scan that app (this
+   server's root is design-preview-v2, which production's automatic source detection would otherwise use). */
+@import "../../../apps/web/src/styles.css";
+@source "../../../apps/web/src";
