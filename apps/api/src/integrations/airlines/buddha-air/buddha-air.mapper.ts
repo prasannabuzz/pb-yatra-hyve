@@ -252,6 +252,9 @@ function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
 
 // ---------------------------------------------------------------- public mappers
 
+/** The airline sends names in capitals ("KATHMANDU"); names already in mixed case, and bare codes, are kept. */
+const placeName = (name: string, code: string) => (name === code || /\p{Ll}/u.test(name) ? name : name.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()));
+
 export function mapSectors(json: unknown): Sector[] {
   let list: unknown = json;
   if (isObj(json)) list = pick(json, ['payload', 'data', 'sectors', 'result', 'results', 'items']) ?? json;
@@ -259,7 +262,7 @@ export function mapSectors(json: unknown): Sector[] {
   const push = (code: unknown, name: unknown, city?: unknown, country?: unknown) => {
     const c = str(code)?.toUpperCase();
     if (!c || !/^[A-Z]{3,4}$/.test(c)) return;
-    out.push({ code: c, name: str(name) ?? c, city: str(city), country: str(country)?.toUpperCase().slice(0, 2) ?? null });
+    out.push({ code: c, name: placeName(str(name) ?? c, c), city: str(city), country: str(country)?.toUpperCase().slice(0, 2) ?? null });
   };
   if (Array.isArray(list)) {
     for (const s of list) {

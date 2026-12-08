@@ -8,6 +8,10 @@ const airline = { code: 'U4', name: 'Buddha Air', provider: 'buddha-air' };
 const q: SearchQuery = { origin: 'KTM', destination: 'PKR', departureDate: '2026-12-20', tripType: 'ONE_WAY', nationality: 'NP', adults: 1, children: 0 };
 
 describe('Buddha Air mapper', () => {
+  it('writes the airline’s capitalised sector names in title case', () => {
+    expect(mapSectors({ payload: [{ code: 'PKR', name: 'POKHARA' }, { code: 'RUK', name: 'RUKUM (WEST)' }, { code: 'KTM', name: 'Kathmandu' }, { code: 'XYZ', name: 'XYZ' }] }).map((s) => s.name)).toEqual(['Pokhara', 'Rukum (West)', 'Kathmandu', 'XYZ']);
+  });
+
   it('maps sectors from several plausible shapes', () => {
     expect(mapSectors({ data: [{ sector_code: 'ktm', sector_name: 'Kathmandu' }] })).toEqual([{ code: 'KTM', name: 'Kathmandu', city: null, country: null }]);
     expect(mapSectors(['KTM', 'PKR']).map((s) => s.code)).toEqual(['KTM', 'PKR']);
@@ -108,7 +112,7 @@ describe('Buddha Air mapper', () => {
   const search = (...outbound: unknown[]) => envelope({ outbound_flights: outbound, inbound_flights: [] });
 
   it('maps the sandbox sector list', () => {
-    expect(mapSectors(envelope([{ name: 'BHADRAPUR', code: 'BDP' }]))).toEqual([{ code: 'BDP', name: 'BHADRAPUR', city: null, country: null }]);
+    expect(mapSectors(envelope([{ name: 'BHADRAPUR', code: 'BDP' }]))).toEqual([{ code: 'BDP', name: 'Bhadrapur', city: null, country: null }]);
   });
 
   it('maps a sandbox offer with adult and child fares from one air_fare entry', () => {
