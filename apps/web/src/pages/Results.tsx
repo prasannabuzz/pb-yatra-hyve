@@ -14,15 +14,15 @@ import { queryToSearch, saveCheckout, searchToQuery } from '../lib/store';
 
 import { tt, tx } from '../lib/i18n';
 type SortKey = 'price' | 'time' | 'duration';
-type Slot = 'early' | 'morning' | 'afternoon' | 'evening';
+export type Slot = 'early' | 'morning' | 'afternoon' | 'evening';
 
-const SLOTS: { key: Slot; label: string; range: string; Icon: typeof Sun; test: (min: number) => boolean }[] = [
+export const SLOTS: { key: Slot; label: string; range: string; Icon: typeof Sun; test: (min: number) => boolean }[] = [
   { key: 'early', label: tt('Early'), range: 'Before 08:00', Icon: Sunrise, test: (m) => m < 480 },
   { key: 'morning', label: tt('Morning'), range: '08:00–12:00', Icon: Sun, test: (m) => m >= 480 && m < 720 },
   { key: 'afternoon', label: tt('Afternoon'), range: '12:00–17:00', Icon: Sunset, test: (m) => m >= 720 && m < 1020 },
   { key: 'evening', label: tt('Evening'), range: 'After 17:00', Icon: Moon, test: (m) => m >= 1020 },
 ];
-const toMin = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : 0);
+export const toMin = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : 0);
 
 interface Filters {
   slots: Slot[];
@@ -94,7 +94,7 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
   );
 }
 
-function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+export function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-ink-faint">{title}</p>
@@ -103,7 +103,7 @@ function FilterGroup({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-function DateStrip({ date, onPick, min }: { date: string; onPick: (d: string) => void; min: string }) {
+export function DateStrip({ date, onPick, min }: { date: string; onPick: (d: string) => void; min: string }) {
   const days = [-3, -2, -1, 0, 1, 2, 3].map((n) => addDays(date, n));
   return (
     <div className="flex items-stretch gap-1.5 overflow-x-auto scrollbar-none">

@@ -1,15 +1,17 @@
 import { PhoneInput, Approx } from '../components/Market';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Briefcase, Check, ChevronDown, Clock, Lock, Luggage, Plane, SearchX, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Armchair, ArrowLeft, ArrowRight, Check, ChevronDown, Clock, Lock, Luggage, Pencil, Plane, PlaneTakeoff, SearchX, ShieldCheck, ShieldX, SlidersHorizontal, UserRound, X } from 'lucide-react';
 import { CABIN_LABELS, formatDuration, type BookingSummary, type CouponCheck, type IntlFlightDetails, type IntlOfferView, type IntlSearchRequest, type IntlSearchResponse, type IntlSliceView } from '@yatrahyve/shared';
-import { cx } from '@yatrahyve/ui';
+import { AirlineMonogram, cx } from '@yatrahyve/ui';
+import { FareTable, fareSplit } from '../components/FlightCard';
+import { DateStrip, FilterGroup, SLOTS, toMin, type Slot } from './Results';
 import { IntlSearchForm, IntlTestNote, intlQueryFrom, intlQueryString, useIntlAvailability } from '../components/IntlSearchForm';
 import { PromoCodeBox } from '../components/PromoCode';
-import { Alert, Button, Card, Checkbox, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton, Stepper } from '../components/ui';
 import { api, ApiError, type IntlPassengerInput } from '../lib/api';
 import { useApp } from '../lib/app-context';
-import { fmtDate, newIdempotencyKey, npr } from '../lib/format';
+import { addDays, fmtDate, nepalToday, newIdempotencyKey, npr } from '../lib/format';
 import { useSeo } from '../lib/cms';
 
 import { dateLocale, tt, tx } from '../lib/i18n';
@@ -55,7 +57,14 @@ export function SliceView({ s, label, open: initiallyOpen = false }: { s: IntlSl
           {tt('Details')} <ChevronDown className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
       </div>
-      {open && (
+      {open && <Segments s={s} />}
+    </div>
+  );
+}
+
+/** Every flight in one direction, with the connections between them. */
+function Segments({ s }: { s: IntlSliceView }) {
+  return (
         <ol className="mt-3 space-y-2">
           {s.segments.map((g, i) => (
             <li key={`${g.flightNumber}-${i}`}>
@@ -81,8 +90,6 @@ export function SliceView({ s, label, open: initiallyOpen = false }: { s: IntlSl
             </li>
           ))}
         </ol>
-      )}
-    </div>
   );
 }
 
@@ -115,42 +122,210 @@ export function FareRules({ baggage, conditions, className, level = 3 }: { bagga
   );
 }
 
-function OfferCard({ o, onChoose }: { o: IntlOfferView; onChoose: () => void }) {
-  const [rules, setRules] = useState(false);
+/** One direction on a result card, laid out like a domestic flight. */
+function SliceRow({ s, label }: { s: IntlSliceView; label?: string }) {
+  const first = s.segments[0];
+  const last = s.segments[s.segments.length - 1];
+  const shift = dayShift(first.departureDate, last.arrivalDate);
   return (
-    <Card as="article" className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-3">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
-            {o.validatingCarrierName}
-            <span className="rounded-md bg-mist px-1.5 py-0.5 text-[11px] font-bold text-ink-soft">{o.fareBrand}</span>
-            {o.testInventory && <span className="rounded-md bg-marigold-100 px-1.5 py-0.5 text-[11px] font-bold text-marigold-700">{tt('Test')}</span>}
-            {o.conditions.refundable && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">{tt('Refundable')}</span>}
-          </p>
-          {o.slices.map((s, i) => (
-            <SliceView key={i} s={s} label={o.slices.length > 1 ? (i === 0 ? tt('Depart') : tt('Return')) : undefined} />
-          ))}
-          <button type="button" onClick={() => setRules((r) => !r)} aria-expanded={rules} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-700">
-            <Briefcase className="h-4 w-4" aria-hidden /> {tt('Baggage and fare rules')} <ChevronDown className={cx('h-4 w-4 transition-transform', rules && 'rotate-180')} aria-hidden />
-          </button>
-          {rules && <FareRules baggage={o.baggage} conditions={o.conditions} className="rounded-xl bg-cloud p-3 ring-1 ring-line" />}
+    <div>
+      {label && <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-faint">{label}</p>}
+      <div className="flex items-center gap-3 sm:gap-5">
+        <div>
+          <p className="text-[26px] font-extrabold leading-none tabular text-ink sm:text-3xl">{first.departureTime}</p>
+          <p className="mt-1 text-sm font-bold text-ink-soft">{s.origin}</p>
         </div>
-        <div className="flex w-full flex-row items-center justify-between gap-3 border-t border-line pt-3 sm:w-44 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
-          <div className="sm:text-right">
-            <p className="text-2xl font-extrabold text-ink">{npr(o.price)}</p><Approx npr={o.price} />
-            <p className="text-xs text-ink-faint">{tx('{0}taxes included', o.breakdown.reduce((n, b) => n + b.count, 0) > 1 ? tt('{0} per adult · ', npr(o.pricePerAdult)) : '')}</p>
-            {o.seatsLeft !== null && o.seatsLeft <= 4 && <p className="text-xs font-bold text-rhodo-600">{tx('{0} seats left at this price', o.seatsLeft)}</p>}
+        <div className="flex min-w-16 flex-1 flex-col items-center">
+          <span className="text-xs font-semibold text-ink-soft">{formatDuration(s.durationMinutes)}</span>
+          <div className="relative my-1.5 flex w-full items-center">
+            <span className="h-2 w-2 rounded-full border-2 border-brand-500 bg-white" />
+            <span className="h-px flex-1 bg-gradient-to-r from-brand-300 via-line-strong to-brand-300" />
+            <Plane className="mx-1 h-4 w-4 rotate-45 text-brand-600" aria-hidden />
+            <span className="h-px flex-1 bg-gradient-to-r from-brand-300 via-line-strong to-brand-300" />
+            <span className="h-2 w-2 rounded-full bg-brand-500" />
           </div>
-          <Button variant="accent" onClick={onChoose}>
+          <span className={cx('text-center text-xs', s.stops ? 'font-semibold text-marigold-700' : 'text-emerald-700')}>
+            {s.stops ? stopsLabel(s.stops) : tt('Non-stop')}
+            {s.stops ? tt(' · {0}', s.layovers.map((l) => l.airport).join(', ')) : ''}
+          </span>
+        </div>
+        <div className="text-right">
+          <p className="text-[26px] font-extrabold leading-none tabular text-ink sm:text-3xl">
+            {last.arrivalTime}
+            {shift > 0 && <sup className="ml-0.5 text-xs font-bold text-rhodo-600">+{shift}</sup>}
+          </p>
+          <p className="mt-1 text-sm font-bold text-ink-soft">{s.destination}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OfferCard({ o, onChoose }: { o: IntlOfferView; onChoose: () => void }) {
+  const [open, setOpen] = useState(false);
+  const pax = o.breakdown.reduce((n, b) => n + b.count, 0);
+  const { base, taxes } = fareSplit(o.breakdown, o.price);
+  const round = o.slices.length > 1;
+  const label = (i: number) => (i === 0 ? tt('Depart') : tt('Return'));
+  const fewSeats = o.seatsLeft !== null && o.seatsLeft <= 4;
+  return (
+    <article className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-white transition-all hover:border-brand-200 hover:shadow-[var(--shadow-lift)]">
+      <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:gap-6 sm:p-5">
+        <div className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <AirlineMonogram code={o.validatingCarrier} />
+            <div className="mr-auto min-w-0">
+              <p className="font-bold text-ink">{o.validatingCarrierName}</p>
+              <p className="truncate text-xs text-ink-faint">{o.slices.flatMap((s) => s.segments.map((g) => g.flightNumber)).join(' · ')}</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone="info">{o.fareBrand}</Badge>
+              {o.testInventory && <Badge tone="warning">{tt('Test')}</Badge>}
+              {o.conditions.refundable ? (
+                <Badge tone="success">
+                  <ShieldCheck className="h-3 w-3" /> {tt('Refundable')}
+                </Badge>
+              ) : (
+                <Badge tone="neutral">
+                  <ShieldX className="h-3 w-3" /> {tt('Non-refundable')}
+                </Badge>
+              )}
+            </div>
+          </div>
+          <div className="space-y-4">
+            {o.slices.map((s, i) => (
+              <SliceRow key={i} s={s} label={round ? label(i) : undefined} />
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">
+            {o.baggage.checked && (
+              <span className="flex items-center gap-1">
+                <Luggage className="h-3.5 w-3.5" /> {tx('{0} checked', o.baggage.checked)}
+              </span>
+            )}
+            {o.seatsLeft !== null && (
+              <span className={cx('flex items-center gap-1', fewSeats && 'font-bold text-rhodo-600')}>
+                <Armchair className="h-3.5 w-3.5" /> {fewSeats ? tt('Only {0} seats left', o.seatsLeft) : tt('{0} seats available', o.seatsLeft)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t border-line pt-4 sm:min-w-48 sm:flex-col sm:items-end sm:justify-center sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+          <div className="sm:text-right">
+            {pax > 1 && <p className="text-xs text-ink-faint">{tx('{0} / adult', npr(o.pricePerAdult))}</p>}
+            <p className="text-2xl font-extrabold tabular text-brand-800">{npr(o.price)}</p>
+            <Approx npr={o.price} />
+            <p className="text-[11px] text-ink-faint">{tx('{0}incl. {1} taxes', pax > 1 ? tt('Total for {0} · ', pax) : '', npr(taxes))}</p>
+          </div>
+          <Button variant="accent" onClick={onChoose} className="min-w-28">
             {tt('Select')}
           </Button>
         </div>
       </div>
-    </Card>
+
+      <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="flex w-full items-center justify-between border-t border-line bg-cloud px-5 py-2.5 text-left text-sm font-semibold text-brand-700 hover:bg-brand-50/50">
+        <span>{tx('Fare details {0}', <span className="font-normal text-ink-faint">{tx('· Base {0} + taxes & charges {1}', npr(base), npr(taxes))}</span>)}</span>
+        <ChevronDown className={cx('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div className="animate-fade-in space-y-5 border-t border-line p-5">
+          {o.slices.map((s, i) => (
+            <div key={i}>
+              <h3 className="text-sm font-bold text-ink">{round ? label(i) : tt('Flights')}</h3>
+              <Segments s={s} />
+            </div>
+          ))}
+          <div className="grid gap-6 sm:grid-cols-2">
+            <FareTable breakdown={o.breakdown} total={o.price} international />
+            <FareRules baggage={o.baggage} conditions={o.conditions} className="content-start sm:grid-cols-1" />
+          </div>
+        </div>
+      )}
+    </article>
   );
 }
 
 type Sort = 'price' | 'duration' | 'departure';
+
+interface Filters {
+  slots: Slot[];
+  directOnly: boolean;
+  refundableOnly: boolean;
+  airlines: string[];
+  maxPrice: number | null;
+}
+const NO_FILTERS: Filters = { slots: [], directOnly: false, refundableOnly: false, airlines: [], maxPrice: null };
+
+const departureOf = (o: IntlOfferView) => o.slices[0].segments[0];
+const inSlot = (o: IntlOfferView, key: Slot) => SLOTS.find((x) => x.key === key)!.test(toMin(departureOf(o).departureTime));
+const durationOf = (o: IntlOfferView) => o.slices.reduce((n, s) => n + s.durationMinutes, 0);
+
+function applyFilters(offers: IntlOfferView[], f: Filters, sort: Sort) {
+  const dep = (o: IntlOfferView) => `${departureOf(o).departureDate} ${departureOf(o).departureTime}`;
+  return offers
+    .filter((o) => !f.slots.length || f.slots.some((s) => inSlot(o, s)))
+    .filter((o) => !f.directOnly || o.slices.every((s) => s.stops === 0))
+    .filter((o) => !f.refundableOnly || o.conditions.refundable)
+    .filter((o) => !f.airlines.length || f.airlines.includes(o.validatingCarrierName))
+    .filter((o) => f.maxPrice === null || o.price <= f.maxPrice)
+    .sort((a, b) => (sort === 'price' ? a.price - b.price : sort === 'duration' ? durationOf(a) - durationOf(b) || a.price - b.price : dep(a).localeCompare(dep(b)) || a.price - b.price));
+}
+
+function FilterPanel({ offers, f, setF }: { offers: IntlOfferView[]; f: Filters; setF: (f: Filters) => void }) {
+  const airlines = [...new Set(offers.map((o) => o.validatingCarrierName))];
+  const prices = offers.map((o) => o.price);
+  const min = prices.length ? Math.min(...prices) : 0;
+  const max = prices.length ? Math.max(...prices) : 0;
+  const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+  return (
+    <div className="space-y-6">
+      <FilterGroup title={tt('Departure time')}>
+        <div className="grid grid-cols-2 gap-2">
+          {SLOTS.map(({ key, label, range, Icon }) => {
+            const on = f.slots.includes(key);
+            return (
+              <button key={key} type="button" aria-pressed={on} disabled={!offers.some((o) => inSlot(o, key))} onClick={() => setF({ ...f, slots: toggle(f.slots, key) })} className={cx('rounded-xl p-2.5 text-left ring-1 transition-colors disabled:opacity-40', on ? 'bg-brand-50 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
+                <Icon className={cx('h-4 w-4', on ? 'text-brand-700' : 'text-ink-faint')} />
+                <span className="mt-1 block text-sm font-bold text-ink">{label}</span>
+                <span className="block text-[11px] text-ink-faint">{range}</span>
+              </button>
+            );
+          })}
+        </div>
+      </FilterGroup>
+      {max > min && (
+        <FilterGroup title={tt('Maximum price')}>
+          <input type="range" min={min} max={max} step="any" value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label={tt('Maximum total price')} />
+          <div className="mt-1 flex justify-between text-xs text-ink-faint">
+            <span>{npr(min)}</span>
+            <span className="font-bold text-ink">{npr(f.maxPrice ?? max)}</span>
+          </div>
+        </FilterGroup>
+      )}
+      <FilterGroup title={tt('Stops')}>
+        <Checkbox checked={f.directOnly} onChange={(v) => setF({ ...f, directOnly: v })}>
+          {tt('Direct only')}
+        </Checkbox>
+      </FilterGroup>
+      <FilterGroup title={tt('Fare type')}>
+        <Checkbox checked={f.refundableOnly} onChange={(v) => setF({ ...f, refundableOnly: v })}>
+          {tt('Refundable fares only')}
+        </Checkbox>
+      </FilterGroup>
+      <FilterGroup title={tt('Airlines')}>
+        {airlines.map((a) => (
+          <label key={a} className="flex cursor-pointer items-center justify-between rounded-xl px-1 py-1.5 text-sm font-semibold text-ink">
+            <span>
+              {a} <span className="font-normal text-ink-faint">({offers.filter((o) => o.validatingCarrierName === a).length})</span>
+            </span>
+            <input type="checkbox" checked={!f.airlines.length || f.airlines.includes(a)} onChange={() => setF({ ...f, airlines: f.airlines.length ? toggle(f.airlines, a) : airlines.filter((x) => x !== a) })} className="h-5 w-5 accent-brand-700" />
+          </label>
+        ))}
+      </FilterGroup>
+    </div>
+  );
+}
 
 /** /international?from=KTM&to=DXB&depart=…: compare offers. */
 export function IntlResultsPage() {
@@ -162,8 +337,9 @@ export function IntlResultsPage() {
   const [data, setData] = useState<IntlSearchResponse | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [sort, setSort] = useState<Sort>('price');
-  const [direct, setDirect] = useState(false);
-  const [refundable, setRefundable] = useState(false);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [editing, setEditing] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   useSeo({ title: query ? tt('Flights {0} to {1}', query.origin, query.destination) : tt('International flights'), index: !query });
 
   useEffect(() => {
@@ -171,6 +347,8 @@ export function IntlResultsPage() {
     let live = true;
     setData(null);
     setError(null);
+    setFilters(NO_FILTERS);
+    setEditing(false);
     api
       .intlSearch(query)
       .then((r) => live && setData(r))
@@ -180,12 +358,9 @@ export function IntlResultsPage() {
     };
   }, [query]);
 
-  const list = useMemo(() => {
-    const all = (data?.offers ?? []).filter((o) => (!direct || o.slices.every((s) => s.stops === 0)) && (!refundable || o.conditions.refundable));
-    const dur = (o: IntlOfferView) => o.slices.reduce((n, s) => n + s.durationMinutes, 0);
-    const dep = (o: IntlOfferView) => `${o.slices[0].segments[0].departureDate} ${o.slices[0].segments[0].departureTime}`;
-    return [...all].sort((a, b) => (sort === 'price' ? a.price - b.price : sort === 'duration' ? dur(a) - dur(b) || a.price - b.price : dep(a).localeCompare(dep(b)) || a.price - b.price));
-  }, [data, sort, direct, refundable]);
+  const offers = data?.offers ?? [];
+  const list = useMemo(() => applyFilters(data?.offers ?? [], filters, sort), [data, filters, sort]);
+  const activeFilters = filters.slots.length + (filters.directOnly ? 1 : 0) + (filters.refundableOnly ? 1 : 0) + (filters.airlines.length ? 1 : 0) + (filters.maxPrice !== null ? 1 : 0);
 
   if (meta && !available) {
     return (
@@ -197,61 +372,122 @@ export function IntlResultsPage() {
     );
   }
 
+  if (!query) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-10">
+        <h1 className="mb-5 text-2xl font-extrabold tracking-tight text-ink">{tt('International flights')}</h1>
+        <IntlSearchForm />
+      </div>
+    );
+  }
+
+  const travellers = query.adults + query.children;
+  const cheapest = offers.length ? Math.min(...offers.map((o) => o.price)) : null;
+  const first = offers[0]?.slices[0];
+  const place = (code: string, found?: string | null) => found ?? code;
+  const changeDate = (d: string) => navigate(`/international?${intlQueryString({ ...query, departureDate: d, returnDate: query.returnDate && query.returnDate < d ? d : query.returnDate })}`);
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{query ? tt('{0} → {1}', query.origin, query.destination) : tt('International flights')}</h1>
-      {query && (
-        <p className="mb-4 text-ink-soft">
-          {tx('{0}{1} · {2} traveller{3} · {4}', fmtDate(query.departureDate), query.returnDate ? tt(' – {0}', fmtDate(query.returnDate)) : tt(' · one way'), query.adults + query.children, query.adults + query.children > 1 ? 's' : '', CABIN_LABELS[query.cabin])}
-        </p>
-      )}
-      <IntlSearchForm initial={query} compact />
-      {!query ? null : error ? (
-        <Alert tone="error" className="mt-6" title={error.code === 'PRODUCT_UNAVAILABLE' ? tt('International flights aren’t available right now') : tt('We couldn’t search these flights')}>
-          {error.message}
-        </Alert>
-      ) : !data ? (
-        <div className="mt-6 space-y-4" aria-busy="true" aria-label={tt('Searching flights')}>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-40 rounded-3xl" />
-          ))}
-        </div>
-      ) : !data.offers.length ? (
-        <div className="mt-6">
-          <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No flights for this search')}>
-            {tt('Try other dates or a nearby airport.')}
-          </EmptyState>
-        </div>
-      ) : (
-        <>
-          {data.offers.some((o) => o.testInventory) && <IntlTestNote className="mt-5" />}
-          {data.providerErrors.length > 0 && (
-            <Alert tone="warning" className="mt-4" title={tt('Some results may be missing')}>
-              {tt('One of our suppliers didn’t answer. The flights below are still bookable.')}
-            </Alert>
-          )}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-ink-soft">
-              {tx('{0} option{1} · total price for all travellers', <b className="text-ink">{list.length}</b>, list.length === 1 ? '' : 's')}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Checkbox checked={direct} onChange={setDirect}>
-                {tt('Direct only')}
-              </Checkbox>
-              <Checkbox checked={refundable} onChange={setRefundable}>
-                {tt('Refundable')}
-              </Checkbox>
-              <Segmented size="sm" label={tt('Sort by')} value={sort} onChange={setSort} options={[{ value: 'price', label: tt('Cheapest') }, { value: 'duration', label: tt('Fastest') }, { value: 'departure', label: tt('Earliest') }]} />
+    <div className="pb-16">
+      <div className="border-b border-line bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 sm:flex">
+                <PlaneTakeoff className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="flex flex-wrap items-center gap-x-2 text-lg font-extrabold text-ink sm:text-xl">
+                  {place(query.origin, first?.segments[0].originName)} <ArrowRight className="h-4 w-4 text-ink-faint" aria-label="to" /> {place(query.destination, first?.segments[first.segments.length - 1].destinationName)}
+                  {query.returnDate && <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-bold text-ink-soft">{tt('Round trip')}</span>}
+                </h1>
+                <p className="text-sm text-ink-soft">
+                  {tx('{0}{1} · {2} traveller{3} · {4}', fmtDate(query.departureDate), query.returnDate ? tt(' – {0}', fmtDate(query.returnDate)) : tt(' · one way'), travellers, travellers > 1 ? 's' : '', CABIN_LABELS[query.cabin])}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <Stepper current={0} className="hidden md:block" />
+              <Button variant="secondary" size="sm" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
+                {editing ? <X className="h-4 w-4" /> : <Pencil className="h-4 w-4" />} {editing ? tt('Close') : tt('Modify')}
+              </Button>
             </div>
           </div>
-          <div className="mt-4 space-y-4">
-            {list.map((o) => (
-              <OfferCard key={o.offerId} o={o} onChoose={() => navigate(`/international/checkout?${new URLSearchParams({ offer: o.offerId, back: intlQueryString(query) })}`)} />
-            ))}
-            {!list.length && <p className="text-sm text-ink-soft">{tt('No option matches these filters.')}</p>}
-          </div>
-        </>
-      )}
+          {editing && (
+            <div className="mt-4 animate-fade-in rounded-[28px] bg-mist p-1">
+              <IntlSearchForm initial={query} compact />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        <DateStrip date={query.departureDate} onPick={changeDate} min={nepalToday()} />
+        {offers.some((o) => o.testInventory) && <IntlTestNote className="mt-4" />}
+        {data && data.providerErrors.length > 0 && (
+          <Alert tone="warning" className="mt-4" title={tt('Some results may be missing')}>
+            {tt('One of our suppliers didn’t answer. The flights below are still bookable.')}
+          </Alert>
+        )}
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-[280px_1fr]">
+          <aside className="hidden lg:block">
+            <Card className="sticky top-24 p-5">
+              <div className="mb-5 flex items-center justify-between">
+                <p className="font-bold text-ink">{tt('Filters')}</p>
+                {activeFilters > 0 && (
+                  <button onClick={() => setFilters(NO_FILTERS)} className="text-xs font-bold text-brand-700">
+                    {tt('Reset')}
+                  </button>
+                )}
+              </div>
+              {!data && !error ? <Skeleton className="h-64" /> : <FilterPanel offers={offers} f={filters} setF={setFilters} />}
+            </Card>
+          </aside>
+
+          <section aria-label={tt('Available flights')} className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-ink-soft" aria-live="polite">
+                {data ? tx('{0} of {1} flights{2}', <b className="text-ink">{list.length}</b>, offers.length, cheapest !== null && <> {tx('· from {0}', <b className="text-ink">{npr(cheapest)}</b>)}</>) : error ? null : tt('Searching flights')}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setFiltersOpen(true)}>
+                  <SlidersHorizontal className="h-4 w-4" /> {tx('Filters{0}', activeFilters ? tt(' ({0})', activeFilters) : '')}
+                </Button>
+                <Segmented size="sm" label={tt('Sort flights')} value={sort} onChange={setSort} options={[{ value: 'price', label: tt('Cheapest') }, { value: 'departure', label: tt('Earliest') }, { value: 'duration', label: tt('Fastest') }]} />
+              </div>
+            </div>
+
+            {error ? (
+              <Alert tone="error" title={error.code === 'PRODUCT_UNAVAILABLE' ? tt('International flights aren’t available right now') : tt('We couldn’t search these flights')}>
+                {error.message}
+              </Alert>
+            ) : !data ? (
+              <div className="space-y-3" aria-busy="true">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-40 rounded-3xl" />
+                ))}
+              </div>
+            ) : !offers.length ? (
+              <EmptyState icon={<SearchX className="h-6 w-6" />} title={tt('No flights for this search')}>
+                {tt('Try other dates or a nearby airport.')}
+              </EmptyState>
+            ) : !list.length ? (
+              <EmptyState icon={<SlidersHorizontal className="h-6 w-6" />} title={tt('No flights match your filters')} action={<Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>{tt('Clear filters')}</Button>} />
+            ) : (
+              <div className="space-y-3">
+                {list.map((o) => (
+                  <OfferCard key={o.offerId} o={o} onChoose={() => navigate(`/international/checkout?${new URLSearchParams({ offer: o.offerId, back: intlQueryString(query) })}`)} />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <Modal open={filtersOpen} onClose={() => setFiltersOpen(false)} title={tt('Filters')} footer={<div className="flex gap-2"><Button variant="secondary" className="flex-1" onClick={() => setFilters(NO_FILTERS)}>{tt('Reset')}</Button><Button className="flex-1" onClick={() => setFiltersOpen(false)}>{tx('Show {0} flights', list.length)}</Button></div>}>
+        <FilterPanel offers={offers} f={filters} setF={setFilters} />
+      </Modal>
     </div>
   );
 }

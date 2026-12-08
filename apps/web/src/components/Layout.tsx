@@ -191,22 +191,22 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
 
       <header className={cx('no-print sticky top-[var(--pv-offset,0px)] z-40 border-b transition-colors', home ? 'border-transparent bg-white/85 backdrop-blur-md' : 'border-line bg-white/95 backdrop-blur')}>
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
-          <Link to="/" aria-label={sf ? tt('{0} home', sf.brand.displayName) : tt('YatraHyve home')} className="min-w-0 shrink">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6 min-[1440px]:max-w-[88rem]">
+          <Link to="/" aria-label={sf ? tt('{0} home', sf.brand.displayName) : tt('YatraHyve home')} className={sf ? 'min-w-0 shrink' : 'shrink-0'}>
             {brandLogo()}
           </Link>
-          <nav className="hidden items-center gap-0.5 lg:flex" aria-label={tt('Main')}>
+          <nav className="hidden items-center gap-0.5 xl:flex" aria-label={tt('Main')}>
             {nav.map((n) => (
               <DesktopNavItem key={n.id} item={n} />
             ))}
           </nav>
-          <div className="hidden items-center gap-3 lg:flex">
+          <div className="hidden items-center gap-3 xl:flex">
             {contact.phoneDisplay && (
-              <a href={contact.phoneHref || undefined} className="hidden items-center gap-2 whitespace-nowrap rounded-xl px-2 py-1.5 text-sm text-ink-soft hover:text-ink xl:flex">
+              <a href={contact.phoneHref || undefined} title={contact.phoneDisplay} aria-label={contact.phoneDisplay} className="flex items-center gap-2 whitespace-nowrap rounded-xl px-2 py-1.5 text-sm text-ink-soft hover:text-ink">
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-marigold-50 text-marigold-700">
                   <Phone className="h-4 w-4" />
                 </span>
-                <span className="leading-tight">
+                <span className="hidden leading-tight min-[1440px]:block">
                   <span className="block text-[11px] text-ink-faint">{contact.hours ? tt('{0} support', contact.hours) : tt('Support')}</span>
                   <span className="font-bold text-ink">{contact.phoneDisplay}</span>
                 </span>
@@ -217,14 +217,14 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="hidden h-6 w-px bg-line xl:block" />
             <UserMenu />
           </div>
-          <button className="rounded-xl p-2 text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? tt('Close menu') : tt('Open menu')} aria-expanded={open}>
+          <button className="rounded-xl p-2 text-ink xl:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? tt('Close menu') : tt('Open menu')} aria-expanded={open}>
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
       </header>
 
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label={tt('Menu')}>
+        <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-label={tt('Menu')}>
           <button className="absolute inset-0 animate-fade-in bg-ink/40" aria-label={tt('Close menu')} onClick={() => setOpen(false)} />
           <nav className="absolute inset-y-0 right-0 flex w-[min(340px,88vw)] animate-slide-up flex-col bg-white p-5 shadow-2xl" aria-label={tt('Mobile')}>
             <div className="mb-6 flex items-center justify-between">
