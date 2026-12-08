@@ -6,7 +6,7 @@ import { dateLocale, tt } from '../lib/i18n';
 const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-function Month({ y, m, min, start, end, hover, onPick, onHover }: { y: number; m: number; min: string; start: string | null; end: string | null; hover: string | null; onPick: (d: string) => void; onHover: (d: string | null) => void }) {
+function Month({ y, m, min, max, start, end, hover, onPick, onHover }: { y: number; m: number; min: string; max?: string; start: string | null; end: string | null; hover: string | null; onPick: (d: string) => void; onHover: (d: string | null) => void }) {
   const first = new Date(Date.UTC(y, m, 1)).getUTCDay();
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const rangeEnd = end ?? hover;
@@ -27,7 +27,7 @@ function Month({ y, m, min, start, end, hover, onPick, onHover }: { y: number; m
         ))}
         {Array.from({ length: days }, (_, i) => {
           const d = iso(y, m, i + 1);
-          const disabled = d < min;
+          const disabled = d < min || (!!max && d > max);
           const isStart = d === start;
           const isEnd = d === end;
           const inRange = start && rangeEnd && d > start && d < rangeEnd;
@@ -64,6 +64,7 @@ export function DatePicker({
   open,
   onClose,
   min,
+  max,
   start,
   end,
   range,
@@ -71,10 +72,12 @@ export function DatePicker({
   onChange,
   footer,
   align = 'left',
+  labels,
 }: {
   open: boolean;
   onClose: () => void;
   min: string;
+  max?: string;
   start: string;
   end: string | null;
   range: boolean;
@@ -82,6 +85,8 @@ export function DatePicker({
   onChange: (start: string, end: string | null, done: boolean) => void;
   footer?: ReactNode;
   align?: 'left' | 'right';
+  /** Names of the two dates in range mode; defaults to departure and return. */
+  labels?: [string, string];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -129,7 +134,7 @@ export function DatePicker({
     <div
       ref={ref}
       role="dialog"
-      aria-label={range ? (mode === 'start' ? tt('Choose departure date') : tt('Choose return date')) : tt('Choose date')}
+      aria-label={range && labels ? labels[mode === 'start' ? 0 : 1] : range ? (mode === 'start' ? tt('Choose departure date') : tt('Choose return date')) : tt('Choose date')}
       className={cx(
         'absolute top-full z-30 mt-2 w-[min(100vw-2rem,36rem)] animate-slide-up rounded-3xl border border-line bg-white p-4 shadow-[var(--shadow-float)] sm:p-5',
         align === 'right' ? 'right-0' : 'left-0',
@@ -137,8 +142,8 @@ export function DatePicker({
     >
       {range && (
         <div className="mb-3 flex gap-2 text-xs font-semibold">
-          <span className={cx('rounded-full px-3 py-1', mode === 'start' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{tt('Departure')}</span>
-          <span className={cx('rounded-full px-3 py-1', mode === 'end' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{tt('Return')}</span>
+          <span className={cx('rounded-full px-3 py-1', mode === 'start' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{labels?.[0] ?? tt('Departure')}</span>
+          <span className={cx('rounded-full px-3 py-1', mode === 'end' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{labels?.[1] ?? tt('Return')}</span>
         </div>
       )}
       <div className="relative">
@@ -149,9 +154,9 @@ export function DatePicker({
           <ChevronRight className="h-5 w-5" />
         </button>
         <div className="flex gap-6" onMouseLeave={() => setHover(null)}>
-          <Month {...cursor} min={min} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
+          <Month {...cursor} min={min} max={max} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
           <div className="hidden sm:block">
-            <Month {...next} min={min} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
+            <Month {...next} min={min} max={max} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
           </div>
         </div>
       </div>

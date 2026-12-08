@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BedDouble, FlaskConical, MapPin, Minus, Plus, Search, X } from 'lucide-react';
+import { BedDouble, CalendarDays, FlaskConical, MapPin, Plus, Search, Users, X } from 'lucide-react';
 import { HOTEL_MAX_DAYS_AHEAD, HOTEL_MAX_NIGHTS, MAX_CHILD_AGE, MAX_HOTEL_ROOMS, MAX_ROOM_ADULTS, MAX_ROOM_CHILDREN, hotelNights, roomsLabel, type HotelDestination, type HotelRoomRequest, type HotelSearchRequest } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { api } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { addDays, nepalToday } from '../lib/format';
-import { Button, Field, Input, Select } from './ui';
+import { DatePicker } from './DatePicker';
+import { DateCell, PanelCell, SearchSelect } from './SearchFields';
+import { Counter, PillSelect } from './SearchForm';
+import { Button } from './ui';
 
 import { tt, tx } from '../lib/i18n';
 let destinationsOnce: Promise<HotelDestination[]> | null = null;
@@ -60,37 +63,13 @@ export function hotelQueryFrom(p: URLSearchParams): HotelSearchRequest | null {
   return { destination, checkIn, checkOut, rooms };
 }
 
-function Counter({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="text-sm font-bold text-ink">{label}</p>
-      <div className="flex items-center gap-2">
-        <Button type="button" size="sm" variant="secondary" aria-label={tt('One fewer: {0}', label.toLowerCase())} disabled={value <= min} onClick={() => onChange(value - 1)}>
-          <Minus className="h-3.5 w-3.5" />
-        </Button>
-        <output className="w-6 text-center font-bold tabular text-ink" aria-label={label}>
-          {value}
-        </output>
-        <Button type="button" size="sm" variant="secondary" aria-label={tt('One more: {0}', label.toLowerCase())} disabled={value >= max} onClick={() => onChange(value + 1)}>
-          <Plus className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 /** Rooms and guests: adults per room, and each child's age (the hotel prices children by age). */
 export function RoomsPicker({ rooms, onChange }: { rooms: HotelRoomRequest[]; onChange: (r: HotelRoomRequest[]) => void }) {
   const set = (i: number, r: Partial<HotelRoomRequest>) => onChange(rooms.map((x, j) => (j === i ? { ...x, ...r } : x)));
   return (
-    <details className="group relative rounded-2xl ring-1 ring-line-strong open:ring-brand-500">
-      <summary className="flex min-h-[3.25rem] cursor-pointer list-none flex-col justify-center px-4 py-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">{tt('Rooms and guests')}</span>
-        <span className="font-bold text-ink">{roomsLabel(rooms)}</span>
-      </summary>
-      <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-[70vh] space-y-4 overflow-y-auto rounded-2xl bg-white p-4 shadow-[var(--shadow-float)] ring-1 ring-line sm:min-w-80">
+    <PanelCell label={tt('Rooms and guests')} icon={<Users className="h-3.5 w-3.5" />} value={roomsLabel(rooms)}>
         {rooms.map((r, i) => (
-          <fieldset key={i} className="space-y-3 border-b border-line pb-4 last:border-0 last:pb-0">
+          <fieldset key={i} className="py-3">
             <legend className="flex w-full items-center justify-between text-xs font-bold uppercase tracking-wider text-ink-faint">
               {tx('Room {0}{1}', i + 1, rooms.length > 1 && (
                 <button type="button" onClick={() => onChange(rooms.filter((_, j) => j !== i))} className="inline-flex items-center gap-1 text-xs font-semibold normal-case tracking-normal text-rhodo-600">
@@ -98,37 +77,33 @@ export function RoomsPicker({ rooms, onChange }: { rooms: HotelRoomRequest[]; on
                 </button>
               ))}
             </legend>
-            <Counter label={tt('Adults, room {0}', i + 1)} value={r.adults} min={1} max={MAX_ROOM_ADULTS} onChange={(n) => set(i, { adults: n })} />
-            <Counter label={tt('Children, room {0}', i + 1)} value={r.childAges.length} min={0} max={MAX_ROOM_CHILDREN} onChange={(n) => set(i, { childAges: n > r.childAges.length ? [...r.childAges, 8] : r.childAges.slice(0, n) })} />
+            <Counter label={tt('Adults')} hint={tt('18 and over')} value={r.adults} min={1} max={MAX_ROOM_ADULTS} onChange={(n) => set(i, { adults: n })} />
+            <Counter label={tt('Children')} hint={tt('0–17 years')} value={r.childAges.length} min={0} max={MAX_ROOM_CHILDREN} onChange={(n) => set(i, { childAges: n > r.childAges.length ? [...r.childAges, 8] : r.childAges.slice(0, n) })} />
             {r.childAges.length > 0 && (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="flex flex-col items-start gap-2 pb-2">
                 {r.childAges.map((age, k) => (
-                  <Select
+                  <PillSelect
                     key={k}
-                    aria-label={tt('Age of child {0}, room {1}', k + 1, i + 1)}
-                    value={age}
-                    onChange={(e) => set(i, { childAges: r.childAges.map((a, m) => (m === k ? Number(e.target.value) : a)) })}
-                    className="h-9 py-1 text-sm"
-                  >
-                    {Array.from({ length: MAX_CHILD_AGE + 1 }, (_, n) => (
-                      <option key={n} value={n}>
-                        {n === 0 ? tt('Under 1') : tt('{0} yr{1}', n, n > 1 ? 's' : '')}
-                      </option>
-                    ))}
-                  </Select>
+                    label={tt('Child {0}', k + 1)}
+                    ariaLabel={tt('Age of child {0}, room {1}', k + 1, i + 1)}
+                    value={String(age)}
+                    onChange={(v) => set(i, { childAges: r.childAges.map((a, m) => (m === k ? Number(v) : a)) })}
+                    options={Array.from({ length: MAX_CHILD_AGE + 1 }, (_, n) => ({ value: String(n), label: n === 0 ? tt('Under 1') : tt('{0} yr{1}', n, n > 1 ? 's' : '') }))}
+                  />
                 ))}
               </div>
             )}
           </fieldset>
         ))}
         {rooms.length < MAX_HOTEL_ROOMS && (
-          <Button type="button" size="sm" variant="secondary" onClick={() => onChange([...rooms, { adults: 2, childAges: [] }])}>
-            <Plus className="h-3.5 w-3.5" /> {tt('Add a room')}
-          </Button>
+          <div className="py-3">
+            <Button type="button" size="sm" variant="secondary" onClick={() => onChange([...rooms, { adults: 2, childAges: [] }])}>
+              <Plus className="h-3.5 w-3.5" /> {tt('Add a room')}
+            </Button>
+          </div>
         )}
-        <p className="text-xs text-ink-faint">{tt('Children’s ages on the check-in date. Guests 18 and over count as adults.')}</p>
-      </div>
-    </details>
+        <p className="py-3 text-xs leading-relaxed text-ink-soft">{tt('Children’s ages on the check-in date. Guests 18 and over count as adults.')}</p>
+    </PanelCell>
   );
 }
 
@@ -139,6 +114,7 @@ export function HotelSearchForm({ initial, compact = false }: { initial?: HotelS
   const today = nepalToday();
   const [q, setQ] = useState<HotelSearchRequest>(initial ?? { destination: '', checkIn: addDays(today, 14), checkOut: addDays(today, 16), rooms: [{ adults: 2, childAges: [] }] });
   const [error, setError] = useState<{ field: string; msg: string } | null>(null);
+  const [cal, setCal] = useState<null | 'start' | 'end'>(null);
   useEffect(() => {
     if (initial) setQ(initial);
   }, [initial]);
@@ -168,44 +144,40 @@ export function HotelSearchForm({ initial, compact = false }: { initial?: HotelS
   const errFor = (f: string) => (error?.field === f ? error.msg : null);
   return (
     <form onSubmit={submit} noValidate aria-label={tt('Search hotels')} className={cx('rounded-[28px] bg-white', compact ? 'p-3 sm:p-4' : 'p-4 shadow-[var(--shadow-float)] ring-1 ring-black/5 sm:p-6')}>
-      <div className="grid gap-2.5 md:grid-cols-[1.3fr_1fr_1fr]">
-        <Field label={tt('Destination')} htmlFor="hotel-dest" error={errFor('destination')}>
-          <div className="relative">
-            <MapPin className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-faint" aria-hidden />
-            <Select id="hotel-dest" value={q.destination} invalid={!!errFor('destination')} onChange={(e) => set('destination', e.target.value)} className="pl-9">
-              <option value="">{tt('Choose a city')}</option>
-              {groups.map(([country, list]) => (
-                <optgroup key={country} label={country}>
-                  {list.map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
+      <div className="grid gap-2.5 lg:grid-cols-[1.3fr_1.3fr_1fr]">
+        <SearchSelect
+          label={tt('Destination')}
+          icon={<MapPin className="h-3.5 w-3.5" />}
+          value={q.destination}
+          invalid={!!errFor('destination')}
+          onChange={(v) => set('destination', v)}
+          options={groups.flatMap(([country, list]) => list.map((d) => ({ value: d.code, label: d.name, group: country })))}
+          placeholder={tt('Choose a city')}
+          hint={groups.find(([, list]) => list.some((d) => d.code === q.destination))?.[0] ?? tt('Type to search')}
+        />
+        <div className="relative">
+          <div className="grid h-full grid-cols-2 gap-2.5">
+            <DateCell label={tt('Check-in')} icon={<CalendarDays className="h-3.5 w-3.5" />} date={q.checkIn} open={cal === 'start'} invalid={!!errFor('in')} onClick={() => setCal('start')} />
+            <DateCell label={tt('Check-out')} icon={<CalendarDays className="h-3.5 w-3.5" />} date={q.checkOut} open={cal === 'end'} invalid={!!errFor('out')} onClick={() => setCal('end')} hint={nights > 0 ? tt('{0} night{1}', nights, nights === 1 ? '' : 's') : undefined} />
           </div>
-        </Field>
-        <Field label={tt('Check-in')} htmlFor="hotel-in" error={errFor('in')}>
-          <Input
-            id="hotel-in"
-            type="date"
+          <DatePicker
+            open={cal !== null}
+            onClose={() => setCal(null)}
             min={today}
-            max={max}
-            value={q.checkIn}
-            invalid={!!errFor('in')}
-            onChange={(e) => {
-              const v = e.target.value;
-              setQ((x) => ({ ...x, checkIn: v, checkOut: v && (!x.checkOut || x.checkOut <= v) ? addDays(v, 1) : x.checkOut }));
+            max={addDays(max, HOTEL_MAX_NIGHTS)}
+            start={q.checkIn}
+            end={q.checkOut}
+            range
+            labels={[tt('Check-in'), tt('Check-out')]}
+            picking={cal ?? 'start'}
+            onChange={(checkIn, checkOut, done) => {
+              // A stay is at least one night.
+              setQ((x) => ({ ...x, checkIn, checkOut: checkOut && checkOut > checkIn ? checkOut : addDays(checkIn, 1) }));
               setError(null);
+              if (done) setCal(null);
             }}
           />
-        </Field>
-        <Field label={tt('Check-out')} htmlFor="hotel-out" error={errFor('out')} hint={nights > 0 ? tt('{0} night{1}', nights, nights === 1 ? '' : 's') : undefined}>
-          <Input id="hotel-out" type="date" min={q.checkIn ? addDays(q.checkIn, 1) : today} max={addDays(max, HOTEL_MAX_NIGHTS)} value={q.checkOut} invalid={!!errFor('out')} onChange={(e) => set('checkOut', e.target.value)} />
-        </Field>
-      </div>
-      <div className="mt-2.5">
+        </div>
         <RoomsPicker rooms={q.rooms} onChange={(rooms) => set('rooms', rooms)} />
       </div>
       {(error || loadError) && (

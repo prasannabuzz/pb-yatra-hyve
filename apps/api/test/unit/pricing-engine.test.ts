@@ -133,3 +133,13 @@ describe('pricing engine', () => {
     expect(both.lines.length).toBe(one.lines.length);
   });
 });
+
+describe('foreign-currency fares', () => {
+  it('applies only uncapped percentage rules, never rupee amounts', () => {
+    const rules = [rule({ kind: 'MARKUP', calc: 'PERCENT', value: 10 }), rule({ kind: 'SERVICE_FEE', value: 200 }), rule({ kind: 'SUPPLIER_COMMISSION', calc: 'PERCENT', value: 5, minAmount: 100 })];
+    const usd = { origin: 'KTM', destination: 'PKR', fareType: null, currency: 'USD', fares: [{ paxType: 'ADULT' as const, fareCharge: 70, surcharge: 18, psc: 5, taxRegime: 'VAT' as const }] };
+    const r = priceFlightOffer(usd, { adults: 1, children: 0 }, { gstSectors: [], rules, context: ctx() });
+    // net (88 × 1.13) + 5 = 104.44, plus the 10% markup only
+    expect(r.totals).toMatchObject({ supplierCost: 104.44, serviceFee: 0, markup: 10.44, sellingPrice: 114.88 });
+  });
+});

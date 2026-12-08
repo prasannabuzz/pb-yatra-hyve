@@ -135,7 +135,7 @@ export function HotelResultsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{data?.destination ? tt('Hotels in {0}', data.destination.name) : tt('Hotels')}</h1>
       {query && (
         <p className="mb-4 text-ink-soft">
@@ -277,7 +277,7 @@ export function HotelPage() {
   }
   if (!data) {
     return (
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6" aria-busy="true" aria-label={tt('Loading the hotel')}>
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6" aria-busy="true" aria-label={tt('Loading the hotel')}>
         <Skeleton className="h-72 rounded-3xl" />
         <Skeleton className="h-40 rounded-3xl" />
       </div>
@@ -286,7 +286,7 @@ export function HotelPage() {
   const h = data.hotel;
   const current = h.photos[photo] ?? h.photos[0];
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={back} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other hotels')}
       </Link>
@@ -424,7 +424,7 @@ export function HotelCheckoutPage() {
   }
   if (!check) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true">
         <p className="mb-3 text-sm text-ink-soft">{tt('Checking the rate with the hotel…')}</p>
         <Skeleton className="h-80 rounded-3xl" />
       </div>
@@ -489,7 +489,7 @@ export function HotelCheckoutPage() {
 
   const inv = (k: string) => ({ invalid: !!errors[k], 'aria-invalid': !!errors[k] || undefined });
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other rooms')}
       </Link>

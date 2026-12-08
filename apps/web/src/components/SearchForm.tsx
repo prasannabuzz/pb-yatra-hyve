@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpDown, Bus, CalendarDays, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Users, X } from 'lucide-react';
+import { ArrowUpDown, Bus, CalendarDays, Check, ChevronDown, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Users, X } from 'lucide-react';
 import type { Airport } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { useApp } from '../lib/app-context';
@@ -32,12 +32,98 @@ export function Cell({ label, icon, children, className, active, error }: { labe
   );
 }
 
+/* ------------------------------------------------------------ pill select */
+
+/** Compact "label: value" dropdown whose list looks like the other search dropdowns. */
+export function PillSelect<T extends string>({ label, value, onChange, options, ariaLabel }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; ariaLabel?: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, []);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id]);
+
+  const show = () => {
+    setActive(index);
+    setOpen(true);
+  };
+  const choose = (v: T) => {
+    onChange(v);
+    setOpen(false);
+  };
+
+  return (
+    <div className="flex items-center gap-2 text-sm text-ink-soft">
+      <span aria-hidden>{label}</span>
+      <div ref={ref} className="relative">
+        <button
+          type="button"
+          role="combobox"
+          aria-label={ariaLabel ?? label}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-activedescendant={open ? `${id}-${active}` : undefined}
+          onClick={() => (open ? setOpen(false) : show())}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (!open) return show();
+              setActive((a) => Math.min(Math.max(a + (e.key === 'ArrowDown' ? 1 : -1), 0), options.length - 1));
+            } else if (open && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              choose(options[active].value);
+            } else if (e.key === 'Escape') setOpen(false);
+          }}
+          className={cx('flex items-center gap-2 rounded-2xl bg-white py-2 pl-4 pr-3 font-extrabold text-ink ring-inset transition-shadow', open ? 'ring-2 ring-brand-500' : 'ring-1 ring-line-strong hover:ring-brand-300')}
+        >
+          {options[index]?.label}
+          <ChevronDown className={cx('h-4 w-4 text-ink-faint transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+        {open && (
+          <ul id={`${id}-list`} role="listbox" aria-label={label} onMouseDown={(e) => e.preventDefault()} className="absolute right-0 top-full z-40 mt-2 max-h-60 w-max min-w-full overflow-auto animate-slide-up rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
+            {options.map((o, i) => (
+              <li
+                key={o.value}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={o.value === value}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(o.value);
+                }}
+                onMouseEnter={() => setActive(i)}
+                className={cx('flex cursor-pointer items-center justify-between gap-6 rounded-xl px-3 py-2.5 font-bold text-ink', i === active && 'bg-brand-50')}
+              >
+                {o.label}
+                <Check className={cx('h-4 w-4 text-brand-700', o.value !== value && 'invisible')} aria-hidden />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* --------------------------------------------------------- airport picker */
 
-/** Airport combobox; `kind="city"` reuses it for bus cities (no airport names, bus wording). */
-export function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid, kind = 'airport', placeholder }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean; kind?: 'airport' | 'city'; placeholder?: string }) {
+/** Airport combobox; `kind="city"` reuses it for bus cities and other places, `kind="intl"` for international airports. */
+export function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid, kind = 'airport', placeholder }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean; kind?: 'airport' | 'city' | 'intl'; placeholder?: string }) {
   const city = kind === 'city';
-  const sub = (a: Airport) => (city ? (a.city ?? 'Bus city') : (destinationOf(a.code)?.airport ?? a.city ?? 'Nepal'));
+  const intl = kind === 'intl';
+  const title = (a: Airport) => (intl ? (a.city ?? a.name) : a.name);
+  const sub = (a: Airport) => (intl ? a.name : city ? (a.city ?? 'Bus city') : (destinationOf(a.code)?.airport ?? a.city ?? 'Nepal'));
   const id = useId();
   const selected = airports.find((a) => a.code === value);
   const [query, setQuery] = useState('');
@@ -54,8 +140,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
         if (!q) return true;
         const info = city ? null : destinationOf(a.code);
         return a.code.toLowerCase().startsWith(q) || a.name.toLowerCase().includes(q) || (a.city ?? '').toLowerCase().includes(q) || (info?.airport ?? '').toLowerCase().includes(q);
-      })
-      .slice(0, 8);
+      });
   }, [airports, query, exclude]);
 
   useEffect(() => {
@@ -63,6 +148,10 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-list`)?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id]);
 
   const choose = (a: Airport) => {
     onChange(a.code);
@@ -73,7 +162,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
 
   return (
     <div ref={ref} className="relative min-w-0">
-      <Cell label={label} icon={icon} active={open} error={invalid} className="cursor-text" >
+      <Cell label={label} icon={icon} active={open} error={invalid} className="h-full cursor-text">
         <label htmlFor={id} className="sr-only">
           {label}
         </label>
@@ -89,7 +178,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
             autoComplete="off"
             placeholder={airports.length ? (placeholder ?? (city ? tt('City') : tt('City or airport'))) : tt('Loading…')}
             className="w-full min-w-0 bg-transparent text-lg font-extrabold text-ink placeholder:text-base placeholder:font-medium placeholder:text-ink-faint focus:outline-none"
-            value={open ? query : (selected?.name ?? query)}
+            value={open ? query : selected ? title(selected) : query}
             onFocus={() => {
               setOpen(true);
               setQuery('');
@@ -116,11 +205,11 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
           />
           {selected && !open && <span className="shrink-0 rounded-md bg-mist px-1.5 py-0.5 text-xs font-bold text-ink-soft">{selected.code}</span>}
         </div>
-        <p className="truncate text-xs text-ink-faint">{selected ? (city ? sub(selected) : (destinationOf(selected.code)?.airport ?? tt('{0} airport', selected.code))) : tt('Type to search')}</p>
+        <p className="truncate text-xs text-ink-faint">{selected ? (city || intl ? sub(selected) : (destinationOf(selected.code)?.airport ?? tt('{0} airport', selected.code))) : tt('Type to search')}</p>
       </Cell>
       {open && (
         <ul id={`${id}-list`} role="listbox" className="absolute left-0 top-full z-30 mt-2 max-h-80 w-full min-w-[18rem] animate-slide-up overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
-          {!query && <li className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">{city ? tt('Bus cities') : tt('Domestic airports')}</li>}
+          {!query && <li className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">{city ? tt('Bus cities') : intl ? tt('Airports') : tt('Domestic airports')}</li>}
           {options.length === 0 && <li className="px-3 py-4 text-sm text-ink-faint">{city ? tt('No matching cities') : tt('No matching airports')}</li>}
           {options.map((a, i) => (
             <li
@@ -138,7 +227,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
                 {city ? <Bus className="h-4 w-4" /> : <Plane className="h-4 w-4" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-bold text-ink">{a.name}</span>
+                <span className="block font-bold text-ink">{title(a)}</span>
                 <span className="block truncate text-xs text-ink-faint">{sub(a)}</span>
               </span>
               <span className="rounded-md bg-white px-2 py-0.5 text-xs font-bold text-brand-700 ring-1 ring-line">{a.code}</span>
@@ -152,7 +241,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
 
 /* -------------------------------------------------------------- travellers */
 
-function Counter({ label, hint, value, min, max, onChange, disabled }: { label: string; hint: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
+export function Counter({ label, hint, value, min, max, onChange, disabled }: { label: string; hint: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <div className={cx('flex items-center justify-between py-3.5', disabled && 'opacity-55')}>
       <div>
@@ -237,16 +326,7 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
             { value: 'ROUND_TRIP', label: tt('Round trip'), disabled: !roundTripSupported },
           ]}
         />
-        <label className="flex items-center gap-2 text-sm text-ink-soft">
-          <span>{tt('Fare type')}</span>
-          <select value={p.nationality} onChange={(e) => set('nationality', e.target.value)} className="rounded-xl border border-line-strong bg-white py-1.5 pl-2.5 pr-7 text-sm font-semibold text-ink" aria-label={tt('Passenger nationality (affects fare)')}>
-            {NATIONALITIES.map((n) => (
-              <option key={n.code} value={n.code}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PillSelect label={tt('Fare type')} ariaLabel={tt('Passenger nationality (affects fare)')} value={p.nationality} onChange={(v) => set('nationality', v)} options={NATIONALITIES.map((n) => ({ value: n.code, label: n.label }))} />
       </div>
 
       <div className={cx('grid gap-2.5', compact ? 'lg:grid-cols-[1fr_1fr_1.25fr_0.9fr_auto]' : 'lg:grid-cols-[1fr_1fr_1.3fr_0.95fr]')}>
@@ -266,16 +346,16 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
 
         {/* Dates */}
         <div className="relative">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid h-full grid-cols-2 gap-2.5">
             <button type="button" onClick={() => setCal('start')} className="text-left" aria-haspopup="dialog" aria-expanded={cal === 'start'}>
-              <Cell label={tt('Departure')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'start'} error={error?.field === 'date'}>
+              <Cell label={tt('Departure')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'start'} error={error?.field === 'date'} className="h-full">
                 <span className="mt-0.5 block text-lg font-extrabold text-ink">{fmtDate(p.departureDate, { day: 'numeric', month: 'short' })}</span>
                 <span className="block text-xs text-ink-faint">{fmtDate(p.departureDate, { weekday: 'long' })}</span>
               </Cell>
             </button>
             {round ? (
               <button type="button" onClick={() => setCal('end')} className="text-left" aria-haspopup="dialog" aria-expanded={cal === 'end'}>
-                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'end'} error={error?.field === 'return'}>
+                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'end'} error={error?.field === 'return'} className="h-full">
                   <span className="mt-0.5 block text-lg font-extrabold text-ink">{p.returnDate ? fmtDate(p.returnDate, { day: 'numeric', month: 'short' }) : tt('Add date')}</span>
                   <span className="flex items-center justify-between text-xs text-ink-faint">
                     {p.returnDate ? fmtDate(p.returnDate, { weekday: 'long' }) : ' '}
@@ -284,7 +364,7 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
               </button>
             ) : (
               <button type="button" disabled={!roundTripSupported} onClick={() => (setTrip('ROUND_TRIP'), setCal('end'))} className="text-left disabled:opacity-50">
-                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} className="border-dashed">
+                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} className="h-full border-dashed">
                   <span className="mt-0.5 block text-base font-bold text-brand-700">{tt('+ Add return')}</span>
                   <span className="block text-xs text-ink-faint">{tt('Save time on the way back')}</span>
                 </Cell>
@@ -319,8 +399,8 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
 
         {/* Travellers */}
         <div ref={paxRef} className="relative">
-          <button type="button" onClick={() => setPaxOpen((o) => !o)} aria-expanded={paxOpen} aria-haspopup="dialog" className="w-full text-left">
-            <Cell label={tt('Travellers')} icon={<Users className="h-3.5 w-3.5" />} active={paxOpen}>
+          <button type="button" onClick={() => setPaxOpen((o) => !o)} aria-expanded={paxOpen} aria-haspopup="dialog" className="h-full w-full text-left">
+            <Cell label={tt('Travellers')} icon={<Users className="h-3.5 w-3.5" />} active={paxOpen} className="h-full">
               <span className="mt-0.5 block text-lg font-extrabold text-ink">
                 {total} {total === 1 ? tt('Traveller') : tt('Travellers')}
               </span>

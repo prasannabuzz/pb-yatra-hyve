@@ -9,20 +9,20 @@ import { SearchForm } from '../components/SearchForm';
 import { Alert, Button, Card, EmptyState, Modal, Segmented, Skeleton, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
-import { addDays, fmtDate, nepalToday, newIdempotencyKey, npr } from '../lib/format';
+import { addDays, fmtDate, nepalToday, newIdempotencyKey, money } from '../lib/format';
 import { queryToSearch, saveCheckout, searchToQuery } from '../lib/store';
 
 import { tt, tx } from '../lib/i18n';
 type SortKey = 'price' | 'time' | 'duration';
-type Slot = 'early' | 'morning' | 'afternoon' | 'evening';
+export type Slot = 'early' | 'morning' | 'afternoon' | 'evening';
 
-const SLOTS: { key: Slot; label: string; range: string; Icon: typeof Sun; test: (min: number) => boolean }[] = [
+export const SLOTS: { key: Slot; label: string; range: string; Icon: typeof Sun; test: (min: number) => boolean }[] = [
   { key: 'early', label: tt('Early'), range: 'Before 08:00', Icon: Sunrise, test: (m) => m < 480 },
   { key: 'morning', label: tt('Morning'), range: '08:00–12:00', Icon: Sun, test: (m) => m >= 480 && m < 720 },
   { key: 'afternoon', label: tt('Afternoon'), range: '12:00–17:00', Icon: Sunset, test: (m) => m >= 720 && m < 1020 },
   { key: 'evening', label: tt('Evening'), range: 'After 17:00', Icon: Moon, test: (m) => m >= 1020 },
 ];
-const toMin = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : 0);
+export const toMin = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : 0);
 
 interface Filters {
   slots: Slot[];
@@ -46,6 +46,7 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
   const prices = offers.map((o) => o.totalAmount);
   const min = prices.length ? Math.min(...prices) : 0;
   const max = prices.length ? Math.max(...prices) : 0;
+  const currency = offers[0]?.currency ?? 'NPR';
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   return (
     <div className="space-y-6">
@@ -66,10 +67,10 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
       </FilterGroup>
       {prices.length > 1 && max > min && (
         <FilterGroup title={tt('Maximum price')}>
-          <input type="range" min={min} max={max} step={50} value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label={tt('Maximum total price')} />
+          <input type="range" min={min} max={max} step={currency === 'NPR' ? 50 : 1} value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label={tt('Maximum total price')} />
           <div className="mt-1 flex justify-between text-xs text-ink-faint">
-            <span>{npr(min)}</span>
-            <span className="font-bold text-ink">{npr(f.maxPrice ?? max)}</span>
+            <span>{money(min, currency)}</span>
+            <span className="font-bold text-ink">{money(f.maxPrice ?? max, currency)}</span>
           </div>
         </FilterGroup>
       )}
@@ -93,7 +94,7 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
   );
 }
 
-function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+export function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-ink-faint">{title}</p>
@@ -102,7 +103,7 @@ function FilterGroup({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-function DateStrip({ date, onPick, min }: { date: string; onPick: (d: string) => void; min: string }) {
+export function DateStrip({ date, onPick, min }: { date: string; onPick: (d: string) => void; min: string }) {
   const days = [-3, -2, -1, 0, 1, 2, 3].map((n) => addDays(date, n));
   return (
     <div className="flex items-stretch gap-1.5 overflow-x-auto scrollbar-none">
@@ -160,7 +161,7 @@ export function ResultsPage() {
 
   if (!search) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
         <h1 className="mb-5 text-2xl font-extrabold tracking-tight text-ink">{tt('Search flights')}</h1>
         <SearchForm />
       </div>
@@ -172,6 +173,9 @@ export function ResultsPage() {
   const round = search.tripType === 'ROUND_TRIP';
   const ready = out && (!round || inb);
   const total = (out?.totalAmount ?? 0) + (inb?.totalAmount ?? 0);
+  const currency = data?.outbound[0]?.currency ?? 'NPR';
+  // Foreign-currency fares can be compared but not paid for yet; the API refuses them too.
+  const payable = currency === 'NPR';
   const expired = data && out && new Date(out.expiresAt).getTime() < Date.now();
   const legOffers = (leg === 'out' ? data?.outbound : data?.inbound) ?? [];
   const visible = applyFilters(legOffers, filters, sort);
@@ -250,7 +254,7 @@ export function ResultsPage() {
                   <span className="block truncate font-extrabold text-ink">
                     {l === 'out' ? tt('{0} → {1}', search.origin, search.destination) : tt('{0} → {1}', search.destination, search.origin)} · {fmtDate(l === 'out' ? search.departureDate : search.returnDate!, { day: 'numeric', month: 'short' })}
                   </span>
-                  <span className={cx('block truncate text-xs', sel ? 'font-semibold text-emerald-700' : 'text-ink-faint')}>{sel ? tt('✓ {0} · {1} · {2}', sel.flightNumber, sel.departureTime, npr(sel.totalAmount)) : tt('Not selected yet')}</span>
+                  <span className={cx('block truncate text-xs', sel ? 'font-semibold text-emerald-700' : 'text-ink-faint')}>{sel ? tt('✓ {0} · {1} · {2}', sel.flightNumber, sel.departureTime, money(sel.totalAmount, sel.currency)) : tt('Not selected yet')}</span>
                 </button>
               );
             })}
@@ -262,6 +266,11 @@ export function ResultsPage() {
         {search.infants > 0 && (
           <Alert tone="warning" title={tt('Infants can’t be booked online')} className="mt-4">
             {tx('The airline doesn’t accept infant passengers through its booking API. Fares below are for {0} adult(s){1} only — contact the airline to add the infant.', search.adults, search.children ? tt(' and {0} child(ren)', search.children) : '')}
+          </Alert>
+        )}
+        {!payable && (
+          <Alert tone="info" title={tt('Online booking for {0} fares is coming soon', currency)} className="mt-4">
+            {tt('You can compare flights and fares now. To book one, please contact us.')}
           </Alert>
         )}
         {data?.warnings.map((w) => (
@@ -291,7 +300,7 @@ export function ResultsPage() {
               <p className="text-sm text-ink-soft" aria-live="polite">
                 {loading ? tt('Checking live seats with the airline…') : data ? (
                   <>
-                    {tx('{0} of {1} flights{2}', <b className="text-ink">{visible.length}</b>, legOffers.length, cheapest !== null && <> {tx('· from {0}', <b className="text-ink">{npr(cheapest)}</b>)}</>)}
+                    {tx('{0} of {1} flights{2}', <b className="text-ink">{visible.length}</b>, legOffers.length, cheapest !== null && <> {tx('· from {0}', <b className="text-ink">{money(cheapest, currency)}</b>)}</>)}
                   </>
                 ) : null}
               </p>
@@ -377,7 +386,7 @@ export function ResultsPage() {
                 {inb ? tt(' ⇄ {0} · {1}', inb.flightNumber, inb.departureTime) : round ? <span className="font-normal text-ink-faint"> {tt('· now choose your return')}</span> : ''}
               </p>
               <p className="text-ink-soft">
-                {tx('Total {0} {1}', <span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span>, <span className="text-xs">{tx('for {0} traveller{1}, taxes incl.', pax, pax > 1 ? 's' : '')}</span>)}
+                {tx('Total {0} {1}', <span className="text-xl font-extrabold tabular text-brand-800">{money(total, currency)}</span>, <span className="text-xs">{tx('for {0} traveller{1}, taxes incl.', pax, pax > 1 ? 's' : '')}</span>)}
               </p>
             </div>
             <div className="flex gap-2">
@@ -391,7 +400,7 @@ export function ResultsPage() {
                   {tt('Prices expired — search again')}
                 </Button>
               ) : (
-                <Button variant="accent" size="lg" disabled={!ready} onClick={proceed}>
+                <Button variant="accent" size="lg" disabled={!ready || !payable} onClick={proceed}>
                   {tt('Continue')} <ArrowRight className="h-4 w-4" />
                 </Button>
               )}

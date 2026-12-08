@@ -140,7 +140,7 @@ export function EsimPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-2xl font-extrabold text-ink sm:text-3xl">{data?.destination ? tt('eSIM plans for {0}', data.destination.name) : tt('Travel eSIM')}</h1>
       <p className="mb-4 text-ink-soft">{tt('Mobile data abroad without a local SIM. Buy now, get the QR code by email, install it before you fly.')}</p>
       <EsimSearchForm initial={destination} compact />
@@ -258,7 +258,7 @@ export function EsimCheckoutPage() {
   }
   if (!pkg) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         <Skeleton className="h-80 rounded-3xl" />
       </div>
     );
@@ -298,7 +298,7 @@ export function EsimCheckoutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={`/esim?${new URLSearchParams({ destination: pkg.destination })}`} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other plans')}
       </Link>

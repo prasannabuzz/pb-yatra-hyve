@@ -310,7 +310,7 @@ export function InsurancePage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{tt('Travel insurance')}</h1>
       <p className="mb-4 mt-1 text-ink-soft">{tt('Medical emergencies, evacuation, cancellations and lost bags: cover for one trip, for residents of Nepal.')}</p>
       {prefill && linkedRef && (
@@ -435,7 +435,7 @@ export function InsuranceCheckoutPage() {
   }
   if (!offer) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true">
         <Skeleton className="h-80 rounded-3xl" />
       </div>
     );
@@ -518,7 +518,7 @@ export function InsuranceCheckoutPage() {
   const inv = (k: string) => ({ invalid: !!errors[k], 'aria-invalid': !!errors[k] || undefined });
   const changed = error?.code === 'FARE_CHANGED' ? (error.details as { newTotal?: number } | undefined)?.newTotal : undefined;
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other plans')}
       </Link>

@@ -94,9 +94,11 @@ npm run dev
 Good to know:
 
 - The consumer site shows a "Test environment" banner whenever the airline isn't in production mode.
+- With the embedded database, the API adds a sample USD exchange rate at start, so international flights and hotels (priced in USD by their test suppliers) can be searched. See [exchange rates](docs/products-and-fx.md#exchange-rates).
 - To try the agency side, register an agency at http://localhost:5176, upload its documents and submit it, then approve it in Operations → Agencies.
 - Without SMTP settings no email is sent. One-time codes are written to the API log in development.
 - To use the real Buddha Air sandbox, set `BUDDHA_AIR_ENV=sandbox` with the base URL and credentials from your Buddha Air account manager, and don't run the stub. Without them, domestic flight search returns a "not configured" error and never shows made-up flights.
+- Buddha Air quotes foreign nationals in USD. Those fares are shown for comparison but can't be booked online yet.
 
 Every setting is described in [`apps/api/.env.example`](apps/api/.env.example).
 
@@ -123,10 +125,10 @@ npm test
 
 Unit and HTTP/database integration tests for the API, in `apps/api/test`.
 
-Live Buddha Air sandbox tests are opt-in, read-only and never issue tickets:
+Live Buddha Air sandbox tests are opt-in and never issue tickets. They are read-only unless `SANDBOX_RESERVE=1`, which also holds a seat. They don't read `apps/api/.env` themselves, so load it first:
 
 ```bash
-npm run test:integration:sandbox -w @yatrahyve/api
+(set -a; source apps/api/.env; set +a; npm run test:integration:sandbox -w @yatrahyve/api)
 ```
 
 ## Design previews

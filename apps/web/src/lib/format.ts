@@ -1,6 +1,10 @@
 
 import { dateLocale } from './i18n';export const npr = (n: number) => `NPR ${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
+/** A fare in its own currency. Domestic flights quote foreign nationals in USD. */
+export const money = (n: number, currency = 'NPR') =>
+  currency === 'NPR' ? npr(n) : `${currency} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 export function fmtDate(d: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale(), opts);
 }

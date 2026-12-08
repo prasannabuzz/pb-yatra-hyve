@@ -58,6 +58,10 @@ describe.skipIf(!enabled)('Buddha Air sandbox (live)', () => {
     expect(Array.isArray(s)).toBe(true);
   });
 
+  it('treats an unknown transaction as not found', async () => {
+    expect(await provider.lookupTransaction('yatrahyve-sandbox-unknown')).toBeNull();
+  });
+
   it.skipIf(process.env.SANDBOX_RESERVE !== '1')('reserves a seat (no ticketing)', async () => {
     const r = await provider.search({ origin: 'KTM', destination: 'PKR', departureDate: d(21), tripType: 'ONE_WAY', nationality: 'NP', adults: 1, children: 0 });
     expect(r.offers.length).toBeGreaterThan(0);

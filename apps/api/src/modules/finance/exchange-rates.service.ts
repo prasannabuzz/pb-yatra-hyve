@@ -13,6 +13,7 @@ import {
 } from '@yatrahyve/shared';
 import { db, schema, type Db, type Tx } from '../../db/client';
 import { AppError } from '../../core/errors';
+import type { Env } from '../../config/env';
 import { registerApprovalHandler, requestOrExecute } from '../identity/approvals.service';
 
 /**
@@ -75,6 +76,24 @@ export const bookingFxColumns = (fx: FxSnapshot | null) => ({
 export async function displayRates(now = new Date(), d: Db | Tx = db()): Promise<{ currency: FxCurrency; nprPerUnit: number; asOf: string }[]> {
   const rows = await d.selectDistinctOn([R.currency]).from(R).orderBy(R.currency, desc(R.effectiveFrom), desc(R.createdAt));
   return rows.filter((r) => isFxCurrency(r.currency) && now < staleAt(r)).map((r) => ({ currency: r.currency as FxCurrency, nprPerUnit: r.rate, asOf: r.effectiveFrom.toISOString() }));
+}
+
+// ---------------------------------------------------------------- development sample
+
+const SAMPLE_SOURCE = 'Sample for testing (NRB selling rate, 7 Dec 2026)';
+const SAMPLE_USD_RATE = 149.06;
+
+/**
+ * A USD rate for the embedded development database, so products priced in dollars can be tried without setting one
+ * by hand. It never replaces a rate Finance has set, is renewed only when the sample itself has gone stale, and is
+ * not written in production.
+ */
+export async function ensureSampleExchangeRate(env: Pick<Env, 'NODE_ENV'>, d: Db = db(), now = new Date()): Promise<boolean> {
+  if (env.NODE_ENV === 'production') return false;
+  const r = await latest('USD', d);
+  if (r && (r.source !== SAMPLE_SOURCE || now < staleAt(r))) return false;
+  await d.insert(R).values({ currency: 'USD', rate: SAMPLE_USD_RATE, bufferPercent: FX_LIMITS.defaultBufferPercent, maxAgeDays: FX_LIMITS.maxMaxAgeDays, source: SAMPLE_SOURCE, effectiveFrom: now });
+  return true;
 }
 
 // ---------------------------------------------------------------- views

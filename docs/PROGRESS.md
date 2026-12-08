@@ -5407,3 +5407,18 @@ reviewer, DNS and certificates, agreements, an acquirer for charging in other cu
 **Next:** none planned. Steps 1–7 of the roadmap ([step-0-assessment.md](step-0-assessment.md)) are complete. What
 remains before launch is outside the code: the go-live lists in [deployment.md](deployment.md),
 [supplier-activation.md](supplier-activation.md) and [step7-go-live.md](step7-go-live.md).
+
+## After Step 7 — Buddha Air sandbox and consumer search polish (2026-12-08)
+
+- **Buddha Air:** the adapter follows the responses observed in the UAT sandbox
+  ([analysis](buddha-air-api-analysis.md)). One test ticket was issued there. USD fares for foreign nationals are
+  shown but not bookable. Sector names are stored in title case.
+- **Consumer site:** consistent search fields across flights, hotels, car with driver and the country and currency
+  dialog; every airport listed; international results laid out like domestic ones; header restyled and aligned
+  with page content; Buddha Air logo on flight results.
+- **Development:** a sample USD rate on the embedded database ([products-and-fx.md](products-and-fx.md)).
+
+**Still open:** the Buddha Air agency ID (still a placeholder) and their confirmation of cancellation charge periods
+and balance deduction; booking and payment of USD fares (international gateways); a full website booking through to
+e-ticket against the sandbox; review of the new Nepali strings.
+

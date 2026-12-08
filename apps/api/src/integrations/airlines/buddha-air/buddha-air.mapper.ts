@@ -2,11 +2,13 @@
  * The ONLY module that interprets Buddha Air response JSON.
  *
  * The V2 documentation defines no response schemas (see docs/buddha-air-api-analysis.md §4).
+ * The shapes follow what was observed in the UAT sandbox (`payload` envelope, `air_fare`, `sector_pair`,
+ * one `name` per issued ticket).
  * This mapper therefore:
  *   - accepts a list of plausible key aliases for each field,
  *   - requires the fields needed to sell and price a seat safely,
  *   - DROPS any item it cannot map (counted, logged) instead of inventing values.
- * Once sandbox responses are available, tighten the alias lists below.
+ * The remaining aliases can be tightened once production responses confirm them.
  */
 import type {
   FlightOffer,
@@ -62,7 +64,7 @@ const K = {
   fareClass: ['class_code', 'fare_class', 'class', 'rbd', 'booking_class'],
   fareType: ['fare_type', 'faretype', 'fare_basis'],
   seats: ['available_seats', 'seats_available', 'seat_available', 'no_of_seats', 'seats', 'availability'],
-  refundable: ['refundable', 'is_refundable', 'refundable_status'],
+  refundable: ['refundable', 'is_refundable', 'refundable_status', 'refund'],
   baggage: ['free_baggage', 'baggage', 'baggage_allowance'],
   currency: ['currency', 'currency_code'],
   fareCharge: ['fare_charge', 'farecharge', 'base_fare', 'fare'],
@@ -174,8 +176,41 @@ function fareFromObject(o: Obj, paxType: 'ADULT' | 'CHILD'): ProviderFare | null
   return { paxType, fareCharge, surcharge, psc, taxRegime: tax === 'VAT' || tax === 'GST' ? tax : null };
 }
 
+/** The tax the airline actually charged on this fare; null when it states no amount. */
+function chargedTax(o: Obj): 'VAT' | 'GST' | null {
+  if ((num(pick(o, ['gst'])) ?? 0) > 0) return 'GST';
+  if ((num(pick(o, ['vat'])) ?? 0) > 0) return 'VAT';
+  return null;
+}
+
+/** `child_fare_charge` → `fare_charge`, and so on. */
+function childFields(o: Obj): Obj {
+  const out: Obj = {};
+  for (const [k, v] of Object.entries(o)) if (/^child_/i.test(k)) out[k.replace(/^child_/i, '')] = v;
+  return out;
+}
+
+/**
+ * Sandbox shape: air_fare: [{fare_charge, surcharge, child_fare_charge, child_surcharge, psc, vat, child_vat, …}].
+ * One entry covers both passenger types; PSC is not repeated for children (child_net_fare includes `psc`).
+ */
+function sharedEntryFares(entry: Obj): ProviderFare[] {
+  const result: ProviderFare[] = [];
+  const adult = fareFromObject(entry, 'ADULT');
+  if (adult) result.push({ ...adult, taxRegime: adult.taxRegime ?? chargedTax(entry) });
+  const own = childFields(entry);
+  if (has(own, K.fareCharge) && has(own, K.surcharge)) {
+    const child = fareFromObject({ ...own, psc: pick(own, K.psc) ?? pick(entry, K.psc) }, 'CHILD');
+    if (child) result.push({ ...child, taxRegime: chargedTax(own) });
+  }
+  return result;
+}
+
 function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
   const result: ProviderFare[] = [];
+  // Several entries would mean several prices for one flight_search_id: not something we can pick from.
+  const airFare = pick(item, ['air_fare']);
+  if (Array.isArray(airFare) && airFare.length === 1 && isObj(airFare[0])) result.push(...sharedEntryFares(airFare[0]));
   // Shape A: fares: [{pax_type: 'ADULT', fare_charge, surcharge, psc}, …]
   const list = pick(item, ['fares', 'fare_details', 'fare_breakdown', 'pax_fares', 'fare_list']);
   if (Array.isArray(list)) {
@@ -206,8 +241,7 @@ function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
     if (fare) result.push(fare);
   }
   if (!result.some((r) => r.paxType === 'CHILD')) {
-    const childFlat: Obj = {};
-    for (const [k, v] of Object.entries(item)) if (/^child_/i.test(k)) childFlat[k.replace(/^child_/i, '')] = v;
+    const childFlat = childFields(item);
     const fare = Object.keys(childFlat).length ? fareFromObject(childFlat, 'CHILD') : null;
     if (fare) result.push(fare);
   }
@@ -218,14 +252,17 @@ function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
 
 // ---------------------------------------------------------------- public mappers
 
+/** The airline sends names in capitals ("KATHMANDU"); names already in mixed case, and bare codes, are kept. */
+const placeName = (name: string, code: string) => (name === code || /\p{Ll}/u.test(name) ? name : name.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()));
+
 export function mapSectors(json: unknown): Sector[] {
   let list: unknown = json;
-  if (isObj(json)) list = pick(json, ['data', 'sectors', 'result', 'results', 'items']) ?? json;
+  if (isObj(json)) list = pick(json, ['payload', 'data', 'sectors', 'result', 'results', 'items']) ?? json;
   const out: Sector[] = [];
   const push = (code: unknown, name: unknown, city?: unknown, country?: unknown) => {
     const c = str(code)?.toUpperCase();
     if (!c || !/^[A-Z]{3,4}$/.test(c)) return;
-    out.push({ code: c, name: str(name) ?? c, city: str(city), country: str(country)?.toUpperCase().slice(0, 2) ?? null });
+    out.push({ code: c, name: placeName(str(name) ?? c, c), city: str(city), country: str(country)?.toUpperCase().slice(0, 2) ?? null });
   };
   if (Array.isArray(list)) {
     for (const s of list) {
@@ -265,8 +302,9 @@ export function mapSearch(
       reason('missing flight_search_id or flight number');
       continue;
     }
-    const origin = str(pick(item, K.from))?.toUpperCase() ?? null;
-    const destination = str(pick(item, K.to))?.toUpperCase() ?? null;
+    const pair = str(pick(item, ['sector_pair']))?.toUpperCase().match(/^([A-Z]{3})-([A-Z]{3})$/);
+    const origin = str(pick(item, K.from))?.toUpperCase() ?? pair?.[1] ?? null;
+    const destination = str(pick(item, K.to))?.toUpperCase() ?? pair?.[2] ?? null;
     const pathHint = path.join('.').toLowerCase();
     let direction: 'OUTBOUND' | 'INBOUND';
     if (origin && destination) {
@@ -293,6 +331,14 @@ export function mapSearch(
       reason('fare components (fare charge / surcharge / PSC) missing');
       continue;
     }
+    // NPR for Nepali and Indian fares, USD for other foreign nationals. Anything else is unknown to us.
+    const airFare = pick(item, ['air_fare']);
+    const priced = Array.isArray(airFare) && isObj(airFare[0]) ? airFare[0] : item;
+    const currency = str(pick(priced, K.currency) ?? pick(item, K.currency))?.toUpperCase() ?? 'NPR';
+    if (currency !== 'NPR' && currency !== 'USD') {
+      reason(`unsupported fare currency ${currency}`);
+      continue;
+    }
     const departureTime = toHHmm(pick(item, K.depTime));
     const arrivalTime = toHHmm(pick(item, K.arrTime));
     const seats = num(pick(item, K.seats));
@@ -306,6 +352,14 @@ export function mapSearch(
       : str(conditionsRaw)
         ? [str(conditionsRaw)!]
         : [];
+    for (const [key, when] of [
+      ['cancellation_before_24', 'more than 24 hours'],
+      ['cancellation_after_24', 'within 24 hours'],
+    ] as const) {
+      const charge = str(pick(item, [key]));
+      if (charge) conditions.push(`Cancellation ${when} before departure: ${charge} charge.`);
+    }
+    const baggage = str(pick(item, K.baggage));
     offers.push({
       provider: airline.provider,
       providerOfferId: offerId,
@@ -323,8 +377,9 @@ export function mapSearch(
       fareType: str(pick(item, K.fareType)),
       seatsAvailable: seats,
       refundable: bool(pick(item, K.refundable)),
-      baggage: str(pick(item, K.baggage)),
-      currency: str(pick(item, K.currency))?.toUpperCase() ?? 'NPR',
+      // The sandbox sends a bare number of kilograms.
+      baggage: baggage && /^\d+(\.\d+)?$/.test(baggage) ? `${baggage} kg` : baggage,
+      currency,
       direction,
       fares,
       conditions,
@@ -343,7 +398,9 @@ function parseExpiry(v: unknown, now: Date): Date | null {
   }
   const s = str(v);
   if (!s) return null;
-  const d = new Date(s.includes('T') || s.includes('+') || s.endsWith('Z') ? s : s.replace(' ', 'T') + '+05:45');
+  // A time without a zone is Nepal time (the sandbox sends `2026-12-08T10:11:25.087530`).
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  const d = new Date(zoned ? s : `${s.replace(' ', 'T')}+05:45`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -383,6 +440,7 @@ function collectTickets(json: unknown, out: IssuedTicket[] = [], depth = 0): Iss
         ticketNumber: t,
         firstName: str(pick(json, K.firstName)),
         lastName: str(pick(json, K.lastName)),
+        fullName: str(pick(json, ['name', 'passenger_name', 'full_name'])),
         flightNumber: str(pick(json, K.flightNo)),
       });
     }
@@ -416,14 +474,14 @@ export function mapIssue(json: unknown): IssueResult {
 
 export function mapFlightStatus(json: unknown): FlightStatusItem[] {
   let list: unknown = json;
-  if (isObj(json)) list = pick(json, ['data', 'flights', 'result', 'results', 'items', 'flight_status']) ?? [json];
+  if (isObj(json)) list = pick(json, ['payload', 'data', 'flights', 'result', 'results', 'items', 'flight_status']) ?? [json];
   if (!Array.isArray(list)) return [];
   return list.filter(isObj).map((f) => ({
     flightNumber: str(pick(f, K.flightNo)),
     status: str(pick(f, ['flight_status', 'status', 'state'])),
-    scheduledDeparture: toHHmm(pick(f, ['scheduled_departure', 'std', 'departure_time', 'scheduled_time'])),
+    scheduledDeparture: toHHmm(pick(f, ['scheduled_departure', 'std', 'departure_time', 'scheduled_time', 'flight_time'])),
     estimatedDeparture: toHHmm(pick(f, ['estimated_departure', 'etd', 'expected_departure', 'revised_time'])),
-    remarks: str(pick(f, ['remarks', 'remark', 'note', 'message'])),
+    remarks: str(pick(f, ['remarks', 'remark', 'note', 'message', 'flight_remarks'])),
   }));
 }
 

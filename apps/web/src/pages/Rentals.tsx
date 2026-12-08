@@ -22,6 +22,9 @@ import {
 import { cx } from '@yatrahyve/ui';
 import { PromoCodeBox } from '../components/PromoCode';
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton } from '../components/ui';
+import { DatePicker } from '../components/DatePicker';
+import { DateCell, PanelCell, SearchSelect } from '../components/SearchFields';
+import { Counter } from '../components/SearchForm';
 import { api, ApiError } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { addDays, fmtDate, nepalToday, newIdempotencyKey, npr } from '../lib/format';
@@ -81,23 +84,10 @@ function tripFromParams(params: URLSearchParams): RentalSearchRequest | null {
 
 const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 
-function PlaceSelect({ id, value, onChange, invalid }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean }) {
+const placeOptions = () => {
   const cities = [...new Set(RENTAL_PLACES.map((p) => p.city))];
-  return (
-    <Select id={id} value={value} invalid={invalid} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{tt('Choose a place')}</option>
-      {cities.map((c) => (
-        <optgroup key={c} label={c}>
-          {RENTAL_PLACES.filter((p) => p.city === c).map((p) => (
-            <option key={p.code} value={p.code}>
-              {p.name}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </Select>
-  );
-}
+  return cities.flatMap((c) => RENTAL_PLACES.filter((p) => p.city === c).map((p) => ({ value: p.code, label: p.name, group: c })));
+};
 
 /** Transfer or hire, where, when and how many: the search form (on the rentals page and the homepage). */
 export function RentalSearchForm({ initial, compact }: { initial?: RentalSearchRequest | null; compact?: boolean }) {
@@ -106,6 +96,7 @@ export function RentalSearchForm({ initial, compact }: { initial?: RentalSearchR
   const toForm = (t: RentalSearchRequest): TripForm => ({ ...t, passengers: String(t.passengers), bags: String(t.bags) });
   const [f, setF] = useState<TripForm>(initial ? toForm(initial) : { kind: 'TRANSFER', pickup: 'KTM-AIRPORT', dropoff: '', pickupDate: addDays(today, 7), pickupTime: '09:00', endDate: addDays(today, 7), passengers: '2', bags: '2' });
   const [error, setError] = useState<{ field: string; msg: string } | null>(null);
+  const [cal, setCal] = useState<null | 'start' | 'end'>(null);
   useEffect(() => {
     if (initial) setF(toForm(initial));
   }, [initial]);
@@ -147,48 +138,41 @@ export function RentalSearchForm({ initial, compact }: { initial?: RentalSearchR
           </button>
         ))}
       </div>
-      <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_0.8fr]">
-        <Field label={tt('Pickup')} htmlFor="rn-from" error={errFor('pickup')}>
-          <PlaceSelect id="rn-from" value={f.pickup} invalid={!!errFor('pickup')} onChange={(v) => set({ pickup: v })} />
-        </Field>
-        <Field label={hire ? tt('The hire ends at') : tt('Drop-off')} htmlFor="rn-to" error={errFor('dropoff')}>
-          <PlaceSelect id="rn-to" value={f.dropoff} invalid={!!errFor('dropoff')} onChange={(v) => set({ dropoff: v })} />
-        </Field>
-        <Field label={tt('Pickup date')} htmlFor="rn-date" error={errFor('date')}>
-          <Input
-            id="rn-date"
-            type="date"
+      <div className={cx('grid gap-2.5 md:grid-cols-2', compact ? 'lg:grid-cols-3' : hire ? 'lg:grid-cols-[1.2fr_1.2fr_1.5fr_0.7fr_0.8fr]' : 'lg:grid-cols-[1.6fr_1.6fr_0.8fr_0.7fr_0.8fr]')}>
+        <SearchSelect label={tt('Pickup')} icon={<MapPin className="h-3.5 w-3.5" />} value={f.pickup} invalid={!!errFor('pickup')} onChange={(v) => set({ pickup: v })} options={placeOptions()} placeholder={tt('Choose a place')} hint={rentalPlace(f.pickup)?.city ?? tt('Type to search')} />
+        <SearchSelect label={hire ? tt('The hire ends at') : tt('Drop-off')} icon={<MapPin className="h-3.5 w-3.5" />} value={f.dropoff} invalid={!!errFor('dropoff')} onChange={(v) => set({ dropoff: v })} options={placeOptions()} placeholder={tt('Choose a place')} hint={rentalPlace(f.dropoff)?.city ?? tt('Type to search')} />
+        <div className="relative">
+          <div className={cx('grid h-full gap-2.5', hire && 'grid-cols-2')}>
+            <DateCell label={tt('Pickup date')} icon={<CalendarDays className="h-3.5 w-3.5" />} date={f.pickupDate} open={cal === 'start'} invalid={!!errFor('date')} onClick={() => setCal('start')} />
+            {hire && <DateCell label={tt('Last day')} icon={<CalendarDays className="h-3.5 w-3.5" />} date={f.endDate} open={cal === 'end'} invalid={!!errFor('end')} onClick={() => setCal('end')} hint={days > 0 ? tt('{0} day{1} with the driver', days, days === 1 ? '' : 's') : undefined} />}
+          </div>
+          <DatePicker
+            open={cal !== null}
+            onClose={() => setCal(null)}
             min={today}
-            max={addDays(today, RENTAL_MAX_DAYS_AHEAD)}
-            value={f.pickupDate}
-            invalid={!!errFor('date')}
-            onChange={(e) => {
-              const v = e.target.value;
-              set({ pickupDate: v, endDate: v && (!f.endDate || f.endDate < v) ? v : f.endDate });
+            max={addDays(today, RENTAL_MAX_DAYS_AHEAD + (hire ? RENTAL_MAX_HIRE_DAYS : 0))}
+            start={f.pickupDate}
+            end={hire ? f.endDate : null}
+            range={hire}
+            labels={[tt('Pickup date'), tt('Last day')]}
+            picking={cal ?? 'start'}
+            onChange={(pickupDate, endDate, done) => {
+              set({ pickupDate, endDate: endDate && endDate >= pickupDate ? endDate : pickupDate });
+              if (done) setCal(null);
             }}
           />
-        </Field>
-        <Field label={tt('Time')} htmlFor="rn-time" hint={tt('Nepal time')}>
-          <Select id="rn-time" value={f.pickupTime} onChange={(e) => set({ pickupTime: e.target.value })}>
-            {TIMES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </Select>
-        </Field>
+        </div>
+        <SearchSelect label={tt('Time')} icon={<Clock className="h-3.5 w-3.5" />} value={f.pickupTime} onChange={(v) => set({ pickupTime: v })} options={TIMES.map((t) => ({ value: t, label: t }))} hint={tt('Nepal time')} searchable={false} />
+        <PanelCell label={tt('Passengers')} icon={<Users className="h-3.5 w-3.5" />} value={f.passengers} hint={tt('{0} bag{1}', f.bags, f.bags === '1' ? '' : 's')} invalid={!!errFor('passengers') || !!errFor('bags')}>
+          <Counter label={tt('Passengers')} hint={tt('Everyone travelling')} value={Number(f.passengers) || 1} min={1} max={RENTAL_MAX_PASSENGERS} onChange={(n) => set({ passengers: String(n) })} />
+          <Counter label={tt('Bags')} hint={tt('Suitcases and large bags')} value={Number(f.bags) || 0} min={0} max={RENTAL_MAX_BAGS} onChange={(n) => set({ bags: String(n) })} />
+        </PanelCell>
       </div>
-      <div className={cx('mt-2.5 grid gap-2.5', hire ? 'grid-cols-2 md:grid-cols-[1fr_0.6fr_0.6fr]' : 'grid-cols-2 md:max-w-sm')}>
-        {hire && (
-          <Field label={tt('Last day')} htmlFor="rn-end" error={errFor('end')} hint={days > 0 ? tt('{0} day{1} with the driver', days, days === 1 ? '' : 's') : undefined}>
-            <Input id="rn-end" type="date" min={f.pickupDate || today} value={f.endDate} invalid={!!errFor('end')} onChange={(e) => set({ endDate: e.target.value })} />
-          </Field>
-        )}
-        <Field label={tt('Passengers')} htmlFor="rn-pax" error={errFor('passengers')}>
-          <Input id="rn-pax" inputMode="numeric" maxLength={2} value={f.passengers} invalid={!!errFor('passengers')} onChange={(e) => set({ passengers: e.target.value.replace(/\D/g, '') })} />
-        </Field>
-        <Field label={tt('Bags')} htmlFor="rn-bags" error={errFor('bags')}>
-          <Input id="rn-bags" inputMode="numeric" maxLength={2} value={f.bags} invalid={!!errFor('bags')} onChange={(e) => set({ bags: e.target.value.replace(/\D/g, '') })} />
-        </Field>
-      </div>
+      {error && (
+        <p className="mt-3 text-sm font-semibold text-rhodo-600" role="alert">
+          {error.msg}
+        </p>
+      )}
       <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-faint sm:justify-start">
           <Car className="h-3.5 w-3.5" aria-hidden /> {tt('Every vehicle comes with its driver · Fuel included')}
@@ -294,7 +278,7 @@ export function RentalsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{tt('Cars and vans with a driver')}</h1>
       <p className="mb-4 mt-1 text-ink-soft">{tt('Airport pickups, one-way trips between cities, or a vehicle and driver by the day.')}</p>
       <RentalSearchForm initial={trip} compact />
@@ -381,7 +365,7 @@ export function RentalCheckoutPage() {
   }
   if (!data) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true">
         <Skeleton className="h-80 rounded-3xl" />
       </div>
     );
@@ -441,7 +425,7 @@ export function RentalCheckoutPage() {
   const inv = (k: string) => ({ invalid: !!errors[k], 'aria-invalid': !!errors[k] || undefined });
   const changed = error?.code === 'FARE_CHANGED' ? (error.details as { newTotal?: number } | undefined)?.newTotal : undefined;
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other vehicles')}
       </Link>

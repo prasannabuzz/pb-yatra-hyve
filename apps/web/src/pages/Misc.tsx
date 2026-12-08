@@ -116,7 +116,7 @@ export function FlightStatusPage() {
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-12rem)] max-w-6xl items-stretch gap-0 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:py-12">
+    <div className="mx-auto grid min-h-[calc(100vh-12rem)] max-w-7xl items-stretch gap-0 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:py-12">
       <div className="relative hidden overflow-hidden rounded-l-[32px] lg:block">
         <HeroBackdrop />
         <div className="relative flex h-full flex-col justify-between p-10 text-white">
@@ -419,7 +419,7 @@ export function HelpPage() {
   const faq = (data?.groups ?? []).flatMap((g) => g.items);
   useSeo(staticSeo('/help'));
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">{tt('Help centre')}</p>
       <h1 className="mt-1 text-3xl font-extrabold text-ink">{tt('How can we help?')}</h1>
       <div id="contact" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

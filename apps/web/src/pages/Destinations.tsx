@@ -87,7 +87,7 @@ export function DestinationPage() {
           <DestinationArt d={artFor(d.title, code, d.data.colors, d.data.motif)} className="absolute inset-0 h-full w-full opacity-60" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-brand-950 via-brand-950/50 to-transparent" aria-hidden />
-        <div className="relative mx-auto max-w-5xl px-4 pb-12 pt-16 sm:px-6 sm:pt-28">
+        <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-16 sm:px-6 sm:pt-28">
           <Link to="/destinations" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-100 hover:text-white">
             <ArrowLeft className="h-4 w-4" /> {tt('All destinations')}
           </Link>
@@ -104,7 +104,7 @@ export function DestinationPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         {d.data.body && <RichContent html={d.data.body} className="max-w-3xl text-[17px]" />}
 
         {gallery.length > 0 && (

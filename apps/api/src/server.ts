@@ -19,6 +19,7 @@ import { ensureBootstrapStaff } from './modules/identity/staff.service';
 import { syncEmptyCatalogues } from './modules/esim/esim.service';
 import { ensureTourSamples } from './modules/tours/tour-admin.service';
 import { ensureRentalSamples } from './modules/rentals/rental-admin.service';
+import { ensureSampleExchangeRate } from './modules/finance/exchange-rates.service';
 
 async function main() {
   const env = loadEnv();
@@ -43,6 +44,7 @@ async function main() {
   await ensureRentalSamples(env, handle.db);
   // The embedded dev DB is single-process, so create bootstrap staff here rather than from a second process.
   if (handle.kind === 'pglite') {
+    if (await ensureSampleExchangeRate(env, handle.db)) logger.info('Sample USD exchange rate added (development database only)');
     const created = await ensureBootstrapStaff(handle.db, env);
     if (created.length) logger.info({ created }, 'Created bootstrap staff from ADMIN_BOOTSTRAP_* / CMS_BOOTSTRAP_*');
   }

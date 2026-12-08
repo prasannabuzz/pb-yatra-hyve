@@ -70,12 +70,18 @@ const flightTarget = (owner: BookingOwner, supplierCode: string, q: SearchQuery)
   destination: q.destination,
 });
 
+/** Payments, coupons and the ledger are in rupees: a foreign-currency fare is shown but cannot be booked yet. */
+function assertPayable(currency: string) {
+  if (currency !== 'NPR') throw new AppError('VALIDATION_ERROR', `Online payment for ${currency} fares isn’t available yet. Please contact us to book this flight.`);
+}
+
 /**
  * The price a flight booking would have, before any coupon: for the checkout's coupon preview. Uses the
  * same offers and rules `createBooking` would.
  */
 export async function priceFlightSelection(ctx: AppContext, input: { outboundOfferId: string; inboundOfferId?: string | null }, owner: BookingOwner) {
   const outbound = await getStoredOffer(input.outboundOfferId);
+  assertPayable(outbound.offer.currency);
   const q = outbound.query;
   const inbound = q.tripType === 'ROUND_TRIP' && input.inboundOfferId ? await getStoredOffer(input.inboundOfferId) : null;
   if (inbound && (inbound.searchId !== outbound.searchId || inbound.provider !== outbound.provider)) throw new AppError('VALIDATION_ERROR', 'Return flight does not belong to this search.');
@@ -91,6 +97,7 @@ export async function createBooking(ctx: AppContext, input: CreateBookingInput, 
   const owner: BookingOwner = input.owner ?? { channel: 'B2C', userId: input.userId ?? null };
 
   const outbound = await getStoredOffer(input.outboundOfferId);
+  assertPayable(outbound.offer.currency);
   const q = outbound.query;
   let inbound: (StoredOffer & { searchId: string; provider: string }) | null = null;
   if (q.tripType === 'ROUND_TRIP') {
