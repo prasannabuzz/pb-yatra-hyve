@@ -48,6 +48,10 @@ export function PillSelect<T extends string>({ label, value, onChange, options, 
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
 
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id]);
+
   const show = () => {
     setActive(index);
     setOpen(true);
@@ -87,7 +91,7 @@ export function PillSelect<T extends string>({ label, value, onChange, options, 
           <ChevronDown className={cx('h-4 w-4 text-ink-faint transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
         {open && (
-          <ul id={`${id}-list`} role="listbox" aria-label={label} className="absolute right-0 top-full z-40 mt-2 w-max min-w-full animate-slide-up rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
+          <ul id={`${id}-list`} role="listbox" aria-label={label} onMouseDown={(e) => e.preventDefault()} className="absolute right-0 top-full z-40 mt-2 max-h-60 w-max min-w-full overflow-auto animate-slide-up rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
             {options.map((o, i) => (
               <li
                 key={o.value}

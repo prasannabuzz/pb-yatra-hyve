@@ -72,6 +72,7 @@ export function DatePicker({
   onChange,
   footer,
   align = 'left',
+  labels,
 }: {
   open: boolean;
   onClose: () => void;
@@ -84,6 +85,8 @@ export function DatePicker({
   onChange: (start: string, end: string | null, done: boolean) => void;
   footer?: ReactNode;
   align?: 'left' | 'right';
+  /** Names of the two dates in range mode; defaults to departure and return. */
+  labels?: [string, string];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -131,7 +134,7 @@ export function DatePicker({
     <div
       ref={ref}
       role="dialog"
-      aria-label={range ? (mode === 'start' ? tt('Choose departure date') : tt('Choose return date')) : tt('Choose date')}
+      aria-label={range && labels ? labels[mode === 'start' ? 0 : 1] : range ? (mode === 'start' ? tt('Choose departure date') : tt('Choose return date')) : tt('Choose date')}
       className={cx(
         'absolute top-full z-30 mt-2 w-[min(100vw-2rem,36rem)] animate-slide-up rounded-3xl border border-line bg-white p-4 shadow-[var(--shadow-float)] sm:p-5',
         align === 'right' ? 'right-0' : 'left-0',
@@ -139,8 +142,8 @@ export function DatePicker({
     >
       {range && (
         <div className="mb-3 flex gap-2 text-xs font-semibold">
-          <span className={cx('rounded-full px-3 py-1', mode === 'start' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{tt('Departure')}</span>
-          <span className={cx('rounded-full px-3 py-1', mode === 'end' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{tt('Return')}</span>
+          <span className={cx('rounded-full px-3 py-1', mode === 'start' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{labels?.[0] ?? tt('Departure')}</span>
+          <span className={cx('rounded-full px-3 py-1', mode === 'end' ? 'bg-brand-700 text-white' : 'bg-mist text-ink-soft')}>{labels?.[1] ?? tt('Return')}</span>
         </div>
       )}
       <div className="relative">
