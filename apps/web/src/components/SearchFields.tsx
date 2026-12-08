@@ -15,7 +15,7 @@ export interface SelectOption {
 }
 
 /** A search-card dropdown that behaves like the From / To pickers. Type to filter unless `searchable` is false. */
-export function SearchSelect({ label, icon, value, onChange, options, placeholder, hint, invalid, searchable = true }: { label: string; icon: ReactNode; value: string; onChange: (v: string) => void; options: SelectOption[]; placeholder?: string; hint?: ReactNode; invalid?: boolean; searchable?: boolean }) {
+export function SearchSelect({ label, icon, value, onChange, options, placeholder, hint, invalid, searchable = true, inline = false }: { label: string; icon: ReactNode; value: string; onChange: (v: string) => void; options: SelectOption[]; placeholder?: string; hint?: ReactNode; invalid?: boolean; searchable?: boolean; /** Open the list in the page flow, for dialogs that would cut an overlay off. */ inline?: boolean }) {
   const id = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -83,7 +83,11 @@ export function SearchSelect({ label, icon, value, onChange, options, placeholde
               } else if (e.key === 'Enter' && open && shown[active]) {
                 e.preventDefault();
                 choose(shown[active]);
-              } else if (e.key === 'Escape') setOpen(false);
+              } else if (e.key === 'Escape' && open) {
+                // Close the list only, not a dialog around it.
+                e.stopPropagation();
+                setOpen(false);
+              }
               else if (e.key === 'Tab' && open && query && shown[active]) choose(shown[active]);
             }}
           />
@@ -92,7 +96,7 @@ export function SearchSelect({ label, icon, value, onChange, options, placeholde
         {hint && <p className="truncate text-xs text-ink-faint">{hint}</p>}
       </Cell>
       {open && (
-        <ul id={`${id}-list`} role="listbox" aria-label={label} onMouseDown={(e) => e.preventDefault()} className="absolute left-0 top-full z-30 mt-2 max-h-80 w-full min-w-[12rem] animate-slide-up overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
+        <ul id={`${id}-list`} role="listbox" aria-label={label} onMouseDown={(e) => e.preventDefault()} className={cx('mt-2 w-full animate-slide-up overflow-auto rounded-2xl border border-line bg-white p-1.5', inline ? 'max-h-48' : 'absolute left-0 top-full z-30 max-h-80 min-w-[12rem] shadow-[var(--shadow-float)]')}>
           {shown.length === 0 && <li className="px-3 py-4 text-sm text-ink-faint">{tt('No matches')}</li>}
           {shown.map((o, i) => (
             <li key={o.value} role="presentation">

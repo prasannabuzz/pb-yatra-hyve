@@ -1,10 +1,11 @@
 import { useState, type InputHTMLAttributes } from 'react';
-import { Globe2 } from 'lucide-react';
+import { Coins, Globe2, MapPin } from 'lucide-react';
 import { FX_CURRENCY_NAMES, type MarketCurrency } from '@yatrahyve/shared';
 import { cx } from '@yatrahyve/ui';
 import { chooseCurrency, chooseMarket, useMarket } from '../lib/market';
 import { dateLocale, tt, tx } from '../lib/i18n';
-import { Button, Field, Input, Modal, Select } from './ui';
+import { SearchSelect } from './SearchFields';
+import { Button, Input, Modal } from './ui';
 
 /** Markets and display currencies on the consumer site (7.2). */
 
@@ -93,27 +94,14 @@ export function MarketPicker({ className, tone = 'dark' }: { className?: string;
       >
         <div className="space-y-4">
           {markets.length > 1 && (
-            <Field label={tt('Country')} htmlFor="mk-country" hint={tt('Sets the payment methods, phone format and legal terms that apply to you.')}>
-              <Select id="mk-country" value={code} onChange={(e) => setCode(e.target.value)}>
-                {markets.map((m) => (
-                  <option key={m.code} value={m.code}>
-                    {tt(m.name)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <div>
+              <SearchSelect inline label={tt('Country')} icon={<MapPin className="h-3.5 w-3.5" />} value={code} onChange={setCode} options={markets.map((m) => ({ value: m.code, label: tt(m.name) }))} placeholder={tt('Type to search')} />
+              <p className="mt-1.5 text-xs text-ink-faint">{tt('Sets the payment methods, phone format and legal terms that apply to you.')}</p>
+            </div>
           )}
           {pendingCurrencies ? (
             pendingCurrencies.length > 1 && (
-              <Field label={tt('Show prices in')} htmlFor="mk-currency">
-                <Select id="mk-currency" value={cur} onChange={(e) => setCur(e.target.value as MarketCurrency)}>
-                  {pendingCurrencies.map((c) => (
-                    <option key={c} value={c}>
-                      {c} · {currencyName(c)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <SearchSelect inline searchable={false} label={tt('Show prices in')} icon={<Coins className="h-3.5 w-3.5" />} value={cur} onChange={(v) => setCur(v as MarketCurrency)} options={pendingCurrencies.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))} />
             )
           ) : (
             <p className="text-sm text-ink-soft">{tx('Prices will be shown in {0}’s currency; you can change it here afterwards.', pending.name)}</p>
