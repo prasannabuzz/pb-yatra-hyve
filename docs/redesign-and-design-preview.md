@@ -26,7 +26,9 @@ Demo shortcuts: booking `YHDEMO01` or PNR `K7Q2XP` with `demo@yatrahyve.test`, a
 
 ## Design system
 
-Tokens live in `packages/ui/src/theme.css` (Tailwind v4 `@theme`). Shared marks and the status vocabulary (`StatusPill`, `statusTone`, `Logo`, `AirlineMonogram`, `DemoTag`) live in `packages/ui/src/index.tsx`. Each app keeps its own components: the customer app has spacious forms, marigold CTAs and bottom sheets; the admin console has dense `DataTable`s, a `Drawer`, `StatCard`s and SVG charts (`apps/admin/src/components/charts.tsx`, palette checked for colour-vision separation).
+Tokens live in `packages/ui/src/theme.css` (Tailwind v4 `@theme`). Shared marks and the status vocabulary (`StatusPill`, `statusTone`, `Logo`, `AirlineMonogram`, `DemoTag`) live in `packages/ui/src/index.tsx`. Consumer flight results show an airline's logo in place of the monogram when a file for its code is in [`apps/web/src/assets/airlines`](../apps/web/src/assets/airlines/README.md). Each app keeps its own components: the customer app has spacious forms, marigold CTAs and bottom sheets; the admin console has dense `DataTable`s, a `Drawer`, `StatCard`s and SVG charts (`apps/admin/src/components/charts.tsx`, palette checked for colour-vision separation).
+
+On the live consumer site, search fields on the flight, hotel and car tabs share one set of cards, lists and calendar (`SearchForm.tsx`, `SearchFields.tsx`, `DatePicker.tsx`). The header is the same width as page content (`max-w-7xl`); below 1280px its menu is behind the menu button.
 
 ## Screens
 

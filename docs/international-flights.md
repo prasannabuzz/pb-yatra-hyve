@@ -78,8 +78,10 @@ bookings too**. Scope domestic-only rules to their airline codes, and internatio
 
 ## Where it shows
 
-- **Consumer:** "International" tab on the home page, `/international` (sort, direct-only and refundable
-  filters, details, baggage and rules), `/international/checkout?offer=` (price check, travellers with
+- **Consumer:** "International" tab on the home page, `/international` (laid out like domestic results: route
+  summary with Modify, date strip, filters for departure time, price, direct only, refundable and airline,
+  sorting, and cards whose fare details show each flight, the price breakdown, baggage and rules),
+  `/international/checkout?offer=` (price check, travellers with
   passports, contact, promo code), booking page with the itinerary, masked passports and the void deadline.
 - **Business portal:** Book → International flights (search, choose with commission, travellers with passports,
   review, wallet payment); booking detail with the itinerary.

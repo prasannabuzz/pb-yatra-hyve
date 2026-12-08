@@ -80,6 +80,11 @@ Customers and agencies always pay in rupees. A supplier that prices in another c
 Operations → **Exchange rates** lists currencies with a rate or a pending change (status, expiry), a form with
 a live preview of the applied rate, and each currency's history.
 
+**Development sample rate.** The test suppliers for international flights and hotels price in USD, so on the
+embedded development database (PGlite, never in production) the API adds a USD rate at start: NPR 149.06 with the
+default 2% buffer, valid 31 days, with its source marked as a sample. It is renewed at a later start once it has
+expired, and is never written over a rate Finance has set. A real PostgreSQL database gets no rate this way.
+
 The same rates, **without the buffer**, give the approximate prices shown in other currencies on the consumer
 site and the Business portal (7.2): see [markets.md](markets.md).
 

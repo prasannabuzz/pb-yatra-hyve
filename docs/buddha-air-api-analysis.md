@@ -93,7 +93,7 @@ No date of birth, passport or ID document fields exist in the API.
 ### Observed in the UAT sandbox (December 2026)
 
 * Envelope: `{ payload, code, success, message }`.
-* Sectors: `payload` is a list of `{ name, code }`.
+* Sectors: `payload` is a list of `{ name, code }`. Names arrive in capitals and are stored in title case. The list includes `CHT` (charter) and `MTN` (mountain), which don't look like airports.
 * Search: `payload.outbound_flights` and `payload.inbound_flights`. Each flight has `sector_pair`, `flight_time`, `arrival_time`, `baggage` (a number, shown as kg), `refund`, `cancellation_before_24` and `cancellation_after_24`. No seat count is returned.
 * Fares: `air_fare` holds one entry with adult fields and `child_` fields; `psc` applies to both.
 * Foreign nationalities (US) are quoted in **USD**. These are shown in USD on the consumer site and cannot be booked until a USD payment gateway exists. Agency and storefront sales leave them out. Only percentage pricing rules without NPR limits apply to them.
