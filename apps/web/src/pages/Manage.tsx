@@ -121,7 +121,7 @@ export function ManagePage() {
   return (
     <div>
       <section className="bg-brand-900">
-        <div className="mx-auto max-w-5xl px-4 pb-24 pt-12 text-center sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 pb-24 pt-12 text-center sm:px-6">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-marigold-300">{tt('Manage booking')}</p>
           <h1 className="mt-2 text-3xl font-extrabold text-white sm:text-4xl">{tt('Find your trip')}</h1>
           <p className="mx-auto mt-2 max-w-lg text-brand-200">{tt('View trip and passenger details, check booking and payment status, download your e-ticket or cancel.')}</p>

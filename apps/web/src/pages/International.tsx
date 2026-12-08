@@ -374,7 +374,7 @@ export function IntlResultsPage() {
 
   if (!query) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
         <h1 className="mb-5 text-2xl font-extrabold tracking-tight text-ink">{tt('International flights')}</h1>
         <IntlSearchForm />
       </div>
@@ -554,7 +554,7 @@ export function IntlCheckoutPage() {
   }
   if (!check) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true">
         <p className="mb-3 text-sm text-ink-soft">{tt('Checking the fare with the airline…')}</p>
         <Skeleton className="h-80 rounded-3xl" />
       </div>
@@ -630,7 +630,7 @@ export function IntlCheckoutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other flights')}
       </Link>

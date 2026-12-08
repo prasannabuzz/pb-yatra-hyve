@@ -278,7 +278,7 @@ export function RentalsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{tt('Cars and vans with a driver')}</h1>
       <p className="mb-4 mt-1 text-ink-soft">{tt('Airport pickups, one-way trips between cities, or a vehicle and driver by the day.')}</p>
       <RentalSearchForm initial={trip} compact />
@@ -365,7 +365,7 @@ export function RentalCheckoutPage() {
   }
   if (!data) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true">
         <Skeleton className="h-80 rounded-3xl" />
       </div>
     );
@@ -425,7 +425,7 @@ export function RentalCheckoutPage() {
   const inv = (k: string) => ({ invalid: !!errors[k], 'aria-invalid': !!errors[k] || undefined });
   const changed = error?.code === 'FARE_CHANGED' ? (error.details as { newTotal?: number } | undefined)?.newTotal : undefined;
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Other vehicles')}
       </Link>

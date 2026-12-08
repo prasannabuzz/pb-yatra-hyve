@@ -22,12 +22,13 @@ export { Logo };
  * The site's languages (7.1), each a link to this page in that language (a full load: the catalogue and content
  * are read for the language at start). Hidden when the site offers one language.
  */
-function LanguageSwitcher({ className, tone = 'dark' }: { className?: string; tone?: 'dark' | 'light' }) {
+function LanguageSwitcher({ className, tone = 'dark', compact = false }: { className?: string; tone?: 'dark' | 'light'; compact?: boolean }) {
   const loc = useLocation();
   if (languages.length < 2) return null;
   return (
     <nav aria-label={tt('Language')} className={cx('flex items-center gap-1 text-sm', className)}>
-      {languages.map(({ code, name }) => {
+      {/* The header has room only for the language to switch to. */}
+      {languages.filter(({ code }) => !compact || code !== currentLocale()).map(({ code, name }) => {
         const active = code === currentLocale();
         return (
           <a
@@ -38,6 +39,7 @@ function LanguageSwitcher({ className, tone = 'dark' }: { className?: string; to
             aria-current={active ? 'true' : undefined}
             className={cx(
               'rounded-lg px-2 py-1 font-semibold',
+              compact && 'whitespace-nowrap rounded-full px-3 py-2',
               tone === 'light' ? (active ? 'bg-white/15 text-white' : 'text-brand-200 hover:text-white') : active ? 'bg-mist text-ink' : 'text-ink-soft hover:bg-mist hover:text-ink',
             )}
           >
@@ -62,7 +64,7 @@ function DesktopNavItem({ item }: { item: NavItem }) {
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
-  const cls = (active: boolean) => cx('relative inline-flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-colors xl:px-3.5', active ? 'text-brand-700' : 'text-ink-soft hover:bg-mist hover:text-ink');
+  const cls = (active: boolean) => cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold transition-colors', active ? 'bg-brand-700 text-white' : 'text-ink-soft hover:bg-mist hover:text-ink');
   const kids = item.children ?? [];
   if (kids.length) {
     const active = kids.some((k) => k.href === loc.pathname) || item.href === loc.pathname;
@@ -70,7 +72,6 @@ function DesktopNavItem({ item }: { item: NavItem }) {
       <div ref={ref} className="relative" onMouseLeave={() => setOpen(false)}>
         <button className={cls(active)} aria-expanded={open} onClick={() => setOpen((o) => !o)} onMouseEnter={() => setOpen(true)}>
           {item.label} <ChevronDown className={cx('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
-          {active && <span className="absolute inset-x-3.5 -bottom-[13px] h-0.5 rounded-full bg-brand-600" aria-hidden />}
         </button>
         {open && (
           <div className="absolute left-0 top-full z-40 w-56 animate-slide-up pt-2">
@@ -94,12 +95,7 @@ function DesktopNavItem({ item }: { item: NavItem }) {
     );
   return (
     <NavLink to={item.href} end className={({ isActive }) => cls(isActive)}>
-      {({ isActive }) => (
-        <>
-          {item.label}
-          {isActive && <span className="absolute inset-x-3.5 -bottom-[13px] h-0.5 rounded-full bg-brand-600" aria-hidden />}
-        </>
-      )}
+      {item.label}
     </NavLink>
   );
 }
@@ -119,10 +115,10 @@ function UserMenu() {
   if (!user)
     return (
       <div className="flex items-center gap-1">
-        <NavLink to="/login" className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:text-ink">
+        <NavLink to="/login" className="whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-mist hover:text-ink">
           {tt('Log in')}
         </NavLink>
-        <NavLink to="/register" className="whitespace-nowrap rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">
+        <NavLink to="/register" className="whitespace-nowrap rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-ink/90">
           {tt('Register')}
         </NavLink>
       </div>
@@ -191,30 +187,23 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
 
       <header className={cx('no-print sticky top-[var(--pv-offset,0px)] z-40 border-b transition-colors', home ? 'border-transparent bg-white/85 backdrop-blur-md' : 'border-line bg-white/95 backdrop-blur')}>
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6 min-[1440px]:max-w-[88rem]">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
           <Link to="/" aria-label={sf ? tt('{0} home', sf.brand.displayName) : tt('YatraHyve home')} className={sf ? 'min-w-0 shrink' : 'shrink-0'}>
             {brandLogo()}
           </Link>
-          <nav className="hidden items-center gap-0.5 xl:flex" aria-label={tt('Main')}>
+          <nav className="ml-4 hidden items-center gap-0.5 xl:flex" aria-label={tt('Main')}>
             {nav.map((n) => (
               <DesktopNavItem key={n.id} item={n} />
             ))}
           </nav>
-          <div className="hidden items-center gap-3 xl:flex">
+          <div className="ml-auto hidden items-center gap-1 xl:flex">
             {contact.phoneDisplay && (
-              <a href={contact.phoneHref || undefined} title={contact.phoneDisplay} aria-label={contact.phoneDisplay} className="flex items-center gap-2 whitespace-nowrap rounded-xl px-2 py-1.5 text-sm text-ink-soft hover:text-ink">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-marigold-50 text-marigold-700">
-                  <Phone className="h-4 w-4" />
-                </span>
-                <span className="hidden leading-tight min-[1440px]:block">
-                  <span className="block text-[11px] text-ink-faint">{contact.hours ? tt('{0} support', contact.hours) : tt('Support')}</span>
-                  <span className="font-bold text-ink">{contact.phoneDisplay}</span>
-                </span>
+              <a href={contact.phoneHref || undefined} title={contact.phoneDisplay} aria-label={contact.phoneDisplay} className="rounded-full p-2.5 text-ink-soft hover:bg-mist hover:text-ink">
+                <Phone className="h-4 w-4" />
               </a>
             )}
-            <LanguageSwitcher />
-            <MarketPicker />
-            <span className="hidden h-6 w-px bg-line xl:block" />
+            <LanguageSwitcher compact />
+            <MarketPicker className="rounded-full py-2" />
             <UserMenu />
           </div>
           <button className="rounded-xl p-2 text-ink xl:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? tt('Close menu') : tt('Open menu')} aria-expanded={open}>

@@ -526,7 +526,7 @@ export function AccountPage() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!userReady)
     return (
-      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         <Skeleton className="h-36" />
       </div>
     );
@@ -536,7 +536,7 @@ export function AccountPage() {
   const initials = user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('');
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center gap-5 rounded-[28px] bg-brand-900 p-6 text-white sm:p-8">
         <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-marigold-400 text-xl font-extrabold text-ink">{initials}</span>
         <div className="min-w-0 flex-1">

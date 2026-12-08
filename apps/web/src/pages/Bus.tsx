@@ -107,7 +107,7 @@ export function BusTripCard({ t, onSelect }: { t: BusTrip; onSelect: () => void 
 function BusLanding() {
   const { available, ready, test } = useBusAvailability();
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
       <p className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
         <Bus className="h-3.5 w-3.5" aria-hidden /> {tt('Buses across Nepal')}
       </p>
@@ -178,7 +178,7 @@ export function BusResultsPage() {
   const filtered = f !== NONE && (f.slots.length || f.ac !== null || f.sleeper !== null || f.operators.length);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Stepper current={0} steps={BUS_BOOKING_STEPS} className="mb-5" />
       <Card className="mb-4 p-4">
         {editing ? (

@@ -165,7 +165,7 @@ export function BusSeatsPage() {
   }
   if (!layout) {
     return (
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6" aria-busy="true" aria-label={tt('Loading seats')}>
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6" aria-busy="true" aria-label={tt('Loading seats')}>
         <Skeleton className="h-24 rounded-3xl" />
         <Skeleton className="h-96 rounded-3xl" />
       </div>
@@ -196,7 +196,7 @@ export function BusSeatsPage() {
   const fares = [...new Set(layout.seats.filter((s) => s.status === 'AVAILABLE').map((s) => s.fare))].sort((a, b) => a - b);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Stepper current={1} steps={BUS_BOOKING_STEPS} className="mb-5" />
       <Link to={searchLink(t)} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('All buses')}
@@ -396,7 +396,7 @@ export function BusCheckoutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <Stepper current={2} steps={BUS_BOOKING_STEPS} className="mb-5" />
       <Link to={`/bus/trip/${t.tripId}`} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
         <ArrowLeft className="h-4 w-4" /> {tt('Change seats')}
