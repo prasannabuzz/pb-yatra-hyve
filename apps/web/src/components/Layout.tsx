@@ -206,7 +206,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <MarketPicker className="rounded-full py-2" />
             <UserMenu />
           </div>
-          <button className="rounded-xl p-2 text-ink xl:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? tt('Close menu') : tt('Open menu')} aria-expanded={open}>
+          <button className="ml-auto rounded-xl p-2 text-ink xl:hidden" onClick={() => setOpen((o) => !o)} aria-label={open ? tt('Close menu') : tt('Open menu')} aria-expanded={open}>
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
