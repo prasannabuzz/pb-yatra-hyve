@@ -119,7 +119,10 @@ export async function searchFlights(
         const basis: PricingBasis = { ...sale, pricedAt, rules: await loadRulesFor({ productType: 'FLIGHT', ...sale, supplierCode: p.code }), agencyMarkup: await markupSetFor(sale, 'FLIGHT') };
         const res = await p.search(q);
         warnings.push(...res.warnings);
-        for (const offer of res.offers) {
+        // Agency markups and wallets are in rupees, so agency and storefront sales get NPR fares only.
+        const sellable = sale.channel === 'B2C' && !sale.agencyId ? res.offers : res.offers.filter((o) => o.currency === 'NPR');
+        if (sellable.length < res.offers.length) warnings.push('Fares quoted in US dollars can’t be sold here yet.');
+        for (const offer of sellable) {
           const [row] = await db()
             .insert(schema.searchOffers)
             .values({

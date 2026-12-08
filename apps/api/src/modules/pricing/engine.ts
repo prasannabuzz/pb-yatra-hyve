@@ -114,11 +114,13 @@ export function ruleAmount(rule: RuleSnapshot | null, basePaisa: number): number
 const describe = (rule: RuleSnapshot) => `${rule.name} (${rule.calc === 'PERCENT' ? `${rule.value}%` : `NPR ${rule.value}`})`;
 
 export function priceFlightOffer(
-  offer: { origin: string; destination: string; fareType: string | null; fares: ProviderFare[] },
+  offer: { origin: string; destination: string; fareType: string | null; fares: ProviderFare[]; currency?: string },
   pax: { adults: number; children: number },
   opts: { gstSectors: string[]; rules: readonly RuleSnapshot[]; context: PricingContext },
 ): PricedResult {
   const isAvt = (offer.fareType ?? '').toUpperCase().includes('AVT');
+  // Rule amounts are rupees: on a foreign-currency fare only plain percentages mean anything.
+  const rules = !offer.currency || offer.currency === 'NPR' ? opts.rules : opts.rules.filter((r) => r.calc === 'PERCENT' && r.minAmount == null && r.maxAmount == null);
   const groups: PaxGroup[] = [];
   for (const [paxType, count] of [
     ['ADULT', pax.adults],
@@ -141,7 +143,7 @@ export function priceFlightOffer(
         }),
     });
   }
-  return pricePaxGroups(groups, opts.rules, { ...opts.context, origin: offer.origin, destination: offer.destination });
+  return pricePaxGroups(groups, rules, { ...opts.context, origin: offer.origin, destination: offer.destination });
 }
 
 /**

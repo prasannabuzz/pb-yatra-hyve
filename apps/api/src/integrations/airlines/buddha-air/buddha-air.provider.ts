@@ -159,6 +159,8 @@ export class BuddhaAirProvider implements IAirlineProvider {
     });
     if (res.status >= 400) {
       const msg = explicitError(res.json) ?? `HTTP ${res.status}`;
+      // A date or sector with no flights is answered with HTTP 400, not an empty list.
+      if (res.status === 400 && /^no flights? found\.?$/i.test(msg.trim())) return { offers: [], droppedItems: 0, warnings: [] };
       throw new AppError('PROVIDER_REJECTED', `Buddha Air search failed: ${msg}`);
     }
     this.rejectIfError(res.json, 'flight-search');
@@ -263,7 +265,9 @@ export class BuddhaAirProvider implements IAirlineProvider {
     if (res.status === 404) return null;
     if (res.status >= 400) throw new AppError('PROVIDER_UNAVAILABLE', `Buddha Air lookup failed (${res.status})`);
     const json = res.json;
-    if (json === null || (Array.isArray(json) && json.length === 0)) return null;
+    // An unknown transaction is answered with success and an empty `payload` list.
+    const body = (json as { payload?: unknown } | null)?.payload ?? json;
+    if (body === null || (Array.isArray(body) && body.length === 0)) return null;
     const result = mapIssue(json);
     // A lookup that says "not found" is not a failure of ticketing.
     if (result.outcome === 'FAILED' && /not\s*found|no\s*record|does not exist/i.test(result.message ?? '')) return null;

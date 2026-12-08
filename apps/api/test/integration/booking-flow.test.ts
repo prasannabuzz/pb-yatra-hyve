@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { schema } from '../../src/db/client';
+import { db, schema } from '../../src/db/client';
 import { runJobsOnce } from '../../src/modules/jobs/reconciliation.job';
 import { issueTickets } from '../../src/modules/tickets/ticketing.service';
 import { createHarness, futureDate, waitFor, type Harness } from '../support/harness';
@@ -355,5 +355,16 @@ describe('manage booking', () => {
     expect(mine.body.bookings).toHaveLength(1);
     await h.post('/api/auth/logout').send({});
     expect((await h.get('/api/me/bookings')).status).toBe(401);
+  });
+});
+
+describe('foreign-currency fares', () => {
+  it('cannot be booked or discounted while payments are rupee-only', async () => {
+    const s = await search();
+    const offerId = s.body.outbound[0].offerId as string;
+    await db().execute(sql`update search_offers set offer = jsonb_set(offer, '{offer,currency}', '"USD"') where id = ${offerId}`);
+    const r = await book(offerId, { email: 'usd@example.com' });
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.body.error.message).toMatch(/USD fares/);
   });
 });

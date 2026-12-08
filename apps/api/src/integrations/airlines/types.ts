@@ -104,6 +104,8 @@ export interface IssueRequest {
 export interface IssuedTicket {
   firstName: string | null;
   lastName: string | null;
+  /** Set when the airline returns one name field instead of first and last. */
+  fullName?: string | null;
   ticketNumber: string | null;
   flightNumber: string | null;
 }

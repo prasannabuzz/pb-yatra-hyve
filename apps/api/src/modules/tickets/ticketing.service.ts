@@ -4,7 +4,7 @@ import { db, schema } from '../../db/client';
 import { AppError, isAppError, productNotSupported } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { transition, type Actor } from '../../core/state-machine';
-import type { IssueResult } from '../../integrations/airlines/types';
+import type { IssueResult, IssuedTicket } from '../../integrations/airlines/types';
 import { getBookingById, loadBookingParts } from '../bookings/booking-view';
 import { syncBookingLedgerSafe } from '../ledger/ledger.service';
 import '../notifications/ticket-attachment';
@@ -105,20 +105,30 @@ async function markPendingOrFailed(bookingId: string, result: IssueResult, actor
     .where(eq(schema.bookings.id, bookingId));
 }
 
+const normalName = (s: string) => s.trim().replace(/\s+/g, ' ').toUpperCase();
+
+/**
+ * Which of the airline's tickets belongs to this passenger on this flight: by name when the airline returns
+ * names, otherwise in order. -1 when names are given and none matches, so a number is never guessed.
+ */
+export function ticketIndexFor(pool: readonly IssuedTicket[], pax: { firstName: string; lastName: string }, flightNumber: string): number {
+  const wanted = normalName(`${pax.firstName} ${pax.lastName}`);
+  const idx = pool.findIndex((t) => {
+    const name = t.firstName || t.lastName ? `${t.firstName ?? ''} ${t.lastName ?? ''}` : (t.fullName ?? '');
+    return normalName(name) === wanted && (!t.flightNumber || t.flightNumber.toUpperCase() === flightNumber);
+  });
+  if (idx >= 0) return idx;
+  return pool.length && pool.every((t) => !t.firstName && !t.fullName) ? 0 : -1;
+}
+
 async function recordIssued(ctx: AppContext, bookingId: string, result: IssueResult, from: 'TICKET_ISSUANCE_PENDING' | 'TICKETING_FAILED', actor: Actor) {
   const parts = await loadBookingParts(bookingId);
   await db().transaction(async (tx) => {
-    // Assign ticket numbers: by name when the airline returns names, otherwise in order.
+    // Assign ticket numbers (see ticketIndexFor).
     const pool = [...result.tickets];
     for (const seg of parts.segments) {
       for (const pax of parts.passengers) {
-        let idx = pool.findIndex(
-          (t) =>
-            t.firstName?.toUpperCase() === pax.firstName &&
-            t.lastName?.toUpperCase() === pax.lastName &&
-            (!t.flightNumber || t.flightNumber.toUpperCase() === seg.flightNumber),
-        );
-        if (idx < 0 && pool.every((t) => !t.firstName)) idx = 0;
+        const idx = ticketIndexFor(pool, pax, seg.flightNumber);
         const t = idx >= 0 ? pool.splice(idx, 1)[0] : null;
         await tx
           .insert(schema.tickets)

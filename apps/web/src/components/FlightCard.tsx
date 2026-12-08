@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Armchair, Check, ChevronDown, Luggage, Plane, ShieldCheck, ShieldX } from 'lucide-react';
 import type { FareBreakdown, PricedOffer } from '@yatrahyve/shared';
 import { AirlineMonogram, cx } from '@yatrahyve/ui';
-import { fmtDuration, npr } from '../lib/format';
+import { fmtDuration, money } from '../lib/format';
 import { Badge, Button } from './ui';
 
 import { tt, tx } from '../lib/i18n';
@@ -18,7 +18,8 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
 }
 
 /** `total` is what is paid; a coupon (4.2) is shown as its own line, taken off the booking as a whole. */
-export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agencyBooking = false, international = false }: { breakdown: FareBreakdown[]; total: number; product?: string; coupon?: { code: string; discount: number } | null; agencyBooking?: boolean; international?: boolean }) {
+export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agencyBooking = false, international = false, currency = 'NPR' }: { breakdown: FareBreakdown[]; total: number; product?: string; coupon?: { code: string; discount: number } | null; agencyBooking?: boolean; international?: boolean; currency?: string }) {
+  const fmt = (n: number) => money(n, currency);
   const bus = product === 'BUS';
   // Hotels (6.4) are priced per room, like bus seats.
   const hotel = product === 'HOTEL';
@@ -58,12 +59,12 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agency
               .map(([label, get, sign]) => (
                 <div key={label} className="flex justify-between gap-4">
                   <dt>{label}</dt>
-                  <dd className={cx('tabular', sign === 'minus' && 'text-emerald-700')}>{sign === 'minus' ? tt('−{0}', npr(get(b))) : npr(get(b))}</dd>
+                  <dd className={cx('tabular', sign === 'minus' && 'text-emerald-700')}>{sign === 'minus' ? tt('−{0}', fmt(get(b))) : fmt(get(b))}</dd>
                 </div>
               ))}
             <div className="flex justify-between gap-4 border-t border-dashed border-line pt-1 font-semibold text-ink">
               <dt>{tx('Subtotal × {0}', b.count)}</dt>
-              <dd className="tabular">{npr(b.totalPerPax * b.count)}</dd>
+              <dd className="tabular">{fmt(b.totalPerPax * b.count)}</dd>
             </div>
           </dl>
         </div>
@@ -73,12 +74,12 @@ export function FareTable({ breakdown, total, product = 'FLIGHT', coupon, agency
           <span>
             {tx('Coupon {0}', <code className="font-mono font-bold text-ink">{coupon.code}</code>)}
           </span>
-          <span className="tabular font-semibold text-emerald-700">−{npr(coupon.discount)}</span>
+          <span className="tabular font-semibold text-emerald-700">−{fmt(coupon.discount)}</span>
         </div>
       )}
       <div className="flex items-baseline justify-between border-t border-line pt-3 text-ink">
         <span className="font-bold">{tt('Total payable')}</span>
-        <span className="text-right"><span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span><Approx npr={total} /></span>
+        <span className="text-right"><span className="text-xl font-extrabold tabular text-brand-800">{fmt(total)}</span>{currency === 'NPR' && <Approx npr={total} />}</span>
       </div>
     </div>
   );
@@ -90,6 +91,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
   const fewSeats = offer.seatsAvailable !== null && offer.seatsAvailable <= 5;
   const adult = offer.breakdown.find((b) => b.paxType === 'ADULT');
   const { base, taxes } = fareSplit(offer.breakdown, offer.totalAmount);
+  const fmt = (n: number) => money(n, offer.currency);
 
   return (
     <article className={cx('overflow-hidden rounded-[var(--radius-card)] border bg-white transition-all', selected ? 'border-brand-500 shadow-[var(--shadow-lift)] ring-2 ring-brand-500/30' : 'border-line hover:border-brand-200 hover:shadow-[var(--shadow-lift)]')}>
@@ -155,10 +157,10 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
 
         <div className="flex items-center justify-between gap-4 border-t border-line pt-4 sm:min-w-48 sm:flex-col sm:items-end sm:justify-center sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
           <div className="sm:text-right">
-            {adult && paxCount > 1 && <p className="text-xs text-ink-faint">{tx('{0} / adult', npr(adult.totalPerPax))}</p>}
-            <p className="text-2xl font-extrabold tabular text-brand-800">{npr(offer.totalAmount)}</p><Approx npr={offer.totalAmount} />
+            {adult && paxCount > 1 && <p className="text-xs text-ink-faint">{tx('{0} / adult', fmt(adult.totalPerPax))}</p>}
+            <p className="text-2xl font-extrabold tabular text-brand-800">{fmt(offer.totalAmount)}</p>{offer.currency === 'NPR' && <Approx npr={offer.totalAmount} />}
             <p className="text-[11px] text-ink-faint">
-              {tx('{0}incl. {1} taxes', paxCount > 1 ? tt('Total for {0} · ', paxCount) : '', npr(taxes))}
+              {tx('{0}incl. {1} taxes', paxCount > 1 ? tt('Total for {0} · ', paxCount) : '', fmt(taxes))}
             </p>
           </div>
           <Button onClick={onSelect} variant={selected ? 'primary' : 'accent'} aria-pressed={selected} className="min-w-28">
@@ -175,13 +177,13 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
 
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between border-t border-line bg-cloud px-5 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50/50">
         <span>
-          {tx('Fare details {0}', <span className="font-normal text-ink-faint">{tx('· Base {0} + taxes & charges {1}', npr(base), npr(taxes))}</span>)}
+          {tx('Fare details {0}', <span className="font-normal text-ink-faint">{tx('· Base {0} + taxes & charges {1}', fmt(base), fmt(taxes))}</span>)}
         </span>
         <ChevronDown className={cx('h-4 w-4 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
         <div className="grid animate-fade-in gap-6 border-t border-line p-5 sm:grid-cols-2">
-          <FareTable breakdown={offer.breakdown} total={offer.totalAmount} />
+          <FareTable breakdown={offer.breakdown} total={offer.totalAmount} currency={offer.currency} />
           <div className="text-sm text-ink-soft">
             <p className="mb-2 font-bold text-ink">{tt('Fare rules')}</p>
             <ul className="space-y-2">

@@ -90,6 +90,23 @@ No date of birth, passport or ID document fields exist in the API.
 * Every raw request/response is stored (masked) in `api_transactions` so the mapping can be finalised quickly against the sandbox.
 * A ticket is recorded as issued only when the issue response contains an explicit success indicator **and** a PNR (see §6). A PNR alone never means "ticketed".
 
+### Observed in the UAT sandbox (December 2026)
+
+* Envelope: `{ payload, code, success, message }`.
+* Sectors: `payload` is a list of `{ name, code }`.
+* Search: `payload.outbound_flights` and `payload.inbound_flights`. Each flight has `sector_pair`, `flight_time`, `arrival_time`, `baggage` (a number, shown as kg), `refund`, `cancellation_before_24` and `cancellation_after_24`. No seat count is returned.
+* Fares: `air_fare` holds one entry with adult fields and `child_` fields; `psc` applies to both.
+* Foreign nationalities (US) are quoted in **USD**. These are shown in USD on the consumer site and cannot be booked until a USD payment gateway exists. Agency and storefront sales leave them out. Only percentage pricing rules without NPR limits apply to them.
+* KTM–CCU is charged **VAT**, not GST. The stated `vat`/`gst` amount overrides `BUDDHA_AIR_GST_SECTORS`.
+* No flights is HTTP 400 with `No flights found`.
+* Reserve: `payload` has `pnr`, `ttl` (hold expiry, Nepal time, no zone), `booking_status: "OK"` and `flights`. No reservation id.
+* Transaction lookup of an unknown id: success with an empty `payload` list.
+* Invoice for an unticketed PNR: HTTP 400 `Invalid PNR`.
+* Issue ticket: `payload` is a list with one row per passenger and flight (`pnr`, `name` as one field, `ticket_no`, `flight_no`, fare components, `commission_amt`).
+* Transaction lookup of an issued ticket: the same rows (the commission key is spelled `commission_amty`).
+* Invoice download returns the PDF itself.
+* Not yet observed: multi-passenger and round-trip ticket issue, and any issue failure.
+
 ## 5. Lifecycle (as documented)
 
 ```
