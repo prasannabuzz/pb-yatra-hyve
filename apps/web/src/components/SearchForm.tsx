@@ -54,8 +54,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
         if (!q) return true;
         const info = city ? null : destinationOf(a.code);
         return a.code.toLowerCase().startsWith(q) || a.name.toLowerCase().includes(q) || (a.city ?? '').toLowerCase().includes(q) || (info?.airport ?? '').toLowerCase().includes(q);
-      })
-      .slice(0, 8);
+      });
   }, [airports, query, exclude]);
 
   useEffect(() => {
@@ -63,6 +62,10 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-list`)?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id]);
 
   const choose = (a: Airport) => {
     onChange(a.code);
@@ -73,7 +76,7 @@ export function AirportPicker({ label, icon, value, onChange, airports, exclude,
 
   return (
     <div ref={ref} className="relative min-w-0">
-      <Cell label={label} icon={icon} active={open} error={invalid} className="cursor-text" >
+      <Cell label={label} icon={icon} active={open} error={invalid} className="h-full cursor-text">
         <label htmlFor={id} className="sr-only">
           {label}
         </label>
@@ -266,16 +269,16 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
 
         {/* Dates */}
         <div className="relative">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid h-full grid-cols-2 gap-2.5">
             <button type="button" onClick={() => setCal('start')} className="text-left" aria-haspopup="dialog" aria-expanded={cal === 'start'}>
-              <Cell label={tt('Departure')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'start'} error={error?.field === 'date'}>
+              <Cell label={tt('Departure')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'start'} error={error?.field === 'date'} className="h-full">
                 <span className="mt-0.5 block text-lg font-extrabold text-ink">{fmtDate(p.departureDate, { day: 'numeric', month: 'short' })}</span>
                 <span className="block text-xs text-ink-faint">{fmtDate(p.departureDate, { weekday: 'long' })}</span>
               </Cell>
             </button>
             {round ? (
               <button type="button" onClick={() => setCal('end')} className="text-left" aria-haspopup="dialog" aria-expanded={cal === 'end'}>
-                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'end'} error={error?.field === 'return'}>
+                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'end'} error={error?.field === 'return'} className="h-full">
                   <span className="mt-0.5 block text-lg font-extrabold text-ink">{p.returnDate ? fmtDate(p.returnDate, { day: 'numeric', month: 'short' }) : tt('Add date')}</span>
                   <span className="flex items-center justify-between text-xs text-ink-faint">
                     {p.returnDate ? fmtDate(p.returnDate, { weekday: 'long' }) : ' '}
@@ -284,7 +287,7 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
               </button>
             ) : (
               <button type="button" disabled={!roundTripSupported} onClick={() => (setTrip('ROUND_TRIP'), setCal('end'))} className="text-left disabled:opacity-50">
-                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} className="border-dashed">
+                <Cell label={tt('Return')} icon={<CalendarDays className="h-3.5 w-3.5" />} className="h-full border-dashed">
                   <span className="mt-0.5 block text-base font-bold text-brand-700">{tt('+ Add return')}</span>
                   <span className="block text-xs text-ink-faint">{tt('Save time on the way back')}</span>
                 </Cell>
@@ -319,8 +322,8 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
 
         {/* Travellers */}
         <div ref={paxRef} className="relative">
-          <button type="button" onClick={() => setPaxOpen((o) => !o)} aria-expanded={paxOpen} aria-haspopup="dialog" className="w-full text-left">
-            <Cell label={tt('Travellers')} icon={<Users className="h-3.5 w-3.5" />} active={paxOpen}>
+          <button type="button" onClick={() => setPaxOpen((o) => !o)} aria-expanded={paxOpen} aria-haspopup="dialog" className="h-full w-full text-left">
+            <Cell label={tt('Travellers')} icon={<Users className="h-3.5 w-3.5" />} active={paxOpen} className="h-full">
               <span className="mt-0.5 block text-lg font-extrabold text-ink">
                 {total} {total === 1 ? tt('Traveller') : tt('Travellers')}
               </span>
