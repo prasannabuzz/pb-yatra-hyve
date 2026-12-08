@@ -6,7 +6,7 @@ import { dateLocale, tt } from '../lib/i18n';
 const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-function Month({ y, m, min, start, end, hover, onPick, onHover }: { y: number; m: number; min: string; start: string | null; end: string | null; hover: string | null; onPick: (d: string) => void; onHover: (d: string | null) => void }) {
+function Month({ y, m, min, max, start, end, hover, onPick, onHover }: { y: number; m: number; min: string; max?: string; start: string | null; end: string | null; hover: string | null; onPick: (d: string) => void; onHover: (d: string | null) => void }) {
   const first = new Date(Date.UTC(y, m, 1)).getUTCDay();
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const rangeEnd = end ?? hover;
@@ -27,7 +27,7 @@ function Month({ y, m, min, start, end, hover, onPick, onHover }: { y: number; m
         ))}
         {Array.from({ length: days }, (_, i) => {
           const d = iso(y, m, i + 1);
-          const disabled = d < min;
+          const disabled = d < min || (!!max && d > max);
           const isStart = d === start;
           const isEnd = d === end;
           const inRange = start && rangeEnd && d > start && d < rangeEnd;
@@ -64,6 +64,7 @@ export function DatePicker({
   open,
   onClose,
   min,
+  max,
   start,
   end,
   range,
@@ -75,6 +76,7 @@ export function DatePicker({
   open: boolean;
   onClose: () => void;
   min: string;
+  max?: string;
   start: string;
   end: string | null;
   range: boolean;
@@ -149,9 +151,9 @@ export function DatePicker({
           <ChevronRight className="h-5 w-5" />
         </button>
         <div className="flex gap-6" onMouseLeave={() => setHover(null)}>
-          <Month {...cursor} min={min} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
+          <Month {...cursor} min={min} max={max} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
           <div className="hidden sm:block">
-            <Month {...next} min={min} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
+            <Month {...next} min={min} max={max} start={start} end={end} hover={range && mode === 'end' ? hover : null} onPick={pick} onHover={setHover} />
           </div>
         </div>
       </div>
