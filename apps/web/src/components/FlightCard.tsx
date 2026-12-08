@@ -7,8 +7,15 @@ import { fmtDuration, money } from '../lib/format';
 import { Badge, Button } from './ui';
 
 import { tt, tx } from '../lib/i18n';
+/** Official airline logos, one file per airline code (for example `U4.svg`) in `src/assets/airlines`. */
+const LOGOS = import.meta.glob<string>('../assets/airlines/*.{svg,png,webp,jpg}', { eager: true, query: '?url', import: 'default' });
+const logoFor = (code: string) => Object.entries(LOGOS).find(([path]) => path.split('/').pop()?.split('.')[0] === code)?.[1];
+
+/** The airline's logo, or its code when no logo file has been added. */
 export function AirlineMark({ code }: { code: string }) {
-  return <AirlineMonogram code={code} />;
+  const logo = logoFor(code);
+  // The airline's name is written beside the mark, so the image adds nothing for screen readers.
+  return logo ? <img src={logo} alt="" className="h-11 w-11 shrink-0 rounded-xl object-contain" /> : <AirlineMonogram code={code} />;
 }
 
 /** Base fare vs taxes & charges for a whole offer. */
@@ -98,7 +105,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
       <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:gap-6 sm:p-5">
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <AirlineMonogram code={offer.airlineCode} />
+            <AirlineMark code={offer.airlineCode} />
             <div className="mr-auto min-w-0">
               <p className="font-bold text-ink">{offer.airlineName}</p>
               <p className="truncate text-xs text-ink-faint">
